@@ -1,0 +1,25 @@
+package router
+
+import (
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
+	"testing"
+)
+
+func TestPermissionRoutes(t *testing.T) {
+	for _, test := range []struct {
+		method, path string
+		want         policy.Action
+	}{
+		{"GET", "/knowledge-bases/:id/files", policy.AssetPreview},
+		{"GET", "/knowledge/:id/preview", policy.AssetPreview}, {"GET", "/knowledge/:id/download", policy.AssetDownload},
+		{"GET", "/knowledge/batch", policy.SearchCitationView}, {"GET", "/knowledge/search", policy.AssetView},
+		{"POST", "/knowledge-search", policy.SearchExecute}, {"POST", "/knowledge-bases/:id/knowledge/manual", policy.AssetUpload},
+		{"DELETE", "/knowledge-bases/:id/knowledge", policy.SpaceKeyManage}, {"GET", "/knowledge-bases/:id/shares", policy.MemberManage},
+		{"POST", "/knowledge-bases/:id/rebuild-index", policy.IndexRebuild}, {"POST", "/knowledge/:id/cancel-parse", policy.TaskCancel},
+		{"GET", "/knowledge/:id/stages", policy.TaskView}, {"POST", "/knowledge/batch-delete", policy.ContentDelete},
+	} {
+		if got := routeAction("/api/v1"+test.path, test.method); got != test.want {
+			t.Errorf("%s got %s want %s", test.path, got, test.want)
+		}
+	}
+}
