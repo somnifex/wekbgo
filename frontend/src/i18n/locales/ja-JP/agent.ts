@@ -60,7 +60,6 @@ export default {
       chat: 'この会話で何を尋ね、何が得られたかを要約し、最新の回答を確認し、次に何を聞くかを提案できます。',
       message: 'この回答の出典や重要な情報を確認し、再利用しやすい内容に整理するお手伝いをします。',
       artifacts: 'これらのファイルを日時や種類で整理し、どの会話から来たかを探し、エージェントに結果をファイルとして保存させる方法を説明できます。',
-      organizations: '各共有スペースで使えるナレッジベースとエージェント、作成・参加・招待の方法をご案内します。'
     },
     settingsPages: {
       fallback: {
@@ -94,22 +93,10 @@ export default {
         q3: 'Which conversations use these memories?'
       },
       envvars: {
-        description: 'I can explain where these environment variables are used, and how personal values differ from workspace ones.',
+        description: 'I can explain where these environment variables are used, and how personal values differ from system ones.',
         q1: 'Which skills or agents use these environment variables?',
         q2: 'How do I fill in my own secrets safely?',
-        q3: 'What is the difference between workspace and personal variables?'
-      },
-      tenant: {
-        description: 'I can show this workspace’s name, quota and basic info, and what you can edit.',
-        q1: 'What is this workspace’s name and storage quota?',
-        q2: 'How do I change the workspace name or description?',
-        q3: 'What happens when storage is almost full?'
-      },
-      members: {
-        description: 'I can list members and roles, explain invites, and what each role can do.',
-        q1: 'Who is in this workspace, and what are their roles?',
-        q2: 'How do I invite a new member?',
-        q3: 'What can an admin do that a regular member cannot?'
+        q3: 'What is the difference between system and personal variables?'
       },
       chathistory: {
         description: 'I can tell you whether chat-history search is on, what it can find, and how to build the index.',
@@ -118,15 +105,15 @@ export default {
         q3: 'How do I index past conversations?'
       },
       memory: {
-        description: 'I can tell workspace memory apart from personal memory, and how to keep workspace conventions.',
-        q1: 'How is workspace memory different from my personal memory?',
+        description: 'I can tell system memory apart from personal memory, and how to keep team conventions.',
+        q1: 'How is system memory different from my personal memory?',
         q2: 'Which memory rules are enabled now?',
-        q3: 'How do I make agents remember this workspace’s conventions?'
+        q3: 'How do I make agents remember my team’s conventions?'
       },
       ollama: {
-        description: 'I can walk you through connecting local Ollama and adding its models to this workspace.',
+        description: 'I can walk you through connecting local Ollama and adding its models to this deployment.',
         q1: 'How do I connect a local Ollama instance?',
-        q2: 'How do I add its models to this workspace after connecting?',
+        q2: 'How do I add its models to this deployment after connecting?',
         q3: 'What should I check if Ollama will not connect?'
       },
       vectorstore: {
@@ -166,9 +153,9 @@ export default {
         q3: 'What should I review or back up before upgrading?'
       },
       'system-global': {
-        description: 'I can walk through this deployment’s global settings, users and workspaces, and security switches.',
+        description: 'I can walk through this deployment’s global settings, users, and security switches.',
         q1: 'Which global settings does this deployment have?',
-        q2: 'How do I manage users and workspaces on the platform?',
+        q2: 'How do I manage users on the platform?',
         q3: 'What do the security switches control?'
       },
       'system-global-access': {
@@ -182,12 +169,6 @@ export default {
         q1: 'Which users are on this platform?',
         q2: 'How do I disable a user or change their permissions?',
         q3: 'How is a system admin different from a regular user?'
-      },
-      'system-global-tenant': {
-        description: 'I can explain workspace policy, default quotas, and what a new workspace inherits.',
-        q1: 'What defaults apply when someone creates a workspace?',
-        q2: 'How do I limit how many workspaces one person can create?',
-        q3: 'What is the default storage quota for a workspace?'
       },
       'system-global-runtime': {
         description: 'I can explain how runtime, task and resource options affect background work.',
@@ -208,9 +189,9 @@ export default {
         q3: 'Which of these should I avoid changing in production?'
       },
       'model-catalog': {
-        description: 'I can browse the model catalog and explain how to add a vendor model to this workspace.',
+        description: 'I can browse the model catalog and explain how to add a vendor model to this deployment.',
         q1: 'Which vendors and models can I connect from the catalog?',
-        q2: 'How do I add a catalog model to this workspace?',
+        q2: 'How do I add a catalog model to this deployment?',
         q3: 'What is still missing before I can use a vendor?'
       },
       'runtime-queues': {
@@ -220,20 +201,20 @@ export default {
         q3: 'How do I see the jobs running in a queue?'
       },
       'platform-api-keys': {
-        description: 'I can tell platform keys from workspace keys, and how to create or revoke them.',
-        q1: 'What is the difference between a platform API key and a workspace key?',
-        q2: 'How do I create a key that can only access one workspace?',
+        description: 'I can tell platform keys from application keys, and how to create or revoke them.',
+        q1: 'What is the difference between a platform API key and an application key?',
+        q2: 'How do I create a key that can only access one knowledge base?',
         q3: 'How do I revoke a leaked key immediately?'
       },
       'system-audit-log': {
         description: 'I can filter audit events, find risky actions, and say how long logs are kept.',
         q1: 'What high-risk actions happened recently?',
-        q2: 'How do I filter audit records by person or workspace?',
+        q2: 'How do I filter audit records by user or action?',
         q3: 'How long are these logs kept?'
       },
       'integration-im': {
         description: 'I can walk you through connecting Feishu or WeCom, and what to check when the bot is silent.',
-        q1: 'How do I connect Feishu or WeCom to this workspace?',
+        q1: 'How do I connect Feishu or WeCom to this deployment?',
         q2: 'How do people use an agent from the IM chat?',
         q3: 'What should I check if the bot is not receiving messages?'
       },
@@ -358,7 +339,7 @@ export default {
     },
     access: {
       title: '権限レベル',
-      capped: 'ワークスペース管理者が許可していません',
+      capped: 'システム管理者が許可していません',
       page: {
         label: '現在のページの確認と入力',
         desc: '左側のページを読み取り、フォームに入力できます。ボタンのクリックや保存はしません。'
@@ -456,9 +437,6 @@ export default {
       artifactRecent: '最近生成されたファイルはどれですか？',
       artifactSources: 'これらのファイルはそれぞれどの会話から来ましたか？',
       artifactCreate: 'エージェントに結果をファイルとして保存させるには？',
-      organizationShared: 'これらの共有スペースには、それぞれどのナレッジベースとエージェントがありますか？',
-      organizationJoin: '既存の共有スペースに参加するには？',
-      organizationCreate: '共有スペースを作成してメンバーを招待するには？'
     }
   },
   automation: {
@@ -629,7 +607,7 @@ export default {
       durationMinutes: '{n} 分'
     },
     grants: {
-      intro: 'ここにある操作は以降の実行で再承認不要です。特定のリソースに限られ、エージェントやワークスペースでのロールが変わると無効になります。毎回承認が必要なツールは表示されません。',
+      intro: 'ここにある操作は以降の実行で再承認不要です。特定のリソースに限られ、エージェントやシステムでのロールが変わると無効になります。毎回承認が必要なツールは表示されません。',
       active: '承認済み',
       none: '継続承認はありません',
       lapsed: '設定が変わったため、現在は無効です',
@@ -720,22 +698,14 @@ export default {
       multiTurn: 'マルチターン会話'
     },
     tabs: {
-      sharedToMe: '共有された項目'
     },
     sections: {
       builtin: '組み込み',
       mine: '自分が作成',
-      tenantOthers: 'ワークスペース · 他のメンバー',
-      tenantReadonly: 'ワークスペース · 閲覧のみ',
-      sharedByMe: '自分が共有',
-      sharedEditable: '共有された項目 · 編集可能',
-      sharedReadonly: '共有された項目 · 閲覧のみ'
     },
     empty: {
       title: 'カスタムエージェントがありません',
       description: '右上のボタンをクリックして最初のエージェントを作成してください',
-      sharedTitle: '共有されたエージェントはありません',
-      sharedDescription: 'スペースに参加するか、他のユーザにエージェントの共有を依頼してください',
       favoritesTitle: 'お気に入りはありません',
       favoritesDescription: 'エージェントのカード右上にある星マークをクリックすると、お気に入りに追加できます',
       recentsTitle: 'まだ何もありません',
@@ -745,25 +715,9 @@ export default {
       title: 'エージェントの詳細',
       useInChat: 'チャットで使用'
     },
-    shareScope: {
-      title: '共有範囲',
-      desc: 'スペースのメンバーはこのエージェントを読み取り専用で利用し、現在の設定がそのまま適用されます。エージェントへの変更は共有先のスペースにも反映されます。スペースのメンバーがナレッジベースの内容を編集できるようにするには、ナレッジベースをスペースに共有してください。',
-      skillSecretsWarning: 'このエージェントはスキルを使用します。スペースのメンバーが利用すると、スキルはこのワークスペースのサンドボックスで、管理者が設定した環境変数（API キーなど）とともに実行され、メンバーはエージェントにその値を出力させることができます。これを許容できる場合にのみ共有してください。',
-      knowledgeBase: 'ナレッジベース',
-      chatModel: 'チャットモデル',
-      rerankModel: 'リランクモデル',
-      webSearch: 'Web検索',
-      mcp: 'MCPサービス',
-      kbAll: 'すべてのナレッジベース',
-      kbSelected: '{count}件を指定',
-      kbNone: '使用しない',
-      modelConfigured: '設定済み',
-      modelNotSet: '未設定',
-      enabled: 'オン',
-      disabled: 'オフ',
+    serviceScope: {
       mcpAll: 'すべてのサービス',
       mcpSelected: '{count}件を指定',
-      mcpNone: '使用しない'
     },
     delete: {
       confirmTitle: 'エージェントを削除',
@@ -794,7 +748,7 @@ export default {
       },
       postCreateHint: {
         title: '作成しました',
-        footer: '引き続き設定を調整し、共有と公開チャネルを設定してから「保存して閉じる」をクリックしてください。',
+        footer: "設定を続けるか、保存して閉じてください。",
         integrationDesc: '連携センターでIM、Web埋め込みなどの公開チャネルを設定できます'
       },
       basicInfo: '基本情報',
@@ -845,13 +799,12 @@ export default {
       selectKnowledgeBases: 'ナレッジベースを選択',
       selectKnowledgeBasesDesc: '紐付けるナレッジベースを選択してください（共同利用のものを含む）',
       myKnowledgeBases: '自分のナレッジベース',
-      sharedKnowledgeBases: '共同利用のナレッジベース',
       retrieveKBOnlyWhenMentioned: '指定された場合のみ検索',
       retrieveKBOnlyWhenMentionedDesc: 'オフ: 設定済みのナレッジベースを自動で検索します。オン: ユーザが{\'@\'}で指定した場合のみ検索します',
       rerankModel: 'リランクモデル',
       rerankModelDesc: 'ナレッジベースの検索結果を並べ替えて精度を高めます',
       rerankModelPlaceholder: 'リランクモデルを選択',
-      rerankModelOptionalHint: '現在の範囲にRAG型のナレッジベースがないため任意です。後からRAG型ナレッジベースを追加した場合は、ワークスペースのデフォルトリランクモデルが自動的に使用されます。明示的に設定することを推奨します。',
+      rerankModelOptionalHint: '現在の範囲にRAG型のナレッジベースがないため任意です。後からRAG型ナレッジベースを追加した場合は、システムのデフォルトリランクモデルが自動的に使用されます。明示的に設定することを推奨します。',
       maxIterations: '最大反復回数',
       maxIterationsLimit: '上限あり',
       maxIterationsUnlimited: '無制限',
@@ -888,14 +841,14 @@ export default {
       skillsConfig: 'スキル',
       skillsConfigDesc: '実行中のサンドボックスを選択してから、下でスキルを選択してください。そのサンドボックスにないスキルには「インストール」が表示され、インストール後にのみ選択できます。',
       hostSkillsConfigDesc: 'このコンピューターにインストール済みのスキルを選びます。未インストールのものは「インストール」と表示され、インストール後にのみ選択できます。',
-      hostSkillsSelectionDesc: 'ワークスペースのスキルが一覧されます。このコンピューターにインストール済みのものはすぐ使え、それ以外は先にインストールしてください。',
+      hostSkillsSelectionDesc: 'システムのスキルが一覧されます。このコンピューターにインストール済みのものはすぐ使え、それ以外は先にインストールしてください。',
       hostSelectSkillsDesc: 'このエージェントで使うスキルにチェックを入れてください。このコンピューターにないスキルは選択できません。先に「インストール」を押してください。',
       hostSkillsAllListHint: '「すべて」に含まれるのは、このコンピューターにインストール済みのスキルだけです。未インストールのものは、インストールするまで含まれません。',
       hostInstallToThisComputer: 'このコンピューターにインストール',
       hostUpgradeOnThisComputer: 'このコンピューター上のスキルをカタログのバージョンにアップグレード',
       hostSkillDisabled: 'このコンピューターでは無効',
       skillsSelection: 'スキル一覧',
-      skillsSelectionDesc: 'ワークスペースのスキルがすべて表示されます。インストール済みのものはすぐに使用でき、それ以外は先にインストールが必要です。',
+      skillsSelectionDesc: 'システムのスキルがすべて表示されます。インストール済みのものはすぐに使用でき、それ以外は先にインストールが必要です。',
       skillsAll: 'すべて',
       skillsSelected: '選択中',
       skillsNone: '無効',
@@ -904,7 +857,7 @@ export default {
       skillsAllListHint: '「すべて」に含まれるのは、このサンドボックスにインストール済みのスキルのみです。未インストールのスキルは、インストールするまで追加されません。',
       skillsGroupAvailable: '利用可能',
       skillsGroupUnavailable: '利用不可',
-      noSkillsAvailable: 'ワークスペースのカタログにスキルがまだありません。',
+      noSkillsAvailable: 'システムのカタログにスキルがまだありません。',
       skillsNeedSandbox: '先にサンドボックスを選択してください。',
       goSandboxSettings: 'サンドボックスを管理',
       goSkillSettings: 'スキルを管理',
@@ -919,7 +872,7 @@ export default {
       sandboxBackendDefault: '無効',
       sandboxBackendHint: 'サンドボックスを選択するまでスキルのスクリプトは実行されません。',
       sandboxBackendMissing: '設定が削除されました',
-      sandboxNoConfigs: 'このワークスペースにはサンドボックスがないため、スキルのスクリプトは実行されません。',
+      sandboxNoConfigs: 'このシステムにはサンドボックスがないため、スキルのスクリプトは実行されません。',
       skillsInfoTitle: 'スキルとサンドボックスの連携について',
       skillsInfoContent: 'スキルは知識モジュールで、そのスクリプトは選択したサンドボックスで実行されます。一覧にはそこにインストール済みのスキルが表示されます。セッションのサンドボックスが一度作成されると、以降の添付ファイル、生成物、破棄はすべて作成時の設定に固定されます。そのため、サンドボックスを変更しても影響するのは以降に新規作成されるセッションだけです。'
     },
@@ -927,11 +880,9 @@ export default {
       title: 'エージェントを選択',
       current: '現在',
       goToSettings: '設定',
-      sharedLabel: '共有',
       notReadyHint: '準備ができていません。設定が必要な項目: {items}',
       notReadyStatus: '設定が必要',
       configureAction: '設定を開く',
-      sharedNotReadyContact: '共有元スペースの管理者に設定の完了を依頼してください',
       capabilitiesSection: '機能',
       webSearchCapability: 'Web検索',
       imageUploadCapability: '画像アップロード',
@@ -946,11 +897,11 @@ export default {
     title: 'アシスタント',
     description: '{name}の入口、開き方、権限レベルを設定します。',
     introTitle: 'アシスタントはあなたに許可された操作しかできません',
-    introDescription: 'アシスタントはあなたとして操作するため、見られる範囲と変更できる範囲はワークスペースでのロールと同じです。権限レベルはそれをさらに絞るだけで、広げることはありません。',
+    introDescription: 'アシスタントはあなたとして操作するため、見られる範囲と変更できる範囲はシステムでのロールと同じです。権限レベルはそれをさらに絞るだけで、広げることはありません。',
     personalGroup: '個人設定',
     accessLabel: '権限レベル',
     accessDescription: 'アシスタントが変更する前に確認するかどうか。アシスタントの入力欄の下でもいつでも切り替えられます。',
-    accessCeilingHint: 'ワークスペース管理者が上限を「{level}」に設定しています。',
+    accessCeilingHint: 'システム管理者が上限を「{level}」に設定しています。',
     entryLabel: '入口',
     entryDescription: 'どれを選んでも、コマンドパレット（{shortcut}）からアシスタントを開けます。',
     entries: {
@@ -964,12 +915,12 @@ export default {
       docked: '右側に固定',
       floating: 'フローティング'
     },
-    workspaceGroup: 'ワークスペース',
+    systemGroup: 'システム',
     adminOnly: '管理者のみ変更できます',
     nameLabel: 'アシスタント名',
-    nameDescription: 'ワークスペースの全メンバーに表示される名前です。空欄なら既定の名前を使います。',
+    nameDescription: 'システムの全メンバーに表示される名前です。空欄なら既定の名前を使います。',
     ceilingLabel: '最高権限レベル',
-    ceilingDescription: 'メンバーが選べる最高レベルです。「読み取り専用」にすると、このワークスペースでアシスタントは何も変更しません。',
+    ceilingDescription: 'メンバーが選べる最高レベルです。「読み取り専用」にすると、このシステムでアシスタントは何も変更しません。',
     saved: '保存しました',
     saveFailed: '保存できませんでした：{message}'
   },
@@ -1355,7 +1306,6 @@ export default {
           create_tag: 'ナレッジベースのタグを作成',
           update_tag: 'ナレッジベースのタグを更新',
           delete_tag: 'ナレッジベースのタグを削除',
-          list_shared: '共有ナレッジベース一覧を取得'
         },
         faq: {
           batch_update: 'FAQ の状態とタグを一括更新',
@@ -1405,11 +1355,6 @@ export default {
           get_queues: 'タスクキューの稼働状況を取得',
           list_tasks: 'キューのタスクを取得'
         },
-        workspace: {
-          get: '現在のワークスペース情報を取得',
-          update: '現在のワークスペース情報を変更',
-          list_members: '現在のワークスペースのメンバーを取得'
-        },
         system: {
           get_info: 'バージョンとシステム情報を取得'
         },
@@ -1453,8 +1398,8 @@ export default {
           uninstall: 'スキルをアンインストール',
           set_enabled: 'スキルの有効状態を設定',
           list: '実行可能なスキル一覧を取得',
-          list_catalog: 'ワークスペースのスキル一覧を取得',
-          get_catalog: 'ワークスペースのスキルの詳細を取得',
+          list_catalog: 'システムのスキル一覧を取得',
+          get_catalog: 'システムのスキルの詳細を取得',
           install_catalog: 'カタログのスキルをサンドボックスにインストール'
         },
         automation: {
@@ -1714,7 +1659,7 @@ export default {
       historyRounds: 'コンテキストとして保持する直近の会話ラウンド数',
       retainRetrievalHistory: '過去のターンのナレッジベース検索結果を保持します。無効にすると、ターンごとに再検索します',
       rewrite: 'マルチターン会話でユーザの質問を自動的にリライトし、指示語や省略を補完します',
-      memoryEnabled: 'このエージェントが長期メモリを読み取り、追記できるようにします。無効にすると、このエージェントとの会話はメモリを読み取らず、新しいメモリも追加しません。ワークスペースまたは個人の設定が無効の場合、ここで有効にしても反映されません',
+      memoryEnabled: 'このエージェントが長期メモリを読み取り、追記できるようにします。無効にすると、このエージェントとの会話はメモリを読み取らず、新しいメモリも追加しません。システムまたは個人の設定が無効の場合、ここで有効にしても反映されません',
       queryUnderstandModel: 'クエリ理解（リライトとインテント判定）に使用するモデル。空欄の場合はメインのチャットモデルを使用します。',
       rewriteSystemPrompt: '質問リライト用のシステムプロンプト（空欄でデフォルト）',
       rewriteUserPrompt: '質問リライト用のユーザプロンプトテンプレート（空欄でデフォルト）',

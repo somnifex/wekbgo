@@ -122,7 +122,7 @@ func (s *wikiIngestService) resolvePlannedFolders(
 		key := strings.Join(clean, "/")
 		fid, ok := pathCache[key]
 		if !ok {
-			resolved, _, err := s.wikiService.FindOrCreateFolderPath(ctx, kb.ID, kb.TenantID, clean)
+			resolved, _, err := s.wikiService.FindOrCreateFolderPath(ctx, kb.ID, clean)
 			if err != nil {
 				logger.Warnf(ctx, "wiki ingest: resolve folder %q failed: %v", key, err)
 				pathCache[key] = "" // negative-cache so we don't retry per slug

@@ -1,7 +1,7 @@
 import type { KnowledgeFolderNode, KnowledgeFolderTree } from '../api/knowledge-base';
 import type { MentionItem } from '../types/mention';
 
-export interface BrowserKnowledgeBase { id: string; name: string; orgName?: string }
+export interface BrowserKnowledgeBase { id: string; name: string }
 
 /**
  * Keep the directory browser anchored to the trigger without drifting when its
@@ -82,7 +82,7 @@ export function adaptFilePage(response: unknown, kb: BrowserKnowledgeBase) {
       typeof file.folder_path !== 'string' || typeof (file.title || file.file_name) !== 'string') throw new Error('Invalid file');
     return {
       id: file.id, name: file.title || file.file_name, type: 'file', kbId: kb.id, kbName: kb.name,
-      orgName: kb.orgName, folderPath: file.folder_path, fileName: typeof file.file_name === 'string' ? file.file_name : '',
+      folderPath: file.folder_path, fileName: typeof file.file_name === 'string' ? file.file_name : '',
       fileType: file.file_type || '',
       sourceType: file.type || '', parseStatus: file.parse_status || '',
     };

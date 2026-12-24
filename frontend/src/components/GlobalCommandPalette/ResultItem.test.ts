@@ -12,11 +12,10 @@ test('result titles and descriptions render untrusted names as text', async () =
     template: descriptor.template!.content,
     data: () => ({
       index: 0, selected: false, iconName: '', badge: '', badgeVariant: '', score: null, shortcut: null,
-      title: '<img src=x onerror=alert(1)>', subtitle: '<svg onload=alert(1)>workspace</svg>',
+      title: '<img src=x onerror=alert(1)>', subtitle: '<svg onload=alert(1)>example</svg>',
     }),
     methods: { onHover() {} },
   })
-  app.component('TIcon', { template: '<span />' })
   const html = await renderToString(app)
   assert.ok(!html.includes('<img'))
   assert.ok(!html.includes('<svg'))

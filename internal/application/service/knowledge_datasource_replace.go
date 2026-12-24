@@ -25,13 +25,13 @@ type knowledgeReplacement struct {
 	keepFile  bool // a failed commit/read may still have published the new path
 }
 
-func (s *knowledgeService) checkKnowledgeForCreation(ctx context.Context, tenantID uint64, kbID string,
+func (s *knowledgeService) checkKnowledgeForCreation(ctx context.Context, kbID string,
 	replacement *knowledgeReplacement, params *types.KnowledgeCheckParams,
 ) (bool, *types.Knowledge, error) {
 	if replacement != nil {
 		params.ExcludeKnowledgeID = replacement.previous.ID
 	}
-	return s.repo.CheckKnowledgeExists(ctx, tenantID, kbID, params)
+	return s.repo.CheckKnowledgeExists(ctx, kbID, params)
 }
 
 func (s *knowledgeService) persistKnowledgeForCreation(ctx context.Context, knowledge *types.Knowledge,
@@ -51,11 +51,11 @@ func (s *knowledgeService) persistKnowledgeForCreation(ctx context.Context, know
 		// A commit can succeed while its acknowledgement is lost. Only discard
 		// the staged file when a read confirms the previous row is still live.
 		cleanupCtx := context.WithoutCancel(ctx)
-		old, oldErr := s.repo.GetKnowledgeByID(cleanupCtx, replacement.previous.TenantID, replacement.previous.ID)
+		old, oldErr := s.repo.GetKnowledgeByID(cleanupCtx, replacement.previous.ID)
 		if oldErr == nil && old != nil {
 			return err
 		}
-		current, readErr := s.repo.GetKnowledgeByID(cleanupCtx, knowledge.TenantID, knowledge.ID)
+		current, readErr := s.repo.GetKnowledgeByID(cleanupCtx, knowledge.ID)
 		if readErr != nil || current == nil {
 			replacement.keepFile = true
 			return err
@@ -86,7 +86,7 @@ func (s *knowledgeService) ReplaceKnowledgeFromDataSource(ctx context.Context, k
 		stored["datasource_id"] != metadata["datasource_id"] || stored["external_id"] != metadata["external_id"] {
 		return nil, fmt.Errorf("datasource knowledge identity changed")
 	}
-	if err := s.validateKnowledgeTagIDs(plan.ctx, previous.TenantID, previous.KnowledgeBaseID, tagIDs); err != nil {
+	if err := s.validateKnowledgeTagIDs(plan.ctx, previous.KnowledgeBaseID, tagIDs); err != nil {
 		return nil, err
 	}
 	replacement := &knowledgeReplacement{previous: previous, metadata: metadata, tagIDs: tagIDs}
@@ -122,7 +122,7 @@ func (s *knowledgeService) ReplaceKnowledgeFromDataSource(ctx context.Context, k
 	if cleanupErr := s.executeKnowledgeDelete(plan, true); cleanupErr != nil {
 		logger.Warnf(plan.ctx, "Replacement committed; failed to clean retired knowledge %s: %v",
 			knowledgeID, cleanupErr)
-	} else if cleanupErr := s.repo.HardDeleteKnowledge(plan.ctx, previous.TenantID, knowledgeID); cleanupErr != nil {
+	} else if cleanupErr := s.repo.HardDeleteKnowledge(plan.ctx, knowledgeID); cleanupErr != nil {
 		logger.Warnf(plan.ctx, "Replacement committed; failed to remove retired knowledge %s: %v",
 			knowledgeID, cleanupErr)
 	}
@@ -135,18 +135,8 @@ func (s *knowledgeService) attachCreationTags(ctx context.Context, knowledge *ty
 	tagIDs []string, replacement *knowledgeReplacement,
 ) error {
 	if replacement == nil {
-		return s.setAndAttachKnowledgeTags(ctx, knowledge.TenantID, knowledge.KnowledgeBaseID, knowledge, tagIDs)
+		return s.setAndAttachKnowledgeTags(ctx, knowledge.KnowledgeBaseID, knowledge, tagIDs)
 	}
 	s.attachTagsToKnowledge(ctx, knowledge)
 	return nil
-}
-
-// Retirement used to free this storage before creation checked quota. Preserve
-// that allowance without changing the shared tenant snapshot before commit.
-func knowledgeCreationStorageUsed(tenant *types.Tenant, replacement *knowledgeReplacement) int64 {
-	used := tenant.StorageUsed
-	if replacement != nil {
-		used -= replacement.previous.StorageSize
-	}
-	return used
 }

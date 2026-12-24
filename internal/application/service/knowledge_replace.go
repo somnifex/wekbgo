@@ -130,7 +130,7 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	newPath, err := fileSvc.SaveFile(ctx, file, existing.TenantID, existing.ID)
+	newPath, err := fileSvc.SaveFile(ctx, file, existing.ID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to save replacement file for knowledge %s: %v", existing.ID, err)
 		return nil, err
@@ -168,10 +168,10 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 		"updated_at":    time.Now(),
 	}
 	if err := s.repo.UpdateKnowledgeColumns(ctx, existing.ID, sourceColumns); err != nil {
-		current, readErr := s.repo.GetKnowledgeByID(cleanupCtx, existing.TenantID, existing.ID)
+		current, readErr := s.repo.GetKnowledgeByID(cleanupCtx, existing.ID)
 		if readErr != nil || current == nil || current.FilePath != newPath {
 			logger.Errorf(ctx, "Failed to point knowledge %s at its replacement file: %v", existing.ID, err)
-			s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
+			s.discardReplacementFile(cleanupCtx, fileSvc, existing.ID, newPath)
 			return nil, err
 		}
 		logger.Warnf(ctx, "Source update for knowledge %s reported an error after committing; continuing reparse: %v",
@@ -197,7 +197,7 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 		}); rerr != nil {
 			logger.Errorf(ctx, "Failed to restore the source of knowledge %s: %v", existing.ID, rerr)
 		}
-		s.discardReplacementFile(cleanupCtx, fileSvc, existing.TenantID, existing.ID, newPath)
+		s.discardReplacementFile(cleanupCtx, fileSvc, existing.ID, newPath)
 		return nil, err
 	}
 
@@ -210,7 +210,7 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 				existing.FilePath, existing.ID, err)
 		}
 	}
-	recordKBActivity(ctx, s.audit, existing.TenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
+	recordKBActivity(ctx, s.audit, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
 		"knowledge", existing.ID, types.AuditOutcomeAccepted, map[string]any{
 			"title": title, "source_type": "file", "file_type": fileType,
 			"processing_status": "pending", "trigger": kbActivityTrigger(ctx),
@@ -228,9 +228,9 @@ func knowledgeCustomNameRelocates(customFileName string) bool {
 // worse than an orphaned blob, so the file is kept whenever the row still
 // (or possibly) references it.
 func (s *knowledgeService) discardReplacementFile(ctx context.Context, fileSvc interfaces.FileService,
-	tenantID uint64, knowledgeID, filePath string,
+	knowledgeID, filePath string,
 ) {
-	current, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+	current, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
 	if err != nil || (current != nil && current.FilePath == filePath) {
 		logger.Warnf(ctx, "Keeping replacement file %s: knowledge %s may still reference it (lookup error: %v)",
 			filePath, knowledgeID, err)

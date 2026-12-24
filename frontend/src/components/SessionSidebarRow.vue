@@ -15,7 +15,7 @@
         :maxlength="SESSION_TITLE_MAX_LENGTH" @keydown.esc.prevent="cancelTitleEdit" @blur="submitTitleEdit" />
     </form>
     <span v-else class="submenu_title" :class="batchMode ? 'submenu_title--batch' : ''" :title="item.title">
-      <t-icon v-if="item.is_pinned" name="pin" class="submenu_pin_icon" />
+      <AppIcon v-if="item.is_pinned" name="pin" class="submenu_pin_icon" />
       <span ref="titleTextRef" class="submenu_title-text">{{ item.title }}</span>
       <span v-if="apiOwnerTag" class="session-owner-tag" :class="`session-owner-tag--${apiOwnerTag.kind}`"
         :title="apiOwnerTag.full">{{ apiOwnerTag.label }}</span>
@@ -31,13 +31,13 @@
         <span class="session-unread-indicator__dot" aria-hidden="true" />
       </span>
       <span v-else-if="item.parent_session_id" class="session-row-badge session-fork-indicator" role="img" aria-label="由其他会话分叉而来">
-        <t-icon name="git-branch" class="submenu_fork_icon" />
+        <AppIcon name="git-branch" class="submenu_fork_icon" />
       </span>
       <t-popup v-if="!batchMode" v-model:visible="menuOpen" :overlay-class-name="menuOverlayClass" trigger="click" destroy-on-close
         placement="bottom-right" @visible-change="onMenuVisibleChange">
         <button ref="menuTrigger" type="button" class="menu-more-wrap" :aria-label="t('chatHeader.moreActions')" aria-haspopup="menu" :aria-expanded="menuOpen"
           @keydown.esc="dismissMenu" @click.stop>
-          <t-icon name="ellipsis" class="menu-more" />
+          <AppIcon name="ellipsis" class="menu-more" />
         </button>
         <template #content>
           <div class="card-menu" @click.stop @keydown.esc="dismissMenu">
@@ -132,14 +132,14 @@ const menuOverlayClass = computed(() => (
 ))
 
 /**
- * API/渠道会话的 owner 是合成主体（api_external_user:<tenant>:<EMP_ID> /
- * api_tenant_key:<tenant>:<keyID>），不是真实账号。为方便管理员稽核"这条是谁的"，
+ * API/渠道会话的 owner 是合成主体（api_external_user:<EMP_ID> /
+ * api_key:<keyID>），不是真实账号。为方便管理员稽核"这条是谁的"，
  * 在标题旁渲染一个小徽标：外部员工会话取 sub（可读标识），平台 key 会话标 generic。
  * 普通账号会话（user_id 为空或为真实用户 UUID）不显示。
  */
 interface ApiOwnerTag { kind: 'user' | 'key'; label: string; full: string }
 const API_EXTERNAL_USER_PREFIX = 'api_external_user:'
-const API_TENANT_KEY_PREFIX = 'api_tenant_key:'
+const API_SESSION_KEY_PREFIX = 'api_key:'
 
 const apiOwnerTag = computed<ApiOwnerTag | null>(() => {
   const uid = props.item.user_id || ''
@@ -149,7 +149,7 @@ const apiOwnerTag = computed<ApiOwnerTag | null>(() => {
     const label = segments.length ? segments[segments.length - 1] : tail
     return label ? { kind: 'user', label, full: uid } : null
   }
-  if (uid.startsWith(API_TENANT_KEY_PREFIX)) {
+  if (uid.startsWith(API_SESSION_KEY_PREFIX)) {
     return { kind: 'key', label: 'API', full: uid }
   }
   return null
@@ -391,7 +391,6 @@ const confirmDangerAction = (): void => {
   }
 }
 
-// 合成 owner（api_external_user / api_tenant_key）会话的"提问人"徽标。
 // 父级 .submenu_title 是 flex，故必须 flex:0 0 auto，标题省略号只压缩标题文本。
 .session-owner-tag {
   flex: 0 0 auto;

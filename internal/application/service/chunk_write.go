@@ -8,15 +8,11 @@ import (
 )
 
 func (s *chunkService) writableChunk(ctx context.Context, id string) (*types.Chunk, error) {
-	tenant, err := writeExecutionTenant(ctx)
+	chunk, err := s.chunkRepository.GetChunkByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	chunk, err := s.chunkRepository.GetChunkByID(ctx, tenant, id)
-	if err != nil {
-		return nil, err
-	}
-	if chunk == nil || chunk.ID != id || chunk.TenantID != tenant {
+	if chunk == nil || chunk.ID != id {
 		return nil, apperrors.NewNotFoundError("chunk not found")
 	}
 	knowledge, _, err := loadKnowledgeWrite(ctx, s.knowledgeRepo, s.kbRepository, chunk.KnowledgeID)
@@ -31,7 +27,7 @@ func (s *chunkService) writableChunk(ctx context.Context, id string) (*types.Chu
 }
 
 func sameChunkDocument(a, b *types.Chunk) bool {
-	return a != nil && b != nil && a.TenantID == b.TenantID &&
+	return a != nil && b != nil &&
 		a.KnowledgeBaseID == b.KnowledgeBaseID && a.KnowledgeID == b.KnowledgeID
 }
 
@@ -59,7 +55,7 @@ func (s *chunkService) validateChunkWrites(ctx context.Context, chunks []*types.
 		for _, chunk := range chunks {
 			chunkIDs = append(chunkIDs, chunk.ID)
 		}
-		stored, err := s.chunkRepository.ListChunksByID(ctx, knowledge[0].TenantID, chunkIDs)
+		stored, err := s.chunkRepository.ListChunksByID(ctx, chunkIDs)
 		if err != nil {
 			return err
 		}
@@ -71,7 +67,7 @@ func (s *chunkService) validateChunkWrites(ctx context.Context, chunks []*types.
 	}
 	for _, chunk := range chunks {
 		parent := parents[chunk.KnowledgeID]
-		if parent == nil || parent.TenantID != chunk.TenantID || parent.KnowledgeBaseID != chunk.KnowledgeBaseID {
+		if parent == nil || parent.KnowledgeBaseID != chunk.KnowledgeBaseID {
 			return apperrors.NewForbiddenError("chunk does not belong to its knowledge document")
 		}
 		if !create {
@@ -89,11 +85,7 @@ func (s *chunkService) writableChunkIDs(ctx context.Context, ids []string) ([]st
 	if err != nil || len(ids) == 0 {
 		return ids, err
 	}
-	tenant, err := writeExecutionTenant(ctx)
-	if err != nil {
-		return nil, err
-	}
-	chunks, err := s.chunkRepository.ListChunksByID(ctx, tenant, ids)
+	chunks, err := s.chunkRepository.ListChunksByID(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +111,7 @@ func (s *chunkService) writableChunkIDs(ctx context.Context, ids []string) ([]st
 func (s *chunkService) validateDocumentChunkRelations(ctx context.Context, chunk *types.Chunk) error {
 	parents := []*types.Chunk{chunk}
 	if chunk.ParentChunkID != "" {
-		parent, err := s.chunkRepository.GetChunkByID(ctx, chunk.TenantID, chunk.ParentChunkID)
+		parent, err := s.chunkRepository.GetChunkByID(ctx, chunk.ParentChunkID)
 		if err != nil {
 			return err
 		}
@@ -129,7 +121,7 @@ func (s *chunkService) validateDocumentChunkRelations(ctx context.Context, chunk
 		parents = append(parents, parent)
 	}
 	for _, parent := range parents {
-		children, err := s.chunkRepository.ListChunkByParentID(ctx, chunk.TenantID, parent.ID)
+		children, err := s.chunkRepository.ListChunkByParentID(ctx, parent.ID)
 		if err != nil {
 			return err
 		}

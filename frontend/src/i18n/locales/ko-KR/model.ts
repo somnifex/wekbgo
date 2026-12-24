@@ -42,13 +42,13 @@ export default {
   },
   modelCatalog: {
     title: '모델 카탈로그',
-    description: '모델 카탈로그는 모델 추가 시 선택할 수 있는 모델 목록과 컨텍스트 창, 추론 지원 여부 같은 기본값을 정의합니다. 여기서 변경하면 모든 워크스페이스에 즉시 적용됩니다.',
+    description: '모델 카탈로그는 모델 추가 시 선택할 수 있는 모델 목록과 컨텍스트 창, 추론 지원 여부 같은 기본값을 정의합니다. 여기서 변경하면 모든 사용자에 즉시 적용됩니다.',
     howItWorks: '설정 적용 순서',
     layers: {
       builtin: '내장 카탈로그: 릴리스에 포함된 기본 모델 목록.',
       deployment: '배포 파일: 서버의 models.json으로, 내장 카탈로그를 덮어씁니다.',
       console: '관리자 변경: 이 페이지에서 한 변경으로, 위 두 가지보다 우선합니다.',
-      explicit: '워크스페이스에서 모델 설정에 입력한 값이 항상 우선하며, 저장된 모델은 다시 쓰이지 않습니다.'
+      explicit: '시스템에서 모델 설정에 입력한 값이 항상 우선하며, 저장된 모델은 다시 쓰이지 않습니다.'
     },
     add: '모델 추가',
     more: '더보기',
@@ -101,7 +101,7 @@ export default {
     noLevels: '없음',
     sourceLink: '공급자 문서',
     customHint: '관리자가 이 페이지에서 추가한 모델이며, 모든 값은 여기서 설정한 것입니다.',
-    fieldsHint: '워크스페이스에서 모델 설정에 입력한 값이 계속 우선합니다. 입력란을 비우면 기본값으로 돌아갑니다.',
+    fieldsHint: '시스템에서 모델 설정에 입력한 값이 계속 우선합니다. 입력란을 비우면 기본값으로 돌아갑니다.',
     context: '컨텍스트 창',
     contextDesc: '모델이 한 번에 처리할 수 있는 최대 토큰 수.',
     output: '최대 출력',
@@ -160,7 +160,7 @@ export default {
     historyVersion: '버전 {version}',
     historyCurrent: '현재',
     historyRestore: '복원',
-    historyRestoreConfirm: '버전 {version}의 설정으로 복원하고 모든 워크스페이스에 즉시 적용할까요?',
+    historyRestoreConfirm: '버전 {version}의 설정으로 복원하고 모든 사용자에 즉시 적용할까요?',
     historyEmpty: '이전 버전이 없습니다',
     historyModels: '모델 {count}개 변경',
     historyNoOverrides: '관리자 변경 없음'
@@ -173,7 +173,6 @@ export default {
   },
   vectorStoreBadge: {
     systemDefault: '시스템 기본값',
-    sharedFromOrg: '다른 조직에서 공유됨',
     unknownStore: '알 수 없는 스토어',
     unavailable: '사용 불가'
   },
@@ -267,8 +266,8 @@ export default {
     },
     builtinModels: {
       title: '기본 제공 모델',
-      description: '기본 제공 모델은 모든 워크스페이스에게 표시됩니다. 민감한 정보는 숨겨지며, 편집하거나 삭제할 수 없습니다.',
-      descriptionAdmin: '기본 제공 모델은 모든 워크스페이스에게 표시됩니다. 시스템 관리자는 구성과 자격 증명을 편집할 수 있으며, 삭제는 배포 구성에서 관리됩니다.',
+      description: '기본 제공 모델은 모든 사용자에게 표시됩니다. 민감한 정보는 숨겨지며, 편집하거나 삭제할 수 없습니다.',
+      descriptionAdmin: '기본 제공 모델은 모든 사용자에게 표시됩니다. 시스템 관리자는 구성과 자격 증명을 편집할 수 있으며, 삭제는 배포 구성에서 관리됩니다.',
       viewGuide: '기본 제공 모델 관리 가이드 보기'
     },
     toasts: {
@@ -312,7 +311,7 @@ export default {
     },
     chat: {
       title: '대화 모델',
-      desc: '대화용 대규모 언어 모델 설정',
+      desc: '대규모 언어 모델 설정',
       empty: '대화 모델 없음'
     },
     source: {
@@ -454,12 +453,12 @@ export default {
       embeddingImageInputDesc: '모델이 이미지를 텍스트와 같은 벡터 공간에 임베딩할 수 있는지 여부. 카탈로그 모델은 자동으로 인식되며, 사용자 정의 모델은 직접 선언합니다',
       contextWindowLabel: '컨텍스트 창',
       contextWindowPlaceholder: '기본값 {value}',
-      contextWindowDesc: '모델이 한 요청에 수용할 수 있는 토큰 수입니다. 에이전트 대화 압축이 이 한도를 사용합니다. 비워 두면 기본값 200000(200K)을 사용합니다. 공급자 문서의 실제 값을 입력하세요. 더 크게 설정하면 압축이 발생하지 않고 요청이 거부될 수 있습니다.',
+      contextWindowDesc: '요청당 토큰 한도입니다. 기본값은 200000입니다.',
       contextWindowDefaultHint: '설정되지 않음, 기본값 {value} 사용',
       contextWindowTokens: '{count} 토큰',
       maxConcurrencyLabel: '백그라운드 동시 실행 상한',
       maxConcurrencyPlaceholder: '0이면 전역 기본값 사용',
-      maxConcurrencyDesc: '문서 인덱싱/보강 등 백그라운드 작업이 이 모델을 호출하는 동시 실행 수를 제한합니다(모델별로 모든 복제본이 공유). 0 또는 비워 두면 전역 기본값을 사용하며, 대화형 채팅에는 영향을 주지 않습니다.',
+      maxConcurrencyDesc: '모든 복제본이 이 모델의 백그라운드 동시 호출 한도를 공유합니다. 0 또는 빈 값은 기본값을 사용합니다.',
       dimensionHint: '모델이 선택되었습니다. "차원 감지" 버튼을 클릭하여 벡터 차원을 자동으로 가져옵니다',
       loadModelListFailed: '모델 목록 로드 실패',
       listRefreshed: '목록이 새로고침되었습니다',
@@ -500,7 +499,7 @@ export default {
         remoteAsr: '예: whisper-1'
       },
       description: {
-        chat: '대화용 대규모 언어 모델 설정',
+        chat: '대규모 언어 모델 설정',
         embedding: '텍스트 벡터화용 임베딩 모델 설정',
         rerank: '결과 재정렬용 모델 설정',
         vllm: '시각 이해 및 멀티모달용 비전 언어 모델 설정',

@@ -3,8 +3,8 @@ package router
 import (
 	"net/http"
 
-	"github.com/somnifex/wekbgo/internal/handler"
 	"github.com/gin-gonic/gin"
+	"github.com/somnifex/wekbgo/internal/handler"
 )
 
 // RegisterGraphSearchRoutes is a read-only KB content route, even though the
@@ -14,5 +14,5 @@ func RegisterGraphSearchRoutes(r *gin.RouterGroup, h *handler.GraphSearchHandler
 		return
 	}
 	g.apiKeyRoute(r, http.MethodPost, "/knowledge-bases/:id/graph-search",
-		apiKeyRetrieve(apiKeyFullAccess()), g.Viewer(), g.KBAccessRead("id"), h.Search)
+		apiKeyRetrieve(apiKeyPolicy()), g.KBAccessRead("id"), h.Search)
 }

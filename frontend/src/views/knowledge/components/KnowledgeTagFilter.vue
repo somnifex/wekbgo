@@ -67,7 +67,7 @@ const manage = () => {
           <t-input v-model.trim="search" size="small"
             :placeholder="$t('knowledgeBase.tagSearchPlaceholder')" clearable>
             <template #prefix-icon>
-              <t-icon name="search" size="14px" />
+              <AppIcon name="search" size="14px" />
             </template>
           </t-input>
         </div>
@@ -101,7 +101,7 @@ const manage = () => {
             <div v-if="hasMore" class="tag-load-more">
               <t-button variant="text" size="small" :loading="loadingMore"
                 @click.stop="emit('load-more')">
-                {{ $t('tenant.loadMore') }}
+                {{ $t('common.loadMore') }}
               </t-button>
             </div>
           </template>
@@ -121,7 +121,7 @@ const manage = () => {
         @mouseenter="hovered = true"
         @mouseleave="hovered = false">
         <span class="doc-tag-filter-trigger__prefix" aria-hidden="true">
-          <t-icon name="discount" size="16px" />
+          <AppIcon name="discount" size="16px" />
         </span>
         <span class="doc-tag-filter-trigger__label">{{ label }}</span>
         <span class="doc-tag-filter-trigger__suffix">
@@ -132,9 +132,9 @@ const manage = () => {
             @click.stop="clear"
             @mousedown.stop
           >
-            <t-icon name="close-circle-filled" class="t-input__suffix-clear" />
+            <AppIcon name="close-circle-filled" class="t-input__suffix-clear" />
           </span>
-          <t-icon
+          <AppIcon
             v-else
             name="chevron-down"
             size="16px"

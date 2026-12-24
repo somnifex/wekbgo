@@ -18,15 +18,13 @@ func TestStorageBackendPathRoundTrip(t *testing.T) {
 
 func TestSharesStorageBackendWithUsesConcreteInstance(t *testing.T) {
 	aID, bID := "cos-a", "cos-b"
-	a := &KnowledgeBase{TenantID: 7, StorageBackendID: &aID, StorageProviderConfig: &StorageProviderConfig{Provider: "cos"}}
-	b := &KnowledgeBase{TenantID: 7, StorageBackendID: &bID, StorageProviderConfig: &StorageProviderConfig{Provider: "cos"}}
+	a := &KnowledgeBase{StorageBackendID: &aID, StorageProviderConfig: &StorageProviderConfig{Provider: "cos"}}
+	b := &KnowledgeBase{StorageBackendID: &bID, StorageProviderConfig: &StorageProviderConfig{Provider: "cos"}}
 	assert.False(t, a.SharesStorageBackendWith(b))
 
 	b.StorageBackendID = &aID
 	assert.True(t, a.SharesStorageBackendWith(b))
-	b.TenantID = 8
-	assert.False(t, a.SharesStorageBackendWith(b))
-	b.TenantID = 7
+
 	a.StorageBackendID, b.StorageBackendID = nil, nil
 	assert.False(t, a.SharesStorageBackendWith(b))
 }
@@ -47,9 +45,9 @@ func TestStorageBackendFromEnvironment(t *testing.T) {
 	t.Setenv("S3_SECRET_KEY", "secret")
 	t.Setenv("S3_BUCKET_NAME", "bucket")
 
-	backend := StorageBackendFromEnvironment(42)
+	backend := StorageBackendFromEnvironment()
 	require.NotNil(t, backend)
-	assert.Equal(t, uint64(42), backend.TenantID)
+
 	assert.Equal(t, "s3", backend.Provider)
 	assert.Equal(t, StorageBackendSourceEnv, backend.Source)
 	assert.Equal(t, "bucket", backend.Config.BucketName)
@@ -57,7 +55,7 @@ func TestStorageBackendFromEnvironment(t *testing.T) {
 
 func TestStorageBackendRejectsTraversingPathPrefix(t *testing.T) {
 	backend := &StorageBackend{
-		TenantID: 1, Name: "unsafe", Provider: "local",
+		Name: "unsafe", Provider: "local",
 		Config: StorageBackendConfig{PathPrefix: "../outside"},
 	}
 	require.Error(t, backend.Validate())

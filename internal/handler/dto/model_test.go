@@ -46,28 +46,28 @@ func TestModelResponse_OmitsSecrets(t *testing.T) {
 	assert.Contains(t, s, `"display_name":"Support QA"`)
 }
 
-func TestModelResponse_BuiltinStripsTenantConfig(t *testing.T) {
+func TestModelResponse_BuiltinStripsPrivateConfig(t *testing.T) {
 	m := &types.Model{
 		ID:        "builtin-1",
 		IsBuiltin: true,
 		Parameters: types.ModelParameters{
-			BaseURL:        "https://tenant-private.example.com",
+			BaseURL:        "https://internal.example.com",
 			APIKey:         "should-not-leak",
 			SupportsVision: true,
 			ExtraConfig:    map[string]string{"region": "cn-hangzhou"},
 		},
 	}
-	resp := NewModelResponse(adminContext(), m)
+	resp := NewModelResponse(viewerContext(), m)
 	assert.Empty(t, resp.Parameters.BaseURL,
-		"builtin must not leak per-tenant base URL")
+		"builtin must not leak private base URL")
 	assert.Nil(t, resp.Parameters.ExtraConfig,
-		"builtin must not leak per-tenant extra_config")
+		"builtin must not leak private extra_config")
 	assert.True(t, resp.Parameters.SupportsVision,
-		"capability metadata must survive (not per-tenant)")
+		"capability metadata must survive")
 
 	body, _ := json.Marshal(resp)
 	assert.False(t, strings.Contains(string(body), "should-not-leak"))
-	assert.False(t, strings.Contains(string(body), "tenant-private.example.com"))
+	assert.False(t, strings.Contains(string(body), "internal.example.com"))
 }
 
 func TestModelResponse_SystemAdminCanManageBuiltinConfig(t *testing.T) {
@@ -101,7 +101,7 @@ func TestModelResponse_ViewerStripsIntegrationDetail(t *testing.T) {
 	m := &types.Model{
 		ID: "m-2",
 		Parameters: types.ModelParameters{
-			BaseURL:       "https://tenant-private.example.com",
+			BaseURL:       "https://internal.example.com",
 			CustomHeaders: map[string]string{"Authorization": "Bearer secret"},
 			ExtraConfig:   map[string]string{"region": "cn-hangzhou"},
 		},
@@ -315,12 +315,12 @@ func TestNewModelResponseStripsSpecFromNonAdmins(t *testing.T) {
 		},
 	}
 
-	admin := context.WithValue(context.Background(), types.TenantRoleContextKey, types.TenantRoleAdmin)
+	admin := context.WithValue(context.Background(), types.SystemAdminContextKey, true)
 	if got := NewModelResponse(admin, model).Parameters.Spec; got == nil {
 		t.Fatalf("an admin configures this; it must still be returned")
 	}
 
-	viewer := context.WithValue(context.Background(), types.TenantRoleContextKey, types.TenantRoleViewer)
+	viewer := context.WithValue(context.Background(), types.SystemAdminContextKey, false)
 	params := NewModelResponse(viewer, model).Parameters
 	if params.Spec != nil {
 		t.Errorf("viewer should not see the protocol override, got %+v", params.Spec)
@@ -345,7 +345,7 @@ func TestNewModelResponseReportsEmbeddingInputModalities(t *testing.T) {
 			Parameters: types.ModelParameters{Provider: provider, Spec: spec},
 		}
 	}
-	viewer := context.WithValue(context.Background(), types.TenantRoleContextKey, types.TenantRoleViewer)
+	viewer := context.WithValue(context.Background(), types.SystemAdminContextKey, false)
 	cases := []struct {
 		name  string
 		model *types.Model

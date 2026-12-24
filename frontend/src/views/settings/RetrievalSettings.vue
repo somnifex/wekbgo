@@ -1,157 +1,165 @@
 <template>
-  <div class="retrieval-settings">
+  <div v-if="authStore.isSystemAdmin && !viewInvalidated" class="retrieval-settings">
     <h2 class="settings-title">{{ t('retrievalSettings.title') }}</h2>
-    <div class="settings-tabs" role="tablist" :aria-label="t('retrievalSettings.title')">
-      <button v-for="(tab, index) in tabs" :id="`retrieval-tab-${tab.key}`" :key="tab.key"
-        type="button" class="settings-tab" :class="{ 'is-active': activeTab === tab.key }"
-        role="tab" :aria-selected="activeTab === tab.key" :aria-controls="`retrieval-panel-${tab.key}`"
-        :tabindex="activeTab === tab.key ? 0 : -1" @click="activeTab = tab.key"
-        @keydown.right.prevent="moveTab(index, 1, $event)" @keydown.left.prevent="moveTab(index, -1, $event)">
-        {{ tab.label }}
-      </button>
+    <div v-if="loadError" role="alert">
+      <p>{{ t('commandPalette.errors.retrieval') }}</p>
+      <t-button variant="outline" @click="loadConfig">{{ t('common.retry') }}</t-button>
     </div>
-    <div v-show="activeTab === 'recall'" id="retrieval-panel-recall" role="tabpanel" aria-labelledby="retrieval-tab-recall">
-      <div class="settings-group">
-        <!-- Embedding Top K -->
-        <div class="setting-item">
-          <div class="setting-label-row">
-            <span>{{ t('retrievalSettings.embeddingTopKLabel') }}</span>
-            <span class="value-display">{{ localConfig.embedding_top_k }}</span>
-          </div>
-          <t-slider
-            v-model="localConfig.embedding_top_k"
-            :min="1"
-            :max="100"
-            :step="1"
-            :disabled="!canEdit"
-            @change="handleParamChange"
-          />
-        </div>
-
-        <!-- Vector Threshold -->
-        <div class="setting-item">
-          <div class="setting-label-row">
-            <span>{{ t('retrievalSettings.vectorThresholdLabel') }}</span>
-            <span class="value-display">{{ localConfig.vector_threshold.toFixed(2) }}</span>
-          </div>
-          <t-slider
-            v-model="localConfig.vector_threshold"
-            :min="0"
-            :max="1"
-            :step="0.05"
-            :disabled="!canEdit"
-            @change="handleParamChange"
-          />
-        </div>
-
-        <!-- Keyword Threshold -->
-        <div class="setting-item">
-          <div class="setting-label-row">
-            <span>{{ t('retrievalSettings.keywordThresholdLabel') }}</span>
-            <span class="value-display">{{ localConfig.keyword_threshold.toFixed(2) }}</span>
-          </div>
-          <t-slider
-            v-model="localConfig.keyword_threshold"
-            :min="0"
-            :max="1"
-            :step="0.05"
-            :disabled="!canEdit"
-            @change="handleParamChange"
-          />
-        </div>
+    <p v-else-if="isInitializing" role="status">{{ t('common.loading') }}</p>
+    <template v-else>
+      <div class="settings-tabs" role="tablist" :aria-label="t('retrievalSettings.title')">
+        <button v-for="(tab, index) in tabs" :id="`retrieval-tab-${tab.key}`" :key="tab.key"
+          type="button" class="settings-tab" :class="{ 'is-active': activeTab === tab.key }"
+          role="tab" :aria-selected="activeTab === tab.key" :aria-controls="`retrieval-panel-${tab.key}`"
+          :tabindex="activeTab === tab.key ? 0 : -1" @click="activeTab = tab.key"
+          @keydown.right.prevent="moveTab(index, 1, $event)" @keydown.left.prevent="moveTab(index, -1, $event)">
+          {{ tab.label }}
+        </button>
       </div>
-    </div>
-    <div v-show="activeTab === 'rrf'" id="retrieval-panel-rrf" role="tabpanel" aria-labelledby="retrieval-tab-rrf">
-      <div class="settings-group rrf-settings">
-        <div v-for="field in rrfFields" :key="field.key" class="rrf-row">
-          <div class="rrf-label">
-            <label :for="field.key">{{ field.label }}</label>
-            <t-tooltip :content="field.description" placement="top" :overlay-style="{ maxWidth: '280px' }">
-              <button type="button" class="rrf-help" :aria-label="field.description">
-                <t-icon name="help-circle" size="14px" />
-              </button>
-            </t-tooltip>
-          </div>
-          <t-input-number
-            theme="column"
-            :value="localConfig[field.key] ?? field.defaultValue"
-            :min="0" :step="field.step" :decimal-places="field.key === 'rrf_k' ? 0 : undefined"
-            :disabled="!canEdit" :input-props="{ id: field.key, 'aria-label': field.label }"
-            @change="handleRrfChange(field.key, $event)"
-          />
-        </div>
-      </div>
-    </div>
-    <div v-show="activeTab === 'rerank'" id="retrieval-panel-rerank" role="tabpanel" aria-labelledby="retrieval-tab-rerank">
-      <div class="settings-group">
-        <!-- Rerank Model -->
-        <div class="setting-item">
-          <div class="setting-label">
-            <span>{{ t('retrievalSettings.rerankModelLabel') }} <span class="required-mark">*</span></span>
-          </div>
-          <p class="setting-desc">{{ t('retrievalSettings.rerankModelDescription') }}</p>
-          <p v-if="!localConfig.rerank_model_id" class="setting-desc warning-text">
-            {{ t('retrievalSettings.rerankModelRequired') }}
-          </p>
-          <div class="setting-control-full">
-            <ModelSelector
-              model-type="Rerank"
-              :selected-model-id="localConfig.rerank_model_id"
+      <div v-show="activeTab === 'recall'" id="retrieval-panel-recall" role="tabpanel" aria-labelledby="retrieval-tab-recall">
+        <div class="settings-group">
+          <!-- Embedding Top K -->
+          <div class="setting-item">
+            <div class="setting-label-row">
+              <span>{{ t('retrievalSettings.embeddingTopKLabel') }}</span>
+              <span class="value-display">{{ localConfig.embedding_top_k }}</span>
+            </div>
+            <t-slider
+              v-model="localConfig.embedding_top_k"
+              :min="1"
+              :max="100"
+              :step="1"
               :disabled="!canEdit"
-              @update:selected-model-id="handleModelChange"
+              @change="handleParamChange"
+            />
+          </div>
+
+          <!-- Vector Threshold -->
+          <div class="setting-item">
+            <div class="setting-label-row">
+              <span>{{ t('retrievalSettings.vectorThresholdLabel') }}</span>
+              <span class="value-display">{{ localConfig.vector_threshold.toFixed(2) }}</span>
+            </div>
+            <t-slider
+              v-model="localConfig.vector_threshold"
+              :min="0"
+              :max="1"
+              :step="0.05"
+              :disabled="!canEdit"
+              @change="handleParamChange"
+            />
+          </div>
+
+          <!-- Keyword Threshold -->
+          <div class="setting-item">
+            <div class="setting-label-row">
+              <span>{{ t('retrievalSettings.keywordThresholdLabel') }}</span>
+              <span class="value-display">{{ localConfig.keyword_threshold.toFixed(2) }}</span>
+            </div>
+            <t-slider
+              v-model="localConfig.keyword_threshold"
+              :min="0"
+              :max="1"
+              :step="0.05"
+              :disabled="!canEdit"
+              @change="handleParamChange"
             />
           </div>
         </div>
-
-        <!-- Rerank Top K -->
-        <div class="setting-item">
-          <div class="setting-label-row">
-            <span>{{ t('retrievalSettings.rerankTopKLabel') }}</span>
-            <span class="value-display">{{ localConfig.rerank_top_k }}</span>
+      </div>
+      <div v-show="activeTab === 'rrf'" id="retrieval-panel-rrf" role="tabpanel" aria-labelledby="retrieval-tab-rrf">
+        <div class="settings-group rrf-settings">
+          <div v-for="field in rrfFields" :key="field.key" class="rrf-row">
+            <div class="rrf-label">
+              <label :for="field.key">{{ field.label }}</label>
+              <t-tooltip :content="field.description" placement="top" :overlay-style="{ maxWidth: '280px' }">
+                <button type="button" class="rrf-help" :aria-label="field.description">
+                  <CircleHelp :size="14" aria-hidden="true" />
+                </button>
+              </t-tooltip>
+            </div>
+            <t-input-number
+              theme="column"
+              :value="localConfig[field.key] ?? field.defaultValue"
+              :min="0" :step="field.step" :decimal-places="field.key === 'rrf_k' ? 0 : undefined"
+              :disabled="!canEdit" :input-props="{ id: field.key, 'aria-label': field.label }"
+              @change="handleRrfChange(field.key, $event)"
+            />
           </div>
-          <t-slider
-            v-model="localConfig.rerank_top_k"
-            :min="1"
-            :max="100"
-            :step="1"
-            :disabled="!canEdit"
-            @change="handleParamChange"
-          />
-        </div>
-
-        <!-- Rerank Threshold -->
-        <div class="setting-item">
-          <div class="setting-label-row">
-            <span>{{ t('retrievalSettings.rerankThresholdLabel') }}</span>
-            <span class="value-display">{{ localConfig.rerank_threshold.toFixed(2) }}</span>
-          </div>
-          <t-slider
-            v-model="localConfig.rerank_threshold"
-            :min="-10"
-            :max="10"
-            :step="0.1"
-            :disabled="!canEdit"
-            @change="handleParamChange"
-          />
         </div>
       </div>
-    </div>
+      <div v-show="activeTab === 'rerank'" id="retrieval-panel-rerank" role="tabpanel" aria-labelledby="retrieval-tab-rerank">
+        <div class="settings-group">
+          <!-- Rerank Model -->
+          <div class="setting-item">
+            <div class="setting-label">
+              <span>{{ t('retrievalSettings.rerankModelLabel') }} <span class="required-mark">*</span></span>
+            </div>
+            <p class="setting-desc">{{ t('retrievalSettings.rerankModelDescription') }}</p>
+            <p v-if="!localConfig.rerank_model_id" class="setting-desc warning-text">
+              {{ t('retrievalSettings.rerankModelRequired') }}
+            </p>
+            <div class="setting-control-full">
+              <ModelSelector
+                model-type="Rerank"
+                :selected-model-id="localConfig.rerank_model_id"
+                :disabled="!canEdit"
+                @update:selected-model-id="handleModelChange"
+              />
+            </div>
+          </div>
+
+          <!-- Rerank Top K -->
+          <div class="setting-item">
+            <div class="setting-label-row">
+              <span>{{ t('retrievalSettings.rerankTopKLabel') }}</span>
+              <span class="value-display">{{ localConfig.rerank_top_k }}</span>
+            </div>
+            <t-slider
+              v-model="localConfig.rerank_top_k"
+              :min="1"
+              :max="100"
+              :step="1"
+              :disabled="!canEdit"
+              @change="handleParamChange"
+            />
+          </div>
+
+          <!-- Rerank Threshold -->
+          <div class="setting-item">
+            <div class="setting-label-row">
+              <span>{{ t('retrievalSettings.rerankThresholdLabel') }}</span>
+              <span class="value-display">{{ localConfig.rerank_threshold.toFixed(2) }}</span>
+            </div>
+            <t-slider
+              v-model="localConfig.rerank_threshold"
+              :min="-10"
+              :max="10"
+              :step="0.1"
+              :disabled="!canEdit"
+              @change="handleParamChange"
+            />
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script lang="ts">
-// 关闭搜索框不会撤销已发送的写入；重开时先等同一空间的保存结束，再读取配置。
-const pendingRetrievalSaves = new Map<number | null, Promise<unknown>>()
+// 关闭搜索框不会撤销已发送的写入；重开时先等上一次保存结束，再读取配置。
+const pendingRetrievalSaves = new Map<string, Promise<unknown>>()
 </script>
 
 <script setup lang="ts">
 import { reactive, computed, onMounted, onUnmounted, nextTick, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
+import { CircleHelp } from 'lucide-vue-next'
 import ModelSelector from '@/components/ModelSelector.vue'
 import {
-  getTenantRetrievalConfig,
-  updateTenantRetrievalConfig,
+  getRetrievalConfig,
+  updateRetrievalConfig,
   type RetrievalConfig,
 } from '@/api/retrieval'
 import { useAuthStore } from '@/stores/auth'
@@ -170,12 +178,13 @@ const moveTab = (index: number, direction: number, event: KeyboardEvent) => {
   const buttons = (event.currentTarget as HTMLElement).parentElement?.querySelectorAll('button')
   buttons?.[next]?.focus()
 }
-const configTenantId = authStore.effectiveTenantId
+const editingUserId = authStore.currentUserId
 const isInitializing = ref(true)
+const loadError = ref(false)
 const viewInvalidated = ref(false)
-const isCurrentView = () => !viewInvalidated.value && authStore.effectiveTenantId === configTenantId
-// 加载完成前保持只读，避免用默认值覆盖尚未读回的空间配置。
-const canEdit = computed(() => authStore.hasRole('admin') && !isInitializing.value && isCurrentView())
+const isCurrentView = () => !viewInvalidated.value && authStore.currentUserId === editingUserId
+// 加载完成前保持只读，避免用默认值覆盖尚未读回的系统配置。
+const canEdit = computed(() => authStore.isSystemAdmin && !isInitializing.value && isCurrentView())
 
 const defaultConfig: RetrievalConfig = {
   embedding_top_k: 50,
@@ -202,7 +211,7 @@ let saveTimer: number | null = null
 let isSaving = false
 let saveRequested = false
 
-// 切空间可能先于页面销毁；一旦失效，即使切回原空间也不复用这次编辑会话。
+// 账号变化时立即结束当前编辑会话。
 const invalidateView = () => {
   viewInvalidated.value = true
   if (initializationTimer !== null) clearTimeout(initializationTimer)
@@ -213,19 +222,22 @@ const invalidateView = () => {
 }
 
 const loadConfig = async () => {
+  if (!authStore.isSystemAdmin || !isCurrentView()) return
+  loadError.value = false
   try {
-    while (pendingRetrievalSaves.has(configTenantId)) {
+    while (pendingRetrievalSaves.has(editingUserId)) {
       // 旧请求失败也要重新读取；它的错误不属于新打开的设置页面。
-      await pendingRetrievalSaves.get(configTenantId)?.catch(() => {})
+      await pendingRetrievalSaves.get(editingUserId)?.catch(() => {})
       if (!isCurrentView()) return
     }
-    const response = await getTenantRetrievalConfig()
-    if (!isCurrentView() || !response.data) return
+    const response = await getRetrievalConfig()
+    if (!isCurrentView()) return
+    if (!response.data) throw new Error('Missing retrieval settings')
     const cfg = response.data
     Object.assign(localConfig, {
       embedding_top_k: cfg.embedding_top_k || defaultConfig.embedding_top_k,
-      vector_threshold: cfg.vector_threshold || defaultConfig.vector_threshold,
-      keyword_threshold: cfg.keyword_threshold || defaultConfig.keyword_threshold,
+      vector_threshold: cfg.vector_threshold ?? defaultConfig.vector_threshold,
+      keyword_threshold: cfg.keyword_threshold ?? defaultConfig.keyword_threshold,
       rerank_top_k: cfg.rerank_top_k || defaultConfig.rerank_top_k,
       rerank_threshold: cfg.rerank_threshold ?? defaultConfig.rerank_threshold,
       rerank_model_id: cfg.rerank_model_id || '',
@@ -241,8 +253,8 @@ const loadConfig = async () => {
       initializationTimer = null
       if (isCurrentView()) isInitializing.value = false
     }, INITIALIZATION_DELAY_MS)
-  } catch (error: any) {
-    if (isCurrentView()) console.error('Failed to load retrieval config:', error)
+  } catch {
+    if (isCurrentView()) loadError.value = true
   }
 }
 
@@ -257,10 +269,10 @@ const saveConfig = async () => {
 
   const submittedConfig = { ...localConfig }
   isSaving = true
-  let request: ReturnType<typeof updateTenantRetrievalConfig> | undefined
+  let request: ReturnType<typeof updateRetrievalConfig> | undefined
   try {
-    request = updateTenantRetrievalConfig(submittedConfig)
-    pendingRetrievalSaves.set(configTenantId, request)
+    request = updateRetrievalConfig(submittedConfig)
+    pendingRetrievalSaves.set(editingUserId, request)
     const response = await request
     if (!isCurrentView()) return
     if (!response.data) throw new Error('Missing retrieval configuration in save response')
@@ -273,8 +285,8 @@ const saveConfig = async () => {
     const errorMessage = error?.message || 'Unknown error'
     MessagePlugin.error(t('retrievalSettings.toasts.saveFailed', { message: errorMessage }))
   } finally {
-    if (request && pendingRetrievalSaves.get(configTenantId) === request) {
-      pendingRetrievalSaves.delete(configTenantId)
+    if (request && pendingRetrievalSaves.get(editingUserId) === request) {
+      pendingRetrievalSaves.delete(editingUserId)
     }
     isSaving = false
     // 只接续已到期的新编辑；失败本身不产生重试，新的防抖也不能被提前执行。
@@ -307,7 +319,7 @@ const handleModelChange = (modelId: string) => {
   debouncedSave()
 }
 
-watch(() => authStore.effectiveTenantId, invalidateView, { flush: 'sync' })
+watch(() => authStore.currentUserId, invalidateView, { flush: 'sync' })
 onUnmounted(invalidateView)
 onMounted(loadConfig)
 </script>

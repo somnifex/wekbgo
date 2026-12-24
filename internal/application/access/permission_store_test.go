@@ -21,19 +21,24 @@ func TestPermissionStoreRequiresOwnerAndCommitsAuditWithRevision(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}, &types.AuditLog{}))
 	for _, sql := range []string{
 		"CREATE TABLE users(id text,username text,is_active bool,deleted_at datetime)",
-		"CREATE TABLE tenant_members(user_id text,tenant_id int,status text,deleted_at datetime)",
-		"CREATE TABLE tenant_api_keys(id int,name text,tenant_id int,scope_type text,revoked_at datetime,expires_at datetime)",
-		"CREATE TABLE mcp_endpoints(id text,name text,tenant_id int,enabled bool,deleted_at datetime)",
-		"CREATE TABLE kb_permissions(kb_id text primary key,tenant_id int,revision int,settings text,updated_at datetime)",
+		"CREATE TABLE api_keys(id int,name text,scope_type text,revoked_at datetime,expires_at datetime,knowledge_base_ids text)",
+		"CREATE TABLE mcp_endpoints(id text,name text,enabled bool,deleted_at datetime,knowledge_base_ids text)",
+		"CREATE TABLE kb_permissions(kb_id text primary key,revision int,settings text,updated_at datetime)",
 		"INSERT INTO users VALUES('a','Alice',1,NULL),('b','Bob',1,NULL)",
-		"INSERT INTO tenant_members VALUES('a',7,'active',NULL),('b',7,'active',NULL)",
 	} {
 		require.NoError(t, db.Exec(sql).Error)
 	}
-	require.NoError(t, db.Create(&types.KnowledgeBase{ID: "kb", TenantID: 7, CreatorID: "a"}).Error)
+	require.NoError(t, db.Create(&types.KnowledgeBase{ID: "kb", CreatorID: "a"}).Error)
 	store := PermissionStore{DB: db}
+	require.NoError(t, db.Exec(`INSERT INTO api_keys VALUES (1,'in','application',NULL,NULL,'["kb"]'),(2,'other','application',NULL,NULL,'["hidden"]'),(3,'empty','application',NULL,NULL,'[]'),(4,'revoked','application',CURRENT_TIMESTAMP,NULL,'["kb"]')`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO mcp_endpoints VALUES ('active','allowed',true,NULL,'["kb"]'),('disabled','hidden',false,NULL,'["kb"]')`).Error)
+	cs, err := candidates(db, "kb", []string{"a", "b"})
+	require.NoError(t, err)
+	require.Len(t, cs, 4)
+	require.Equal(t, "1", cs[0].ID)
+	require.Equal(t, "active", cs[1].ID)
 	actor := func(uid string) context.Context {
-		return types.WithCaller(context.Background(), types.Caller{UserID: uid, TenantID: 7, Role: types.TenantRoleAdmin})
+		return types.WithCaller(context.Background(), types.Caller{UserID: uid})
 	}
 	a, b := actor("a"), actor("b")
 	conf := InitialSettings([]string{"b"})
@@ -41,9 +46,21 @@ func TestPermissionStoreRequiresOwnerAndCommitsAuditWithRevision(t *testing.T) {
 	require.Error(t, err)
 	payload, err := json.Marshal(conf)
 	require.NoError(t, err)
-	require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES('kb',7,1,?,NULL)", string(payload)).Error)
+	require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES('kb',1,?,NULL)", string(payload)).Error)
 	_, _, err = store.Configure(a, "kb", &conf)
 	require.ErrorIs(t, err, ErrForbidden)
+	_, visible, err := store.Configure(b, "kb", nil)
+	require.NoError(t, err)
+	require.Len(t, visible, 3)
+	matches, err := store.SearchMembers(b, "kb", "ali")
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+	require.Equal(t, "a", matches[0].ID)
+	_, err = store.SearchMembers(a, "kb", "ali")
+	require.ErrorIs(t, err, ErrForbidden)
+	matches, err = store.SearchMembers(b, "kb", "%")
+	require.NoError(t, err)
+	require.Empty(t, matches)
 	empty := InitialSettings(nil)
 	_, _, err = store.Configure(b, "kb", &empty)
 	require.Error(t, err)
@@ -66,4 +83,54 @@ func TestPermissionStoreRequiresOwnerAndCommitsAuditWithRevision(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(2), current.Revision)
 	require.True(t, current.Published)
+}
+
+func TestPausedVisibilityAndInactiveBindings(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	pool, err := db.DB()
+	require.NoError(t, err)
+	defer pool.Close()
+	pool.SetMaxOpenConns(1)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}, &types.AuditLog{}))
+	for _, stmt := range []string{
+		"CREATE TABLE users(id text,username text,is_active bool,deleted_at datetime)", "INSERT INTO users VALUES ('u','User',1,NULL)",
+		"CREATE TABLE api_keys(id int,name text,scope_type text,revoked_at datetime,expires_at datetime,knowledge_base_ids text)",
+		"CREATE TABLE mcp_endpoints(id text,name text,enabled bool,deleted_at datetime,knowledge_base_ids text)",
+		"CREATE TABLE kb_permissions(kb_id text primary key,revision int,settings text,updated_at datetime)",
+		`INSERT INTO api_keys VALUES (2,'revoked','application',CURRENT_TIMESTAMP,NULL,'["a"]'),(3,'expired','application',NULL,'2020-01-01','["a"]')`,
+		`INSERT INTO mcp_endpoints VALUES ('m','Paused',false,NULL,'["a"]')`,
+	} {
+		require.NoError(t, db.Exec(stmt).Error)
+	}
+	require.NoError(t, db.Create(&types.KnowledgeBase{ID: "a", CreatorID: "u"}).Error)
+	settings := InitialSettings([]string{"u"})
+	settings.Visibility = "all_users"
+	settings.Integrations = []KBIntegration{{Kind: "api_key", ID: "2", Level: "read"}, {Kind: "api_key", ID: "3", Level: "read"}, {Kind: "application", ID: "m", Level: "read"}, {Kind: "application", ID: "unknown", Level: "read"}}
+	raw, err := json.Marshal(settings)
+	require.NoError(t, err)
+	require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES ('a',1,?,NULL)", string(raw)).Error)
+	store := PermissionStore{DB: db}
+	ctx := types.WithCaller(context.Background(), types.Caller{UserID: "u"})
+	current, cs, err := store.Configure(ctx, "a", nil)
+	require.NoError(t, err)
+	status := map[string]string{}
+	for _, c := range cs {
+		status[c.ID] = c.Status
+	}
+	require.Equal(t, map[string]string{"2": "revoked", "3": "expired", "m": "disabled", "unknown": "removed", "u": "active"}, status)
+	current.Integrations[0].Level = "maintain"
+	_, _, err = store.Configure(ctx, "a", &current)
+	require.Error(t, err)
+	current.Integrations = current.Integrations[1:]
+	current.Published = true
+	current, _, err = store.Configure(ctx, "a", &current)
+	require.NoError(t, err)
+	current.Visibility = "restricted"
+	current.Integrations = nil
+	current, _, err = store.Configure(ctx, "a", &current)
+	require.NoError(t, err)
+	current.Visibility = "all_users"
+	_, _, err = store.Configure(ctx, "a", &current)
+	require.Error(t, err)
 }

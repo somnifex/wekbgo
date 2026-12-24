@@ -4,22 +4,14 @@ import (
 	stderrors "errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
-// UserResourceFavoriteHandler exposes the per-user starred-resource API.
-//
-// Authorization model: a user can only manipulate *their own* favorites in
-// the tenant they're currently scoped into (TenantIDContextKey from the
-// auth middleware). Cross-user or cross-tenant access is not allowed —
-// callers cannot pass a user_id or tenant_id query param. This matches
-// the data-model rationale: favorites are personal navigation aids, not
-// shareable resources, so there's no value in admin-style listing.
 type UserResourceFavoriteHandler struct {
 	service interfaces.UserResourceFavoriteService
 }
@@ -28,44 +20,37 @@ func NewUserResourceFavoriteHandler(svc interfaces.UserResourceFavoriteService) 
 	return &UserResourceFavoriteHandler{service: svc}
 }
 
-// favoriteContext resolves the (userID, tenantID) pair the handler will
-// scope all queries to. Centralised so the three endpoints stay short
-// and consistent in their error shape.
-func favoriteContext(c *gin.Context) (string, uint64, bool) {
+func favoriteContext(c *gin.Context) (string, bool) {
 	uidVal, ok := c.Get(types.UserIDContextKey.String())
 	if !ok {
 		c.Error(apperrors.NewUnauthorizedError("user ID not found"))
-		return "", 0, false
+		return "", false
 	}
 	userID, _ := uidVal.(string)
 	if userID == "" {
 		c.Error(apperrors.NewUnauthorizedError("user ID not found"))
-		return "", 0, false
+		return "", false
 	}
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		c.Error(apperrors.NewUnauthorizedError("workspace ID not found"))
-		return "", 0, false
-	}
-	return userID, tenantID, true
+
+	return userID, true
 }
 
 // ListFavorites godoc
 // @Summary      List my favorites
-// @Description  Lists this user's starred resources in the current workspace for a given type
+// @Description  Lists this user's starred resources for a given type
 // @Tags         User
 // @Param        type  query     string  true  "Resource type (kb | agent)"
 // @Success      200   {object}  handler.DataResponse{data=[]types.UserResourceFavorite}
 // @Router       /user/favorites [get]
 func (h *UserResourceFavoriteHandler) ListFavorites(c *gin.Context) {
 	ctx := c.Request.Context()
-	userID, tenantID, ok := favoriteContext(c)
+	userID, ok := favoriteContext(c)
 	if !ok {
 		return
 	}
 	resourceType := c.Query("type")
 
-	list, err := h.service.List(ctx, userID, tenantID, resourceType)
+	list, err := h.service.List(ctx, userID, resourceType)
 	if err != nil {
 		if stderrors.Is(err, service.ErrFavoriteInvalidType) {
 			c.Error(apperrors.NewBadRequestError(err.Error()))
@@ -94,7 +79,7 @@ type AddFavoriteRequest struct {
 // @Router       /user/favorites [post]
 func (h *UserResourceFavoriteHandler) AddFavorite(c *gin.Context) {
 	ctx := c.Request.Context()
-	userID, tenantID, ok := favoriteContext(c)
+	userID, ok := favoriteContext(c)
 	if !ok {
 		return
 	}
@@ -103,7 +88,7 @@ func (h *UserResourceFavoriteHandler) AddFavorite(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError("invalid request body").WithDetails(err.Error()))
 		return
 	}
-	if err := h.service.Add(ctx, userID, tenantID, req.ResourceType, req.ResourceID); err != nil {
+	if err := h.service.Add(ctx, userID, req.ResourceType, req.ResourceID); err != nil {
 		if stderrors.Is(err, service.ErrFavoriteInvalidType) || stderrors.Is(err, service.ErrFavoriteEmptyID) {
 			c.Error(apperrors.NewBadRequestError(err.Error()))
 			return
@@ -124,14 +109,14 @@ func (h *UserResourceFavoriteHandler) AddFavorite(c *gin.Context) {
 // @Router       /user/favorites/{type}/{id} [delete]
 func (h *UserResourceFavoriteHandler) RemoveFavorite(c *gin.Context) {
 	ctx := c.Request.Context()
-	userID, tenantID, ok := favoriteContext(c)
+	userID, ok := favoriteContext(c)
 	if !ok {
 		return
 	}
 	resourceType := c.Param("type")
 	resourceID := c.Param("id")
 
-	if err := h.service.Remove(ctx, userID, tenantID, resourceType, resourceID); err != nil {
+	if err := h.service.Remove(ctx, userID, resourceType, resourceID); err != nil {
 		if stderrors.Is(err, service.ErrFavoriteInvalidType) || stderrors.Is(err, service.ErrFavoriteEmptyID) {
 			c.Error(apperrors.NewBadRequestError(err.Error()))
 			return

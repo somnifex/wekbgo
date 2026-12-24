@@ -3,24 +3,17 @@ package middleware
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
-// MCPEndpointAuth authenticates calls on the workspace MCP server surface
-// (/mcp/:endpoint_id). The client presents the endpoint's bearer token; on
-// success the request carries the endpoint's workspace, a synthetic machine
-// user, an MCP-endpoint principal and an API-key style scope derived from the
-// endpoint's tool allowlist and knowledge-base scope, so every downstream
-// service applies the same checks it applies to a scoped API key.
-func MCPEndpointAuth(svc interfaces.MCPEndpointService, tenantSvc interfaces.TenantService) gin.HandlerFunc {
+func MCPEndpointAuth(svc interfaces.MCPEndpointService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		endpointID := strings.TrimSpace(c.Param("endpoint_id"))
 		token := extractMCPEndpointToken(c)
@@ -45,32 +38,15 @@ func MCPEndpointAuth(svc interfaces.MCPEndpointService, tenantSvc interfaces.Ten
 			c.Abort()
 			return
 		}
-		tenant, err := tenantSvc.GetTenantByID(c.Request.Context(), ep.TenantID)
-		if err != nil || tenant == nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "workspace unavailable"})
-			c.Abort()
-			return
-		}
-		if strings.EqualFold(tenant.Status, "inactive") || strings.EqualFold(tenant.Status, "disabled") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "workspace inactive"})
-			c.Abort()
-			return
-		}
 
-		scope := types.MCPEndpointScope(ep)
-		user := &types.User{
-			ID:       fmt.Sprintf("mcp-%s", ep.ID),
-			Username: fmt.Sprintf("mcp-%s", ep.ID),
-			Email:    fmt.Sprintf("mcp-%s@mcp.local", ep.ID),
-			TenantID: ep.TenantID,
-			IsActive: true,
+		if ep == nil || !ep.Enabled || len(ep.KnowledgeBaseIDs) == 0 {
+			c.AbortWithStatus(403)
+			return
 		}
+		scope := types.MCPEndpointScope(ep)
 		applyAuthSession(c, authSession{
-			User:        user,
-			Principal:   types.MCPEndpointPrincipal(ep.TenantID, ep.ID),
-			TenantID:    ep.TenantID,
-			Tenant:      tenant,
-			Role:        types.TenantRoleViewer,
+			Principal: types.MCPEndpointPrincipal(ep.ID),
+
 			APIKeyScope: &scope,
 			Extra:       map[types.ContextKey]any{types.MCPEndpointContextKey: ep},
 			AuthSource:  types.AuthSourceMCPEndpoint,

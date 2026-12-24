@@ -2,7 +2,12 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/somnifex/wekbgo/internal/utils"
 
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
@@ -10,10 +15,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// systemSettingRepository implements interfaces.SystemSettingRepository
-// against the system_settings table (migration 000053). The table is
-// system-scoped (no tenant_id column) and intentionally tiny — single-
-// digit rows in P1 — so List does not paginate.
 type systemSettingRepository struct {
 	db *gorm.DB
 }
@@ -37,6 +38,17 @@ func (r *systemSettingRepository) Get(ctx context.Context, key string) (*types.S
 		}
 		return nil, err
 	}
+	if s.ValueType == "object" && s.IsSecret {
+		var encrypted string
+		if err := json.Unmarshal(s.Value, &encrypted); err != nil {
+			return nil, err
+		}
+		plain, err := utils.DecryptAESGCM(encrypted, utils.GetAESKey())
+		if err != nil {
+			return nil, err
+		}
+		s.Value = types.JSON(plain)
+	}
 	return &s, nil
 }
 
@@ -44,7 +56,7 @@ func (r *systemSettingRepository) Get(ctx context.Context, key string) (*types.S
 // for stable management-UI rendering. No pagination — see type comment.
 func (r *systemSettingRepository) List(ctx context.Context) ([]*types.SystemSetting, error) {
 	var rows []*types.SystemSetting
-	err := r.db.WithContext(ctx).Order("category ASC, key ASC").Find(&rows).Error
+	err := r.db.WithContext(ctx).Where("value_type <> ?", "object").Order("category ASC, key ASC").Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -58,21 +70,57 @@ func (r *systemSettingRepository) List(ctx context.Context) ([]*types.SystemSett
 // the mutable columns prevents the migration's seeded id/created_at
 // from being overwritten.
 func (r *systemSettingRepository) Upsert(ctx context.Context, s *types.SystemSetting) error {
-	return r.db.WithContext(ctx).
-		Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "key"}},
-			DoUpdates: clause.AssignmentColumns([]string{
-				"value",
-				"value_type",
-				"category",
-				"description",
-				"is_secret",
-				"requires_restart",
-				"last_modified_by",
-				"updated_at",
-			}),
-		}).
-		Create(s).Error
+	if s.ValueType == "object" && s.IsSecret {
+		key := utils.GetAESKey()
+		if len(key) == 0 {
+			return errors.New("SYSTEM_AES_KEY is required")
+		}
+		encrypted, err := utils.EncryptAESGCM(string(s.Value), key)
+		if err != nil {
+			return err
+		}
+		value, err := json.Marshal(encrypted)
+		if err != nil {
+			return err
+		}
+		copyRow := *s
+		copyRow.Value = value
+		s = &copyRow
+	}
+	save := func(db *gorm.DB) error {
+		return db.
+			Clauses(clause.OnConflict{
+				Columns: []clause.Column{{Name: "key"}},
+				DoUpdates: clause.AssignmentColumns([]string{
+					"value",
+					"value_type",
+					"category",
+					"description",
+					"is_secret",
+					"requires_restart",
+					"last_modified_by",
+					"updated_at",
+				}),
+			}).
+			Create(s).Error
+	}
+	db := r.db.WithContext(ctx)
+	const prefix = "integrations.identity."
+	if !strings.HasPrefix(s.Key, prefix) {
+		return save(db)
+	}
+	id, err := strconv.ParseUint(strings.TrimPrefix(s.Key, prefix), 10, 64)
+	if err != nil || id == 0 || !s.IsSecret {
+		return ErrAPIKeyNotFound
+	}
+	// 与撤销按同一顺序锁定密钥，防止撤销后重新写回映射。
+	return db.Transaction(func(tx *gorm.DB) error {
+		var key types.APIKey
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id=? AND scope_type=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)", id, types.APIKeyScopeApplication).Take(&key).Error; err != nil {
+			return err
+		}
+		return save(tx)
+	})
 }
 
 // Delete removes the row by key. The boolean return indicates whether

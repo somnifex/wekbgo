@@ -1,6 +1,6 @@
 <template>
   <span class="sandbox-badge" :class="badgeClass" :style="badgeStyle" :aria-hidden="true">
-    <t-icon v-if="!logo" :name="iconName" />
+    <AppIcon v-if="!logo" :name="iconName" />
   </span>
 </template>
 

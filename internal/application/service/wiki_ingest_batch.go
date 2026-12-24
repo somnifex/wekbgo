@@ -287,12 +287,12 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	defer func() {
 		logger.Infof(
 			ctx,
-			"wiki ingest stats: kb=%s tenant=%d retry=%d/%d status=%s elapsed=%s mode=%s pending_ops=%d "+
+			"wiki ingest stats: kb=%s retry=%d/%d status=%s elapsed=%s mode=%s pending_ops=%d "+
 				"ops(ingest=%d,retract=%d) ingest(success=%d,failed=%d) retract_handled=%d pages(total=%d) "+
 				"finalize_rows_failed=%d followup=%v "+
 				"tunables(batch=%d,map_par=%d,reduce_par=%d,max_inflight=%d) preview=%s",
 			payload.KnowledgeBaseID,
-			payload.TenantID,
+
 			retryCount,
 			maxRetry,
 			exitStatus,
@@ -335,21 +335,8 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	}()
 
 	// Inject context
-	ctx = context.WithValue(ctx, types.TenantIDContextKey, payload.TenantID)
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
-	}
-
-	// A soft-deleted tenant owns no reachable workspace anymore; its KBs and
-	// durable pending ops survive the deletion, so without this guard the
-	// batch would keep issuing model requests (and finalize would rebuild
-	// index pages) for a tenant nobody can see (#3593). Drop the KB's queue.
-	if s.tenantIsDeleted(ctx, payload.TenantID) {
-		exitStatus = "tenant_deleted"
-		if err := s.clearDeletedKnowledgeBasePendingOps(ctx, payload.KnowledgeBaseID); err != nil {
-			return fmt.Errorf("wiki ingest: clear deleted tenant queue: %w", err)
-		}
-		return nil
 	}
 
 	// Concurrency model (Phase 3):
@@ -796,7 +783,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 					}
 				}()
 				changed, affectedType, additionFailed, updateDeferred, reduceErr = s.reduceSlugUpdates(
-					reduceCtx, chatModel, payload.KnowledgeBaseID, slug, updates, payload.TenantID, batchCtx, kidToWikiSpan)
+					reduceCtx, chatModel, payload.KnowledgeBaseID, slug, updates, batchCtx, kidToWikiSpan)
 				// 归并失败交给下方统一分类；这里仅返回获取锁的错误。
 				return nil
 			})
@@ -889,7 +876,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			wikiActivityActions["ingest"]++
 		}
 	}
-	RecordWikiContentActivity(tailCtx, s.audit, payload.TenantID, payload.KnowledgeBaseID, wikiActivityActions)
+	RecordWikiContentActivity(tailCtx, s.audit, payload.KnowledgeBaseID, wikiActivityActions)
 
 	// Publish freshly-generated pages immediately (NOT deferred to finalize):
 	// users should see a document's wiki pages as soon as their content is
@@ -1110,21 +1097,10 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		return fmt.Errorf("wiki finalize: unmarshal payload: %w", err)
 	}
-	ctx = context.WithValue(ctx, types.TenantIDContextKey, payload.TenantID)
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
 	if s.pendingRepo == nil {
-		return nil
-	}
-
-	// Same tenant-liveness guard as the ingest batch: finalize calls the
-	// synthesis model to rebuild the index page, and a deleted tenant must
-	// never accrue new model requests (#3593). Drop the KB's queue.
-	if s.tenantIsDeleted(ctx, payload.TenantID) {
-		if err := s.clearDeletedKnowledgeBasePendingOps(ctx, payload.KnowledgeBaseID); err != nil {
-			return fmt.Errorf("wiki finalize: clear deleted tenant queue: %w", err)
-		}
 		return nil
 	}
 
@@ -1425,7 +1401,7 @@ func (s *wikiIngestService) mapOneDocument(
 	// Text chunks of a scanned PDF are image links. The readable prose lives on
 	// image_ocr chunks and is not always copied into image_info, so load those
 	// chunks and append the pages that are still missing.
-	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, payload.TenantID, knowledgeID, []types.ChunkType{
+	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, knowledgeID, []types.ChunkType{
 		types.ChunkTypeText, types.ChunkTypeImageOCR,
 	})
 	if err != nil {
@@ -1439,7 +1415,7 @@ func (s *wikiIngestService) mapOneDocument(
 	}
 
 	content := appendScannedPageText(
-		reconstructEnrichedContent(ctx, s.chunkRepo, payload.TenantID, chunks),
+		reconstructEnrichedContent(ctx, s.chunkRepo, chunks),
 		chunks,
 	)
 	rawRuneCount := len([]rune(content))
@@ -1950,7 +1926,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 	kbID string,
 	slug string,
 	updates []SlugUpdate,
-	tenantID uint64,
+
 	batchCtx *WikiBatchContext,
 	kidToWikiSpan map[string]*Span,
 ) (changed bool, affectedType string, additionFailed bool, updateDeferred bool, err error) {
@@ -2053,7 +2029,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			batchCtx = s.wikiPageRetryContext(kbID, batchCtx)
 		}
 		changed, affectedType, additionFailed, updateDeferred, err = s.reduceSlugUpdatesOnce(
-			ctx, chatModel, kbID, slug, updates, tenantID, batchCtx, &page)
+			ctx, chatModel, kbID, slug, updates, batchCtx, &page)
 		if !errors.Is(err, apprepo.ErrWikiPageConflict) || attempt >= wikiPageConflictMaxAttempts {
 			// 未落库的生成结果不能记入成功页面集合。
 			if err != nil {
@@ -2073,7 +2049,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 // pageResult 供外层唯一的页面 span 记录最终结果，不承载跨尝试的可变状态。
 func (s *wikiIngestService) reduceSlugUpdatesOnce(
 	ctx context.Context, chatModel chat.Chat, kbID, slug string, updates []SlugUpdate,
-	tenantID uint64, batchCtx *WikiBatchContext, pageResult **types.WikiPage,
+	batchCtx *WikiBatchContext, pageResult **types.WikiPage,
 ) (changed bool, affectedType string, additionFailed bool, updateDeferred bool, err error) {
 	readCtx := context.WithValue(ctx, wikiPageRawReadKey{}, true)
 	page, err := s.wikiService.GetPageBySlug(readCtx, kbID, slug)
@@ -2095,8 +2071,8 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 		}
 
 		page = &types.WikiPage{
-			ID:              uuid.New().String(),
-			TenantID:        tenantID,
+			ID: uuid.New().String(),
+
 			KnowledgeBaseID: kbID,
 			Slug:            slug,
 			Status:          types.WikiPageStatusDraft,
@@ -2228,7 +2204,7 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 		// Resolve SourceChunks → chunk contents in a single batched query per
 		// knowledge ID, so the <new_information> block can quote the chunks
 		// verbatim instead of relying on the short Details paraphrase.
-		chunkContentByID := s.resolveCitedChunks(ctx, tenantID, additions)
+		chunkContentByID := s.resolveCitedChunks(ctx, additions)
 		// A document summary is shared by every page derived from that document.
 		// Render a deterministic, de-duplicated block before any page-specific
 		// metadata so provider prefix caches can reuse it across parallel reduce

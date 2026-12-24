@@ -18,7 +18,7 @@ type faqStatusSyncPlan struct {
 
 func (s *knowledgeService) buildFAQStatusSyncPlan(
 	ctx context.Context,
-	srcTenantID, dstTenantID uint64,
+
 	matched []types.FAQChunkSyncPair,
 	resolveTag func(srcTagID string) string,
 ) (*faqStatusSyncPlan, error) {
@@ -31,11 +31,11 @@ func (s *knowledgeService) buildFAQStatusSyncPlan(
 		srcIDs = append(srcIDs, p.SrcChunkID)
 		dstIDs = append(dstIDs, p.DstChunkID)
 	}
-	srcByID, err := s.chunkRepo.ListFAQChunkStatusByIDs(ctx, srcTenantID, srcIDs)
+	srcByID, err := s.chunkRepo.ListFAQChunkStatusByIDs(ctx, srcIDs)
 	if err != nil {
 		return nil, err
 	}
-	dstByID, err := s.chunkRepo.ListFAQChunkStatusByIDs(ctx, dstTenantID, dstIDs)
+	dstByID, err := s.chunkRepo.ListFAQChunkStatusByIDs(ctx, dstIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (s *knowledgeService) syncFAQChunkStatusBatch(
 	if len(pairs) == 0 {
 		return nil
 	}
-	tenantID := types.MustTenantIDFromContext(ctx)
+
 	enabledUpdates := make(map[string]bool)
 	recommendedUpdates := make(map[string]bool)
 	tagUpdates := make(map[string]string)
@@ -110,7 +110,7 @@ func (s *knowledgeService) syncFAQChunkStatusBatch(
 		fields := map[string]interface{}{
 			"is_enabled": row.IsEnabled, "flags": int(row.Flags), "tag_id": row.TagID,
 		}
-		if err := s.chunkRepo.UpdateChunkFieldsByIDs(ctx, tenantID, []string{row.ID}, fields); err != nil {
+		if err := s.chunkRepo.UpdateChunkFieldsByIDs(ctx, []string{row.ID}, fields); err != nil {
 			return err
 		}
 	}
@@ -124,7 +124,7 @@ func (s *knowledgeService) syncFAQChunkStatusBatch(
 		if err != nil {
 			return fmt.Errorf("patch answer_strategy for %s: %w", dstID, err)
 		}
-		full, err := s.chunkRepo.GetChunkByID(ctx, tenantID, dstID)
+		full, err := s.chunkRepo.GetChunkByID(ctx, dstID)
 		if err != nil {
 			return err
 		}
@@ -138,7 +138,7 @@ func (s *knowledgeService) syncFAQChunkStatusBatch(
 		return nil
 	}
 	engine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, tenantID, dstKB.VectorStoreID)
+		ctx, s.retrieveEngine, s.ownership, dstKB.VectorStoreID)
 	if err != nil {
 		return err
 	}

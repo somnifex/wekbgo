@@ -8,7 +8,7 @@
             <t-popup placement="bottom-left" trigger="hover" show-arrow :overlay-inner-style="{ maxWidth: 'min(380px, calc(100vw - 64px))' }">
               <button type="button" class="hint-trigger"
                 :aria-label="$t('settings.sandbox.pageHintTitle')">
-                <t-icon name="help-circle" size="16px" />
+                <AppIcon name="help-circle" size="16px" />
               </button>
               <template #content>
                 <div class="hint-popover">
@@ -16,7 +16,7 @@
                   <p class="hint-popover__text">{{ $t('settings.sandbox.pageHint') }}</p>
                   <a class="hint-popover__link" :href="sandboxGuideUrl" target="_blank" rel="noopener noreferrer">
                     {{ $t('settings.sandbox.viewClusterGuide') }}
-                    <t-icon name="jump" size="14px" />
+                    <AppIcon name="jump" size="14px" />
                   </a>
                 </div>
               </template>
@@ -25,7 +25,7 @@
         </div>
         <div class="header-actions">
           <t-button v-if="canCreateOnTab" variant="text" class="header-action" @click="openCreate">
-            <template #icon><t-icon name="add" /></template>
+            <template #icon><AppIcon name="add" /></template>
             {{ $t('settings.sandbox.addConfig') }}
           </t-button>
         </div>
@@ -33,37 +33,12 @@
       <p class="section-description">{{ $t('settings.sandbox.description') }}</p>
     </div>
 
-    <!--
-      Workspace-wide kill switch. It used to be a text button next to the type
-      tabs, where it read as a filter action; as a labelled switch row it is
-      clearly a persistent workspace setting instead.
-    -->
-    <div class="setting-row">
-      <div class="setting-info">
-        <label>{{ $t('settings.sandbox.scriptPolicyLabel') }}</label>
-        <p class="desc">{{ $t('settings.sandbox.scriptPolicyDesc') }}</p>
-      </div>
-      <div class="setting-control">
-        <!--
-          Only switching execution off needs a confirmation, and binding :value
-          one-way means the switch cannot flip until the change is accepted.
-        -->
-        <t-popconfirm v-if="!workspaceScriptsDisabled" theme="warning"
-          :content="$t('settings.sandbox.disableScriptsConfirm')"
-          :confirm-btn="{ content: $t('settings.sandbox.disableScripts'), theme: 'danger' }"
-          :cancel-btn="{ content: $t('common.cancel') }" placement="left"
-          @confirm="setScriptsDisabled(true)">
-          <t-switch :value="true" :loading="policySaving" />
-        </t-popconfirm>
-        <t-switch v-else :value="false" :loading="policySaving" @change="setScriptsDisabled(false)" />
-      </div>
-    </div>
 
     <div class="sandbox-tabs-row">
       <t-tabs v-model="activeType" class="sandbox-type-tabs">
         <t-tab-panel value="all">
           <template #label>
-            <span class="sandbox-tab-label"><t-icon name="view-list" size="16px" />
+            <span class="sandbox-tab-label"><AppIcon name="view-list" size="16px" />
               {{ $t('common.all') }}<span class="sandbox-tab-count">{{ records.length }}</span>
             </span>
           </template>
@@ -78,7 +53,7 @@
       </t-tabs>
       <t-input v-model="searchQuery" clearable class="sandbox-search" :placeholder="$t('menu.search')"
         :aria-label="$t('menu.search')">
-        <template #prefix-icon><t-icon name="search" size="16px" /></template>
+        <template #prefix-icon><AppIcon name="search" size="16px" /></template>
       </t-input>
     </div>
 
@@ -115,7 +90,7 @@
                   >
                     <t-button variant="text" shape="square" size="small" class="sandbox-card__more"
                       :aria-label="$t('modelCatalog.more')">
-                      <t-icon name="ellipsis" />
+                      <AppIcon name="ellipsis" />
                     </t-button>
                   </t-dropdown>
                 </div>
@@ -132,7 +107,7 @@
               </div>
               <ul v-if="cardWarnings[record.id]?.length" class="sandbox-card__warnings">
                 <li v-for="item in cardWarnings[record.id]" :key="item.key">
-                  <t-icon name="error-circle" size="12px" />
+                  <AppIcon name="error-circle" size="12px" />
                   <span>{{ item.text }}</span>
                 </li>
               </ul>
@@ -188,7 +163,7 @@
                   <span class="inventory-row__title" :title="id">{{ sessionTitle(id) }}</span>
                   <span class="inventory-row__meta">{{ $t('settings.sandbox.inventorySessionKind') }}</span>
                 </span>
-                <t-icon name="chevron-right" size="16px" />
+                <AppIcon name="chevron-right" size="16px" />
               </button>
             </li>
           </ul>
@@ -213,7 +188,7 @@
               :loading="userSandboxesLoading"
             >
               <template #owner="{ row }">
-                {{ row.owner_id || $t('settings.sandbox.userSandboxOwnerOtherWorkspace') }}
+                {{ row.owner_id || $t('settings.sandbox.unknownUser') }}
               </template>
               <template #empty_since="{ row }">{{ formatSandboxTime(row.empty_since) }}</template>
               <template #reclaim_after="{ row }">{{ formatSandboxTime(row.reclaim_after) }}</template>
@@ -283,7 +258,6 @@ import {
   NAMED_SANDBOX_BACKEND_TYPES,
   parseSandboxConflict,
   releaseUserSandbox,
-  setSandboxWorkspacePolicy,
   type SandboxConfigRecord,
   type SandboxInventory,
   type UserSandbox,
@@ -315,7 +289,6 @@ const createPresetType = computed(() => {
 
 const loading = ref(false)
 const policySaving = ref(false)
-const workspaceScriptsDisabled = ref(false)
 const records = ref<SandboxConfigRecord[]>([])
 const activeType = ref<string>('all')
 const searchQuery = ref('')
@@ -601,7 +574,6 @@ async function load() {
   try {
     const res = await listSandboxConfigs()
     records.value = res?.data || []
-    workspaceScriptsDisabled.value = res?.workspace_scripts_disabled === true
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('settings.sandbox.loadFailed'))
   } finally {
@@ -609,20 +581,6 @@ async function load() {
   }
 }
 
-async function setScriptsDisabled(disabled: boolean) {
-  policySaving.value = true
-  try {
-    const res = await setSandboxWorkspacePolicy(disabled)
-    workspaceScriptsDisabled.value = res?.workspace_scripts_disabled === true
-    MessagePlugin.success(
-      disabled ? t('settings.sandbox.scriptsDisabled') : t('settings.sandbox.scriptsEnabled'),
-    )
-  } catch (e: any) {
-    MessagePlugin.error(e?.message || t('settings.sandbox.policySaveFailed'))
-  } finally {
-    policySaving.value = false
-  }
-}
 
 async function onMenuAction(action: string, record: SandboxConfigRecord) {
   if (action === 'edit') {

@@ -2,16 +2,17 @@ package handler
 
 import (
 	"context"
-	"github.com/somnifex/wekbgo/internal/application/access"
-	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"net/http"
 	"strconv"
 
+	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
+
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/datasource"
 	"github.com/somnifex/wekbgo/internal/handler/dto"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
 // DataSourceHandler handles HTTP requests for data source management
@@ -31,17 +32,9 @@ func NewDataSourceHandler(
 	}
 }
 
-// getTenantID safely extracts and validates tenant ID from context
-// Returns 0 if tenant ID is not found (caller should return 401)
-func (h *DataSourceHandler) getTenantID(c *gin.Context) uint64 {
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	return tenantID
-}
-
-// Data source settings contain connector credentials, so only the owning tenant can access them.
 func (h *DataSourceHandler) getOwnedKnowledgeBase(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 ) (*types.KnowledgeBase, int, string) {
 	if kbID == "" {
@@ -53,14 +46,11 @@ func (h *DataSourceHandler) getOwnedKnowledgeBase(
 		return nil, http.StatusNotFound, "knowledge base not found"
 	}
 
-	if kb.TenantID != tenantID {
-		return nil, http.StatusForbidden, "access denied"
-	}
-	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID); err != nil {
+	if err := types.AuthorizeAPIKeyKnowledgeBases(ctx, kbID); err != nil {
 		return nil, http.StatusForbidden, err.Error()
 	}
 
-	if ok, err := access.CheckPolicy(ctx, kb.ID, kb.TenantID, policy.SpaceKeyManage, ""); err != nil || !ok {
+	if ok, err := access.CheckPolicy(ctx, kb.ID, policy.KBKeyManage); err != nil || !ok {
 		return nil, http.StatusNotFound, "knowledge base not found"
 	}
 	return kb, http.StatusOK, ""
@@ -68,7 +58,7 @@ func (h *DataSourceHandler) getOwnedKnowledgeBase(
 
 func (h *DataSourceHandler) getOwnedDataSource(
 	ctx context.Context,
-	tenantID uint64,
+
 	id string,
 ) (*types.DataSource, int, string) {
 	ds, err := h.service.GetDataSource(ctx, id)
@@ -76,7 +66,7 @@ func (h *DataSourceHandler) getOwnedDataSource(
 		return nil, http.StatusNotFound, "data source not found"
 	}
 
-	if _, status, msg := h.getOwnedKnowledgeBase(ctx, tenantID, ds.KnowledgeBaseID); status != http.StatusOK {
+	if _, status, msg := h.getOwnedKnowledgeBase(ctx, ds.KnowledgeBaseID); status != http.StatusOK {
 		return nil, status, msg
 	}
 
@@ -96,26 +86,16 @@ func (h *DataSourceHandler) getOwnedDataSource(
 func (h *DataSourceHandler) CreateDataSource(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	// Extract tenant ID from context (set by auth middleware)
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: workspace context missing"})
-		return
-	}
-
 	var req types.DataSource
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
 		return
 	}
 
-	if _, status, msg := h.getOwnedKnowledgeBase(ctx, tenantID, req.KnowledgeBaseID); status != http.StatusOK {
+	if _, status, msg := h.getOwnedKnowledgeBase(ctx, req.KnowledgeBaseID); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
-
-	// Enforce tenant isolation
-	req.TenantID = tenantID
 
 	ds, err := h.service.CreateDataSource(ctx, &req)
 	if err != nil {
@@ -139,15 +119,10 @@ func (h *DataSourceHandler) CreateDataSource(c *gin.Context) {
 // @Router /datasource/{id} [get]
 func (h *DataSourceHandler) GetDataSource(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	ds, status, msg := h.getOwnedDataSource(ctx, tenantID, id)
+	ds, status, msg := h.getOwnedDataSource(ctx, id)
 	if status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
@@ -170,15 +145,8 @@ func (h *DataSourceHandler) GetDataSource(c *gin.Context) {
 func (h *DataSourceHandler) ListDataSources(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	// Extract tenant ID from context
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: workspace context missing"})
-		return
-	}
-
 	kbID := c.Query("kb_id")
-	if _, status, msg := h.getOwnedKnowledgeBase(ctx, tenantID, kbID); status != http.StatusOK {
+	if _, status, msg := h.getOwnedKnowledgeBase(ctx, kbID); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -207,11 +175,6 @@ func (h *DataSourceHandler) ListDataSources(c *gin.Context) {
 // @Router /datasource/{id} [put]
 func (h *DataSourceHandler) UpdateDataSource(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
@@ -221,14 +184,14 @@ func (h *DataSourceHandler) UpdateDataSource(c *gin.Context) {
 		return
 	}
 
-	existing, status, msg := h.getOwnedDataSource(ctx, tenantID, id)
+	existing, status, msg := h.getOwnedDataSource(ctx, id)
 	if status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
 
 	req.ID = id
-	req.TenantID = existing.TenantID
+
 	req.KnowledgeBaseID = existing.KnowledgeBaseID
 	ds, err := h.service.UpdateDataSource(ctx, &req)
 	if err != nil {
@@ -249,15 +212,10 @@ func (h *DataSourceHandler) UpdateDataSource(c *gin.Context) {
 // @Router /datasource/{id} [delete]
 func (h *DataSourceHandler) DeleteDataSource(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -287,15 +245,10 @@ type DataSourceStatusResponse struct {
 // @Router /datasource/{id}/validate [post]
 func (h *DataSourceHandler) ValidateConnection(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -324,11 +277,6 @@ func (h *DataSourceHandler) ValidateConnection(c *gin.Context) {
 // @Router /datasource/validate-credentials [post]
 func (h *DataSourceHandler) ValidateCredentials(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	var req struct {
 		Type        string                 `json:"type" binding:"required"`
@@ -360,16 +308,11 @@ func (h *DataSourceHandler) ValidateCredentials(c *gin.Context) {
 // @Router /datasource/{id}/resources [get]
 func (h *DataSourceHandler) ListAvailableResources(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 	parentID := c.Query("parent_id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -403,15 +346,10 @@ func (h *DataSourceHandler) ListAvailableResources(c *gin.Context) {
 // @Router /datasource/{id}/resource-ancestors [post]
 func (h *DataSourceHandler) ResolveResourceAncestors(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -451,15 +389,10 @@ type resolveAncestorsRequest struct {
 // @Router /datasource/{id}/sync [post]
 func (h *DataSourceHandler) ManualSync(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -485,15 +418,10 @@ func (h *DataSourceHandler) ManualSync(c *gin.Context) {
 // @Router /datasource/{id}/pause [post]
 func (h *DataSourceHandler) PauseDataSource(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -518,15 +446,10 @@ func (h *DataSourceHandler) PauseDataSource(c *gin.Context) {
 // @Router /datasource/{id}/resume [post]
 func (h *DataSourceHandler) ResumeDataSource(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -554,15 +477,10 @@ func (h *DataSourceHandler) ResumeDataSource(c *gin.Context) {
 // @Router /datasource/{id}/logs [get]
 func (h *DataSourceHandler) GetSyncLogs(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	id := c.Param("id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
@@ -610,11 +528,6 @@ func (h *DataSourceHandler) GetSyncLogs(c *gin.Context) {
 // @Router /datasource/logs/{log_id} [get]
 func (h *DataSourceHandler) GetSyncLog(c *gin.Context) {
 	ctx := c.Request.Context()
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
 
 	logID := c.Param("log_id")
 
@@ -624,7 +537,7 @@ func (h *DataSourceHandler) GetSyncLog(c *gin.Context) {
 		return
 	}
 
-	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, log.DataSourceID); status != http.StatusOK {
+	if _, status, msg := h.getOwnedDataSource(ctx, log.DataSourceID); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}

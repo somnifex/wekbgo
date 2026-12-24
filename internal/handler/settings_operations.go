@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/datasource"
 	"github.com/somnifex/wekbgo/internal/handler/dto"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/gin-gonic/gin"
 )
 
 // PatchDataSourceSyncRequest updates only the named synchronization settings.
@@ -92,17 +92,12 @@ func (p PatchDataSourceSyncRequest) apply(existing *types.DataSource) (*types.Da
 // @Security ApiKeyAuth
 // @Router /datasource/{id}/sync-settings [patch]
 func (h *DataSourceHandler) PatchSyncSettings(c *gin.Context) {
-	tenant := h.getTenantID(c)
-	if tenant == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "workspace context missing"})
-		return
-	}
 	var patch PatchDataSourceSyncRequest
 	if err := c.ShouldBindJSON(&patch); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid sync settings"})
 		return
 	}
-	existing, status, msg := h.getOwnedDataSource(c.Request.Context(), tenant, c.Param("id"))
+	existing, status, msg := h.getOwnedDataSource(c.Request.Context(), c.Param("id"))
 	if status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return

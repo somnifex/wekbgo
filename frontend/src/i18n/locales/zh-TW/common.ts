@@ -15,7 +15,6 @@ export default {
     awaitingReply: '等待你回覆',
     title: '通知',
     markAllRead: '全部已讀',
-    pendingInvitations: '{count} 個待處理邀請',
     empty: '暫無通知',
     kinds: {
       automation_succeeded: '自動化已完成',
@@ -27,7 +26,7 @@ export default {
   toolbox: {
     title: '工具箱',
     description: '管理智慧代理可用的技能、外部工具和瀏覽器連結。',
-    unavailable: '當前空間暫無可用的工具。'
+    unavailable: '當前系統暫無可用的工具。'
   },
   resourceSort: {
     title: '排序',
@@ -71,34 +70,29 @@ export default {
     askUser: '向使用者提問'
   },
   commandPalette: {
-    placeholder: '搜尋知識庫、檔案、對話…',
+    placeholder: '搜尋知識庫和檔案…',
     clearRecent: '清除',
     retrieval: '檢索參數',
-    untitledSession: '未命名對話',
     errors: {
+      retrieval: '無法載入檢索參數，請重試。',
       knowledge: '知識庫搜尋失敗，請重試。',
-      messages: '對話內容搜尋失敗，請重試。'
     },
     hotkey: {
       select: '選擇',
       enter: '打開',
       cmdNumber: '直接打開',
-      cmdEnter: '發起對話',
       esc: '關閉'
     },
     empty: {
+      tryKeyword: '請嘗試其他關鍵字。',
+      tryScope: '請嘗試其他關鍵字，或調整搜尋範圍。',
       noResults: '沒有找到比對結果',
-      askAi: '直接向 AI 提問',
       adjustRetrieval: '調整檢索參數'
     },
     quick: {
-      newChat: '新建對話',
       knowledgeBases: '打開知識庫',
-      agents: '打開智慧代理',
-      organizations: '打開共享空間',
       settings: '打開設定',
       productTour: '新手引導',
-      assistant: '開啟 {name}'
     },
     match: {
       vector: '向量',
@@ -106,17 +100,24 @@ export default {
     },
     group: {
       chunks: '知識庫檔案',
-      messages: '對話訊息',
       kbs: '知識庫',
-      agents: '智慧代理',
-      sessionsByTitle: '對話（按標題）',
       commands: '命令',
       recent: '最近搜尋',
       quickActions: '快捷操作'
     },
     scope: {
+      label: '搜尋範圍',
+      count: '已選 {count} / {total}',
+      filter: '依知識庫名稱篩選',
+      group: '模型群組 {id}',
+      choose: '請選擇 1 至 {limit} 個知識庫。',
+      limit: '一次最多檢索 {limit} 個知識庫，請選擇搜尋範圍。',
+      incompatible: '向量模型不相容，請選擇同一模型群組的知識庫。',
+      changed: '搜尋範圍已變更，請重新確認。',
+      empty: '目前沒有可檢索的知識庫。請先建立知識庫或聯絡擁有者授權。',
+      unavailable: '無法檢索目前的知識庫，請聯絡擁有者。',
+      failed: '搜尋範圍載入失敗，請重試。',
       placeholder: '在本知識庫中搜尋…',
-      remove: '移除範圍篩選（Backspace）'
     }
   },
   preview: {
@@ -164,7 +165,6 @@ export default {
     multimodalParsing: '多模態文件解析',
     hybridSearchEngine: '混合檢索 + 知識圖譜',
     ragQandA: 'ReAct 智慧代理問答',
-    independentTenant: '獨立空間',
     fullApiAccess: '完整 API 存取',
     knowledgeBaseManagement: '知識庫管理',
     carousel: {
@@ -260,15 +260,6 @@ export default {
       checkFailed: '檢查失敗',
       testFailed: '測試失敗'
     },
-    tenant: {
-      listFailed: '獲取空間清單失敗',
-      searchFailed: '搜尋空間失敗',
-      getApiPrincipalConfigFailed: '獲取 API 使用者身份設定失敗',
-      updateApiPrincipalConfigFailed: '更新 API 使用者身份設定失敗',
-      createApiPrincipalTestTokenFailed: '生成 API 測試 Token 失敗',
-      updateFailed: '更新空間資訊失敗',
-      deleteFailed: '刪除空間失敗'
-    },
     model: {
       createFailed: '建立模型失敗',
       getFailed: '獲取模型失敗',
@@ -279,7 +270,6 @@ export default {
       loginFailed: '登入失敗',
       registerFailed: '註冊失敗',
       getUserFailed: '獲取使用者資訊失敗',
-      getTenantFailed: '獲取空間資訊失敗',
       updatePreferencesFailed: '更新個性化設定失敗',
       refreshTokenFailed: '重新整理Token失敗',
       logoutFailed: '登出失敗',
@@ -290,6 +280,7 @@ export default {
     upload: '上傳檔案'
   },
   common: {
+    search: '搜尋',
     add: '新增',
     me: '我',
     confirm: '確認',
@@ -355,22 +346,13 @@ export default {
     expand: '展開',
     collapse: '收起'
   },
-  resourceOrigin: {
-    mine: '我建立',
-    mineTooltip: '由當前使用者建立',
-    tenant: '本空間',
-    tenantTooltip: '本空間其他成員建立',
-    tenantTooltipWithCreator: '由 {creator} 建立',
-    space: '共享空間',
-    spaceTooltip: '來自共享空間「{space}」',
-    spaceTooltipWithTenant: '來自共享空間「{space}」· 源空間 {tenant}',
-    shared: '外部共享',
-    sharedTooltip: '透過共享空間從其他空間存取'
-  },
-  listSpaceSidebar: {
+  resourceFilter: {
+    mine: "我建立的",
+    direct: "直接授權給我",
+    allUsers: "所有人可見",
+    pinned: "置頂",
+    access: "存取權限",
     all: '全部',
-    workspace: '本空間',
-    spaces: '共享給我',
     favorites: '收藏',
     recents: '最近'
   },
@@ -511,7 +493,7 @@ export default {
         },
         storage: {
           title: '存儲引擎（可選）',
-          desc: '原始檔案存放位置（本地或物件存儲）。預設跟隨空間設定即可。'
+          desc: '原始檔案存放位置（本地或物件存儲）。預設跟隨系統設定即可。'
         },
         chunking: {
           title: '切塊策略（可選）',
@@ -547,7 +529,7 @@ export default {
         }
       }
     },
-    tenantModels: {
+    modelSetup: {
       needChatModelFirst: '請先新增對話模型（KnowledgeQA），再建立智慧代理。',
       stepsAgent: {
         done: {
@@ -600,37 +582,25 @@ export default {
     done: '完成',
     reopen: '新手引導',
     steps: {
-      assistant: {
-        title: '認識 WeKBGo 助手',
-        desc: '可以詢問 WeKBGo 的版本、功能與設定，也可以結合目前頁面，以你的身分建立智慧代理、設定定時任務或整理知識。'
-      },
       done: {
         title: '一切就緒',
-        desc: '你已經了解了核心功能，現在就開始建構你的知識助手吧！隨時可點擊選單頂部暱稱旁的幫助按鈕重新查看引導。'
+        desc: '現在可以進入知識庫上傳和檢索文件。',
       },
       models: {
         title: '設定你的模型',
-        desc: '這是關鍵一步：在模型管理中新增對話、向量等模型，知識庫與對話功能才能正常工作。點擊「新增模型」即可開始設定。'
+        desc: '新增問答和嵌入模型，測試連線後再儲存。',
       },
       settings: {
         title: '帳戶與設定入口',
-        desc: '點開這裡可以管理帳戶、成員與系統設定。需要再次查看本引導時，可點擊選單頂部暱稱旁的幫助按鈕重新打開。'
-      },
-      agents: {
-        title: '打造專屬智慧代理',
-        desc: '把知識庫、提示語與工具組合成可復用的智慧代理，沉澱你的專業能力。'
-      },
-      chat: {
-        title: '發起智慧對話',
-        desc: '基於知識庫內容向 AI 提問，獲得帶引用來源的精準回答。點擊這裡開始新對話。'
+        desc: '管理個人資料、登入方式和偏好設定。具權限的使用者可在知識庫內管理成員。',
       },
       knowledge: {
         title: '建立你的知識庫',
-        desc: '知識庫是一切的起點：上傳文件、網頁或 FAQ，WeKBGo 會自動解析並建立索引。點擊這裡進入知識庫。'
+        desc: '開啟或建立知識庫，上傳文件並建立索引。若沒有可用模型，請聯絡系統管理員。',
       },
       welcome: {
         title: '歡迎使用 WeKBGo',
-        desc: '只需幾步，帶你快速了解知識庫、對話與智慧代理的核心用法。點擊「下一步」開始。'
+        desc: "在這裡建立知識庫、搜尋文件並管理存取權限。",
       }
     }
   },
@@ -641,7 +611,6 @@ export default {
     agents: '智慧代理',
     automations: '自動化',
     artifacts: '產物',
-    organizations: '共享空間',
     newChat: '新對話',
     settings: '系統設定',
     logout: '登出',

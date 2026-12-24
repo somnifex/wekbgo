@@ -292,7 +292,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
           :title="folder.path"
           @click="openFolder(folder)"
         >
-          <t-icon name="folder" class="doc-folder-tile__icon" size="20px" />
+          <AppIcon name="folder" class="doc-folder-tile__icon" size="20px" />
           <span class="doc-folder-tile__name">{{ folder.name }}</span>
           <span class="doc-folder-tile__count"
             :title="t('knowledgeBase.folderTree.countHint', { direct: folder.document_count, total: folder.total_count })">
@@ -337,7 +337,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                 @click.stop="emit('open', item)">{{ item.file_name }}</button>
             </div>
             <span class="row-file-meta">
-              <span class="row-source"><t-icon :name="getSourceInfo(item).icon" />{{ getSourceInfo(item).label }}</span>
+              <span class="row-source"><AppIcon :name="getSourceInfo(item).icon" />{{ getSourceInfo(item).label }}</span>
               <template v-if="formatFileSize(item.file_size)">
                 <span class="meta-sep" aria-hidden="true">·</span>
                 <span>{{ formatFileSize(item.file_size) }}</span>
@@ -347,7 +347,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
             </span>
             <button v-if="showFolderPath && item.folder_path" type="button" class="row-file-folder"
               :title="item.folder_path" @click.stop="emit('open-folder', item.folder_path)">
-              <t-icon name="folder" />
+              <AppIcon name="folder" />
               <span>{{ item.folder_path }}</span>
             </button>
           </div>
@@ -365,8 +365,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                 <button v-if="item.tags.length > 5" type="button" class="row-tag row-tag--overflow"
                   :disabled="!(permissions?.metadata ?? canEdit)" :title="item.tags.slice(5).map(tag => tag.name).join(', ')">+{{ item.tags.length - 5 }}</button>
               </div>
-              <button v-else-if="permissions?.menu ?? canEdit" type="button" class="row-tag-add">
-                <t-icon name="add" size="12px" />
+              <button v-else-if="permissions?.metadata" type="button" class="row-tag-add">
+                <AppIcon name="add" size="12px" />
                 {{ t('knowledgeBase.tagAddAction') }}
               </button>
             </div>
@@ -379,7 +379,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               variant="light" class="row-status-tag" :class="`status-${statusByRow.get(item.id)!.theme}`"
               :title="statusByRow.get(item.id)!.hint">
               <template v-if="statusByRow.get(item.id)!.icon" #icon>
-                <t-icon :name="statusByRow.get(item.id)!.icon!"
+                <AppIcon :name="statusByRow.get(item.id)!.icon!"
                   :class="{ 'icon-spin': statusByRow.get(item.id)!.spin }" />
               </template>
               {{ statusByRow.get(item.id)!.label }}
@@ -393,7 +393,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
             :on-visible-change="(v: boolean) => onMoreVisible(item.id, v)">
             <button class="row-more-btn" :class="{ active: moreOpen === item.id }" type="button"
               :aria-label="`${item.file_name} · ${t('knowledgeBase.columnActions')}`" :aria-expanded="moreOpen === item.id">
-              <t-icon name="more" size="16px" />
+              <AppIcon name="more" size="16px" />
             </button>
             <template #content>
               <!-- Move: folder picker (must win over the normal menu while open) -->
@@ -410,7 +410,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               <!-- Normal menu -->
               <div v-else-if="moveMenuMode === 'normal'" class="card-menu">
                 <button v-if="permissions?.metadata ?? canEdit" type="button" class="card-menu-item row-tag-menu-action" @click.stop="moreOpen = null; tagEditorId = item.id">
-                  <t-icon name="discount" class="icon" />
+                  <AppIcon name="discount" class="icon" />
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
                 </button>
                 <DocumentActionMenu :permissions="permissions"
@@ -433,7 +433,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               <!-- Move: target KB list -->
               <div v-else-if="moveMenuMode === 'targets'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveToKnowledgeBase') }}</span>
                 </div>
                 <div v-if="moveTargetsLoading" class="move-menu-loading">
@@ -445,7 +445,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                 <template v-else>
                   <div v-for="kb in moveTargetKbs" :key="kb.id" class="card-menu-item"
                     @click.stop="emit('move-select-target', kb)">
-                    <t-icon class="icon" name="root-list" />
+                    <AppIcon class="icon" name="root-list" />
                     <span class="move-target-name">{{ kb.name }}</span>
                     <span v-if="kb.knowledge_count !== undefined" class="move-target-count">{{ kb.knowledge_count }}</span>
                   </div>
@@ -455,12 +455,12 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               <!-- Move: confirm with mode selection -->
               <div v-else-if="moveMenuMode === 'confirm'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveConfirmTitle') }}</span>
                 </div>
                 <div class="move-confirm-body">
                   <div class="move-target-info">
-                    <t-icon name="arrow-right" size="14px" />
+                    <AppIcon name="arrow-right" size="14px" />
                     <span>{{ moveSelectedTargetName }}</span>
                   </div>
                   <div class="move-mode-item" :class="{ active: moveMode === 'reuse_vectors' }"

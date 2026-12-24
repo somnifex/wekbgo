@@ -8,7 +8,7 @@ import (
 
 const (
 	PrincipalWebUser         = "web_user"
-	PrincipalAPITenant       = "api_tenant"
+	PrincipalApplication     = "application"
 	PrincipalAPIPlatform     = "api_platform"
 	PrincipalAPIExternalUser = "api_external_user"
 	PrincipalIMUser          = "im_user"
@@ -23,21 +23,13 @@ const (
 // across chat sessions within the same channel.
 const EmbedVisitorHeader = "X-Embed-Visitor"
 
-// SessionOwnerAPITenantKeyPrefix prefixes sessions.user_id for rows created by a
-// tenant API key. The full owner id is "api_tenant_key:<tenantID>:<keyID>", so a
-// LIKE '<prefix>%' selects every API-key session in the tenant.
-const SessionOwnerAPITenantKeyPrefix = "api_tenant_key:"
+const SessionOwnerApplicationKeyPrefix = "application_key:"
 
-// SessionOwnerAPIExternalUserPrefix prefixes sessions.user_id for rows created
-// by a tenant API key whose request resolved an external-user identity. The
-// remainder is "<tenantID>:<externalUserID>".
 const SessionOwnerAPIExternalUserPrefix = PrincipalAPIExternalUser + ":"
 
-// IsAPISessionOwnerID reports whether a stored session owner was produced by
-// a tenant API-key request, with or without an external-user identity.
 func IsAPISessionOwnerID(ownerID string) bool {
 	ownerID = strings.TrimSpace(ownerID)
-	return strings.HasPrefix(ownerID, SessionOwnerAPITenantKeyPrefix) ||
+	return strings.HasPrefix(ownerID, SessionOwnerApplicationKeyPrefix) ||
 		strings.HasPrefix(ownerID, SessionOwnerAPIExternalUserPrefix)
 }
 
@@ -136,28 +128,25 @@ func EmbedBoundVisitorIDFromContext(ctx context.Context) string {
 	return ""
 }
 
-// EmbedSessionPrincipal identifies a single embed visitor chat session.
-// MCPEndpointPrincipal identifies calls made through a workspace MCP
-// endpoint. Sessions and messages created by the ask tool are owned by it.
-func MCPEndpointPrincipal(tenantID uint64, endpointID string) Principal {
+func MCPEndpointPrincipal(endpointID string) Principal {
 	return Principal{
 		Type: PrincipalMCPEndpoint,
-		ID:   fmt.Sprintf("%d:%s", tenantID, endpointID),
+		ID:   endpointID,
 	}
 }
 
-func EmbedSessionPrincipal(tenantID uint64, channelID, sessionID string) Principal {
+func EmbedSessionPrincipal(channelID, sessionID string) Principal {
 	return Principal{
 		Type: PrincipalEmbedSession,
-		ID:   fmt.Sprintf("%d:%s:%s", tenantID, strings.TrimSpace(channelID), strings.TrimSpace(sessionID)),
+		ID:   fmt.Sprintf("%s:%s", strings.TrimSpace(channelID), strings.TrimSpace(sessionID)),
 	}
 }
 
 // EmbedVisitorPrincipal identifies one anonymous embed visitor (browser).
-func EmbedVisitorPrincipal(tenantID uint64, channelID, visitorID string) Principal {
+func EmbedVisitorPrincipal(channelID, visitorID string) Principal {
 	return Principal{
 		Type: PrincipalEmbedVisitor,
-		ID:   fmt.Sprintf("%d:%s:%s", tenantID, strings.TrimSpace(channelID), strings.TrimSpace(visitorID)),
+		ID:   fmt.Sprintf("%s:%s", strings.TrimSpace(channelID), strings.TrimSpace(visitorID)),
 	}
 }
 
@@ -165,10 +154,10 @@ func EmbedVisitorPrincipal(tenantID uint64, channelID, visitorID string) Princip
 // ems_ session token at /exchange. Keeping it distinct from PrincipalEmbedVisitor
 // ensures an anonymous browser sending a spoofed X-Embed-Visitor header can
 // never collide with a host-authenticated user's sessions or MCP OAuth tokens.
-func EmbedUserPrincipal(tenantID uint64, channelID, visitorID string) Principal {
+func EmbedUserPrincipal(channelID, visitorID string) Principal {
 	return Principal{
 		Type: PrincipalEmbedUser,
-		ID:   fmt.Sprintf("%d:%s:%s", tenantID, strings.TrimSpace(channelID), strings.TrimSpace(visitorID)),
+		ID:   fmt.Sprintf("%s:%s", strings.TrimSpace(channelID), strings.TrimSpace(visitorID)),
 	}
 }
 
@@ -205,44 +194,22 @@ func MCPOAuthPrincipalFromContext(ctx context.Context) Principal {
 	if visitorID == "" {
 		return p
 	}
-	parts := strings.SplitN(p.ID, ":", 3)
-	if len(parts) < 2 {
+	parts := strings.SplitN(p.ID, ":", 2)
+	if len(parts) < 2 || parts[0] == "" {
 		return p
 	}
-	tenantPart := strings.TrimSpace(parts[0])
-	channelPart := strings.TrimSpace(parts[1])
-	if tenantPart == "" || channelPart == "" {
-		return p
-	}
-	var tenantID uint64
-	if _, err := fmt.Sscanf(tenantPart, "%d", &tenantID); err != nil || tenantID == 0 {
-		return Principal{Type: PrincipalEmbedVisitor, ID: tenantPart + ":" + channelPart + ":" + visitorID}
-	}
-	return EmbedVisitorPrincipal(tenantID, channelPart, visitorID)
+	return EmbedVisitorPrincipal(parts[0], visitorID)
 }
 
-// SessionOwnerIDFromContext returns the sessions.user_id scope for the current
-// caller. API external users and embed chat sessions use principal-derived IDs;
-// tenant API keys are isolated per key id; MCP OAuth token storage uses
-// MCPOAuthPrincipalFromContext (visitor-level for embed).
-//
-// PrincipalMCPEndpoint must resolve to StorageID() too: the MCP `ask` tool
-// creates its session with `MCPEndpointPrincipal(...).StorageID()` and then
-// looks it up through this function. Without the case below the lookup falls
-// through to the raw user id ("mcp-<endpointID>"), which never matches the
-// stored owner ("mcp_endpoint:<tenantID>:<endpointID>"), so every ask call
-// failed with "failed to create user message: session not found".
 func SessionOwnerIDFromContext(ctx context.Context) string {
 	if p, ok := PrincipalFromContext(ctx); ok {
 		switch p.Type {
 		case PrincipalAPIExternalUser, PrincipalEmbedSession, PrincipalEmbedVisitor,
 			PrincipalEmbedUser, PrincipalMCPEndpoint:
 			return p.StorageID()
-		case PrincipalAPITenant:
-			if scope, ok := TenantAPIKeyScopeFromContext(ctx); ok && scope.KeyID > 0 {
-				if tenantID, ok := TenantIDFromContext(ctx); ok && tenantID > 0 {
-					return fmt.Sprintf("%s%d:%d", SessionOwnerAPITenantKeyPrefix, tenantID, scope.KeyID)
-				}
+		case PrincipalApplication:
+			if scope, ok := APIKeyScopeFromContext(ctx); ok && scope.KeyID > 0 {
+				return fmt.Sprintf("%s%d", SessionOwnerApplicationKeyPrefix, scope.KeyID)
 			}
 		}
 	}
@@ -254,7 +221,7 @@ func SessionOwnerIDFromContext(ctx context.Context) string {
 // match internal/sandbox/allocation.AuthSource.
 const (
 	AuthSourceWeb             = "web"
-	AuthSourceAPITenantKey    = "api_tenant_key"
+	AuthSourceApplicationKey  = "application_key"
 	AuthSourceAPIPlatformKey  = "api_platform_key"
 	AuthSourceAPIDirectHeader = "api_direct_header"
 	AuthSourceAPISignedToken  = "api_signed_token"

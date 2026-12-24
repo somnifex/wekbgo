@@ -28,7 +28,7 @@
             :title="$t('common.copy')"
             @click="copyAll"
           >
-            <t-icon name="copy" />
+            <AppIcon name="copy" />
           </t-button>
         </div>
         <div v-if="rows.length === 0" class="chat-request-empty">

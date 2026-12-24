@@ -30,10 +30,10 @@ func NewGraphSearchService(graph interfaces.GraphSearchRepository,
 func (s *graphSearchService) Search(
 	ctx context.Context, kb *types.KnowledgeBase, req types.GraphSearchRequest,
 ) (*types.GraphSearchResult, error) {
-	if kb == nil || !access.HasKBGrant(ctx, kb.ID, kb.TenantID, types.OrgRoleViewer) {
+	if kb == nil || !access.HasKBGrant(ctx, kb.ID, types.KBRead) {
 		return nil, apperrors.NewForbiddenError("An explicit read grant for this knowledge base is required")
 	}
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && !scope.FullAccess &&
+	if scope, ok := types.APIKeyScopeFromContext(ctx); ok &&
 		!scope.HasCapability(types.APIKeyCapabilityRetrieve) {
 		return nil, apperrors.NewForbiddenError("The API key requires retrieve capability")
 	}
@@ -115,13 +115,13 @@ func (s *graphSearchService) Search(
 	}
 	sources := map[string]types.GraphSearchSourceChunk{}
 	if len(ids) != 0 {
-		rows, err := s.evidence.GetGraphSourceChunks(ctx, kb.TenantID, kb.ID, ids)
+		rows, err := s.evidence.GetGraphSourceChunks(ctx, kb.ID, ids)
 		if err != nil {
 			logger.ErrorWithFields(ctx, err, nil)
 			return nil, apperrors.NewInternalServerError("Failed to validate graph source chunks")
 		}
 		for _, row := range rows {
-			if wanted[row.ID] && row.TenantID == kb.TenantID && row.KnowledgeBaseID == kb.ID {
+			if wanted[row.ID] && row.KnowledgeBaseID == kb.ID {
 				sources[row.ID] = row
 			}
 		}

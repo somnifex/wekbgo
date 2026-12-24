@@ -15,7 +15,6 @@ export default {
     awaitingReply: '等待你回复',
     title: '通知',
     markAllRead: '全部已读',
-    pendingInvitations: '{count} 个待处理邀请',
     empty: '暂无通知',
     kinds: {
       automation_succeeded: '自动化已完成',
@@ -27,7 +26,7 @@ export default {
   toolbox: {
     title: '工具箱',
     description: '管理智能体可用的技能、外部工具和浏览器连接。',
-    unavailable: '当前空间暂无可用的工具。'
+    unavailable: '系统暂无可用的工具。'
   },
   resourceSort: {
     title: '排序',
@@ -71,34 +70,29 @@ export default {
     askUser: '向用户提问'
   },
   commandPalette: {
-    placeholder: '搜索知识库、文件、对话…',
+    placeholder: '搜索知识库和文件…',
     clearRecent: '清除',
     retrieval: '检索参数',
-    untitledSession: '未命名对话',
     errors: {
+      retrieval: '无法加载检索参数，请重试。',
       knowledge: '知识库搜索失败，请重试。',
-      messages: '对话内容搜索失败，请重试。'
     },
     hotkey: {
       select: '选择',
       enter: '打开',
       cmdNumber: '直接打开',
-      cmdEnter: '发起对话',
       esc: '关闭'
     },
     empty: {
+      tryKeyword: '请尝试其他关键词。',
+      tryScope: '请尝试其他关键词，或调整搜索范围。',
       noResults: '没有找到匹配结果',
-      askAi: '直接向 AI 提问',
       adjustRetrieval: '调整检索参数'
     },
     quick: {
-      newChat: '新建对话',
       knowledgeBases: '打开知识库',
-      agents: '打开智能体',
-      organizations: '打开共享空间',
       settings: '打开设置',
       productTour: '新手引导',
-      assistant: '打开 {name}'
     },
     match: {
       vector: '向量',
@@ -106,17 +100,24 @@ export default {
     },
     group: {
       chunks: '知识库文件',
-      messages: '对话消息',
       kbs: '知识库',
-      agents: '智能体',
-      sessionsByTitle: '对话（按标题）',
       commands: '命令',
       recent: '最近搜索',
       quickActions: '快捷操作'
     },
     scope: {
+      label: '搜索范围',
+      count: '已选 {count} / {total}',
+      filter: '按知识库名称筛选',
+      group: '模型组 {id}',
+      choose: '请选择 1 至 {limit} 个知识库。',
+      limit: '一次最多检索 {limit} 个知识库，请选择搜索范围。',
+      incompatible: '向量模型不兼容，请选择同一模型组的知识库。',
+      changed: '搜索范围已变化，请重新确认。',
+      empty: '暂无可检索的知识库。请先建库或联系库所有者授权。',
+      unavailable: '无法检索当前知识库，请联系库所有者。',
+      failed: '搜索范围加载失败，请重试。',
       placeholder: '在本知识库中搜索…',
-      remove: '移除范围过滤（Backspace）'
     }
   },
   preview: {
@@ -164,7 +165,6 @@ export default {
     multimodalParsing: '多模态文档解析',
     hybridSearchEngine: '混合检索 + 知识图谱',
     ragQandA: 'ReAct 智能体问答',
-    independentTenant: '独立空间',
     fullApiAccess: '完整 API 访问',
     knowledgeBaseManagement: '知识库管理',
     carousel: {
@@ -260,15 +260,6 @@ export default {
       checkFailed: '检查失败',
       testFailed: '测试失败'
     },
-    tenant: {
-      listFailed: '获取空间列表失败',
-      searchFailed: '搜索空间失败',
-      getApiPrincipalConfigFailed: '获取 API 用户身份配置失败',
-      updateApiPrincipalConfigFailed: '更新 API 用户身份配置失败',
-      createApiPrincipalTestTokenFailed: '生成 API 测试 Token 失败',
-      updateFailed: '更新空间信息失败',
-      deleteFailed: '删除空间失败'
-    },
     model: {
       createFailed: '创建模型失败',
       getFailed: '获取模型失败',
@@ -279,7 +270,6 @@ export default {
       loginFailed: '登录失败',
       registerFailed: '注册失败',
       getUserFailed: '获取用户信息失败',
-      getTenantFailed: '获取空间信息失败',
       updatePreferencesFailed: '更新个性化设置失败',
       refreshTokenFailed: '刷新Token失败',
       logoutFailed: '登出失败',
@@ -290,6 +280,7 @@ export default {
     upload: '上传文件'
   },
   common: {
+    search: '搜索',
     add: '添加',
     me: '我',
     confirm: '确认',
@@ -355,22 +346,13 @@ export default {
     expand: '展开',
     collapse: '收起'
   },
-  resourceOrigin: {
-    mine: '我创建',
-    mineTooltip: '由当前用户创建',
-    tenant: '本空间',
-    tenantTooltip: '本空间其他成员创建',
-    tenantTooltipWithCreator: '由 {creator} 创建',
-    space: '共享空间',
-    spaceTooltip: '来自共享空间「{space}」',
-    spaceTooltipWithTenant: '来自共享空间「{space}」· 源空间 {tenant}',
-    shared: '外部共享',
-    sharedTooltip: '通过共享空间从其他空间访问'
-  },
-  listSpaceSidebar: {
+  resourceFilter: {
+    mine: "我创建的",
+    direct: "直接授权给我",
+    allUsers: "全员可见",
+    pinned: "置顶",
+    access: "访问权限",
     all: '全部',
-    workspace: '本空间',
-    spaces: '共享给我',
     favorites: '收藏',
     recents: '最近'
   },
@@ -511,7 +493,7 @@ export default {
         },
         storage: {
           title: '存储引擎（可选）',
-          desc: '原始文件存放位置（本地或对象存储）。默认跟随空间设置即可。'
+          desc: '原始文件存放位置（本地或对象存储）。默认跟随系统设置即可。'
         },
         chunking: {
           title: '分块策略（可选）',
@@ -547,7 +529,7 @@ export default {
         }
       }
     },
-    tenantModels: {
+    modelSetup: {
       needChatModelFirst: '请先添加对话模型（KnowledgeQA），再创建智能体。',
       stepsAgent: {
         done: {
@@ -600,37 +582,25 @@ export default {
     done: '完成',
     reopen: '新手引导',
     steps: {
-      assistant: {
-        title: '认识 WeKBGo 助手',
-        desc: '可以问 WeKBGo 的版本、功能和配置，也可以结合当前页面，以你的身份创建智能体、设置定时任务或整理知识。'
-      },
       done: {
         title: '一切就绪',
-        desc: '你已经了解了核心功能，现在就开始构建你的知识助手吧！随时可点击菜单顶部昵称旁的帮助按钮重新查看引导。'
+        desc: '现在可以进入知识库上传和检索文档。',
       },
       models: {
         title: '配置你的模型',
-        desc: '这是关键一步：在模型管理中添加对话、向量等模型，知识库与对话功能才能正常工作。点击「添加模型」即可开始配置。'
+        desc: '添加问答和嵌入模型，测试连接后再保存。',
       },
       settings: {
         title: '账户与设置入口',
-        desc: '点开这里可以管理账户、成员与系统设置。需要再次查看本引导时，可点击菜单顶部昵称旁的帮助按钮重新打开。'
-      },
-      agents: {
-        title: '打造专属智能体',
-        desc: '把知识库、提示词与工具组合成可复用的智能体，沉淀你的专业能力。'
-      },
-      chat: {
-        title: '发起智能对话',
-        desc: '基于知识库内容向 AI 提问，获得带引用来源的精准回答。点击这里开始新对话。'
+        desc: '管理个人资料、登录方式和偏好设置。知识库成员由有权限的用户在库内管理。',
       },
       knowledge: {
         title: '创建你的知识库',
-        desc: '知识库是一切的起点：上传文档、网页或 FAQ，WeKBGo 会自动解析并建立索引。点击这里进入知识库。'
+        desc: '打开或创建知识库，上传文档并建立索引。缺少可用模型时请联系系统管理员。',
       },
       welcome: {
         title: '欢迎使用 WeKBGo',
-        desc: '了解如何创建知识库、查找资料和管理共享空间。点击「下一步」开始。'
+        desc: "在这里创建知识库、检索文档并管理访问权限。",
       }
     }
   },
@@ -641,7 +611,6 @@ export default {
     agents: '智能体',
     automations: '自动化',
     artifacts: '产物',
-    organizations: '共享空间',
     newChat: '新对话',
     settings: '系统设置',
     logout: '退出登录',

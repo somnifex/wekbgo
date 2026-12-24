@@ -16,41 +16,36 @@ import (
 
 // ----- test fakes -----
 
-// fakeOwnership is an in-memory TenantStoreOwnership implementation.
+// fakeOwnership is an in-memory StoreAvailability implementation.
 // All mutable state is guarded by mu so that the race test exercises a
 // safe fake and surfaces only genuine races inside the factory code.
 type fakeOwnership struct {
-	mu sync.Mutex
-	// owned maps storeID → tenantID that owns it. Absence means "not owned".
-	owned map[string]uint64
-	// err, when non-nil, is returned from every StoreOwnedBy call
+	mu    sync.Mutex
+	owned map[string]bool
+	// err, when non-nil, is returned from every StoreAvailable call
 	// (used to simulate infrastructure failures).
-	err error
-	// calls records every (storeID, tenantID) pair asked. Tests use this
-	// to assert that the factory short-circuits to the fallback path
-	// without calling ownership when vectorStoreID is nil/empty.
+	err   error
 	calls []ownershipCall
 }
 
 type ownershipCall struct {
-	storeID  string
-	tenantID uint64
+	storeID string
 }
 
-func (f *fakeOwnership) StoreOwnedBy(ctx context.Context, storeID string, tenantID uint64) (bool, error) {
+func (f *fakeOwnership) StoreAvailable(ctx context.Context, storeID string) (bool, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, ownershipCall{storeID: storeID, tenantID: tenantID})
+	f.calls = append(f.calls, ownershipCall{storeID: storeID})
 	err := f.err
-	ownedTenant, ok := f.owned[storeID]
+	available, ok := f.owned[storeID]
 	f.mu.Unlock()
 	if err != nil {
 		return false, err
 	}
-	return ok && ownedTenant == tenantID, nil
+	return ok && available, nil
 }
 
-// callCount returns the number of StoreOwnedBy calls recorded so far.
-// Safe for concurrent use alongside StoreOwnedBy.
+// callCount returns the number of StoreAvailable calls recorded so far.
+// Safe for concurrent use alongside StoreAvailable.
 func (f *fakeOwnership) callCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -109,10 +104,6 @@ func (f *fakeEngine) BatchUpdateChunkTagID(ctx context.Context, _ map[string]str
 	panic("fakeEngine.BatchUpdateChunkTagID: not used in factory tests")
 }
 
-// registryWithStores builds a registry with the given storeID → service
-// pairs populated in the byStoreID map. Engine-type entries are also
-// registered so that the unbound path can resolve engines via the
-// tenant's effective engines.
 func registryWithStores(t *testing.T, stores map[string]*fakeEngine, engineTypes map[types.RetrieverEngineType]*fakeEngine) *RetrieveEngineRegistry {
 	t.Helper()
 	r := &RetrieveEngineRegistry{
@@ -128,16 +119,6 @@ func registryWithStores(t *testing.T, stores map[string]*fakeEngine, engineTypes
 	return r
 }
 
-// newTenantCtx returns a context carrying a Tenant with the given
-// EffectiveEngines. Factory's unbound path consumes this via
-// types.TenantInfoFromContext.
-func newTenantCtx(engines []types.RetrieverEngineParams) context.Context {
-	tenant := &types.Tenant{
-		RetrieverEngines: types.RetrieverEngines{Engines: engines},
-	}
-	return context.WithValue(context.Background(), types.TenantInfoContextKey, tenant)
-}
-
 // ----- CreateRetrieveEngineForKB -----
 
 func TestCreateRetrieveEngineForKB_Unbound(t *testing.T) {
@@ -150,9 +131,7 @@ func TestCreateRetrieveEngineForKB_Unbound(t *testing.T) {
 	})
 	ownership := &fakeOwnership{}
 
-	tenantCtx := newTenantCtx([]types.RetrieverEngineParams{
-		{RetrieverEngineType: types.PostgresRetrieverEngineType, RetrieverType: types.VectorRetrieverType},
-	})
+	t.Setenv("RETRIEVE_DRIVER", "postgres")
 
 	cases := []struct {
 		name  string
@@ -163,25 +142,15 @@ func TestCreateRetrieveEngineForKB_Unbound(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			engine, err := CreateRetrieveEngineForKB(tenantCtx, registry, ownership, 1, tc.store)
+			engine, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, tc.store)
 			require.NoError(t, err)
 			require.NotNil(t, engine)
-			assert.Len(t, engine.engineInfos, 1, "unbound path uses tenant effective engines")
+			assert.Len(t, engine.engineInfos, 1, "unbound path uses configured engines")
 			assert.Same(t, postgresEngine, engine.engineInfos[0].retrieveEngine)
 			assert.Zero(t, ownership.callCount(),
 				"ownership must not be called on the unbound path")
 		})
 	}
-}
-
-func TestCreateRetrieveEngineForKB_UnboundMissingTenant(t *testing.T) {
-	registry := registryWithStores(t, nil, nil)
-	ownership := &fakeOwnership{}
-
-	_, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, 1, nil)
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrTenantInfoMissing),
-		"err %q must wrap ErrTenantInfoMissing", err)
 }
 
 func TestCreateRetrieveEngineForKB_StoreBound(t *testing.T) {
@@ -193,10 +162,10 @@ func TestCreateRetrieveEngineForKB_StoreBound(t *testing.T) {
 		map[string]*fakeEngine{"store-A": esEngine},
 		nil,
 	)
-	ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 1}}
+	ownership := &fakeOwnership{owned: map[string]bool{"store-A": true}}
 
 	storeID := "store-A"
-	engine, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, 1, &storeID)
+	engine, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, &storeID)
 
 	require.NoError(t, err)
 	require.NotNil(t, engine)
@@ -208,7 +177,7 @@ func TestCreateRetrieveEngineForKB_StoreBound(t *testing.T) {
 		"store-bound KB uses every retriever type the store supports")
 }
 
-func TestCreateRetrieveEngineForKB_CrossTenant(t *testing.T) {
+func TestCreateRetrieveEngineForKB_UnavailableStore(t *testing.T) {
 	esEngine := &fakeEngine{
 		engineType: types.ElasticsearchRetrieverEngineType,
 		support:    []types.RetrieverType{types.VectorRetrieverType},
@@ -217,15 +186,14 @@ func TestCreateRetrieveEngineForKB_CrossTenant(t *testing.T) {
 		map[string]*fakeEngine{"store-A": esEngine},
 		nil,
 	)
-	// store-A is owned by tenant 2, not tenant 1
-	ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 2}}
+	ownership := &fakeOwnership{owned: map[string]bool{"store-A": false}}
 
 	storeID := "store-A"
-	_, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, 1, &storeID)
+	_, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, &storeID)
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrVectorStoreForbidden),
-		"cross-tenant access must yield ErrVectorStoreForbidden; got %q", err)
+		"unavailable store access must yield ErrVectorStoreForbidden; got %q", err)
 	// Sanity: no store UUID in the sentinel's message — the structured log
 	// emitted inside the factory is where UUIDs live. The user-visible
 	// error is intentionally opaque.
@@ -234,14 +202,11 @@ func TestCreateRetrieveEngineForKB_CrossTenant(t *testing.T) {
 }
 
 func TestCreateRetrieveEngineForKB_StoreNotRegistered(t *testing.T) {
-	// Ownership says the tenant owns the store, but registry has not
-	// loaded it. This happens when a VectorStore row exists in the DB
-	// but its engine initialization failed at app start.
 	registry := registryWithStores(t, nil, nil)
-	ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 1}}
+	ownership := &fakeOwnership{owned: map[string]bool{"store-A": true}}
 
 	storeID := "store-A"
-	_, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, 1, &storeID)
+	_, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, &storeID)
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrVectorStoreNotFound),
@@ -256,7 +221,7 @@ func TestCreateRetrieveEngineForKB_OwnershipLookupError(t *testing.T) {
 	ownership := &fakeOwnership{err: errors.New("db connection refused")}
 
 	storeID := "store-A"
-	_, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, 1, &storeID)
+	_, err := CreateRetrieveEngineForKB(context.Background(), registry, ownership, &storeID)
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrVectorStoreUnavailable),
@@ -297,15 +262,15 @@ func TestCreateRetrieveEngineFromPayload_LegacyUnbound(t *testing.T) {
 		name string
 		ptr  *string
 	}{
-		{"missing field", decode(t, `{"tenant_id":1}`)},
-		{"explicit null", decode(t, `{"tenant_id":1,"vector_store_id":null}`)},
-		{"empty string", decode(t, `{"tenant_id":1,"vector_store_id":""}`)},
+		{"missing field", decode(t, `{}`)},
+		{"explicit null", decode(t, `{"vector_store_id":null}`)},
+		{"empty string", decode(t, `{"vector_store_id":""}`)},
 		{"programmatic nil", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			engine, err := CreateRetrieveEngineFromPayload(
-				context.Background(), registry, ownership, 1, engines, tc.ptr)
+				context.Background(), registry, ownership, engines, tc.ptr)
 			require.NoError(t, err)
 			require.NotNil(t, engine)
 			require.Len(t, engine.engineInfos, 1)
@@ -325,11 +290,11 @@ func TestCreateRetrieveEngineFromPayload_Bound(t *testing.T) {
 		map[string]*fakeEngine{"qd-1": qdrantEngine},
 		nil,
 	)
-	ownership := &fakeOwnership{owned: map[string]uint64{"qd-1": 42}}
+	ownership := &fakeOwnership{owned: map[string]bool{"qd-1": true}}
 
 	storeID := "qd-1"
 	engine, err := CreateRetrieveEngineFromPayload(
-		context.Background(), registry, ownership, 42, nil, &storeID)
+		context.Background(), registry, ownership, nil, &storeID)
 
 	require.NoError(t, err)
 	require.NotNil(t, engine)
@@ -337,18 +302,16 @@ func TestCreateRetrieveEngineFromPayload_Bound(t *testing.T) {
 	assert.Same(t, qdrantEngine, engine.engineInfos[0].retrieveEngine)
 }
 
-func TestCreateRetrieveEngineFromPayload_TamperedCrossTenant(t *testing.T) {
+func TestCreateRetrieveEngineFromPayload_TamperedUnavailableStore(t *testing.T) {
 	esEngine := &fakeEngine{engineType: types.ElasticsearchRetrieverEngineType,
 		support: []types.RetrieverType{types.VectorRetrieverType}}
 	registry := registryWithStores(t,
 		map[string]*fakeEngine{"store-A": esEngine}, nil)
-	// Store is owned by tenant 99, but the (possibly tampered) payload
-	// claims tenant 1. Factory must reject.
-	ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 99}}
+	ownership := &fakeOwnership{owned: map[string]bool{"store-A": false}}
 
 	storeID := "store-A"
 	_, err := CreateRetrieveEngineFromPayload(
-		context.Background(), registry, ownership, 1,
+		context.Background(), registry, ownership,
 		[]types.RetrieverEngineParams{}, &storeID)
 
 	require.Error(t, err)
@@ -369,14 +332,14 @@ func TestFactoryParallelInvocation(t *testing.T) {
 		map[string]*fakeEngine{"store-A": esEngine},
 		nil,
 	)
-	ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 1}}
+	ownership := &fakeOwnership{owned: map[string]bool{"store-A": true}}
 
 	done := make(chan error, 16)
 	for i := 0; i < 16; i++ {
 		go func() {
 			storeID := "store-A"
 			_, err := CreateRetrieveEngineForKB(
-				context.Background(), registry, ownership, 1, &storeID)
+				context.Background(), registry, ownership, &storeID)
 			done <- err
 		}()
 	}
@@ -403,7 +366,7 @@ func TestVerifyBinding(t *testing.T) {
 	t.Run("ownership infra error is returned verbatim", func(t *testing.T) {
 		registry := registryWithStores(t, nil, nil)
 		ownership := &fakeOwnership{err: errors.New("db boom")}
-		err := VerifyBinding(ctx, registry, ownership, 1, "store-A")
+		err := VerifyBinding(ctx, registry, ownership, "store-A")
 		if err == nil || err.Error() != "db boom" {
 			t.Fatalf("expected verbatim infra error, got %v", err)
 		}
@@ -411,8 +374,8 @@ func TestVerifyBinding(t *testing.T) {
 
 	t.Run("not owned -> ErrVectorStoreForbidden", func(t *testing.T) {
 		registry := registryWithStores(t, nil, nil)
-		ownership := &fakeOwnership{owned: map[string]uint64{}}
-		err := VerifyBinding(ctx, registry, ownership, 1, "store-A")
+		ownership := &fakeOwnership{owned: map[string]bool{}}
+		err := VerifyBinding(ctx, registry, ownership, "store-A")
 		if !errors.Is(err, ErrVectorStoreForbidden) {
 			t.Fatalf("expected ErrVectorStoreForbidden, got %v", err)
 		}
@@ -420,8 +383,8 @@ func TestVerifyBinding(t *testing.T) {
 
 	t.Run("owned but unregistered -> ErrVectorStoreNotFound", func(t *testing.T) {
 		registry := registryWithStores(t, nil, nil)
-		ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 1}}
-		err := VerifyBinding(ctx, registry, ownership, 1, "store-A")
+		ownership := &fakeOwnership{owned: map[string]bool{"store-A": true}}
+		err := VerifyBinding(ctx, registry, ownership, "store-A")
 		if !errors.Is(err, ErrVectorStoreNotFound) {
 			t.Fatalf("expected ErrVectorStoreNotFound, got %v", err)
 		}
@@ -432,20 +395,19 @@ func TestVerifyBinding(t *testing.T) {
 			map[string]*fakeEngine{"store-A": esEngine},
 			nil,
 		)
-		ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 1}}
-		if err := VerifyBinding(ctx, registry, ownership, 1, "store-A"); err != nil {
+		ownership := &fakeOwnership{owned: map[string]bool{"store-A": true}}
+		if err := VerifyBinding(ctx, registry, ownership, "store-A"); err != nil {
 			t.Fatalf("expected nil, got %v", err)
 		}
 	})
 
-	t.Run("cross-tenant returns Forbidden (not Found)", func(t *testing.T) {
-		// store owned by tenant 2, queried by tenant 1
+	t.Run("unavailable store returns Forbidden (not Found)", func(t *testing.T) {
 		registry := registryWithStores(t,
 			map[string]*fakeEngine{"store-A": esEngine},
 			nil,
 		)
-		ownership := &fakeOwnership{owned: map[string]uint64{"store-A": 2}}
-		err := VerifyBinding(ctx, registry, ownership, 1, "store-A")
+		ownership := &fakeOwnership{owned: map[string]bool{"store-A": false}}
+		err := VerifyBinding(ctx, registry, ownership, "store-A")
 		if !errors.Is(err, ErrVectorStoreForbidden) {
 			t.Fatalf("expected ErrVectorStoreForbidden, got %v", err)
 		}

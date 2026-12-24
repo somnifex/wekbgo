@@ -5,7 +5,7 @@ export type AgentWebSearchConfig = {
   web_search_provider_id?: string;
 };
 
-/** 解析智能体实际会使用的搜索引擎 ID（与后端 agent > tenant default 逻辑一致） */
+/** 解析智能体实际会使用的搜索引擎 ID（与后端 agent > system default 逻辑一致） */
 export function resolveAgentWebSearchProviderId(
   config: AgentWebSearchConfig | undefined,
   providers: WebSearchProviderEntity[],
@@ -26,14 +26,12 @@ export function isAgentWebSearchEnabled(config: AgentWebSearchConfig | undefined
 export function isAgentWebSearchReady(
   config: AgentWebSearchConfig | undefined,
   providers: WebSearchProviderEntity[],
-  sourceWorkspaceReady?: boolean,
 ): boolean {
   if (!isAgentWebSearchEnabled(config)) return false;
-  if (sourceWorkspaceReady !== undefined) return sourceWorkspaceReady;
   return resolveAgentWebSearchProviderId(config, providers) !== null;
 }
 
-/** 空间级默认搜索引擎是否可用（无智能体约束时） */
-export function isTenantWebSearchReady(providers: WebSearchProviderEntity[]): boolean {
+/** 系统默认搜索引擎是否可用（无智能体约束时） */
+export function isWebSearchReady(providers: WebSearchProviderEntity[]): boolean {
   return providers.some((p) => p.is_default);
 }

@@ -32,7 +32,7 @@ func TestStandaloneImageFilenamesResolveAndStore(t *testing.T) {
 				require.Len(t, result.ImageRefs, 1)
 				require.Equal(t, filename, result.ImageRefs[0].Filename)
 				svc := &captureSaveBytes{}
-				markdown, images, err := NewImageResolver().ResolveAndStore(context.Background(), result, svc, 1)
+				markdown, images, err := NewImageResolver().ResolveAndStore(context.Background(), result, svc)
 				require.NoError(t, err)
 				require.Len(t, svc.saved, 1, "image must reach storage: %s", result.MarkdownContent)
 				require.Equal(t, data, svc.saved[0])

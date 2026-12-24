@@ -1,37 +1,12 @@
 <template>
-  <span class="resource-icon" aria-hidden="true" :style="iconStyle" />
+  <component :is="icons[type]" class="resource-icon" :size="size" aria-hidden="true" />
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import knowledgeIcon from '@/assets/img/zhishiku.svg'
-import agentIcon from '@/assets/img/agent.svg'
-import artifactIcon from '@/assets/img/artifact.svg'
-import organizationIcon from '@/assets/img/organization.svg'
-import toolboxIcon from '@/assets/img/toolbox.svg'
-import automationIcon from '@/assets/img/automation.svg'
-import assistantIcon from '@/assets/img/assistant.svg'
+import { LibraryBig, Bot, Files, Wrench, Workflow, Sparkles } from 'lucide-vue-next'
 
-const props = withDefaults(defineProps<{
-  type: 'knowledge' | 'agent' | 'artifact' | 'organization' | 'toolbox' | 'automation' | 'assistant'
-  size?: number
-}>(), { size: 20 })
-
-// Reuse the navigation assets while inheriting the surrounding theme color.
-const icons = {
-  knowledge: knowledgeIcon,
-  agent: agentIcon,
-  artifact: artifactIcon,
-  organization: organizationIcon,
-  toolbox: toolboxIcon,
-  automation: automationIcon,
-  assistant: assistantIcon,
-}
-const iconStyle = computed(() => ({
-  width: `${props.size}px`,
-  height: `${props.size}px`,
-  maskImage: `url("${icons[props.type]}")`,
-}))
+const icons = { knowledge: LibraryBig, agent: Bot, artifact: Files, toolbox: Wrench, automation: Workflow, assistant: Sparkles }
+withDefaults(defineProps<{ type: keyof typeof icons; size?: number }>(), { size: 20 })
 </script>
 
 <style scoped>
@@ -39,9 +14,5 @@ const iconStyle = computed(() => ({
   display: inline-block;
   flex-shrink: 0;
   vertical-align: middle;
-  background-color: currentColor;
-  mask-repeat: no-repeat;
-  mask-position: center;
-  mask-size: contain;
 }
 </style>

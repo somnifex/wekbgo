@@ -16,13 +16,13 @@
             :class="{ active: item.id === currentKbId }"
             @click="handleSelect(item.id)"
           >
-            <t-icon
+            <AppIcon
               :name="iconFor(item.type)"
               class="kb-switcher-row-icon"
               size="16px"
             />
             <span class="kb-switcher-row-name" :title="item.name">{{ item.name }}</span>
-            <t-icon
+            <AppIcon
               v-if="item.id === currentKbId"
               name="check"
               class="kb-switcher-row-check"

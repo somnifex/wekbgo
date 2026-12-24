@@ -7,21 +7,14 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
-	"github.com/gin-gonic/gin"
 )
 
-// TagHandler handles knowledge base tag operations.
-//
-// All KB-access checks (own / org-shared / via shared agent) are now
-// performed by the route-level g.KBAccessRead / g.KBAccessWrite
-// guards in router.go — the guard rewrites c.Request.Context() to
-// carry the effective tenant ID, so handlers below just use
-// c.Request.Context() the way they always did.
 type TagHandler struct {
 	tagService interfaces.KnowledgeTagService
 	tagRepo    interfaces.KnowledgeTagRepository
@@ -42,20 +35,16 @@ func NewTagHandler(
 	return &TagHandler{tagService: tagService, tagRepo: tagRepo, chunkRepo: chunkRepo}
 }
 
-// resolveTagID resolves tag_id parameter which can be either UUID or seq_id (integer).
-// Uses tenant from c's context — which the route-level KB-access guard
-// has already rewritten to the effective tenant for shared KBs.
 func (h *TagHandler) resolveTagID(c *gin.Context) (string, error) {
 	return h.resolveTagIDWithCtx(c, c.Request.Context())
 }
 
-// resolveTagIDWithCtx resolves tag_id using the given context for tenant.
 func (h *TagHandler) resolveTagIDWithCtx(c *gin.Context, ctx context.Context) (string, error) {
 	tagIDParam := secutils.SanitizeForLog(c.Param("tag_id"))
 
 	if seqID, err := strconv.ParseInt(tagIDParam, 10, 64); err == nil {
-		tenantID := types.MustTenantIDFromContext(ctx)
-		tag, err := h.tagRepo.GetBySeqID(ctx, tenantID, seqID)
+
+		tag, err := h.tagRepo.GetBySeqID(ctx, seqID)
 		if err != nil {
 			return "", errors.NewNotFoundError("标签不存在")
 		}
@@ -65,8 +54,8 @@ func (h *TagHandler) resolveTagIDWithCtx(c *gin.Context, ctx context.Context) (s
 }
 
 // getChunksBySeqIDs retrieves chunks by their seq_ids.
-func (h *TagHandler) getChunksBySeqIDs(ctx context.Context, tenantID uint64, seqIDs []int64) ([]*types.Chunk, error) {
-	return h.chunkRepo.ListChunksBySeqID(ctx, tenantID, seqIDs)
+func (h *TagHandler) getChunksBySeqIDs(ctx context.Context, seqIDs []int64) ([]*types.Chunk, error) {
+	return h.chunkRepo.ListChunksBySeqID(ctx, seqIDs)
 }
 
 // ListTags godoc
@@ -255,7 +244,7 @@ func (h *TagHandler) DeleteTag(c *gin.Context) {
 
 	var excludeUUIDs []string
 	if len(req.ExcludeIDs) > 0 {
-		tenantID := types.MustTenantIDFromContext(ctx)
+
 		wanted := make(map[int64]bool, len(req.ExcludeIDs))
 		for _, id := range req.ExcludeIDs {
 			if id <= 0 {
@@ -264,7 +253,7 @@ func (h *TagHandler) DeleteTag(c *gin.Context) {
 			}
 			wanted[id] = true
 		}
-		chunks, err := h.getChunksBySeqIDs(ctx, tenantID, req.ExcludeIDs)
+		chunks, err := h.getChunksBySeqIDs(ctx, req.ExcludeIDs)
 		if err != nil {
 			_ = c.Error(err)
 			return
@@ -273,7 +262,7 @@ func (h *TagHandler) DeleteTag(c *gin.Context) {
 			if chunk == nil || !wanted[chunk.SeqID] {
 				continue
 			}
-			if chunk.TenantID != tenantID || chunk.KnowledgeBaseID != c.Param("id") ||
+			if chunk.KnowledgeBaseID != c.Param("id") ||
 				chunk.ChunkType != types.ChunkTypeFAQ {
 				_ = c.Error(errors.NewForbiddenError("排除条目不属于当前知识库"))
 				return

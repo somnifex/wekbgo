@@ -34,7 +34,6 @@ const props = defineProps<{
   disabled?: boolean;
   sessionId?: string;
   agentId?: string;
-  agentSourceTenantId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -149,7 +148,6 @@ const uploadAttachment = async (attachment: AttachmentFile) => {
       uploadSessionId,
       attachment.file,
       props.agentId,
-      props.agentSourceTenantId,
       'auto',
       (progress) => {
         if (disposed || (props.sessionId !== uploadSessionId || sessionEpoch !== uploadEpoch) || !attachments.value.some(item => item.id === attachment.id)) return;

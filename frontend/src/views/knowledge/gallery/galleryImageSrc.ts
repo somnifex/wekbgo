@@ -12,10 +12,15 @@ import {
  * Stored images are storage handles (local://, minio://, cos://, s3://,
  * storage://<backend>/..., resource://) that no browser can open; they go
  * through the knowledge-base file proxy, which is also what authorises a
- * viewer of a KB shared from another tenant. The scheme list is the one
+ * viewer of a KB with direct grants. The scheme list is the one
  * protectedFileAccess owns, so the gallery cannot drift from chat and wiki.
  */
-export function galleryImageRequest(rawUrl: string, kbId: string): ProtectedFileRequest | null {
+export function galleryImageRequest(rawUrl: string, kbId: string, action: 'preview' | 'download' = 'preview'): ProtectedFileRequest | null {
   if (!rawUrl || !isProviderFileURL(rawUrl)) return null
-  return buildProtectedFileRequest(rawUrl, resolveProtectedFileAccess({ mode: 'knowledgeBase', kbId }))
+  if (!kbId.trim()) return null
+  const access = resolveProtectedFileAccess({ mode: 'knowledgeBase', kbId })
+  const req = buildProtectedFileRequest(rawUrl, access)
+  if (action === 'preview') return req
+  if (!req || access.mode !== 'knowledgeBase') return null
+  return { ...req, url: req.url.replace('/files?', '/files/download?') }
 }

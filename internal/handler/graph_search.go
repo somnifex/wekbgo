@@ -5,10 +5,10 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
 // GraphSearchHandler exposes a read-only JSON view of one authorized KB graph.
@@ -29,8 +29,6 @@ func NewGraphSearchHandler(kbHandler *KnowledgeBaseHandler, service interfaces.G
 // @Accept       json
 // @Produce      json
 // @Param        id       path string                   true "知识库ID"
-// @Param        agent_id query string                  false "共享智能体 ID"
-// @Param        agent_source_tenant_id query integer   false "共享智能体来源空间"
 // @Param        request  body types.GraphSearchRequest true "查询及结果上限"
 // @Success      200 {object} handler.DataResponse{data=types.GraphSearchResult}
 // @Failure      400 {object} apperrors.AppError "参数错误"
@@ -44,7 +42,7 @@ func NewGraphSearchHandler(kbHandler *KnowledgeBaseHandler, service interfaces.G
 // @Security     ApiKeyAuth
 // @Router       /knowledge-bases/{id}/graph-search [post]
 func (h *GraphSearchHandler) Search(c *gin.Context) {
-	kb, _, _, _, err := h.kbHandler.validateAndGetKnowledgeBase(c)
+	kb, _, _, err := h.kbHandler.validateAndGetKnowledgeBase(c)
 	if err != nil {
 		_ = c.Error(err)
 		return

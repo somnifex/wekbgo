@@ -25,7 +25,7 @@ function fixture() {
   const exports: { useConfigSkillInstallProgress?: typeof useConfigSkillInstallProgress } = {}
   runInNewContext(compiled, {
     exports, AbortController,
-    localStorage: { getItem: (key: string) => ({ wekbgo_token: 'token', wekbgo_selected_tenant_id: 'tenant' })[key] },
+    localStorage: { getItem: (key: string) => ({ wekbgo_token: 'token' })[key] },
     require(name: string) {
       if (name === 'vue') return vue
       if (name === './skillInstallProgress') return progress
@@ -59,7 +59,6 @@ test('subscriptions deduplicate targets, isolate configurations and preserve req
   assert.equal(f.requests[0]!.url, '/prefix/configs/a/skills/same/events')
   const request = f.requests[0]!.options
   assert.equal(request.headers.Authorization, 'Bearer token')
-  assert.equal(request.headers['X-Tenant-ID'], 'tenant')
   assert.equal(request.headers['Accept-Language'], 'en-US')
   assert.equal(request.headers['X-Request-ID'], 'request-id')
   assert.equal(request.openWhenHidden, true)
@@ -202,7 +201,7 @@ async function panelFixture(
       if (name === '@/utils/skillUpgrade') return skillUpgrade
       if (name === '@/utils/assistantDataChange') return { useAssistantDataChange() {} }
       if (name === '@/views/settings/envVarState') return { skillHasDeclaredEnvs: () => false }
-      if (name.endsWith('.vue') || ['@/types/mention', '@/utils/index', 'tdesign-icons-vue-next'].includes(name)) return { default: {}, SETTING_DRAWER_HEADER_ACTIONS_ID: 'header' }
+      if (name.endsWith('.vue') || ['@/types/mention', '@/utils/index', 'lucide-vue-next'].includes(name)) return { default: {}, SETTING_DRAWER_HEADER_ACTIONS_ID: 'header' }
       throw new Error(`Unexpected import: ${name}`)
     },
   })

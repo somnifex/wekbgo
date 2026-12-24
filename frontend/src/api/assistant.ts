@@ -1,4 +1,3 @@
-import { get, put } from '@/utils/request'
 
 // Mirrors internal/types/assistant.go.
 export type AssistantAccessLevel = 'read_only' | 'confirm' | 'auto_write'
@@ -27,12 +26,4 @@ export function capAssistantAccessLevel(
 ): AssistantAccessLevel {
   const rank = (level: AssistantAccessLevel) => ASSISTANT_ACCESS_LEVELS.indexOf(level)
   return rank(requested) > rank(ceiling) ? ceiling : requested
-}
-
-export function getTenantAssistantConfig() {
-  return get<{ success: boolean; data: AssistantConfig }>('/api/v1/tenants/kv/assistant-config')
-}
-
-export function updateTenantAssistantConfig(config: AssistantConfig) {
-  return put<{ success: boolean; data: AssistantConfig }>('/api/v1/tenants/kv/assistant-config', config)
 }

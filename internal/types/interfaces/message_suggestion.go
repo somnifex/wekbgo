@@ -12,13 +12,13 @@ import (
 type MessageSuggestionRepository interface {
 	GetByCacheKey(
 		ctx context.Context,
-		tenantID uint64,
+
 		assistantMessageID string,
 		placement string,
 		configHash string,
 		locale string,
 	) (*types.MessageSuggestionSet, error)
-	GetByID(ctx context.Context, tenantID uint64, sessionID string, id string) (*types.MessageSuggestionSet, error)
+	GetByID(ctx context.Context, sessionID string, id string) (*types.MessageSuggestionSet, error)
 	AcquireGeneration(
 		ctx context.Context,
 		set *types.MessageSuggestionSet,
@@ -26,8 +26,8 @@ type MessageSuggestionRepository interface {
 	) (*types.MessageSuggestionSet, bool, error)
 	Save(ctx context.Context, set *types.MessageSuggestionSet) error
 	CreateEvent(ctx context.Context, event *types.MessageSuggestionEvent) error
-	DeleteByMessageID(ctx context.Context, tenantID uint64, sessionID string, messageID string) error
-	DeleteBySessionID(ctx context.Context, tenantID uint64, sessionID string) error
+	DeleteByMessageID(ctx context.Context, sessionID string, messageID string) error
+	DeleteBySessionID(ctx context.Context, sessionID string) error
 }
 
 type MessageSuggestionService interface {

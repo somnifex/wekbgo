@@ -9,8 +9,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/somnifex/wekbgo/internal/logger"
 )
 
 // A Chinese body larger than the 10 KiB log cap must be cut between

@@ -8,7 +8,6 @@ import (
 
 // SessionRef identifies a session in every background-work interface.
 type SessionRef struct {
-	TenantID  uint64
 	SessionID string
 }
 

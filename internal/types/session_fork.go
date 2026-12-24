@@ -7,23 +7,11 @@ import (
 	"time"
 )
 
-// SandboxCheckpoint records the git commit an agent turn produced inside the
-// session sandbox's /workspace. It is written on assistant messages only.
-//
-// SandboxID is stored alongside CommitSHA because commit hashes are only
-// meaningful within one sandbox's repository. When a session's sandbox is
-// reaped and rebuilt mid-conversation the in-sandbox git history restarts from
-// zero, so every checkpoint written before the rebuild becomes unreachable.
-// Comparing SandboxID against the session's current binding detects that
-// purely from the database, without probing the sandbox.
 type SandboxCheckpoint struct {
-	SandboxID   string    `json:"sandbox_id"`
-	CommitSHA   string    `json:"commit_sha"`
-	CommittedAt time.Time `json:"committed_at"`
-	// BackgroundActive marks a commit taken while background work was live in
-	// the session. The work may have been mid-write, so fork and rewind never
-	// roll a workspace back to it.
-	BackgroundActive bool `json:"background_active,omitempty"`
+	SandboxID        string    `json:"sandbox_id"`
+	CommitSHA        string    `json:"commit_sha"`
+	CommittedAt      time.Time `json:"committed_at"`
+	BackgroundActive bool      `json:"background_active,omitempty"`
 }
 
 // Value implements the driver.Valuer interface for database serialization.
@@ -53,14 +41,6 @@ func (c *SandboxCheckpoint) Scan(value any) error {
 	return json.Unmarshal(b, c)
 }
 
-// ForkBootstrap carries the one-shot instructions a forked session needs the
-// first time it provisions a sandbox: boot from SnapshotID instead of the
-// config's template, then roll /workspace back to CommitSHA.
-//
-// It is consumed exactly once. After ConsumedAt is set the forked session is
-// indistinguishable from an ordinary session — matching the durability
-// semantics every session already has, where a reaped sandbox loses
-// /workspace.
 type ForkBootstrap struct {
 	SnapshotID      string     `json:"snapshot_id"`
 	CommitSHA       string     `json:"commit_sha"`
@@ -106,8 +86,8 @@ func (f *ForkBootstrap) Scan(value any) error {
 // crash in that window; the reaper scans these rows so a snapshot without a
 // session is still collectable.
 type ForkSnapshotLease struct {
-	SnapshotID      string    `json:"snapshot_id" gorm:"column:snapshot_id;primaryKey;type:varchar(128)"`
-	TenantID        uint64    `json:"tenant_id" gorm:"column:tenant_id"`
+	SnapshotID string `json:"snapshot_id" gorm:"column:snapshot_id;primaryKey;type:varchar(128)"`
+
 	SandboxConfigID string    `json:"sandbox_config_id" gorm:"column:sandbox_config_id;type:varchar(36)"`
 	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
 }

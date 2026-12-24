@@ -94,11 +94,11 @@ type captureSaveBytes struct {
 
 func (c *captureSaveBytes) CheckConnectivity(context.Context) error { return nil }
 
-func (c *captureSaveBytes) SaveFile(context.Context, *multipart.FileHeader, uint64, string) (string, error) {
+func (c *captureSaveBytes) SaveFile(context.Context, *multipart.FileHeader, string) (string, error) {
 	return "", fmt.Errorf("not implemented")
 }
 
-func (c *captureSaveBytes) SaveBytes(_ context.Context, data []byte, _ uint64, fileName string, _ bool) (string, error) {
+func (c *captureSaveBytes) SaveBytes(_ context.Context, data []byte, fileName string, _ bool) (string, error) {
 	c.saved = append(c.saved, append([]byte(nil), data...))
 	u := "local://test/" + fileName
 	c.urls = append(c.urls, u)
@@ -113,7 +113,7 @@ func (c *captureSaveBytes) GetFileURL(context.Context, string) (string, error) {
 
 func (c *captureSaveBytes) DeleteFile(context.Context, string) error { return nil }
 
-func (c *captureSaveBytes) CopyFile(context.Context, string, uint64, string) (string, error) {
+func (c *captureSaveBytes) CopyFile(context.Context, string, string) (string, error) {
 	return "", nil
 }
 
@@ -154,7 +154,7 @@ func TestResolveAndStoreFiltersCompactMetafilesByDimensions(t *testing.T) {
 				},
 			}
 			storage := &captureSaveBytes{}
-			markdown, images, err := NewImageResolver().ResolveAndStore(t.Context(), result, storage, 1)
+			markdown, images, err := NewImageResolver().ResolveAndStore(t.Context(), result, storage)
 			require.NoError(t, err)
 			if !tc.keep {
 				require.Empty(t, images)
@@ -179,7 +179,7 @@ func TestResolveDataURIImages(t *testing.T) {
 	md := "pre ![](data:image/png;base64," + b64 + ") post"
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc, 1)
+	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestResolveDataURIImages_CaseInsensitive(t *testing.T) {
 	md := "![](DATA:image/png;BASE64," + b64 + ")"
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc, 1)
+	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestResolveDataURIImages_AltTextWithBracket(t *testing.T) {
 	md := `pre ![C:\Users\Frank\RichOle\YAJ]7D)SW_W6.png](data:image/png;base64,` + b64 + `) post`
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc, 1)
+	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestResolveDataURIImages_XEmfMimeType(t *testing.T) {
 	md := `![](data:image/x-emf;base64,` + b64 + `)`
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc, 1)
+	out, imgs, err := r.ResolveDataURIImages(context.Background(), md, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestResolveHTMLDataURIImages(t *testing.T) {
 	md := `text <img src="data:image/png;base64,` + b64 + `" alt="test"> more`
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveHTMLDataURIImages(context.Background(), md, svc, 1)
+	out, imgs, err := r.ResolveHTMLDataURIImages(context.Background(), md, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestInlineImageStorageAppliesMultimodalBudgetInDocumentOrder(t *testing.T) 
 		t.Run(fmt.Sprintf("%d images", count), func(t *testing.T) {
 			svc := &captureSaveBytes{}
 			out, images, err := NewImageResolver().ResolveHTMLDataURIImages(
-				context.Background(), strings.Repeat(image+"\n", count), svc, 1)
+				context.Background(), strings.Repeat(image+"\n", count), svc)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -338,7 +338,6 @@ func TestResolveAndStoreKeepsMarkdownAndHTMLImageBudgetsIndependent(t *testing.T
 		context.Background(),
 		&types.ReadResult{MarkdownContent: content},
 		svc,
-		1,
 	)
 	if err != nil {
 		t.Fatalf("ResolveAndStore: %v", err)
@@ -379,7 +378,7 @@ func TestResolveBareBase64ContentBudgetGoesToLeadingImages(t *testing.T) {
 	b64 := base64.StdEncoding.EncodeToString(createTestPNG(200, 150))
 	svc := &captureSaveBytes{}
 	out, images, err := NewImageResolver().ResolveBareBase64Content(
-		context.Background(), strings.Repeat("data:image/png;base64,"+b64+"\n", 81), svc, 1)
+		context.Background(), strings.Repeat("data:image/png;base64,"+b64+"\n", 81), svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +392,7 @@ func TestResolveBareBase64PrefixBudgetGoesToLeadingImages(t *testing.T) {
 	b64 := base64.StdEncoding.EncodeToString(createTestPNG(200, 150))
 	svc := &captureSaveBytes{}
 	out, images, err := NewImageResolver().ResolveBareBase64Content(
-		context.Background(), strings.Repeat("base64,"+b64+"\n", 81), svc, 1)
+		context.Background(), strings.Repeat("base64,"+b64+"\n", 81), svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +413,7 @@ type failAfterInlineSave struct {
 }
 
 func (f *failAfterInlineSave) SaveBytes(
-	ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool,
+	ctx context.Context, data []byte, fileName string, temp bool,
 ) (string, error) {
 	f.calls++
 	if f.calls == f.failAt {
@@ -423,7 +422,7 @@ func (f *failAfterInlineSave) SaveBytes(
 		}
 		return "", errors.New("temporary storage failure")
 	}
-	return f.captureSaveBytes.SaveBytes(ctx, data, tenantID, fileName, temp)
+	return f.captureSaveBytes.SaveBytes(ctx, data, fileName, temp)
 }
 
 func (f *failAfterInlineSave) DeleteFile(ctx context.Context, path string) error {
@@ -444,7 +443,6 @@ func TestResolveAndStoreRollsBackPartialInlineImageSaves(t *testing.T) {
 		ctx,
 		&types.ReadResult{MarkdownContent: strings.Repeat(image+"\n", 4)},
 		svc,
-		1,
 	)
 
 	if err == nil || !strings.Contains(err.Error(), "temporary storage failure") {
@@ -501,7 +499,7 @@ func containsString(values []string, target string) bool {
 
 type failingInlineImageSave struct{ captureSaveBytes }
 
-func (f *failingInlineImageSave) SaveBytes(context.Context, []byte, uint64, string, bool) (string, error) {
+func (f *failingInlineImageSave) SaveBytes(context.Context, []byte, string, bool) (string, error) {
 	return "", errors.New("temporary storage failure")
 }
 
@@ -509,7 +507,7 @@ func TestResolveHTMLDataURIImagesReturnsStorageFailure(t *testing.T) {
 	b64 := base64.StdEncoding.EncodeToString(createTestPNG(200, 150))
 	markdown := `<img src="data:image/png;base64,` + b64 + `">`
 	out, _, err := NewImageResolver().ResolveHTMLDataURIImages(
-		context.Background(), markdown, &failingInlineImageSave{}, 1)
+		context.Background(), markdown, &failingInlineImageSave{})
 	if err == nil || !strings.Contains(err.Error(), "temporary storage failure") {
 		t.Fatalf("err=%v, want storage failure", err)
 	}
@@ -542,7 +540,7 @@ func TestInlineImageCodeExamplesAreNeitherResolvedNorDetected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			svc := &captureSaveBytes{}
 			out, images, err := NewImageResolver().ResolveBareBase64Content(
-				context.Background(), markdown, svc, 1)
+				context.Background(), markdown, svc)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -567,7 +565,7 @@ func TestResolveAndStoreSkipsImageSyntaxInsideCodeExamples(t *testing.T) {
 	}, "\n\n")
 	svc := &captureSaveBytes{}
 	out, images, err := NewImageResolver().ResolveAndStore(
-		context.Background(), &types.ReadResult{MarkdownContent: markdown}, svc, 1)
+		context.Background(), &types.ReadResult{MarkdownContent: markdown}, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -603,7 +601,7 @@ func TestSkippedMalformedImageSyntaxIsOmitted(t *testing.T) {
 	} {
 		t.Run(markdown[:min(len(markdown), 20)], func(t *testing.T) {
 			out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-				&types.ReadResult{MarkdownContent: markdown}, &captureSaveBytes{}, 1)
+				&types.ReadResult{MarkdownContent: markdown}, &captureSaveBytes{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -630,7 +628,7 @@ func TestOversizedInlineImagesAreOmitted(t *testing.T) {
 		`<img src="data:image/png;base64,` + payload + `">`,
 	} {
 		out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-			&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+			&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -654,7 +652,7 @@ func TestWrappedBareDataURIIsResolvedWithoutLeakingPayload(t *testing.T) {
 	}
 	input := "Before\ndata:image/png;base64," + wrapped.String() + "\nAfter"
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -672,7 +670,7 @@ func TestBareDataURIKeepsFollowingEnglishParagraphs(t *testing.T) {
 		"\nDocumentation\nAnotherParagraph\nAfter"
 
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -699,7 +697,7 @@ func TestTruncatedWrappedImageReturnsErrorWithoutLosingProse(t *testing.T) {
 			}
 			input := prefix + encoded + "\nDocumentation\nAnotherParagraph"
 			out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-				&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+				&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 			if !errors.Is(err, ErrAmbiguousInlineImage) || len(images) != 0 || out != input {
 				t.Fatalf("ambiguous image must return an error with original text: images=%d err=%v", len(images), err)
 			}
@@ -718,7 +716,7 @@ func TestMalformedMultilineInlineImagePreservesOriginal(t *testing.T) {
 				"\nPayment terms are net 30 days."
 			svc := &failAfterInlineSave{}
 			result := &types.ReadResult{MarkdownContent: input}
-			out, _, err := NewImageResolver().ResolveAndStore(context.Background(), result, svc, 1)
+			out, _, err := NewImageResolver().ResolveAndStore(context.Background(), result, svc)
 			if !errors.Is(err, ErrAmbiguousInlineImage) {
 				t.Fatalf("expected explicit parse error, got %v", err)
 			}
@@ -743,7 +741,7 @@ func TestTruncatedInlineImageBeforeProse(t *testing.T) {
 			input := prefix + encoded[:76] + "\n" + nextLine + "\n这是下一段正常正文。"
 			svc := &captureSaveBytes{}
 			out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-				&types.ReadResult{MarkdownContent: input}, svc, 1)
+				&types.ReadResult{MarkdownContent: input}, svc)
 			if strings.HasPrefix(nextLine, "这里") || strings.HasPrefix(nextLine, "#") {
 				if err != nil || out != inlineImageOmitted+"\n"+nextLine+"\n这是下一段正常正文。" ||
 					HasUnresolvedInlineImagePayload(out) {
@@ -776,7 +774,7 @@ func TestUnknownInlineImageFormat(t *testing.T) {
 				}
 				svc := &captureSaveBytes{}
 				out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-					&types.ReadResult{MarkdownContent: input}, svc, 1)
+					&types.ReadResult{MarkdownContent: input}, svc)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -807,7 +805,7 @@ func TestWrappedSVGIsStoredWithoutLeakingPayload(t *testing.T) {
 		for _, prefix := range []string{"data:image/svg+xml;base64,", "base64,"} {
 			input := prefix + wrapped.String() + "\nDocumentation\nAnotherParagraph"
 			out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-				&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+				&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -830,7 +828,7 @@ func TestOversizedTruncatedWrappedImagePreservesOriginal(t *testing.T) {
 	input := "data:image/png;base64," + payload +
 		strings.Repeat("\n"+strings.Repeat("A", 76), rows) + "\nDocumentation"
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 	if !errors.Is(err, ErrAmbiguousInlineImage) || len(images) != 0 || out != input {
 		t.Fatalf("oversized ambiguous image must preserve original text: images=%d err=%v", len(images), err)
 	}
@@ -859,7 +857,7 @@ func TestInlineStorageLimitStillRetainsLeadingImageBudget(t *testing.T) {
 	input := strings.Repeat(`<img src="data:image/png;base64,`+payload+`">`+"\n", maxInlineImagesPerDocument+1)
 	svc := &captureSaveBytes{}
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: input}, svc, 1)
+		&types.ReadResult{MarkdownContent: input}, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -877,7 +875,7 @@ func TestBareInlineSyntaxesKeepSeparateAIBudgets(t *testing.T) {
 	input := strings.Repeat("data:image/png;base64,"+payload+"\n", 31) +
 		strings.Repeat("base64,"+payload+"\n", 31)
 	svc := &captureSaveBytes{}
-	out, images, err := NewImageResolver().ResolveBareBase64Content(context.Background(), input, svc, 1)
+	out, images, err := NewImageResolver().ResolveBareBase64Content(context.Background(), input, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -913,7 +911,7 @@ func TestShortWrappedBareImageDoesNotLeakRemainder(t *testing.T) {
 	}
 	input := "Before\ndata:image/png;base64," + wrapped.String() + "\nAfter"
 	out, _, err := NewImageResolver().ResolveBareBase64Content(context.Background(),
-		input, &captureSaveBytes{}, 1)
+		input, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -930,7 +928,7 @@ func TestMalformedBareImageIsRemovedAsOneToken(t *testing.T) {
 	broken := payload[:128] + "!" + payload[128:] + strings.Repeat("A", 4096)
 	input := "before data:image/png;base64," + broken + " after"
 	out, images, err := NewImageResolver().ResolveBareBase64Content(context.Background(),
-		input, &captureSaveBytes{}, 1)
+		input, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -950,7 +948,7 @@ func TestHTMLAndIndentedCodeExamplesArePreserved(t *testing.T) {
 		"<code>" + token + "</code>\n![](" + token + ")"
 	svc := &captureSaveBytes{}
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: content}, svc, 1)
+		&types.ReadResult{MarkdownContent: content}, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -969,7 +967,7 @@ func TestIndentedListItemImageIsNotMistakenForCode(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString(createTestPNG(200, 150))
 	input := "- Product example\n    ![](data:image/png;base64," + payload + ")"
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -985,7 +983,7 @@ func TestTabIndentedCodeExampleIsPreserved(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString(createTestPNG(200, 150))
 	input := "\tdata:image/png;base64," + payload
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1001,7 +999,7 @@ func TestIndentedCodeInsideListIsNotResolved(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString(createTestPNG(200, 150))
 	input := "- Product example\n\n      ![](data:image/png;base64," + payload + ")"
 	out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+		&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1049,7 +1047,7 @@ func TestResolveBareBase64Content_BareDataURI(t *testing.T) {
 	md := `some text data:image/png;base64,` + b64 + ` more text`
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveBareBase64Content(context.Background(), md, svc, 1)
+	out, imgs, err := r.ResolveBareBase64Content(context.Background(), md, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1070,7 +1068,7 @@ func TestResolveBareBase64Content_InsideBrokenMarkdownRef(t *testing.T) {
 	md := `text (data:image/png;base64,` + b64 + `) more`
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveBareBase64Content(context.Background(), md, svc, 1)
+	out, imgs, err := r.ResolveBareBase64Content(context.Background(), md, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1100,7 +1098,7 @@ func TestResolveAndStore_MultipleFormats(t *testing.T) {
 	result := &types.ReadResult{MarkdownContent: md}
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1130,7 +1128,7 @@ func TestResolveAndStoreReturnsImagesInDocumentOrder(t *testing.T) {
 		}, "\n\n"),
 		ImageRefs: refs,
 	}
-	out, imgs, err := NewImageResolver().ResolveAndStore(context.Background(), result, &captureSaveBytes{}, 1)
+	out, imgs, err := NewImageResolver().ResolveAndStore(context.Background(), result, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1167,7 +1165,7 @@ func TestResolveAndStoreMarkdownImageWithTitle(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1201,7 +1199,7 @@ func TestResolveAndStoreMarkdownImageWithSingleQuotedTitle(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1229,7 +1227,7 @@ func TestResolveAndStoreMarkdownImageWithSpacedFilename(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1257,7 +1255,7 @@ func TestResolveAndStoreMarkdownImageTitleContainingRightParen(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1285,7 +1283,7 @@ func TestResolveAndStoreMarkdownImageWithMultilineTitle(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1313,7 +1311,7 @@ func TestResolveAndStoreMarkdownImageWithAngleDestination(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1344,7 +1342,7 @@ func TestResolveAndStoreDuplicateReferencesStoreOnce(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1378,7 +1376,7 @@ func TestResolveAndStoreUnknownReferenceUnchanged(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1433,7 +1431,7 @@ func TestResolveAndStoreSharedMHTMLContract(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1513,7 +1511,7 @@ func TestInlineImageIntegrityAndProse(t *testing.T) {
 					svc := &captureSaveBytes{}
 					input := prefix + strings.Join(lines, "\n") + prose
 					out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-						&types.ReadResult{MarkdownContent: input}, svc, 1)
+						&types.ReadResult{MarkdownContent: input}, svc)
 					if !tc.valid {
 						// An XML preamble without a visible SVG root cannot identify
 						// a bare Base64 fragment as an image; leave it wholly untouched.
@@ -1556,7 +1554,7 @@ func TestBrokenMarkdownImagePreservesBusinessProse(t *testing.T) {
 			svc := &captureSaveBytes{}
 			input := "![](data:image/png;base64," + payload[:length] + prose
 			out, _, err := NewImageResolver().ResolveAndStore(context.Background(),
-				&types.ReadResult{MarkdownContent: input}, svc, 1)
+				&types.ReadResult{MarkdownContent: input}, svc)
 			if length == 64 {
 				if !errors.Is(err, ErrAmbiguousInlineImage) || out != input || len(svc.saved) != 0 {
 					t.Fatalf("ambiguous image must fail without changing prose: %v", err)
@@ -1613,7 +1611,7 @@ func TestInlineImageRejectsInvalidStructure(t *testing.T) {
 				}
 				svc := &captureSaveBytes{}
 				out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-					&types.ReadResult{MarkdownContent: source}, svc, 1)
+					&types.ReadResult{MarkdownContent: source}, svc)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1634,7 +1632,7 @@ func TestBareBase64XMLTextIsPreserved(t *testing.T) {
 		input := "base64," + base64.StdEncoding.EncodeToString([]byte(text))
 		svc := &captureSaveBytes{}
 		out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-			&types.ReadResult{MarkdownContent: input}, svc, 1)
+			&types.ReadResult{MarkdownContent: input}, svc)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1655,7 +1653,7 @@ func TestTruncatedImagePreservesAmbiguousFullWidthProse(t *testing.T) {
 				svc := &captureSaveBytes{}
 				input := prefix + payload[:width] + prose
 				out, _, err := NewImageResolver().ResolveAndStore(context.Background(),
-					&types.ReadResult{MarkdownContent: input}, svc, 1)
+					&types.ReadResult{MarkdownContent: input}, svc)
 				if !errors.Is(err, ErrAmbiguousInlineImage) || out != input || len(svc.saved) != 0 {
 					t.Fatalf("ambiguous prose must be preserved with a parse error: %v", err)
 				}
@@ -1677,7 +1675,7 @@ func TestWrappedSelfClosingSVG(t *testing.T) {
 		}
 		svc := &captureSaveBytes{}
 		out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-			&types.ReadResult{MarkdownContent: "base64," + strings.Join(lines, "\n") + "\nDocumentation"}, svc, 1)
+			&types.ReadResult{MarkdownContent: "base64," + strings.Join(lines, "\n") + "\nDocumentation"}, svc)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1706,7 +1704,7 @@ func TestBareImageTrailingPunctuation(t *testing.T) {
 					svc := &captureSaveBytes{}
 					input := prefix + encoded + punctuation + prose
 					out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-						&types.ReadResult{MarkdownContent: input}, svc, 1)
+						&types.ReadResult{MarkdownContent: input}, svc)
 					if broken && punctuation == "" {
 						if !errors.Is(err, ErrAmbiguousInlineImage) || out != input ||
 							len(svc.saved) != 0 || len(images) != 0 {
@@ -1808,7 +1806,7 @@ func TestInlineImageDecodeResourceLimits(t *testing.T) {
 				prose := "\nDocumentation\nAnotherParagraph"
 				svc := &captureSaveBytes{}
 				out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-					&types.ReadResult{MarkdownContent: source + prose}, svc, 1)
+					&types.ReadResult{MarkdownContent: source + prose}, svc)
 				if strings.HasPrefix(tc.name, "broken-") && strings.HasPrefix(syntax, "bare") {
 					if !errors.Is(err, ErrAmbiguousInlineImage) || out != source+prose || len(svc.saved) != 0 {
 						t.Fatal("a decode limit must not excuse an incomplete image boundary")
@@ -1855,7 +1853,7 @@ func TestWrappedImageFragmentBoundaries(t *testing.T) {
 					prose := ". Payment terms are net 30 (days)." + newline + "Documentation" + newline + "中文正文"
 					svc := &captureSaveBytes{}
 					out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-						&types.ReadResult{MarkdownContent: prefix + strings.Join(lines, newline) + prose}, svc, 1)
+						&types.ReadResult{MarkdownContent: prefix + strings.Join(lines, newline) + prose}, svc)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -1882,7 +1880,7 @@ func TestTruncatedWrappedSVGPreservesAlphabeticProse(t *testing.T) {
 		svc := &captureSaveBytes{}
 		input := prefix + payload + prose
 		out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-			&types.ReadResult{MarkdownContent: input}, svc, 1)
+			&types.ReadResult{MarkdownContent: input}, svc)
 		if !errors.Is(err, ErrAmbiguousInlineImage) || out != input || len(images) != 0 || len(svc.saved) != 0 {
 			t.Fatalf("ambiguous SVG must preserve original text: %v", err)
 		}
@@ -1895,7 +1893,7 @@ func TestDamagedInlineImageBoundaries(t *testing.T) {
 		for _, prefix := range []string{"data:image/png;base64,", "base64,"} {
 			input := prefix + truncated + suffix
 			out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-				&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+				&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 			if !errors.Is(err, ErrAmbiguousInlineImage) || len(images) != 0 || out != input {
 				t.Fatalf("damaged image consumed prose: out=%q images=%d err=%v", out, len(images), err)
 			}
@@ -1904,7 +1902,7 @@ func TestDamagedInlineImageBoundaries(t *testing.T) {
 	for _, quote := range []string{"\"", "'"} {
 		input := "<img src=" + quote + "data:image/png;base64," + truncated + ">\n正文"
 		out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-			&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{}, 1)
+			&types.ReadResult{MarkdownContent: input}, &captureSaveBytes{})
 		if err != nil || len(images) != 0 || out != "<img src="+quote+inlineImageOmitted+">\n正文" ||
 			HasUnresolvedInlineImagePayload(out) {
 			t.Fatalf("unclosed image not omitted locally: out=%q images=%d err=%v", out, len(images), err)
@@ -1923,7 +1921,7 @@ func TestInlinePNGWithoutPixelDataIsOmitted(t *testing.T) {
 		input := "![](data:image/png;base64," + base64.StdEncoding.EncodeToString(data) + ")\n正文"
 		svc := &captureSaveBytes{}
 		out, images, err := NewImageResolver().ResolveAndStore(context.Background(),
-			&types.ReadResult{MarkdownContent: input}, svc, 1)
+			&types.ReadResult{MarkdownContent: input}, svc)
 		if err != nil ||
 			HasUnresolvedInlineImagePayload(out) {
 			t.Fatalf("unexpected failure: %v", err)
@@ -1948,7 +1946,7 @@ func TestResolveAndStore_ExportImageRefsBeyondInlineBudget(t *testing.T) {
 			OriginalRef: ref, Filename: ref, ImageData: data, MimeType: "image/png",
 		})
 	}
-	out, images, err := NewImageResolver().ResolveAndStore(context.Background(), result, &captureSaveBytes{}, 1)
+	out, images, err := NewImageResolver().ResolveAndStore(context.Background(), result, &captureSaveBytes{})
 	require.NoError(t, err)
 	require.Len(t, images, 61, "native export ImageRefs must retain all images beyond the inline URI budget")
 	require.NotContains(t, out, "data:image/")

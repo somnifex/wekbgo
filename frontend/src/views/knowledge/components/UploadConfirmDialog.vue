@@ -1,12 +1,10 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="dialogVisible" class="upload-confirm-overlay">
+      <div v-if="dialogVisible" v-show="!uiStore.showSettingsModal" class="upload-confirm-overlay">
         <div class="upload-confirm-modal" role="dialog" :aria-label="dialogTitle">
           <button class="close-btn" type="button" :aria-label="t('general.close')" @click="handleCancel">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
+            <CloseIcon :size="20" aria-hidden="true" />
           </button>
 
           <div class="upload-confirm-container">
@@ -46,7 +44,7 @@
                     >
                       <span class="destination-crumb__label">{{ t('uploadConfirm.destinationLabel') }}</span>
                       <span class="destination-crumb__path">{{ destinationBreadcrumb }}</span>
-                      <t-icon name="chevron-down" class="destination-crumb__caret" />
+                      <AppIcon name="chevron-down" class="destination-crumb__caret" />
                     </button>
                     <template #content>
                       <div class="card-menu" @click.stop>
@@ -79,7 +77,7 @@
                 <ul v-else-if="mode === 'file' && batchItemCount > 0" class="files-list">
                   <li v-for="(url, index) in localUrls" :key="`url-${url}-${index}`" class="file-item">
                     <span class="file-icon-wrap">
-                      <t-icon name="link" class="file-icon" />
+                      <AppIcon name="link" class="file-icon" />
                     </span>
                     <div class="file-meta">
                       <span class="file-name" :title="url">{{ url }}</span>
@@ -91,12 +89,12 @@
                       :aria-label="t('common.remove')"
                       @click="removeUrl(index)"
                     >
-                      <t-icon name="close" />
+                      <AppIcon name="close" />
                     </button>
                   </li>
                   <li v-for="(file, index) in localFiles" :key="`${file.name}-${index}`" class="file-item">
                     <span class="file-icon-wrap">
-                      <t-icon :name="getFileIcon(file.name)" class="file-icon" />
+                      <AppIcon :name="getFileIcon(file.name)" class="file-icon" />
                     </span>
                     <div class="file-meta">
                       <span class="file-name" :title="fileDisplayTitle(file)">{{ file.name }}</span>
@@ -114,7 +112,7 @@
                       :aria-label="t('common.remove')"
                       @click="removeFile(index)"
                     >
-                      <t-icon name="close" />
+                      <AppIcon name="close" />
                     </button>
                   </li>
                 </ul>
@@ -138,7 +136,7 @@
                   }"
                   @click="activeSection = item.key"
                 >
-                  <t-icon :name="item.icon" class="nav-icon" />
+                  <AppIcon :name="item.icon" class="nav-icon" />
                   <span class="nav-label-wrap">
                     <span class="nav-label">{{ item.label }}</span>
                     <span
@@ -273,7 +271,7 @@
                         :aria-expanded="chunkingMoreOpen"
                         @click="chunkingMoreOpen = !chunkingMoreOpen"
                       >
-                        <t-icon name="chevron-down" :class="{ 'is-open': chunkingMoreOpen }" />
+                        <AppIcon name="chevron-down" :class="{ 'is-open': chunkingMoreOpen }" />
                         <span>{{ t('uploadConfirm.moreOptions') }}</span>
                       </button>
 
@@ -358,7 +356,7 @@
                         <p class="section-desc">{{ t('knowledgeEditor.multimodal.description') }}</p>
                       </div>
                       <div v-if="issueSectionKeys.has('multimodal')" class="section-notice">
-                        <t-icon name="info-circle-filled" />
+                        <AppIcon name="info-circle-filled" />
                         <span>{{ t('uploadConfirm.multimodalSetupHint') }}</span>
                       </div>
                       <div class="settings-group">
@@ -527,7 +525,7 @@
                         <p class="section-desc">{{ t('knowledgeEditor.asr.description') }}</p>
                       </div>
                       <div v-if="issueSectionKeys.has('asr')" class="section-notice">
-                        <t-icon name="info-circle-filled" />
+                        <AppIcon name="info-circle-filled" />
                         <span>{{ t('uploadConfirm.asrSetupHint') }}</span>
                       </div>
                       <div class="settings-group">
@@ -665,6 +663,7 @@
 </template>
 
 <script setup lang="ts">
+import { X as CloseIcon } from 'lucide-vue-next'
 import { ref, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'

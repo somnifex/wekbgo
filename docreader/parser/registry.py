@@ -123,7 +123,7 @@ class ParserEngineRegistry:
         """Return metadata for all registered engines, including availability.
 
         Args:
-            overrides: tenant-level parser configuration overrides
+            overrides: system-wide parser configuration overrides
                        forwarded to each engine's check_available function.
         """
         result = []

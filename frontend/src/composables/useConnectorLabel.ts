@@ -20,7 +20,7 @@ import { useI18n } from 'vue-i18n'
  * only covers a message that is present but empty.
  *
  * Same shape as useRoleLabel's formatRole, which solves the same echo problem for
- * tenantMember.role.* by comparing the result with the key.
+ * connector.* by comparing the result with the key.
  */
 export function useConnectorLabel() {
   const { t, te } = useI18n()

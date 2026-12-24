@@ -20,7 +20,7 @@ func TestApplyModelDefaultsOverridesDeploymentDefault(t *testing.T) {
 	(&DefaultSettings{ChatModelID: "chat-a", RerankModelID: "rerank-a"}).ApplyModelDefaults(models)
 
 	assert.True(t, models[0].IsDefault)
-	assert.False(t, models[1].IsDefault, "the workspace choice replaces the YAML default")
+	assert.False(t, models[1].IsDefault, "the system choice replaces the YAML default")
 	assert.True(t, models[3].IsDefault)
 }
 

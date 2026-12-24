@@ -23,12 +23,9 @@ var (
 	ErrCredentialNotFound = errors.New("saved credential not found")
 )
 
-// CredentialVaultItem is one saved login of one user in one workspace. The
-// password lives only in SecretCiphertext, sealed together with the row's ID
-// and owner so a ciphertext copied onto another row fails to open.
 type CredentialVaultItem struct {
-	ID               string         `json:"id"            gorm:"type:varchar(36);primaryKey"`
-	TenantID         uint64         `json:"-"             gorm:"not null"`
+	ID string `json:"id"            gorm:"type:varchar(36);primaryKey"`
+
 	UserID           string         `json:"-"             gorm:"type:varchar(128);not null"`
 	Kind             string         `json:"kind"          gorm:"type:varchar(16);not null;default:'login'"`
 	Title            string         `json:"title"         gorm:"type:varchar(200);not null"`

@@ -52,29 +52,29 @@ func TestMCPServiceResponse_OmitsSecrets(t *testing.T) {
 	assert.Contains(t, s, `"X-Trace"`)
 }
 
-func TestMCPServiceResponse_BuiltinStripsTenantConfig(t *testing.T) {
-	url := "https://tenant-private.example.com"
+func TestMCPServiceResponse_BuiltinStripsPrivateConfig(t *testing.T) {
+	url := "https://internal.example.com"
 	svc := &types.MCPService{
 		ID:        "builtin-1",
 		IsBuiltin: true,
 		URL:       &url,
-		Headers:   types.MCPHeaders{"X-Tenant-Secret": "shhh"},
+		Headers:   types.MCPHeaders{"X-Service-Secret": "shhh"},
 		AuthConfig: &types.MCPAuthConfig{
 			APIKey: "should-not-leak-via-builtin",
 		},
 	}
 	resp := NewMCPServiceResponse(adminContext(), svc)
-	assert.Nil(t, resp.URL, "builtin must not leak per-tenant URL")
-	assert.Nil(t, resp.Headers, "builtin must not leak per-tenant headers")
+	assert.Nil(t, resp.URL, "builtin must not leak internal URL")
+	assert.Nil(t, resp.Headers, "builtin must not leak internal headers")
 	assert.Nil(t, resp.AuthConfig, "builtin must not leak auth config")
 
 	body, _ := json.Marshal(resp)
 	assert.False(t, strings.Contains(string(body), "should-not-leak-via-builtin"))
-	assert.False(t, strings.Contains(string(body), "X-Tenant-Secret"))
+	assert.False(t, strings.Contains(string(body), "X-Service-Secret"))
 }
 
 func TestMCPServiceResponse_ViewerStripsIntegrationDetail(t *testing.T) {
-	url := "https://tenant-private.example.com"
+	url := "https://internal.example.com"
 	svc := &types.MCPService{
 		ID:      "svc-2",
 		URL:     &url,

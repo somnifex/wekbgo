@@ -46,7 +46,6 @@ test('refreshes the FAQ entries and tags once per burst for its own KB only', as
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], async fetchSharedKnowledgeBases() {} }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({ rawKnowledgeBases: [], async ensureKnowledgeBases() {} }) },
     '@/api/knowledge-base': {
       listFAQEntries, listKnowledgeTags,
@@ -117,21 +116,19 @@ test('refreshes the mounted KB list with force for knowledge_base changes only',
   const f = fixture(t)
   const fetchKnowledgeBasesForList = t.mock.fn(async (_params: unknown, _force: boolean) => [{ id: 'kb', name: 'Updated KB' }])
   const { vm } = f.component(new URL('./KnowledgeBaseList.vue', import.meta.url), {
+    'lucide-vue-next': {},
     'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({}) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: {} },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/stores/ui': { useUIStore: () => ({}) },
-    '@/stores/organization': { useOrganizationStore: () => ({
-      sharedKnowledgeBases: [], async fetchOrganizations() {}, async fetchSharedKnowledgeBases() {},
-    }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({ fetchKnowledgeBasesForList }) },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },
-    '@/composables/useTenantModelReadiness': { useTenantModelReadiness: () => ({ loaded: vue.ref(true), isReadyForDocumentKb: vue.ref(true) }) },
+    '@/composables/useModelReadiness': { useModelReadiness: () => ({ loaded: vue.ref(true), isReadyForDocumentKb: vue.ref(true) }) },
     '@/composables/useListUrlState': { useListUrlState: () => ({ scope: vue.ref('all'), creator: vue.ref('all'), query: vue.ref('') }) },
     '@/composables/useResourcePins': { useResourcePins: () => ({ favorites: vue.ref([]), recents: vue.ref([]) }) },
-    '@/api/knowledge-base': {}, '@/api/organization': {}, '@/config/contextualGuides': {},
-    '@/utils/index': {}, '@/utils/kbPermission': {},
+    '@/api/knowledge-base': {}, '@/config/contextualGuides': {},
+    '@/utils/index': {},
     '@/utils/resourceListSearch': {}, '@/utils/card-list-badge': {}, '@/utils/resourceSorting': sorting,
   })
   await flush()

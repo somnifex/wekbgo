@@ -14,7 +14,7 @@
             class="usage-trigger-btn"
             :aria-label="t('memorySettings.usage.iconHint')"
           >
-            <t-icon name="help-circle" size="16px" />
+            <AppIcon name="help-circle" size="16px" />
           </button>
           <template #content>
             <div class="usage-popup">
@@ -33,13 +33,6 @@
       <p class="section-description">{{ t('memorySettings.description') }}</p>
     </div>
 
-    <!-- Workspace switch is off: say so plainly instead of showing a personal
-         toggle that would appear to work and change nothing. -->
-    <div v-if="settings && !settings.workspace_enabled" class="notice">
-      <t-icon name="info-circle" />
-      <span>{{ t('memorySettings.workspaceDisabled') }}</span>
-    </div>
-
     <div class="settings-group">
       <div class="setting-row">
         <div class="setting-info">
@@ -48,14 +41,14 @@
           <!-- An agent can opt out on its own, so this switch being on is not a
                promise that every conversation uses memory. Say so here rather
                than letting someone conclude the page is broken. -->
-          <p v-if="userEnabled && settings?.workspace_enabled" class="desc">
+          <p v-if="userEnabled" class="desc">
             {{ t('memorySettings.agentDisabledHint') }}
           </p>
         </div>
         <div class="setting-control">
           <t-switch
             v-model="userEnabled"
-            :disabled="!settings || !settings.workspace_enabled"
+            :disabled="!settings"
             @change="handleEnabledChange"
           />
         </div>
@@ -77,7 +70,7 @@
             overlay-class-name="memory-add-popup-overlay"
           >
             <t-button size="small" variant="text" :disabled="!canWrite">
-              <template #icon><t-icon name="add" /></template>
+              <template #icon><AppIcon name="add" /></template>
               {{ t('memorySettings.add') }}
             </t-button>
             <template #content>
@@ -115,7 +108,7 @@
             </template>
           </t-popup>
           <t-button size="small" variant="text" @click="handleExport">
-            <template #icon><t-icon name="download" /></template>
+            <template #icon><AppIcon name="download" /></template>
             {{ t('memorySettings.export') }}
           </t-button>
           <t-popconfirm
@@ -131,7 +124,7 @@
               :loading="consolidating"
               :disabled="!canWrite || totalAll === 0"
             >
-              <template #icon><t-icon name="swap" /></template>
+              <template #icon><AppIcon name="swap" /></template>
               {{ t('memorySettings.consolidate') }}
             </t-button>
           </t-popconfirm>
@@ -144,7 +137,7 @@
             @confirm="handleClear"
           >
             <t-button size="small" theme="danger" variant="text" :disabled="totalAll === 0 && trackingCount === 0 && documentCount === 0">
-              <template #icon><t-icon name="delete" /></template>
+              <template #icon><AppIcon name="delete" /></template>
               {{ t('memorySettings.clear') }}
             </t-button>
           </t-popconfirm>
@@ -155,7 +148,7 @@
         <t-tab-panel v-for="value in tabs" :key="value" :value="value">
           <template #label>
             <span class="status-tab-label">
-              <t-icon :name="tabIcon(value)" size="14px" />
+              <AppIcon :name="tabIcon(value)" size="14px" />
               <span>{{ tabLabel(value) }}</span>
               <span class="status-tab-count">{{ tabCount(value) }}</span>
             </span>
@@ -193,7 +186,7 @@
                 :title="doc.knowledge_base_id ? t('memorySettings.openDocument') : t('memorySettings.openDocumentUnavailable')"
                 @click="handleOpenDocument(doc)"
               >
-                <template #icon><t-icon name="jump" /></template>
+                <template #icon><AppIcon name="jump" /></template>
                 {{ t('memorySettings.openDocument') }}
               </t-button>
               <t-popconfirm
@@ -239,7 +232,7 @@
                 :disabled="!canWrite"
                 @click="handlePromoteTopic(topic)"
               >
-                <template #icon><t-icon name="star" /></template>
+                <template #icon><AppIcon name="star" /></template>
                 {{ t('memorySettings.promoteTopic') }}
               </t-button>
               <t-popconfirm
@@ -285,11 +278,11 @@
                   :disabled="!canWrite"
                   @click="handleConfirm(item)"
                 >
-                  <template #icon><t-icon name="check" /></template>
+                  <template #icon><AppIcon name="check" /></template>
                   {{ t('memorySettings.confirmGuess') }}
                 </t-button>
                 <t-button size="small" theme="default" variant="text" @click="handleReject(item)">
-                  <template #icon><t-icon name="close" /></template>
+                  <template #icon><AppIcon name="close" /></template>
                   {{ t('memorySettings.rejectGuess') }}
                 </t-button>
               </template>
@@ -310,7 +303,7 @@
                   :title="t('common.edit')"
                   :aria-label="t('common.edit')"
                 >
-                  <template #icon><t-icon name="edit" /></template>
+                  <template #icon><AppIcon name="edit" /></template>
                 </t-button>
                 <template #content>
                   <div class="memory-edit-popup" @click.stop @keydown.esc="editingId = ''">
@@ -357,7 +350,7 @@
                   :style="{ visibility: editingId === item.id ? 'hidden' : undefined }"
                   :title="t('common.delete')"
                 >
-                  <template #icon><t-icon name="delete" /></template>
+                  <template #icon><AppIcon name="delete" /></template>
                 </t-button>
               </t-popconfirm>
             </div>

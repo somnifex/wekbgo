@@ -27,8 +27,8 @@ const AgentGrantIdleExpiry = 90 * 24 * time.Hour
 // asking again. GrantKey names the action and its resource scope; Label is
 // how the approval card described it.
 type AgentGrant struct {
-	ID       string `json:"id"        gorm:"type:varchar(36);primaryKey"`
-	TenantID uint64 `json:"tenant_id" gorm:"not null;uniqueIndex:idx_agent_grants_key"`
+	ID string `json:"id"        gorm:"type:varchar(36);primaryKey"`
+
 	// UserID is the principal storage ID of the user who granted it.
 	UserID  string `json:"-"        gorm:"type:varchar(128);not null;uniqueIndex:idx_agent_grants_key"`
 	Scope   string `json:"scope"    gorm:"type:varchar(16);not null;uniqueIndex:idx_agent_grants_key"`
@@ -130,16 +130,11 @@ func StandingGrantScopeFromContext(ctx context.Context) (GrantScope, bool) {
 	return scope, ok && scope.Scope != "" && scope.ScopeID != ""
 }
 
-// AutomationBinding is what an automation's grants were given under. A
-// grant stops applying once any of it changes: the agent's tools, MCP
-// services or instructions, the owner's workspace role, or the agent's
-// access ceiling.
 type AutomationBinding struct {
 	AgentID       string               `json:"agent_id"`
 	Tools         []string             `json:"tools"`
 	MCPServiceIDs []string             `json:"mcp_service_ids"`
 	SystemPrompt  string               `json:"system_prompt"`
-	OwnerRole     TenantRole           `json:"owner_role"`
 	Ceiling       AssistantAccessLevel `json:"ceiling"`
 }
 

@@ -22,46 +22,44 @@ const flush = async () => {
 }
 
 async function fixture() {
-  const calls = { knowledgeBases: 0, sharedKnowledgeBases: 0, agents: 0 }
+  const calls = { knowledgeBases: 0, agents: 0 }
   const resources = vue.reactive({
-    rawKnowledgeBases: [] as { id: string; name: string }[],
+    rawKnowledgeBases: [] as { id: string; name: string; allowed_actions?: string[] }[],
     agents: [] as { id: string; name: string }[],
     async ensureKnowledgeBases() {
       calls.knowledgeBases++
-      resources.rawKnowledgeBases = [{ id: 'own-kb', name: 'Own knowledge base' }]
+      resources.rawKnowledgeBases = [
+        { id: 'own-kb', name: 'Own knowledge base', allowed_actions: ['kb.key.manage'] },
+        { id: 'granted-kb', name: 'Granted knowledge base', allowed_actions: ['kb.key.manage'] },
+        { id: 'viewer-kb', name: 'Read only', allowed_actions: ['kb.view'] },
+        { id: 'unknown-kb', name: 'No projection' },
+      ]
     },
     async ensureAgents() {
       calls.agents++
       resources.agents = [{ id: 'agent', name: 'Default agent' }]
     },
   })
-  const organization = vue.reactive({
-    error: null,
-    sharedKnowledgeBases: [] as { knowledge_base: { id: string; name: string } }[],
-    async fetchSharedKnowledgeBases() {
-      calls.sharedKnowledgeBases++
-      organization.sharedKnowledgeBases = [
-        { knowledge_base: { id: 'shared-kb', name: 'Shared knowledge base' } },
-      ]
-    },
-  })
   const endpoint = {
     id: 'endpoint', name: 'Docs', description: '', enabled: true,
-    knowledge_base_ids: ['shared-kb'], tools: ['ask'], default_agent_id: 'agent',
+    knowledge_base_ids: ['granted-kb'], tools: ['ask'], default_agent_id: 'agent',
     rate_limit_per_minute: 60,
   }
+  const warnings: string[] = []
+  const updates: unknown[] = []
   const dependencies: Record<string, unknown> = {
+    'lucide-vue-next': {},
     vue,
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
-    'tdesign-vue-next': { MessagePlugin: { error: assert.fail } },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    'tdesign-vue-next': { MessagePlugin: { error: assert.fail, success() {}, warning: (text: string) => warnings.push(text) } },
+    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: true }) },
     '@/utils/clipboard': { copyWithToast: assert.fail },
     '@/utils/mcpBaseUrl': { resolveMcpBaseUrl: () => '' },
     '@/composables/useApiBaseUrlDisplay': { useApiBaseUrlDisplay: () => ({ apiBaseUrlDisplay: vue.ref('https://example.com') }) },
     '@/components/settings/SettingDrawer.vue': { default: {} },
     '@/stores/chatResources': { useChatResourcesStore: () => resources },
-    '@/stores/organization': { useOrganizationStore: () => organization },
     '@/api/mcp-endpoint': {
+      updateMcpEndpoint: async (id: string, body: unknown) => updates.push([id, body]),
       listMcpEndpoints: async () => ({ data: [endpoint] }),
       getMcpEndpointToolCatalog: async () => ({ data: {
         groups: ['chat'], tools: [{ name: 'ask', group: 'chat', destructive: false }], default_tools: ['ask'],
@@ -87,15 +85,15 @@ async function fixture() {
   const app = renderer.createApp(component)
   const state: any = app.mount({})
   await flush()
-  return { state, endpoint, calls, close: () => app.unmount() }
+  return { state, endpoint, calls, warnings, updates, close: () => app.unmount() }
 }
 
-test('connection settings -> configuration loads named own/shared KBs without loading agents', async t => {
+test('connection settings -> configuration loads named created and directly granted KBs without loading agents', async t => {
   const f = await fixture()
   t.after(f.close)
   f.state.handleMenuClick({ value: 'connect' }, f.endpoint)
   assert.equal(f.state.wizardStep, 1)
-  assert.deepEqual(f.calls, { knowledgeBases: 0, sharedKnowledgeBases: 0, agents: 0 })
+  assert.deepEqual(f.calls, { knowledgeBases: 0, agents: 0 })
 
   // Both the Back button and the configuration step use this handler.
   f.state.goToWizardStep(0)
@@ -103,18 +101,18 @@ test('connection settings -> configuration loads named own/shared KBs without lo
   assert.equal(f.state.kbLoading, true)
   await flush()
 
-  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 0 })
+  assert.deepEqual(f.calls, { knowledgeBases: 1, agents: 0 })
   assert.deepEqual(Array.from(f.state.kbOptions, (option: unknown) => ({ ...option as object })), [
     { value: 'own-kb', label: 'Own knowledge base' },
-    { value: 'shared-kb', label: 'Shared knowledge base' },
+    { value: 'granted-kb', label: 'Granted knowledge base' },
   ])
   assert.equal(f.state.agentOptions.length, 0)
-  assert.deepEqual([...f.state.form.knowledge_base_ids], ['shared-kb'])
+  assert.deepEqual([...f.state.form.knowledge_base_ids], ['granted-kb'])
   assert.equal(f.state.kbLoading, false)
 
   f.state.goToWizardStep(0)
   await flush()
-  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 0 },
+  assert.deepEqual(f.calls, { knowledgeBases: 1, agents: 0 },
     'clicking the active configuration step must not reload options')
 })
 
@@ -126,9 +124,9 @@ for (const mode of ['create', 'edit'] as const) {
     else f.state.openEdit(f.endpoint)
     await flush()
     assert.equal(f.state.wizardStep, 0)
-    assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 0 })
+    assert.deepEqual(f.calls, { knowledgeBases: 1, agents: 0 })
     assert.equal(f.state.kbOptions.length, 2)
-    assert.deepEqual([...f.state.form.knowledge_base_ids], mode === 'create' ? [] : ['shared-kb'])
+    assert.deepEqual([...f.state.form.knowledge_base_ids], mode === 'create' ? [] : ['granted-kb'])
   })
 }
 
@@ -138,7 +136,7 @@ test('returning from connection settings preserves unsaved configuration', async
   f.state.openEdit(f.endpoint)
   await flush()
   f.state.form.name = 'Edited name'
-  f.state.form.knowledge_base_ids = ['own-kb', 'shared-kb']
+  f.state.form.knowledge_base_ids = ['own-kb', 'granted-kb']
   f.state.form.default_agent_id = ''
 
   f.state.goToWizardStep(1)
@@ -146,9 +144,57 @@ test('returning from connection settings preserves unsaved configuration', async
   await flush()
 
   assert.equal(f.state.form.name, 'Edited name')
-  assert.deepEqual([...f.state.form.knowledge_base_ids], ['own-kb', 'shared-kb'])
+  assert.deepEqual([...f.state.form.knowledge_base_ids], ['own-kb', 'granted-kb'])
   assert.equal(f.state.form.default_agent_id, '')
-  assert.deepEqual([...f.endpoint.knowledge_base_ids], ['shared-kb'])
-  assert.deepEqual(f.calls, { knowledgeBases: 2, sharedKnowledgeBases: 2, agents: 0 },
+  assert.deepEqual([...f.endpoint.knowledge_base_ids], ['granted-kb'])
+  assert.deepEqual(f.calls, { knowledgeBases: 2, agents: 0 },
     'returning to configuration must reload options even after an earlier load')
+})
+
+test('a targetless MCP endpoint can only be removed', async t => {
+  const f = await fixture()
+  t.after(f.close)
+  const empty = { ...f.endpoint, knowledge_base_ids: [], enabled: false }
+  assert.equal(f.state.scopeLabel(empty), 'integrations.mcpserver.scopeNone')
+  f.state.openEdit(empty)
+  assert.equal(f.state.showDrawer, false)
+  await f.state.toggleEnabled(empty)
+  assert.deepEqual(f.warnings, ['integrations.mcpserver.scopeRequired'])
+})
+
+test('saving requires at least one manageable target, including the old targets on edit', async t => {
+  const f = await fixture()
+  t.after(f.close)
+  f.state.openCreate()
+  await flush()
+  f.state.form.name = 'Docs'
+  await f.state.saveForm()
+  f.state.form.knowledge_base_ids = ['viewer-kb']
+  await f.state.saveForm()
+  f.state.openEdit({ ...f.endpoint, knowledge_base_ids: ['viewer-kb'] })
+  await flush()
+  f.state.form.knowledge_base_ids = ['own-kb']
+  await f.state.saveForm()
+  assert.deepEqual(f.warnings, Array(3).fill('integrations.mcpserver.scopeRequired'))
+})
+
+test('re-enabling requires explicit confirmation, including a direct toggle', async t => {
+  // The drawer lives under body, above the settings modal's stacking context.
+  assert.match(descriptor.template!.content, /<t-dialog [^>]*attach="body"/)
+  const f = await fixture()
+  t.after(f.close)
+  const disabled = { ...f.endpoint, enabled: false }
+  await f.state.toggleEnabled(disabled)
+  assert.equal(f.state.reenable.name, 'Docs')
+  f.state.reenable = null
+  await f.state.confirmReenable()
+  assert.equal(f.updates.length, 0)
+  f.state.openEdit(disabled)
+  await flush()
+  f.state.form.enabled = true
+  await f.state.saveForm()
+  assert.equal(f.updates.length, 0)
+  await f.state.confirmReenable()
+  await f.state.confirmReenable()
+  assert.equal(f.updates.length, 1)
 })

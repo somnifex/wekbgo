@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/hibiken/asynq"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/common"
 	"github.com/somnifex/wekbgo/internal/logger"
@@ -18,7 +19,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/hibiken/asynq"
 	"go.uber.org/dig"
 )
 
@@ -229,19 +229,6 @@ func RunAsynqServer(params AsynqTaskParams) *asynq.ServeMux {
 	// Create a new mux and register all handlers
 	mux := asynq.NewServeMux()
 
-	// Install the dead-letter middleware FIRST so it sees the raw error
-	// returned by the handler, before any other middleware that might
-	// transform it. The middleware records one task_dead_letters row per
-	// task that exhausts its retry budget — operators can then SQL-query
-	// failures by task type, scope, or tenant without scraping logs.
-	// Best-effort: a DB failure is logged and swallowed; the original task
-	// error always propagates upstream to asynq for retry/archival.
-	//
-	// The callback flips Knowledge.parse_status to "failed" the moment a
-	// document-related task exhausts its retry budget. Without this hook,
-	// a permanently-failing task left its parent knowledge stranded in
-	// "processing" until housekeeping cron caught it minutes later — the
-	// UI signal users actually see.
 	knowledgeFailer := newDeadLetterKnowledgeFailer(params.KnowledgeService, params.SpanTracker)
 	mux.Use(asynqdl.MiddlewareWithCallback(params.DeadLetterRepo, knowledgeFailer))
 	mux.Use(asynqdl.RecoverMiddleware())
@@ -337,7 +324,6 @@ func RunAsynqServer(params AsynqTaskParams) *asynq.ServeMux {
 // document-related asynq payload. Kept narrow so we don't accidentally
 // depend on the full payload schema and survive future field churn.
 type deadLetterKnowledgePayload struct {
-	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	KnowledgeID     string `json:"knowledge_id,omitempty"`
 	// Attempt threads through DocumentProcess / ManualProcess /
@@ -400,12 +386,11 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 		}
 		var probe deadLetterKnowledgePayload
 		if err := json.Unmarshal(t.Payload(), &probe); err != nil || probe.KnowledgeID == "" ||
-			probe.KnowledgeBaseID == "" ||
-			probe.TenantID == 0 {
+			probe.KnowledgeBaseID == "" {
 			return
 		}
-		row, err := repo.GetKnowledgeByID(ctx, probe.TenantID, probe.KnowledgeID)
-		if err != nil || row == nil || row.ID != probe.KnowledgeID || row.TenantID != probe.TenantID ||
+		row, err := repo.GetKnowledgeByID(ctx, probe.KnowledgeID)
+		if err != nil || row == nil || row.ID != probe.KnowledgeID ||
 			row.KnowledgeBaseID != probe.KnowledgeBaseID {
 			return
 		}
@@ -473,17 +458,17 @@ func markKnowledgeListDeleteFailed(
 		return
 	}
 	var payload types.KnowledgeListDeletePayload
-	if err := json.Unmarshal(t.Payload(), &payload); err != nil || payload.TenantID == 0 ||
+	if err := json.Unmarshal(t.Payload(), &payload); err != nil ||
 		len(payload.KnowledgeIDs) == 0 {
 		return
 	}
 	if payload.KnowledgeBaseID == "" {
-		rows, err := repo.GetKnowledgeBatch(ctx, payload.TenantID, payload.KnowledgeIDs)
+		rows, err := repo.GetKnowledgeBatch(ctx, payload.KnowledgeIDs)
 		if err != nil || len(rows) == 0 {
 			return
 		}
 		for _, row := range rows {
-			if row == nil || row.TenantID != payload.TenantID || row.KnowledgeBaseID == "" ||
+			if row == nil || row.KnowledgeBaseID == "" ||
 				(payload.KnowledgeBaseID != "" && payload.KnowledgeBaseID != row.KnowledgeBaseID) {
 				return
 			}
@@ -498,7 +483,7 @@ func markKnowledgeListDeleteFailed(
 		}
 		updated, err := repo.UpdateActiveDeletingKnowledgeColumns(
 			ctx,
-			payload.TenantID,
+
 			payload.KnowledgeBaseID,
 			knowledgeID,
 			map[string]interface{}{

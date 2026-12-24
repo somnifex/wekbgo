@@ -59,7 +59,7 @@ const folderPickerVisible = ref(false);
               <t-button theme="primary" size="small" :loading="downloadLoading"
                 :disabled="count === 0 || count > 200 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
                 @click="emit('download')">
-                <template #icon><t-icon name="download" size="14px" /></template>
+                <template #icon><AppIcon name="download" size="14px" /></template>
                 {{ t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload') }}
               </t-button>
             </span>
@@ -70,15 +70,15 @@ const folderPickerVisible = ref(false);
             :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('reparse')">
             <t-button theme="default" variant="outline" size="small"
               :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="reparseLoading" @click.stop>
-              <template #icon><t-icon name="refresh" size="14px" /></template>
+              <template #icon><AppIcon name="refresh" size="14px" /></template>
               {{ t('knowledgeBase.rebuildDocument') }}
             </t-button>
           </t-popconfirm>
 
-          <t-button v-if="permissions?.move ?? canMutate" theme="default" variant="outline" size="small"
+          <t-button v-if="permissions?.metadata" theme="default" variant="outline" size="small"
             :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="tagLoading"
             @click="emit('batchTag')">
-            <template #icon><t-icon name="tag" size="14px" /></template>
+            <template #icon><AppIcon name="tag" size="14px" /></template>
             {{ t('knowledgeBase.batchTag') }}
           </t-button>
 
@@ -86,7 +86,7 @@ const folderPickerVisible = ref(false);
             placement="top" overlay-class-name="card-more" destroy-on-close>
             <t-button theme="default" variant="outline" size="small"
               :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading">
-              <template #icon><t-icon name="folder" size="14px" /></template>
+              <template #icon><AppIcon name="folder" size="14px" /></template>
               {{ t('knowledgeBase.moveToFolder.action') }}
             </t-button>
             <template #content>
@@ -102,7 +102,7 @@ const folderPickerVisible = ref(false);
             :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('delete')">
             <t-button theme="danger" variant="outline" size="small"
               :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="deleteLoading" @click.stop>
-              <template #icon><t-icon name="delete" size="14px" /></template>
+              <template #icon><AppIcon name="delete" size="14px" /></template>
               {{ t('knowledgeBase.batchDelete') }}
             </t-button>
           </t-popconfirm>

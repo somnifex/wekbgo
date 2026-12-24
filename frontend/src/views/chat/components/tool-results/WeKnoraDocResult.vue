@@ -1,7 +1,7 @@
 <template>
   <div class="doc-result">
     <div v-if="plainError" class="doc-error" role="alert">
-      <t-icon name="error-circle" />
+      <AppIcon name="error-circle" />
       <pre>{{ plainError }}</pre>
     </div>
 
@@ -34,7 +34,7 @@
 
     <template v-else>
       <div v-if="read.error" class="doc-error" role="alert">
-        <t-icon name="error-circle" />
+        <AppIcon name="error-circle" />
         <pre>{{ read.error }}</pre>
       </div>
       <div v-if="read.title || read.url" class="doc-read__head">

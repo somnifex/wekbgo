@@ -23,9 +23,6 @@ func NewTaskPendingOpsRepository(db *gorm.DB) interfaces.TaskPendingOpsRepositor
 	return &taskPendingOpsRepository{db: db}
 }
 
-// Enqueue inserts a single op. Callers must populate TenantID/TaskType/
-// Scope/ScopeID/Op (Payload optional). ID, FailCount default to zero;
-// EnqueuedAt is filled with the DB-side default if left zero.
 func (r *taskPendingOpsRepository) Enqueue(ctx context.Context, op *types.TaskPendingOp) error {
 	if err := preparePendingOp(op); err != nil {
 		return err
@@ -52,14 +49,6 @@ func preparePendingOp(op *types.TaskPendingOp) error {
 	return nil
 }
 
-// EnqueueIfKnowledgeBaseActive prevents detached wiki cleanup from writing new
-// durable work after a KB was soft-deleted. The tenant must also be alive: a
-// tenant soft-deletion removes the workspace without touching its knowledge
-// bases, and a deleted tenant must never accrue new model-backed work. On
-// Postgres the share lock serializes this check+insert transaction against
-// the row update performed by soft deletion: whichever operation acquires the
-// row first determines the order, and the deletion path's subsequent scope
-// scrub removes any insert that committed before it.
 func (r *taskPendingOpsRepository) EnqueueIfKnowledgeBaseActive(
 	ctx context.Context, op *types.TaskPendingOp,
 ) (bool, error) {
@@ -85,14 +74,14 @@ func (r *taskPendingOpsRepository) EnqueueBatchIfKnowledgeBaseActive(
 		if op.Scope != types.TaskScopeKnowledgeBase {
 			return false, errors.New("task pending ops: guarded enqueue requires knowledge_base scope")
 		}
-		if op.TenantID != ops[0].TenantID || op.ScopeID != ops[0].ScopeID || op.TaskType != ops[0].TaskType {
-			return false, errors.New("task pending ops: batch must belong to one tenant and queue lane")
+		if op.ScopeID == "" || op.ScopeID != ops[0].ScopeID || op.TaskType != ops[0].TaskType {
+			return false, errors.New("task pending ops: batch must belong to one queue lane")
 		}
 	}
 	accepted := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		query := tx.Model(&types.KnowledgeBase{}).Select("id").
-			Where("id = ? AND tenant_id = ?", ops[0].ScopeID, ops[0].TenantID)
+			Where("id = ?", ops[0].ScopeID)
 		if tx.Name() == "postgres" {
 			query = query.Clauses(clause.Locking{Strength: "SHARE"})
 		}
@@ -103,10 +92,6 @@ func (r *taskPendingOpsRepository) EnqueueBatchIfKnowledgeBaseActive(
 			}
 			return err
 		}
-		active, err := tenantActiveWithinTx(tx, ops[0].TenantID)
-		if err != nil || !active {
-			return err
-		}
 		if err := tx.CreateInBatches(ops, 100).Error; err != nil {
 			return err
 		}
@@ -114,31 +99,6 @@ func (r *taskPendingOpsRepository) EnqueueBatchIfKnowledgeBaseActive(
 		return nil
 	})
 	return accepted && err == nil, err
-}
-
-// tenantActiveWithinTx reports whether the tenant row exists and is not
-// soft-deleted, inside the caller's transaction. Callers that cannot see a
-// tenants table (legacy test doubles) fail closed.
-func tenantActiveWithinTx(tx *gorm.DB, tenantID uint64) (bool, error) {
-	if tenantID == 0 {
-		return false, nil
-	}
-	var tenant types.Tenant
-	err := tx.Model(&types.Tenant{}).Select("id").Where("id = ?", tenantID).Take(&tenant).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-// HasActiveTenant reports whether the tenant exists and has not been
-// soft-deleted. Wiki task consumers call this before doing durable or
-// model-backed work on the tenant's behalf (#3593).
-func (r *taskPendingOpsRepository) HasActiveTenant(ctx context.Context, tenantID uint64) (bool, error) {
-	return tenantActiveWithinTx(r.db.WithContext(ctx), tenantID)
 }
 
 // SeedKnowledgeFinalizingWithPendingOp commits the finalizing counter and the
@@ -168,7 +128,7 @@ func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		query := tx.Model(&types.KnowledgeBase{}).
 			Select("id").
-			Where("id = ? AND tenant_id = ?", op.ScopeID, op.TenantID)
+			Where("id = ?", op.ScopeID)
 		if tx.Dialector.Name() == "postgres" {
 			query = query.Clauses(clause.Locking{Strength: "SHARE"})
 		}
@@ -182,8 +142,8 @@ func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 
 		res := tx.Model(&types.Knowledge{}).
 			Where(
-				"id = ? AND tenant_id = ? AND knowledge_base_id = ? AND parse_status = ?",
-				knowledgeID, op.TenantID, op.ScopeID, types.ParseStatusProcessing,
+				"id = ? AND knowledge_base_id = ? AND parse_status = ?",
+				knowledgeID, op.ScopeID, types.ParseStatusProcessing,
 			).
 			Updates(map[string]interface{}{
 				"parse_status":           types.ParseStatusFinalizing,

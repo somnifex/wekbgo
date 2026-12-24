@@ -8,8 +8,7 @@
   >
     <div class="cmdk-item__icon">
       <slot name="icon">
-        <ResourceIcon v-if="iconName === 'assistant'" type="assistant" :size="14" />
-        <t-icon v-else :name="iconName" size="14px" />
+        <component :is="icons[iconName]" v-if="iconName" :size="15" aria-hidden="true" />
       </slot>
     </div>
     <div class="cmdk-item__body">
@@ -31,14 +30,18 @@
     <div class="cmdk-item__actions">
       <slot name="actions" />
       <span v-if="shortcut" class="cmdk-item__shortcut">
-        <kbd>⌘</kbd><kbd>{{ shortcut }}</kbd>
+        <kbd>{{ modifier }}</kbd><kbd>{{ shortcut }}</kbd>
       </span>
     </div>
   </button>
 </template>
 
 <script setup lang="ts">
-import ResourceIcon from '@/components/icons/ResourceIcon.vue'
+import { CircleHelp, FileText, Folder, History, Settings } from 'lucide-vue-next'
+
+const icons: Record<string, typeof Folder> = {
+  history: History, file: FileText, folder: Folder, setting: Settings, 'help-circle': CircleHelp,
+}
 
 /**
  * A single result row inside the command palette.
@@ -56,6 +59,7 @@ defineProps<{
   score?: number
   /** Visible hint for the ⌘N shortcut that triggers this row (N: 1-9). */
   shortcut?: number | string
+  modifier?: string
 }>()
 
 const emit = defineEmits<{
@@ -84,6 +88,11 @@ const onHover = (e: MouseEvent) => {
   font: inherit;
   color: var(--td-text-color-primary);
   transition: background 0.1s ease;
+}
+
+.cmdk-item:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: -2px;
 }
 
 .cmdk-item--selected {

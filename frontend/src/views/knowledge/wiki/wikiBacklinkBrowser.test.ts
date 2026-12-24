@@ -22,7 +22,7 @@ function page(slug: string, titles: Record<string, string> = {}) {
   return { id: slug, slug, title: slug, content: '', version: 1, in_links: Object.keys(titles), in_link_titles: titles }
 }
 
-async function fixture() {
+async function fixture(canEdit = false) {
   const calls: { name: string; args: any[] }[] = []
   const errors: unknown[][] = []
   let response: any = page('first')
@@ -74,7 +74,7 @@ async function fixture() {
     insert() {}, remove() {}, setElementText() {}, setText() {}, patchProp() {},
     parentNode: () => null, nextSibling: () => null,
   })
-  const app = renderer.createApp(exports.default, { knowledgeBaseId: 'kb-1' })
+  const app = renderer.createApp(exports.default, { knowledgeBaseId: 'kb-1', canEdit })
   const vm: any = app.mount({})
   await new Promise(resolve => setImmediate(resolve))
   await nextTick()
@@ -158,7 +158,7 @@ test('reader renders relative Markdown document links as formatted text', async 
 })
 
 test('saving page edits retains titles omitted from the mutation response', async () => {
-  const f = await fixture()
+  const f = await fixture(true)
   try {
     f.respond(page('current', { 'concept/unloaded': 'Unloaded title' }))
     await f.vm.navigateToSlug('current')
@@ -182,5 +182,18 @@ test('failed navigation retains the displayed page and reports the failure', asy
     assert.equal(f.vm.selectedPage.slug, 'first')
     assert.equal(f.vm.slugDisplayName('concept/shared'), 'First title')
     assert.equal(f.errors.length, 1)
+  } finally { f.close() }
+})
+
+test('只读用户不能通过目录拖动或页面编辑提交修改', async () => {
+  const f = await fixture()
+  try {
+    f.vm.selectedPage = page('read-only')
+    f.vm.startEditPage()
+    f.vm.onPageDragStart({}, f.vm.selectedPage)
+    f.vm.onFolderDragStart({}, 'folder', [])
+    assert.equal(f.vm.draggedItem, null)
+    await f.vm.savePageEdit()
+    assert.equal(f.calls.some(c => c.name === 'updateWikiPage'), false)
   } finally { f.close() }
 })

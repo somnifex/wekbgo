@@ -42,13 +42,13 @@ export default {
   },
   modelCatalog: {
     title: 'Model catalog',
-    description: 'The model catalog defines which models are offered when adding a model, along with defaults such as context window and reasoning support. Changes here apply to all workspaces immediately.',
+    description: 'The model catalog defines which models are offered when adding a model, along with defaults such as context window and reasoning support. Changes here apply to all users immediately.',
     howItWorks: 'How settings are resolved',
     layers: {
       builtin: 'Built-in catalog: the default model list shipped with each release.',
       deployment: 'Deployment file: models.json on the server, which overrides the built-in catalog.',
       console: 'Administrator changes: edits made on this page, which take precedence over both.',
-      explicit: 'Values a workspace sets in model settings always win; catalog changes never rewrite saved models.'
+      explicit: 'Values a system sets in model settings always win; catalog changes never rewrite saved models.'
     },
     add: 'Add model',
     more: 'More',
@@ -101,7 +101,7 @@ export default {
     noLevels: 'None',
     sourceLink: 'Provider docs',
     customHint: 'An administrator added this model on this page; all of its values come from here.',
-    fieldsHint: 'Values a workspace sets in model settings still take precedence. Clear a field to restore its default.',
+    fieldsHint: 'Values a system sets in model settings still take precedence. Clear a field to restore its default.',
     context: 'Context window',
     contextDesc: 'Maximum tokens the model can process at once.',
     output: 'Max output',
@@ -160,7 +160,7 @@ export default {
     historyVersion: 'Version {version}',
     historyCurrent: 'Current',
     historyRestore: 'Restore',
-    historyRestoreConfirm: 'Restore version {version} and apply it to all workspaces immediately?',
+    historyRestoreConfirm: 'Restore version {version} and apply it to all users immediately?',
     historyEmpty: 'No earlier versions',
     historyModels: '{count} models changed',
     historyNoOverrides: 'No administrator changes'
@@ -254,7 +254,7 @@ export default {
       sourceLocal: 'Ollama',
       sourceRemote: 'API',
       description: {
-        chat: 'Configure large language models for conversations',
+        chat: 'Configure language models',
         embedding: 'Configure embedding models for text vectorization',
         rerank: 'Configure models for result re-ranking',
         vllm: 'Configure vision-language models for multimodal understanding',
@@ -301,12 +301,12 @@ export default {
       embeddingImageInputDesc: 'The model embeds images into the same vector space as text. Catalogued models are detected automatically; declare it for custom models',
       contextWindowLabel: 'Context Window',
       contextWindowPlaceholder: 'Default {value}',
-      contextWindowDesc: 'How many tokens this model can take in one request. Agent history compaction uses this limit. Leave empty for the default 200000 (200K). Use the provider’s real window — a larger guess means compaction never fires and the provider rejects the request.',
+      contextWindowDesc: 'Token limit per request. Defaults to 200000.',
       contextWindowDefaultHint: 'Unset, using default {value}',
       contextWindowTokens: '{count} tokens',
       maxConcurrencyLabel: 'Background concurrency limit',
       maxConcurrencyPlaceholder: '0 = use global default',
-      maxConcurrencyDesc: 'Caps concurrent background (ingestion/enrichment) calls to this model, shared per model across all replicas. 0 or empty falls back to the global default; interactive chat is never affected.',
+      maxConcurrencyDesc: 'Limit concurrent background calls to this model across replicas. Leave blank or enter 0 to use the global default.',
       dimensionHint: 'Model selected. Click "Detect Dimension" to fetch the vector dimension automatically.',
       loadModelListFailed: 'Failed to load model list',
       listRefreshed: 'List refreshed',
@@ -363,7 +363,7 @@ export default {
     },
     chat: {
       title: 'Chat Models',
-      desc: 'Configure large language models for chatting',
+      desc: 'Configure language models',
       empty: 'No chat models'
     },
     embedding: {
@@ -408,8 +408,8 @@ export default {
     copySuffix: ' Copy',
     builtinModels: {
       title: 'Built-in Models',
-      description: 'Built-in models are visible to all workspaces. Sensitive information is hidden, and they cannot be edited or deleted.',
-      descriptionAdmin: 'Built-in models are visible to all workspaces. System administrators can edit configuration and credentials; deletion remains deployment-managed.',
+      description: 'Built-in models are visible to all users. Sensitive information is hidden, and they cannot be edited or deleted.',
+      descriptionAdmin: 'Built-in models are visible to all users. System administrators can edit configuration and credentials; deletion remains deployment-managed.',
       viewGuide: 'View Built-in Models Guide'
     },
     builtinTag: 'Built-in',
@@ -499,7 +499,6 @@ export default {
   },
   vectorStoreBadge: {
     systemDefault: 'System default',
-    sharedFromOrg: 'Shared from another organization',
     unknownStore: 'Unknown store',
     unavailable: 'Unavailable'
   },

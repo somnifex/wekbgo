@@ -352,7 +352,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           :title="folder.path"
           @click="onOpenFolder(folder.path)"
         >
-          <t-icon name="folder" class="doc-folder-tile__icon" size="20px" />
+          <AppIcon name="folder" class="doc-folder-tile__icon" size="20px" />
           <span class="doc-folder-tile__name">{{ folder.name }}</span>
           <span class="doc-folder-tile__count"
             :title="t('knowledgeBase.folderTree.countHint', { direct: folder.document_count, total: folder.total_count })">
@@ -411,7 +411,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               @click.stop
               :class="[activeMenuIndex === index ? 'active-more' : '']"
             >
-              <t-icon name="more" size="16px" />
+              <AppIcon name="more" size="16px" />
             </button>
             <template #content>
               <!-- Move: folder picker (must win over the normal menu while open) -->
@@ -428,7 +428,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               <!-- Normal menu -->
               <div v-else-if="moveMenuMode === 'normal'" class="card-menu">
                 <button v-if="permissions?.metadata ?? canEdit" type="button" class="card-menu-item card-tag-menu-action" @click.stop="editTags(item)">
-                  <t-icon class="icon" name="tag" />
+                  <AppIcon class="icon" name="tag" />
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
                 </button>
                 <DocumentActionMenu :permissions="permissions"
@@ -452,7 +452,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               <!-- Move: target KB list -->
               <div v-else-if="moveMenuMode === 'targets'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveToKnowledgeBase') }}</span>
                 </div>
                 <div v-if="moveTargetsLoading" class="move-menu-loading">
@@ -468,7 +468,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
                     class="card-menu-item"
                     @click.stop="emit('move-select-target', kb)"
                   >
-                    <t-icon class="icon" name="root-list" />
+                    <AppIcon class="icon" name="root-list" />
                     <span class="move-target-name">{{ kb.name }}</span>
                     <span v-if="kb.knowledge_count !== undefined" class="move-target-count">{{ kb.knowledge_count }}</span>
                   </div>
@@ -478,12 +478,12 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               <!-- Move: confirm -->
               <div v-else-if="moveMenuMode === 'confirm'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveConfirmTitle') }}</span>
                 </div>
                 <div class="move-confirm-body">
                   <div class="move-target-info">
-                    <t-icon name="arrow-right" size="14px" />
+                    <AppIcon name="arrow-right" size="14px" />
                     <span>{{ moveSelectedTargetName }}</span>
                   </div>
                   <div
@@ -526,9 +526,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <!-- Parse status display -->
         <div v-if="isParseInFlight(item.parse_status)" class="card-analyze card-analyze-trace"
           :class="shownStall(item.stall_state, item.stalled_minutes)">
-          <t-icon :name="shownStall(item.stall_state, item.stalled_minutes) ? 'time' : 'loading'"
-            class="card-analyze-loading"></t-icon>
-          <span
+          <AppIcon :name="shownStall(item.stall_state, item.stalled_minutes) ? 'time' : 'loading'"
+            class="card-analyze-loading"></AppIcon>
+          <span v-if="!permissions?.task" class="card-analyze-txt">{{ inFlightCardStatusText(item) }}</span>
+          <span v-else
             class="card-analyze-txt card-analyze-trace-link"
             role="button"
             tabindex="0"
@@ -540,19 +541,20 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             @keydown.enter.stop="handleAction('view-trace', item)"
             @keydown.space.prevent.stop="handleAction('view-trace', item)"
           >{{ inFlightCardStatusText(item) }}</span>
-          <button
+          <button v-if="permissions?.task"
             type="button"
             class="card-analyze-trace-btn"
             :title="$t('knowledgeStages.viewTrace')"
             :aria-label="$t('knowledgeStages.viewTrace')"
             @click.stop="handleAction('view-trace', item)"
           >
-            <t-icon name="chart-line" />
+            <AppIcon name="chart-line" />
           </button>
         </div>
         <div v-else-if="item.parse_status === 'failed'" class="card-analyze failure card-analyze-trace">
-          <t-icon name="close-circle" class="card-analyze-loading failure"></t-icon>
-          <span
+          <AppIcon name="close-circle" class="card-analyze-loading failure"></AppIcon>
+          <span v-if="!permissions?.task" class="card-analyze-txt failure">{{ $t('knowledgeBase.parsingFailed') }}</span>
+          <span v-else
             class="card-analyze-txt failure card-analyze-trace-link"
             role="button"
             tabindex="0"
@@ -561,14 +563,14 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             @keydown.enter.stop="handleAction('view-trace', item)"
             @keydown.space.prevent.stop="handleAction('view-trace', item)"
           >{{ $t('knowledgeBase.parsingFailed') }}</span>
-          <button
+          <button v-if="permissions?.task"
             type="button"
             class="card-analyze-trace-btn"
             :title="$t('knowledgeStages.viewTrace')"
             :aria-label="$t('knowledgeStages.viewTrace')"
             @click.stop="handleAction('view-trace', item)"
           >
-            <t-icon name="chart-bar" />
+            <AppIcon name="chart-bar" />
           </button>
         </div>
         <div v-else-if="item.parse_status === 'draft'" class="card-draft">
@@ -579,11 +581,11 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           v-else-if="item.parse_status === 'completed' && (item.summary_status === 'pending' || item.summary_status === 'processing')"
           class="card-analyze"
         >
-          <t-icon name="loading" class="card-analyze-loading"></t-icon>
+          <AppIcon name="loading" class="card-analyze-loading"></AppIcon>
           <span class="card-analyze-txt">{{ $t('knowledgeBase.generatingSummary') }}</span>
         </div>
         <div v-else-if="item.parse_status === 'cancelled'" class="card-analyze card-cancelled">
-          <t-icon name="stop-circle" />
+          <AppIcon name="stop-circle" />
           <span>{{ t('knowledgeBase.statusCancelled') }}</span>
         </div>
         <div v-else class="card-content-txt" :class="{ 'is-empty': !cardSummaries.get(item.id) }">
@@ -606,14 +608,14 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
                 :title="item.tags.slice(1).map(tag => tag.name).join('、')">+{{ item.tags.length - 1 }}</button>
             </template>
             <button v-else-if="permissions?.metadata ?? canEdit" type="button" class="card-tag-add">
-              <t-icon name="add" size="12px" />{{ t('knowledgeBase.tagAddAction') }}
+              <AppIcon name="add" size="12px" />{{ t('knowledgeBase.tagAddAction') }}
             </button>
           </div>
         </KnowledgeTagPopover>
 
         <button v-if="showFolderPath && item.folder_path" type="button" class="card-folder"
           :title="item.folder_path" @click.stop="onOpenFolder(item.folder_path)">
-          <t-icon name="folder" />
+          <AppIcon name="folder" />
           <span>{{ item.folder_path }}</span>
         </button>
         <span v-else class="card-time" :title="t('knowledgeBase.columnUpdatedAt')">{{ formatDocTime(item.updated_at) }}</span>
@@ -654,7 +656,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <template v-else>
           <div v-if="cardSummaries.get(hoveredCardItem.id)" class="card-popover-desc">{{ cardSummaries.get(hoveredCardItem.id) }}</div>
           <div v-if="(hoveredCardItem as any).source" class="card-popover-source" :title="(hoveredCardItem as any).source">
-            <t-icon name="link" size="12px" /> {{ (hoveredCardItem as any).source }}
+            <AppIcon name="link" size="12px" /> {{ (hoveredCardItem as any).source }}
           </div>
           <div class="card-popover-extra">
             <span v-if="(hoveredCardItem as any).created_at" class="card-popover-created">

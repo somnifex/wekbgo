@@ -34,9 +34,9 @@ type DataSourceService struct {
 	taskEnqueuer      interfaces.TaskEnqueuer
 	connectorRegistry *datasource.ConnectorRegistry
 	scheduler         *datasource.Scheduler
-	tenantRepo        interfaces.TenantRepository
-	tagService        interfaces.KnowledgeTagService
-	audit             interfaces.AuditLogService
+
+	tagService interfaces.KnowledgeTagService
+	audit      interfaces.AuditLogService
 }
 
 // NewDataSourceService creates a new data source service
@@ -48,7 +48,7 @@ func NewDataSourceService(
 	taskEnqueuer interfaces.TaskEnqueuer,
 	connectorRegistry *datasource.ConnectorRegistry,
 	scheduler *datasource.Scheduler,
-	tenantRepo interfaces.TenantRepository,
+
 	tagService interfaces.KnowledgeTagService,
 	audit interfaces.AuditLogService,
 ) interfaces.DataSourceService {
@@ -60,9 +60,9 @@ func NewDataSourceService(
 		taskEnqueuer:      taskEnqueuer,
 		connectorRegistry: connectorRegistry,
 		scheduler:         scheduler,
-		tenantRepo:        tenantRepo,
-		tagService:        tagService,
-		audit:             audit,
+
+		tagService: tagService,
+		audit:      audit,
 	}
 }
 
@@ -80,7 +80,7 @@ func (s *DataSourceService) CreateDataSource(ctx context.Context, ds *types.Data
 	if err != nil || kb == nil {
 		return nil, datasource.ErrKnowledgeBaseNotFound
 	}
-	if kb.TenantID != ds.TenantID {
+	if kb.ID != ds.KnowledgeBaseID || kb.ID == "" {
 		return nil, datasource.ErrKnowledgeBaseNotFound
 	}
 
@@ -115,7 +115,7 @@ func (s *DataSourceService) CreateDataSource(ctx context.Context, ds *types.Data
 	}
 
 	logger.Infof(ctx, "data source created: id=%s type=%s kb=%s", ds.ID, ds.Type, ds.KnowledgeBaseID)
-	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceCreated,
+	recordKBActivity(ctx, s.audit, ds.KnowledgeBaseID, types.AuditActionDataSourceCreated,
 		"data_source", ds.ID, types.AuditOutcomeSuccess,
 		map[string]any{"name": ds.Name, "type": ds.Type})
 	return ds, nil
@@ -184,12 +184,6 @@ func (s *DataSourceService) updateDataSource(
 		return nil, fmt.Errorf("changing knowledge base is not allowed")
 	}
 
-	if ds.TenantID == 0 {
-		ds.TenantID = existing.TenantID
-	}
-	if ds.TenantID != existing.TenantID {
-		return nil, datasource.ErrDataSourceInvalid
-	}
 	if err := datasource.ValidateSyncSchedule(ds.SyncSchedule); err != nil {
 		return nil, err
 	}
@@ -275,7 +269,7 @@ func (s *DataSourceService) updateDataSource(
 	}
 
 	logger.Infof(ctx, "data source updated: id=%s", ds.ID)
-	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
+	recordKBActivity(ctx, s.audit, ds.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", ds.ID, types.AuditOutcomeSuccess,
 		map[string]any{"name": ds.Name, "type": ds.Type, "changed_fields": []string{"settings"}})
 	return ds, nil
@@ -321,7 +315,7 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 		return nil, err
 	}
 	logger.Infof(ctx, "DataSource credentials updated: id=%s", secutils.SanitizeForLog(id))
-	recordKBActivity(ctx, s.audit, existing.TenantID, existing.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
+	recordKBActivity(ctx, s.audit, existing.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", existing.ID, types.AuditOutcomeSuccess,
 		map[string]any{"name": existing.Name, "type": existing.Type, "changed_fields": []string{"credentials"}})
 	return existing, nil
@@ -363,7 +357,7 @@ func (s *DataSourceService) ClearDataSourceCredentials(ctx context.Context, id s
 		return err
 	}
 	logger.Infof(ctx, "DataSource credentials cleared by user: id=%s", secutils.SanitizeForLog(id))
-	recordKBActivity(ctx, s.audit, existing.TenantID, existing.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
+	recordKBActivity(ctx, s.audit, existing.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", existing.ID, types.AuditOutcomeSuccess,
 		map[string]any{"name": existing.Name, "type": existing.Type, "changed_fields": []string{"credentials"}})
 	return nil
@@ -391,7 +385,7 @@ func (s *DataSourceService) DeleteDataSource(ctx context.Context, id string) err
 	}
 
 	logger.Infof(ctx, "data source deleted: id=%s", id)
-	recordKBActivity(ctx, s.audit, existing.TenantID, existing.KnowledgeBaseID, types.AuditActionDataSourceDeleted,
+	recordKBActivity(ctx, s.audit, existing.KnowledgeBaseID, types.AuditActionDataSourceDeleted,
 		"data_source", existing.ID, types.AuditOutcomeSuccess,
 		map[string]any{"name": existing.Name, "type": existing.Type})
 	return nil
@@ -517,9 +511,9 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 	// Create sync log
 	syncLog := &types.SyncLog{
 		DataSourceID: dsID,
-		TenantID:     ds.TenantID,
-		Status:       types.SyncLogStatusRunning,
-		StartedAt:    time.Now().UTC(),
+
+		Status:    types.SyncLogStatusRunning,
+		StartedAt: time.Now().UTC(),
 	}
 
 	if err := s.syncLogRepo.Create(ctx, syncLog); err != nil {
@@ -530,12 +524,12 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 	// Enqueue sync task
 	payload := &types.DataSourceSyncPayload{
 		DataSourceID: dsID,
-		TenantID:     ds.TenantID,
-		SyncLogID:    syncLog.ID,
-		ForceFull:    false,
-		Initiator:    types.TaskInitiatorFromContext(ctx),
-		Trigger:      "manual",
-		Language:     types.LanguageFromContextOrDefault(ctx),
+
+		SyncLogID: syncLog.ID,
+		ForceFull: false,
+		Initiator: types.TaskInitiatorFromContext(ctx),
+		Trigger:   "manual",
+		Language:  types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, payload)
 
@@ -555,14 +549,14 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		}
 		ds.ErrorMessage = fmt.Sprintf("Failed to enqueue sync: %v", err)
 		_ = s.dsRepo.Update(ctx, ds)
-		recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceSyncFailed,
+		recordKBActivity(ctx, s.audit, ds.KnowledgeBaseID, types.AuditActionDataSourceSyncFailed,
 			"data_source", ds.ID, types.AuditOutcomeFailed,
 			map[string]any{"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID, "trigger": "manual"})
 		return nil, err
 	}
 
 	logger.Infof(ctx, "sync task enqueued: ds=%s syncLog=%s", dsID, syncLog.ID)
-	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceSyncStarted,
+	recordKBActivity(ctx, s.audit, ds.KnowledgeBaseID, types.AuditActionDataSourceSyncStarted,
 		"data_source", ds.ID, types.AuditOutcomeAccepted,
 		map[string]any{
 			"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID,
@@ -588,7 +582,7 @@ func (s *DataSourceService) PauseDataSource(ctx context.Context, id string) erro
 	s.scheduler.Remove(id)
 
 	logger.Infof(ctx, "data source paused: id=%s", id)
-	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourcePaused,
+	recordKBActivity(ctx, s.audit, ds.KnowledgeBaseID, types.AuditActionDataSourcePaused,
 		"data_source", ds.ID, types.AuditOutcomeSuccess, map[string]any{"name": ds.Name, "type": ds.Type})
 	return nil
 }
@@ -615,7 +609,7 @@ func (s *DataSourceService) ResumeDataSource(ctx context.Context, id string) err
 	}
 
 	logger.Infof(ctx, "data source resumed: id=%s", id)
-	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceResumed,
+	recordKBActivity(ctx, s.audit, ds.KnowledgeBaseID, types.AuditActionDataSourceResumed,
 		"data_source", ds.ID, types.AuditOutcomeSuccess, map[string]any{"name": ds.Name, "type": ds.Type})
 	return nil
 }
@@ -728,9 +722,9 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		return s.cancelSyncLog(ctx, syncLog, "knowledge base has been deleted")
 	}
 
-	ctx, err = access.WithKBTaskWrite(ctx, kb, ds.TenantID)
+	ctx, err = access.WithKBTaskWrite(ctx, kb)
 	if err != nil {
-		return fmt.Errorf("%w: data source KB does not belong to its tenant", asynq.SkipRetry)
+		return fmt.Errorf("%w: invalid data source knowledge base", asynq.SkipRetry)
 	}
 	wasPaused := ds.Status == types.DataSourceStatusPaused
 
@@ -827,25 +821,6 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	result := &types.SyncResult{
 		Total: len(items),
 	}
-
-	// Set tenant context so KnowledgeService can resolve tenant info correctly
-	ctx = context.WithValue(ctx, types.TenantIDContextKey, ds.TenantID)
-
-	tenant, err := s.tenantRepo.GetTenantByID(ctx, ds.TenantID)
-	if err != nil {
-		logger.Errorf(ctx, "failed to get tenant info: %v", err)
-		syncLog.Status = types.SyncLogStatusFailed
-		syncLog.FinishedAt = timePtr(time.Now().UTC())
-		syncLog.ErrorMessage = fmt.Sprintf("Failed to get tenant info: %v", err)
-		_ = s.syncLogRepo.Update(ctx, syncLog)
-		if !wasPaused {
-			ds.Status = types.DataSourceStatusError
-		}
-		ds.ErrorMessage = syncLog.ErrorMessage
-		_ = s.dsRepo.UpdateSyncState(ctx, ds)
-		return err
-	}
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	// Auto-tag: find or create a tag for this data source so synced items are easily identifiable
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
@@ -1047,9 +1022,6 @@ func syncErrorItemLabel(item *types.FetchedItem) string {
 	return fileName
 }
 
-// isGlobalIngestAbortError reports whether an ingestion error reflects a
-// workspace/context-level failure that affects all remaining items and must
-// abort streaming immediately rather than isolating per item.
 func isGlobalIngestAbortError(err error) bool {
 	if err == nil {
 		return false
@@ -1098,7 +1070,7 @@ func (s *DataSourceService) applyFetchedItem(
 				var existing *types.Knowledge
 				if s.knowledgeService != nil && s.knowledgeService.GetRepository() != nil && item.ExternalID != "" {
 					existing, _ = s.knowledgeService.GetRepository().FindByDataSourceExternalID(
-						ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
+						ctx, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
 					)
 				}
 				result.Skipped++
@@ -1116,7 +1088,7 @@ func (s *DataSourceService) applyFetchedItem(
 		// so identical external IDs from different data sources cannot collide.
 		repo := s.knowledgeService.GetRepository()
 		existing, lookupErr := repo.FindByDataSourceExternalID(
-			ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
+			ctx, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
 		)
 		if lookupErr != nil {
 			logger.Errorf(ctx, "failed to find deleted knowledge for external_id=%s (ds=%s, kb=%s): %v",
@@ -1155,7 +1127,7 @@ func (s *DataSourceService) applyFetchedItem(
 			})
 			return false, nil
 		}
-		if herr := repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID); herr != nil {
+		if herr := repo.HardDeleteKnowledge(ctx, existing.ID); herr != nil {
 			result.Failed++
 			result.DeletionFailed++
 			logger.Errorf(ctx, "failed to hard-delete knowledge %s for external_id=%s (ds=%s): %v",
@@ -1479,17 +1451,6 @@ func (s *DataSourceService) processSyncStreaming(
 	ds *types.DataSource, syncLog *types.SyncLog,
 	config *types.DataSourceConfig, payload types.DataSourceSyncPayload, wasPaused bool,
 ) error {
-	// Tenant + auto-tag setup must precede fetching because the stream ingests
-	// each item on the fly.
-	ctx = context.WithValue(ctx, types.TenantIDContextKey, ds.TenantID)
-	tenant, err := s.tenantRepo.GetTenantByID(ctx, ds.TenantID)
-	if err != nil {
-		logger.Errorf(ctx, "failed to get tenant info: %v", err)
-		s.updateSyncRunResult(ctx, ds, syncLog, &types.SyncResult{}, nil,
-			types.SyncLogStatusFailed, fmt.Sprintf("Failed to get tenant info: %v", err), wasPaused)
-		return err
-	}
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
 
@@ -1729,7 +1690,7 @@ func (s *DataSourceService) updateSyncRunResult(
 	} else if status == types.SyncLogStatusPartial {
 		outcome = types.AuditOutcomePartial
 	}
-	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, action,
+	recordKBActivity(ctx, s.audit, ds.KnowledgeBaseID, action,
 		"data_source", ds.ID, outcome,
 		map[string]any{
 			"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID,
@@ -1878,7 +1839,7 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 	isUpdate := false
 	if item.ExternalID != "" {
 		repo := s.knowledgeService.GetRepository()
-		existing, err := repo.FindByDataSourceExternalID(ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID)
+		existing, err := repo.FindByDataSourceExternalID(ctx, ds.KnowledgeBaseID, ds.ID, item.ExternalID)
 		if err != nil {
 			return false, fmt.Errorf("check existing datasource knowledge: %w", err)
 		}
@@ -2026,7 +1987,7 @@ func (s *DataSourceService) sweepStaleSubtree(ctx context.Context, ds *types.Dat
 		return
 	}
 	repo := s.knowledgeService.GetRepository()
-	children, err := repo.FindByMetadataKeyPrefix(ctx, ds.TenantID, ds.KnowledgeBaseID, "external_id", types.SubtreeChildPrefix(item.ExternalID))
+	children, err := repo.FindByMetadataKeyPrefix(ctx, ds.KnowledgeBaseID, "external_id", types.SubtreeChildPrefix(item.ExternalID))
 	if err != nil {
 		logger.Warnf(ctx, "failed to list subtree of external_id=%s: %v", item.ExternalID, err)
 		return
@@ -2062,7 +2023,7 @@ func (s *DataSourceService) sweepStaleSubtree(ctx context.Context, ds *types.Dat
 	if derr := s.knowledgeService.DeleteKnowledgeList(ctx, ids); derr != nil {
 		logger.Warnf(ctx, "failed to delete %d stale sub-item(s) of external_id=%s: %v",
 			len(ids), item.ExternalID, derr)
-	} else if herr := repo.HardDeleteKnowledgeList(ctx, ds.TenantID, ids); herr != nil {
+	} else if herr := repo.HardDeleteKnowledgeList(ctx, ids); herr != nil {
 		logger.Warnf(ctx, "failed to hard-delete %d stale sub-item(s) of external_id=%s: %v",
 			len(ids), item.ExternalID, herr)
 	}

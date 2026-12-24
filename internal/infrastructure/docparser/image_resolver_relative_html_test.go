@@ -24,7 +24,7 @@ func TestResolveAndStoreRelativeHTMLImages(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	out, imgs, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestResolveAndStoreDedupsSameImageRefVariants(t *testing.T) {
 
 	svc := &captureSaveBytes{}
 	r := NewImageResolver()
-	_, _, err := r.ResolveAndStore(context.Background(), result, svc, 1)
+	_, _, err := r.ResolveAndStore(context.Background(), result, svc)
 	if err != nil {
 		t.Fatal(err)
 	}

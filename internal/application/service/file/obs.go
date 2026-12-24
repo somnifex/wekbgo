@@ -169,15 +169,15 @@ func (s *obsFileService) getPrifix() string {
 }
 
 func (s *obsFileService) SaveFile(ctx context.Context,
-	file *multipart.FileHeader, tenantID uint64, knowledgeID string,
+	file *multipart.FileHeader, knowledgeID string,
 ) (string, error) {
 	ext := filepath.Ext(file.Filename)
 
 	var objectKey string
 	if s.pathPrefix != "" {
-		objectKey = fmt.Sprintf("%s/%d/%s/%s%s", s.pathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+		objectKey = fmt.Sprintf("%s/objects/%s/%s%s", s.pathPrefix, knowledgeID, uuid.New().String(), ext)
 	} else {
-		objectKey = fmt.Sprintf("%d/%s/%s%s", tenantID, knowledgeID, uuid.New().String(), ext)
+		objectKey = fmt.Sprintf("objects/%s/%s%s", knowledgeID, uuid.New().String(), ext)
 	}
 
 	src, err := file.Open()
@@ -283,7 +283,7 @@ func (s *obsFileService) GetFileURL(ctx context.Context, filePath string) (strin
 // layout as SaveFile. Returns ErrCrossBackendCopy when srcPath does not belong
 // to this OBS service.
 func (s *obsFileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	// Reject paths that do not use this service's prefix (proxy domain or obs://).
 	// parseObsFilePath falls back to returning the raw input for unknown prefixes,
@@ -299,9 +299,9 @@ func (s *obsFileService) CopyFile(ctx context.Context,
 	ext := filepath.Ext(srcPath)
 	var destKey string
 	if s.pathPrefix != "" {
-		destKey = fmt.Sprintf("%s/%d/%s/%s%s", s.pathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+		destKey = fmt.Sprintf("%s/objects/%s/%s%s", s.pathPrefix, knowledgeID, uuid.New().String(), ext)
 	} else {
-		destKey = fmt.Sprintf("%d/%s/%s%s", tenantID, knowledgeID, uuid.New().String(), ext)
+		destKey = fmt.Sprintf("objects/%s/%s%s", knowledgeID, uuid.New().String(), ext)
 	}
 
 	// CopySource is "bucket/key"; the '/' separators must NOT be percent-encoded
@@ -328,21 +328,21 @@ func (s *obsFileService) CopyFile(ctx context.Context,
 	return newPath, nil
 }
 
-func (s *obsFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
+func (s *obsFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
 	ext := filepath.Ext(fileName)
 
 	var objectKey string
 	if temp {
 		if s.pathPrefix != "" {
-			objectKey = fmt.Sprintf("%s/temp/%d/%s%s", s.pathPrefix, tenantID, uuid.New().String(), ext)
+			objectKey = fmt.Sprintf("%s/temp/%s%s", s.pathPrefix, uuid.New().String(), ext)
 		} else {
-			objectKey = fmt.Sprintf("temp/%d/%s%s", tenantID, uuid.New().String(), ext)
+			objectKey = fmt.Sprintf("temp/%s%s", uuid.New().String(), ext)
 		}
 	} else {
 		if s.pathPrefix != "" {
-			objectKey = fmt.Sprintf("%s/%d/%s%s", s.pathPrefix, tenantID, uuid.New().String(), ext)
+			objectKey = fmt.Sprintf("%s/exports/%s%s", s.pathPrefix, uuid.New().String(), ext)
 		} else {
-			objectKey = fmt.Sprintf("%d/%s%s", tenantID, uuid.New().String(), ext)
+			objectKey = fmt.Sprintf("exports/%s%s", uuid.New().String(), ext)
 		}
 	}
 

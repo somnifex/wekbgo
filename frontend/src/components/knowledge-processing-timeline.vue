@@ -1638,7 +1638,7 @@ const processConfigLines = computed<string[]>(() => {
                 <button type="button" class="kp-icon-btn"
                   :title="t('knowledgeStages.processConfig.title')"
                   :aria-label="t('knowledgeStages.processConfig.title')">
-                  <t-icon name="info-circle" size="16px" />
+                  <AppIcon name="info-circle" size="16px" />
                 </button>
                 <template #content>
                   <div class="kp-proccfg-pop">
@@ -1654,7 +1654,7 @@ const processConfigLines = computed<string[]>(() => {
                 :title="isLive ? t('knowledgeStages.autoRefreshOn') : t('knowledgeStages.refresh')"
                 :aria-label="isLive ? t('knowledgeStages.autoRefreshOn') : t('knowledgeStages.refresh')"
                 @click="onManualRefresh">
-                <t-icon name="refresh" size="16px" />
+                <AppIcon name="refresh" size="16px" />
               </button>
               <t-popconfirm
                 v-if="canCancelParse"
@@ -1669,16 +1669,16 @@ const processConfigLines = computed<string[]>(() => {
                   :class="{ 'kp-icon-btn-spin': cancelling }" :disabled="cancelling"
                   :title="t('knowledgeBase.cancelParse')" :aria-label="t('knowledgeBase.cancelParse')"
                   @click.stop>
-                  <t-icon :name="cancelling ? 'loading' : 'close-circle'" size="15px" />
+                  <AppIcon :name="cancelling ? 'loading' : 'close-circle'" size="15px" />
                 </button>
               </t-popconfirm>
               <t-button v-if="showToolbarRetry" size="small" theme="danger" variant="outline" @click="onRetry">
-                <t-icon name="refresh" size="14px" />
+                <AppIcon name="refresh" size="14px" />
                 <span style="margin-left: 4px">{{ t('knowledgeStages.retry') }}</span>
               </t-button>
               <button v-if="showClose" type="button" class="kp-icon-btn" :aria-label="t('knowledgeStages.close')"
                 :title="t('knowledgeStages.close')" @click="emit('close')">
-                <t-icon name="close" size="16px" />
+                <AppIcon name="close" size="16px" />
               </button>
             </div>
           </div>
@@ -1702,14 +1702,14 @@ const processConfigLines = computed<string[]>(() => {
 
           <div v-if="shownStall(data?.stall_state, stalledMin) === 'queued'" class="kp-stall kp-stall-queued"
             role="status">
-            <t-icon name="time" size="16px" class="kp-stall-icon" />
+            <AppIcon name="time" size="16px" class="kp-stall-icon" />
             <div class="kp-stall-body">
               <div class="kp-stall-title">{{ t('knowledgeStages.stall.queuedTitle', { minutes: stalledMin }) }}</div>
               <div class="kp-stall-hint">{{ t('knowledgeStages.stall.queuedHint') }}</div>
             </div>
           </div>
           <div v-else-if="shownStall(data?.stall_state, stalledMin) === 'stalled'" class="kp-stall" role="status">
-            <t-icon name="time" size="16px" class="kp-stall-icon" />
+            <AppIcon name="time" size="16px" class="kp-stall-icon" />
             <div class="kp-stall-body">
               <div class="kp-stall-title">{{ t('knowledgeStages.stall.title', { minutes: stalledMin }) }}</div>
               <div class="kp-stall-hint">
@@ -1728,7 +1728,7 @@ const processConfigLines = computed<string[]>(() => {
               @confirm="onCancelParseConfirm"
             >
               <button type="button" class="kp-stall-btn" :disabled="cancelling" @click.stop>
-                <t-icon :name="cancelling ? 'loading' : 'close-circle'" size="14px" />
+                <AppIcon :name="cancelling ? 'loading' : 'close-circle'" size="14px" />
                 <span>{{ t('knowledgeBase.cancelParse') }}</span>
               </button>
             </t-popconfirm>
@@ -1741,7 +1741,7 @@ const processConfigLines = computed<string[]>(() => {
               <span v-if="data.last_error.error_code" class="kp-err-code kp-mono">{{ data.last_error.error_code }}</span>
               <button type="button" class="kp-err-copy" :title="t('knowledgeStages.copyError')"
                 :aria-label="t('knowledgeStages.copyError')" @click="copyValue(data.last_error)">
-                <t-icon name="copy" size="14px" />
+                <AppIcon name="copy" size="14px" />
               </button>
             </div>
             <div v-if="data.last_error.error_message" class="kp-err-message">{{ data.last_error.error_message }}</div>
@@ -1750,7 +1750,7 @@ const processConfigLines = computed<string[]>(() => {
             </div>
             <div class="kp-err-actions">
               <button v-if="data.parse_status === 'failed'" type="button" class="kp-err-btn" @click="onRetry">
-                <t-icon name="refresh" size="14px" />
+                <AppIcon name="refresh" size="14px" />
                 <span>{{ t('knowledgeStages.retry') }}</span>
               </button>
             </div>
@@ -1800,7 +1800,7 @@ const processConfigLines = computed<string[]>(() => {
                     <button v-if="row.hasChildren && !row.isRoot" type="button" class="kp-tree-toggle"
                       :aria-expanded="isRowExpanded(row.key)" :aria-label="treeToggleAriaLabel(row)"
                       @click="toggleTree(row, $event)">
-                      <t-icon :name="isRowExpanded(row.key) ? 'chevron-down' : 'chevron-right'" size="14px" />
+                      <AppIcon :name="isRowExpanded(row.key) ? 'chevron-down' : 'chevron-right'" size="14px" />
                     </button>
                     <span v-else class="kp-tree-toggle-spacer" />
                     <span class="kp-status-dot"
@@ -1888,10 +1888,10 @@ const processConfigLines = computed<string[]>(() => {
               <div class="kp-detail-actions">
                 <button type="button" class="kp-icon-btn" :title="t('knowledgeStages.copyDetails')"
                   @click.stop="copySpan(selectedRow.node)">
-                  <t-icon name="copy" size="18px" />
+                  <AppIcon name="copy" size="18px" />
                 </button>
                 <button type="button" class="kp-icon-btn" :title="t('knowledgeStages.close')" @click="closeDetail">
-                  <t-icon name="close" size="18px" />
+                  <AppIcon name="close" size="18px" />
                 </button>
               </div>
             </div>
@@ -1969,7 +1969,7 @@ const processConfigLines = computed<string[]>(() => {
                         <span class="kp-kv-text">{{ entry.value }}</span>
                         <button v-if="entry.copyable" type="button" class="kp-kv-copy"
                           :title="t('knowledgeStages.copy')" @click.stop="copyValue(entry.value)">
-                          <t-icon name="copy" size="14px" />
+                          <AppIcon name="copy" size="14px" />
                         </button>
                       </span>
                     </div>
@@ -2039,7 +2039,7 @@ const processConfigLines = computed<string[]>(() => {
                       <span class="kp-section-title">{{ t('knowledgeStages.detail.' + detailTab) }}</span>
                       <button type="button" class="kp-section-action"
                         @click="copyValue((selectedRow.node as any)[detailTab])">
-                        <t-icon name="copy" size="14px" />
+                        <AppIcon name="copy" size="14px" />
                         <span>{{ t('knowledgeStages.copy') }}</span>
                       </button>
                     </div>
@@ -2088,7 +2088,7 @@ const processConfigLines = computed<string[]>(() => {
                   <div class="kp-section-bar">
                     <span class="kp-section-title">{{ t('knowledgeStages.tab.raw') }}</span>
                     <button type="button" class="kp-section-action" @click="copyValue(selectedRow.node)">
-                      <t-icon name="copy" size="14px" />
+                      <AppIcon name="copy" size="14px" />
                       <span>{{ t('knowledgeStages.copy') }}</span>
                     </button>
                   </div>

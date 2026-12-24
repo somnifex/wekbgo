@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// WebSearchConfig represents the web search configuration for a tenant
 type WebSearchConfig struct {
 	// Deprecated: Use WebSearchProviderEntity.Parameters.APIKey instead.
 	Provider string `json:"provider,omitempty"`
@@ -30,7 +29,6 @@ const (
 	DefaultWebSearchCompressionMethod = "none"
 )
 
-// DefaultWebSearchConfig returns the shared default tenant-level web search configuration.
 func DefaultWebSearchConfig() *WebSearchConfig {
 	return &WebSearchConfig{
 		MaxResults:        DefaultWebSearchMaxResults,
@@ -77,8 +75,6 @@ func (c *WebSearchConfig) Scan(value interface{}) error {
 	return json.Unmarshal(b, c)
 }
 
-// WebSearchRequest is one search call. Tenant policy such as the blacklist is applied by the
-// resolved client, not carried here.
 type WebSearchRequest struct {
 	Query       string
 	MaxResults  int

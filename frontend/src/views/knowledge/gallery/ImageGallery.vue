@@ -18,6 +18,8 @@ import GallerySourcePicker from './GallerySourcePicker.vue'
 const props = defineProps<{
   knowledgeBaseId: string
   canEdit?: boolean
+  canDownload: boolean
+  canPreview: boolean
 }>()
 
 const emit = defineEmits<{
@@ -150,6 +152,7 @@ async function fetchBlobUrl(rawUrl: string, signal: AbortSignal): Promise<string
 }
 
 function resolveImageSrc(rawUrl: string): Promise<string> {
+  if (!props.canPreview) return Promise.resolve('')
   if (imageRequests.signal.aborted) return Promise.resolve(rawUrl)
   const cached = blobByRawUrl.get(rawUrl)
   if (cached) return Promise.resolve(cached)
@@ -495,7 +498,7 @@ async function fetchNextPage(): Promise<boolean> {
     page.value = nextPage
     total.value = res.total
     exhausted.value = res.items.length === 0
-    void resolveThumbnails(incoming, token)
+    if (props.canPreview) void resolveThumbnails(incoming, token)
     await nextTick()
     observeCards()
     return true
@@ -713,7 +716,7 @@ watch(
           @input="onSearchInput"
           @clear="onSearchNow"
         >
-          <template #prefix-icon><t-icon name="search" size="16px" /></template>
+          <template #prefix-icon><AppIcon name="search" size="16px" /></template>
         </t-input>
 
         <t-popup
@@ -729,7 +732,7 @@ watch(
             :class="{ active: sourcePickerVisible || sourceDocIds.length > 0 }"
             :aria-expanded="sourcePickerVisible"
           >
-            <t-icon name="file" size="16px" />
+            <AppIcon name="file" size="16px" />
             {{ t(`${NS}.sourceFilter`) }}
             <span v-if="sourceDocIds.length" class="ig-tool-btn__count">{{ sourceDocIds.length }}</span>
           </button>
@@ -756,7 +759,7 @@ watch(
             :class="{ active: filterPanelVisible || activeFilterCount > 0 }"
             :aria-expanded="filterPanelVisible"
           >
-            <t-icon name="filter" size="16px" />
+            <AppIcon name="filter" size="16px" />
             {{ t(`${NS}.filters`) }}
             <span v-if="activeFilterCount" class="ig-tool-btn__count">{{ activeFilterCount }}</span>
           </button>
@@ -793,7 +796,7 @@ watch(
                   <div class="ig-attr__name">
                     {{ attrLabel(attr) }}
                     <t-tooltip v-if="attrDescription(attr)" :content="attrDescription(attr)">
-                      <t-icon name="help-circle" size="14px" class="ig-attr__help" />
+                      <AppIcon name="help-circle" size="14px" class="ig-attr__help" />
                     </t-tooltip>
                   </div>
                   <!-- A value list gets one row per value with the three
@@ -852,9 +855,9 @@ watch(
             :class="{ active: sortPanelVisible }"
             :aria-label="`${t(`${NS}.sort`)}: ${sortFieldLabel}`"
           >
-            <t-icon name="filter-sort" size="16px" />
+            <AppIcon name="filter-sort" size="16px" />
             <span class="ig-sort-trigger__label">{{ t(`${NS}.sort`) }} · {{ sortFieldLabel }}</span>
-            <t-icon :name="sortOrder === 'asc' ? 'arrow-up' : 'arrow-down'" size="14px" />
+            <AppIcon :name="sortOrder === 'asc' ? 'arrow-up' : 'arrow-down'" size="14px" />
           </button>
           <template #content>
             <div class="ig-sort-panel" role="menu" :aria-label="t(`${NS}.sort`)">
@@ -872,7 +875,7 @@ watch(
                     @click="selectSortField(attr.id)"
                   >
                     <span>{{ attrLabel(attr) }}</span>
-                    <t-icon v-if="sortBy === attr.id" name="check" size="14px" />
+                    <AppIcon v-if="sortBy === attr.id" name="check" size="14px" />
                   </button>
                 </div>
               </section>
@@ -890,7 +893,7 @@ watch(
                     @click="selectSortOrder(order)"
                   >
                     <span>{{ t(order === 'asc' ? `${NS}.orderAsc` : `${NS}.orderDesc`) }}</span>
-                    <t-icon v-if="sortOrder === order" name="check" size="14px" />
+                    <AppIcon v-if="sortOrder === order" name="check" size="14px" />
                   </button>
                 </div>
               </section>
@@ -925,7 +928,7 @@ watch(
             :class="{ 'is-disabled': !img.is_enabled }"
             @click="openViewer(idx)"
           >
-            <div class="ig-card__thumb" :style="{ aspectRatio: imageRatios[img.id] || 4 / 3 }">
+            <div v-if="canPreview" class="ig-card__thumb" :style="{ aspectRatio: imageRatios[img.id] || 4 / 3 }">
               <img
                 v-if="thumbUrls[img.id] && !thumbBroken[img.id]"
                 :src="thumbUrls[img.id]"
@@ -936,7 +939,7 @@ watch(
                 @error="onThumbError(img.id)"
               />
               <div v-else-if="thumbBroken[img.id]" class="ig-card__broken">
-                <t-icon name="image-error" size="20px" />
+                <AppIcon name="image-error" size="20px" />
                 <span>{{ t(`${NS}.imageLoadError`) }}</span>
               </div>
               <span v-if="imagePage(img) !== null" class="ig-card__page">
@@ -951,7 +954,7 @@ watch(
                 {{ img.caption || t(`${NS}.noCaption`) }}
               </div>
               <div class="ig-card__source" :title="sourceLabel(img)">
-                <t-icon name="file" size="14px" />
+                <AppIcon name="file" size="14px" />
                 <span>{{ sourceLabel(img) }}</span>
               </div>
             </div>
@@ -979,6 +982,9 @@ watch(
       :resolve-src="resolveImageSrc"
       :attr-rows="attrRows"
       :can-edit="props.canEdit"
+      :can-preview="props.canPreview"
+      :can-download="props.canDownload"
+      :knowledge-base-id="knowledgeBaseId"
       @select="(i: number) => (viewerIndex = i)"
       @load-more="onViewerLoadMore"
       @close="closeViewer"

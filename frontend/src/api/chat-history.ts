@@ -1,6 +1,5 @@
 import { get, put, post } from '@/utils/request'
 
-// ChatHistoryConfig represents the chat history KB configuration for a tenant.
 // knowledge_base_id is auto-managed by the backend; frontend only sets other fields.
 export interface ChatHistoryConfig {
   enabled: boolean
@@ -44,15 +43,6 @@ export interface MessageSearchResult {
   total: number
 }
 
-// Get tenant chat history config via KV API
-export function getTenantChatHistoryConfig() {
-  return get('/api/v1/tenants/kv/chat-history-config')
-}
-
-// Update tenant chat history config via KV API
-export function updateTenantChatHistoryConfig(config: ChatHistoryConfig) {
-  return put('/api/v1/tenants/kv/chat-history-config', config)
-}
 
 // Get chat history KB statistics
 export function getChatHistoryKBStats() {

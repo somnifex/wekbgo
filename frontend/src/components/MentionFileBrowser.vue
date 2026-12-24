@@ -42,8 +42,8 @@ const rows = computed<BrowserRow[]>(() => !state.kb
     key: kb.id,
     name: kb.name,
     subtext: '',
-    meta: kb.orgName || '',
-    title: kb.orgName ? `${kb.name} — ${kb.orgName}` : kb.name,
+    meta: '',
+    title: kb.name,
     icon: 'folder',
     disabled: '',
     action: () => openKb(kb),
@@ -151,7 +151,7 @@ defineExpose({ back, moveActive, confirmActive });
         @mousedown.prevent
         @click="back"
       >
-        <t-icon name="chevron-left" />
+        <AppIcon name="chevron-left" />
         <span class="browser-title">{{ state.kb ? state.kb.name : t('mentionBrowser.browse') }}</span>
       </button>
     </div>
@@ -160,7 +160,7 @@ defineExpose({ back, moveActive, confirmActive });
       <button type="button" class="browser-crumb" @click="query = ''; browser.reset()">
         {{ t('common.knowledgeBase') }}
       </button>
-      <t-icon class="browser-crumb-sep" name="chevron-right" />
+      <AppIcon class="browser-crumb-sep" name="chevron-right" />
       <button
         type="button"
         class="browser-crumb"
@@ -170,7 +170,7 @@ defineExpose({ back, moveActive, confirmActive });
         {{ state.kb.name }}
       </button>
       <template v-for="(crumb, idx) in crumbs" :key="crumb.path">
-        <t-icon class="browser-crumb-sep" name="chevron-right" />
+        <AppIcon class="browser-crumb-sep" name="chevron-right" />
         <button
           type="button"
           class="browser-crumb"
@@ -185,7 +185,7 @@ defineExpose({ back, moveActive, confirmActive });
     <div class="browser-search-wrap">
       <span class="browser-search-icon">
         <t-loading v-if="state.loading" size="12px" />
-        <t-icon v-else name="search" />
+        <AppIcon v-else name="search" />
       </span>
       <input
         ref="searchInput"
@@ -208,7 +208,7 @@ defineExpose({ back, moveActive, confirmActive });
         @mousedown.prevent
         @click="clearQuery"
       >
-        <t-icon name="close-circle-filled" />
+        <AppIcon name="close-circle-filled" />
       </button>
     </div>
 
@@ -244,14 +244,14 @@ defineExpose({ back, moveActive, confirmActive });
           @click="!row.disabled && row.action()"
         >
           <span class="browser-row__icon">
-            <t-icon :name="row.icon" />
+            <AppIcon :name="row.icon" />
           </span>
           <span class="browser-label">
             <span class="browser-label__name">{{ row.name }}</span>
             <small v-if="row.subtext" class="browser-label__sub">{{ row.subtext }}</small>
           </span>
           <span v-if="row.meta" class="browser-row__meta">{{ row.meta }}</span>
-          <t-icon v-if="row.icon === 'folder'" class="browser-row__arrow" name="chevron-right" />
+          <AppIcon v-if="row.icon === 'folder'" class="browser-row__arrow" name="chevron-right" />
         </button>
         <p v-if="!rows.length" class="browser-status">
           {{ t(state.kb ? 'mentionBrowser.empty' : 'common.noResult') }}
@@ -261,13 +261,13 @@ defineExpose({ back, moveActive, confirmActive });
 
     <div v-if="state.kb && !state.error && state.page" class="browser-pages">
       <button type="button" class="browser-page-btn" :disabled="state.loading || state.page <= 1" @click="browser.previous">
-        <t-icon name="chevron-left" />
+        <AppIcon name="chevron-left" />
         <span>{{ t('mentionBrowser.previous') }}</span>
       </button>
       <span class="browser-page-info">{{ t('mentionBrowser.page', { page: state.page, total: state.total }) }}</span>
       <button type="button" class="browser-page-btn" :disabled="state.loading || !state.hasMore" @click="browser.next">
         <span>{{ t('mentionBrowser.next') }}</span>
-        <t-icon name="chevron-right" />
+        <AppIcon name="chevron-right" />
       </button>
     </div>
   </div>

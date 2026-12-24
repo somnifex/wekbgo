@@ -13,8 +13,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/sirupsen/logrus"
+	"github.com/somnifex/wekbgo/internal/types"
 	"go.opentelemetry.io/otel/trace"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
@@ -478,11 +478,6 @@ func Warnf(c context.Context, format string, args ...interface{}) {
 // short form `logger.Fields{...}` without importing logrus directly.
 type Fields = logrus.Fields
 
-// WarnWithFields emits a warning with structured fields. Use this for
-// audit-relevant events (cross-tenant probes, invariant violations) so that
-// log aggregators can index the tenant/resource identifiers without
-// parsing free-form text. Format-string style (Warnf) is appropriate for
-// low-stakes diagnostic messages.
 func WarnWithFields(c context.Context, fields Fields, msg string) {
 	if fields == nil {
 		fields = Fields{}
@@ -549,11 +544,6 @@ func CloneContext(ctx context.Context) context.Context {
 	return newCtx
 }
 
-// CloneContextWithoutTrace copies the same identity keys as CloneContext but
-// drops the Langfuse *Trace handle and the OpenTelemetry span. Use it for
-// background work that must keep tenant/session identity yet must not attach
-// child spans (Docker Engine HTTP, idle sweeps, image pulls kicked off after
-// a tool has returned) onto the originating chat trace.
 func CloneContextWithoutTrace(ctx context.Context) context.Context {
 	newCtx := context.Background()
 	for _, k := range types.ContextKeysClonedAcrossDetach() {

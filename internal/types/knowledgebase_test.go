@@ -11,7 +11,7 @@ func TestParseProviderScheme(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"local://tenant/file.pdf", "local"},
+		{"local://objects/file.pdf", "local"},
 		{"minio://bucket/key", "minio"},
 		{"cos://bucket/key", "cos"},
 		{"tos://bucket/key", "tos"},

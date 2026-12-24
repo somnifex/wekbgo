@@ -24,7 +24,7 @@ func TestSessionListSourceRequiresAdmin(t *testing.T) {
 }
 
 func TestSessionRequiresAdminConsoleRead(t *testing.T) {
-	api := &Session{UserID: SessionOwnerAPITenantKeyPrefix + "1:10"}
+	api := &Session{UserID: SessionOwnerApplicationKeyPrefix + "1:10"}
 	if !SessionRequiresAdminConsoleRead(api, "") {
 		t.Fatal("API-key session should require admin")
 	}

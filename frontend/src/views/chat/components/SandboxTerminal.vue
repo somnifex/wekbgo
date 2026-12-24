@@ -3,14 +3,14 @@
         @mousedown="focusTerminal">
         <div v-if="status !== 'ready'" class="sandbox-terminal__overlay">
             <div class="sandbox-terminal__overlay-card">
-                <t-icon v-if="status === 'connecting'" name="loading" size="24px"
+                <AppIcon v-if="status === 'connecting'" name="loading" size="24px"
                     class="sandbox-terminal__spinner" />
-                <t-icon
+                <AppIcon
                     v-else-if="status === 'paused' || status === 'needs_provision' || status === 'no_sandbox'"
                     name="terminal" size="28px" />
-                <t-icon v-else-if="status === 'unsupported'" name="error-circle" size="28px" />
-                <t-icon v-else-if="status === 'idle'" name="time" size="28px" />
-                <t-icon v-else name="cloud" size="28px" />
+                <AppIcon v-else-if="status === 'unsupported'" name="error-circle" size="28px" />
+                <AppIcon v-else-if="status === 'idle'" name="time" size="28px" />
+                <AppIcon v-else name="cloud" size="28px" />
                 <p class="sandbox-terminal__overlay-text">{{ statusText }}</p>
                 <t-button v-if="actionLabel" size="small"
                     :theme="status === 'needs_provision' ? 'primary' : 'default'" variant="outline"
@@ -41,8 +41,6 @@ const props = defineProps<{
     sessionId: string;
     /** 当前会话选中的 agent：首次连接时后端按其配置自动创建沙箱。 */
     agentId?: string;
-    /** 共享智能体的来源空间，与聊天请求的 agent_source_tenant_id 一致。 */
-    agentSourceTenantId?: string | number | null;
 }>();
 
 const { t } = useI18n();
@@ -123,7 +121,6 @@ function xtermTheme(dark: boolean) {
 const terminal = useSandboxTerminal(
     toRef(props, 'sessionId'),
     toRef(props, 'agentId'),
-    toRef(props, 'agentSourceTenantId'),
 );
 const { status, sandboxMayBeReclaimed, reattachable } = terminal;
 

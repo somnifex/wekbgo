@@ -15,8 +15,8 @@ import (
 func syncEditedImageCopies(tx *gorm.DB, edited *types.Chunk, expectedRevision int) error {
 	var rows []*types.Chunk
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND knowledge_id = ? AND image_info <> ''",
-			edited.TenantID, edited.KnowledgeBaseID, edited.KnowledgeID).
+		Where("knowledge_base_id = ? AND knowledge_id = ? AND image_info <> ''",
+			edited.KnowledgeBaseID, edited.KnowledgeID).
 		Order("id").Find(&rows).Error; err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func syncEditedImageCopies(tx *gorm.DB, edited *types.Chunk, expectedRevision in
 			return err
 		}
 		fields["image_info"] = string(info)
-		if err := tx.Model(&types.Chunk{}).Where("id = ? AND tenant_id = ?", row.ID, edited.TenantID).
+		if err := tx.Model(&types.Chunk{}).Where("id = ?", row.ID).
 			UpdateColumns(fields).Error; err != nil {
 			return err
 		}

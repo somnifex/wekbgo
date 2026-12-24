@@ -25,25 +25,6 @@ type UserPreferences struct {
 	// BrowserSearchInstructions customizes browser search for this user. Nil/empty uses the platform default.
 	BrowserSearchInstructions *string `json:"browser_search_instructions,omitempty"`
 
-	// LastActiveTenantID remembers the last workspace the user actively
-	// switched into, so a fresh login (new device, cleared browser, new
-	// refresh token) lands them back in that workspace instead of always
-	// bouncing to their home workspace. Written by the SPA's preferences
-	// PUT and by service-level SwitchTenant (including when switching
-	// home, which stores the home ID). Login / RefreshToken validate that
-	// the workspace still exists and the user still has an active membership
-	// (or CanAccessAllTenants) before honouring this preference; an
-	// invalid pointer is best-effort cleared and the user falls back to
-	// home. Refresh JWT claims have no tenant_id, so RefreshToken
-	// re-resolves from this field.
-	//
-	// nil  = no preference (use user.TenantID, i.e. home)
-	// *0   = "clear preference" sentinel for the partial-update endpoint
-	//        (UpdateUserPreferences turns this into nil). Otherwise treat
-	//        a stored *0 the same as nil.
-	// *N   = preferred workspace id.
-	LastActiveTenantID *uint64 `json:"last_active_tenant_id,omitempty"`
-
 	// OidcOnlyLogin is set server-side when an account is auto-provisioned
 	// via OIDC with a random password the user never received. The profile
 	// UI hides self-service password rotation until the user sets a known
@@ -107,6 +88,8 @@ func (p *UserPreferences) Scan(value interface{}) error {
 
 // User represents a user in the system
 type User struct {
+	OIDCIssuer  string `json:"-" gorm:"column:oidc_issuer"`
+	OIDCSubject string `json:"-" gorm:"column:oidc_subject"`
 	// Unique identifier of the user
 	ID string `json:"id"         gorm:"type:varchar(36);primaryKey"`
 	// Username of the user
@@ -117,13 +100,8 @@ type User struct {
 	PasswordHash string `json:"-"          gorm:"type:varchar(255);not null"`
 	// Avatar URL of the user
 	Avatar string `json:"avatar"     gorm:"type:varchar(500)"`
-	// Workspace ID that the user belongs to
-	TenantID uint64 `json:"tenant_id"  gorm:"index"`
 	// Whether the user is active
-	IsActive bool `json:"is_active"  gorm:"default:true"`
-	// Whether the user can access all workspaces (cross-workspace access)
-	CanAccessAllTenants bool `json:"can_access_all_tenants" gorm:"default:false"`
-	// Whether the user is a system administrator (independent of workspace roles)
+	IsActive      bool `json:"is_active"  gorm:"default:true"`
 	IsSystemAdmin bool `json:"is_system_admin" gorm:"default:false;index"`
 	// Per-user UI/feature preferences.
 	// Stored as JSON (jsonb on Postgres, TEXT on SQLite) via the
@@ -135,9 +113,6 @@ type User struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Deletion time of the user
 	DeletedAt gorm.DeletedAt `json:"deleted_at" gorm:"index"`
-
-	// Association relationship, not stored in the database
-	Tenant *Tenant `json:"tenant,omitempty" gorm:"foreignKey:TenantID"`
 }
 
 // AuthToken represents an authentication token
@@ -189,21 +164,12 @@ type OIDCConfigResponse struct {
 }
 
 type OIDCCallbackResponse struct {
-	Success bool   `json:"success"`
-	Message string `json:"message,omitempty"`
-	User    *User  `json:"user,omitempty"`
-	// Tenant carries the active tenant for the issued token. The field
-	// name is preserved for backward compatibility with existing frontend
-	// OIDC callback handling; LoginResponse uses ActiveTenant for the
-	// same data.
-	Tenant *Tenant `json:"tenant,omitempty"`
-	// Memberships mirrors LoginResponse.Memberships so the OIDC flow
-	// produces the same role information available to password logins.
-	// Always populated (length >= 1 for an authenticated user).
-	Memberships  []Membership `json:"memberships"`
-	Token        string       `json:"token,omitempty"`
-	RefreshToken string       `json:"refresh_token,omitempty"`
-	IsNewUser    bool         `json:"is_new_user,omitempty"`
+	Success      bool   `json:"success"`
+	Message      string `json:"message,omitempty"`
+	User         *User  `json:"user,omitempty"`
+	Token        string `json:"token,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	IsNewUser    bool   `json:"is_new_user,omitempty"`
 }
 
 type OIDCUserInfo struct {
@@ -215,15 +181,11 @@ type OIDCUserInfo struct {
 
 // RegisterRequest represents a registration request
 type RegisterRequest struct {
-	Username string `json:"username" binding:"required,min=2,max=50"`
-	Email    string `json:"email"    binding:"required,email"`
-	Password string `json:"password" binding:"required,min=6"`
-
-	// TenantProvisioning is server-controlled registration context. It is
-	// deliberately excluded from JSON so a public caller cannot choose its
-	// own tenancy semantics. Empty preserves the historical behaviour and is
-	// treated as create_personal by UserService.Register.
-	TenantProvisioning TenantProvisioningMode `json:"-"`
+	OIDCIssuer  string `json:"-"`
+	OIDCSubject string `json:"-"`
+	Username    string `json:"username" binding:"required,min=2,max=50"`
+	Email       string `json:"email"    binding:"required,email"`
+	Password    string `json:"password" binding:"required,min=6"`
 }
 
 // AdminCreateUserRequest is the payload for a SystemAdmin provisioning a
@@ -238,78 +200,46 @@ type AdminCreateUserRequest struct {
 	Password *string `json:"password"`
 }
 
-// TenantProvisioningMode controls what UserService.Register does after it
-// has validated the identity fields. Joining an existing tenant is
-// orchestrated by the invitation handler because the invitation token is the
-// authority for the target tenant and role.
-type TenantProvisioningMode string
-
-const (
-	TenantProvisioningCreatePersonal TenantProvisioningMode = "create_personal"
-	TenantProvisioningTenantless     TenantProvisioningMode = "tenantless"
-)
-
-func (m TenantProvisioningMode) IsValid() bool {
-	return m == TenantProvisioningCreatePersonal || m == TenantProvisioningTenantless
-}
-
 // LoginResponse represents a login response
 type LoginResponse struct {
-	Success bool   `json:"success"`
-	Message string `json:"message,omitempty"`
-	User    *User  `json:"user,omitempty"`
-	// ActiveTenant is the workspace whose ID is encoded in the issued JWT;
-	// future requests are scoped to it until the client calls /auth/switch-tenant.
-	// Defaults to the user's home workspace on a fresh login.
-	ActiveTenant *Tenant `json:"active_tenant,omitempty"`
-	// Memberships lists every workspace the user can authenticate into,
-	// along with their role in each. Always populated (length 1 for users
-	// who only belong to their home workspace) so frontends can render a
-	// workspace switcher without a follow-up request. Serialised without
-	// omitempty so the field is always present as a JSON array (possibly
-	// empty) — the "always populated" contract relies on the server side
-	// guaranteeing a non-nil slice.
-	Memberships  []Membership `json:"memberships"`
-	Token        string       `json:"token,omitempty"`
-	RefreshToken string       `json:"refresh_token,omitempty"`
+	Success      bool   `json:"success"`
+	Message      string `json:"message,omitempty"`
+	User         *User  `json:"user,omitempty"`
+	Token        string `json:"token,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
 }
 
 // RegisterResponse represents a registration response
 type RegisterResponse struct {
-	Success bool    `json:"success"`
-	Message string  `json:"message,omitempty"`
-	User    *User   `json:"user,omitempty"`
-	Tenant  *Tenant `json:"tenant,omitempty"`
+	Success bool   `json:"success"`
+	Message string `json:"message,omitempty"`
+	User    *User  `json:"user,omitempty"`
 }
 
 // UserInfo represents user information for API responses
 type UserInfo struct {
-	ID                  string          `json:"id" extensions:"x-agent"`
-	Username            string          `json:"username" extensions:"x-agent"`
-	Email               string          `json:"email" extensions:"x-agent"`
-	Avatar              string          `json:"avatar"`
-	TenantID            uint64          `json:"tenant_id" extensions:"x-agent"`
-	IsActive            bool            `json:"is_active" extensions:"x-agent"`
-	CanAccessAllTenants bool            `json:"can_access_all_tenants"`
-	IsSystemAdmin       bool            `json:"is_system_admin" extensions:"x-agent"`
-	Preferences         UserPreferences `json:"preferences"`
-	CreatedAt           time.Time       `json:"created_at" extensions:"x-agent"`
-	UpdatedAt           time.Time       `json:"updated_at"`
+	ID            string          `json:"id" extensions:"x-agent"`
+	Username      string          `json:"username" extensions:"x-agent"`
+	Email         string          `json:"email" extensions:"x-agent"`
+	Avatar        string          `json:"avatar"`
+	IsActive      bool            `json:"is_active" extensions:"x-agent"`
+	IsSystemAdmin bool            `json:"is_system_admin" extensions:"x-agent"`
+	Preferences   UserPreferences `json:"preferences"`
+	CreatedAt     time.Time       `json:"created_at" extensions:"x-agent"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 // ToUserInfo converts User to UserInfo (without sensitive data)
 func (u *User) ToUserInfo() *UserInfo {
 	return &UserInfo{
-		ID:                  u.ID,
-		Username:            u.Username,
-		Email:               u.Email,
-		Avatar:              u.Avatar,
-		TenantID:            u.TenantID,
-		IsActive:            u.IsActive,
-		CanAccessAllTenants: u.CanAccessAllTenants,
-		IsSystemAdmin:       u.IsSystemAdmin,
-		Preferences:         u.Preferences,
-		CreatedAt:           u.CreatedAt,
-		UpdatedAt:           u.UpdatedAt,
+		ID:            u.ID,
+		Username:      u.Username,
+		Email:         u.Email,
+		Avatar:        u.Avatar,
+		IsActive:      u.IsActive,
+		IsSystemAdmin: u.IsSystemAdmin,
+		Preferences:   u.Preferences,
+		CreatedAt:     u.CreatedAt,
+		UpdatedAt:     u.UpdatedAt,
 	}
 }

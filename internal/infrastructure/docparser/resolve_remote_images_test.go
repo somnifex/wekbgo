@@ -17,17 +17,17 @@ type mockFileService struct {
 }
 
 type savedEntry struct {
-	Data     []byte
-	TenantID uint64
+	Data []byte
+
 	FileName string
 }
 
 func (m *mockFileService) CheckConnectivity(ctx context.Context) error { return nil }
-func (m *mockFileService) SaveFile(ctx context.Context, file *multipart.FileHeader, tenantID uint64, knowledgeID string) (string, error) {
+func (m *mockFileService) SaveFile(ctx context.Context, file *multipart.FileHeader, knowledgeID string) (string, error) {
 	return "", nil
 }
-func (m *mockFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
-	m.saved = append(m.saved, savedEntry{Data: data, TenantID: tenantID, FileName: fileName})
+func (m *mockFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
+	m.saved = append(m.saved, savedEntry{Data: data, FileName: fileName})
 	return fmt.Sprintf("local://images/%s", fileName), nil
 }
 func (m *mockFileService) GetFile(ctx context.Context, filePath string) (io.ReadCloser, error) {
@@ -37,7 +37,7 @@ func (m *mockFileService) GetFileURL(ctx context.Context, filePath string) (stri
 	return filePath, nil
 }
 func (m *mockFileService) DeleteFile(ctx context.Context, filePath string) error { return nil }
-func (m *mockFileService) CopyFile(ctx context.Context, srcPath string, tenantID uint64, knowledgeID string) (string, error) {
+func (m *mockFileService) CopyFile(ctx context.Context, srcPath string, knowledgeID string) (string, error) {
 	return "", nil
 }
 
@@ -59,7 +59,7 @@ func TestResolveRemoteImages_NormalDownload(t *testing.T) {
 	resolver := NewImageResolver()
 	fSvc := &mockFileService{}
 
-	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc, 42)
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -80,9 +80,6 @@ func TestResolveRemoteImages_NormalDownload(t *testing.T) {
 	if len(fSvc.saved) != 1 {
 		t.Fatalf("expected 1 saved entry, got %d", len(fSvc.saved))
 	}
-	if fSvc.saved[0].TenantID != 42 {
-		t.Errorf("expected tenantID 42, got %d", fSvc.saved[0].TenantID)
-	}
 }
 
 func TestResolveRemoteImages_SSRFBlocked(t *testing.T) {
@@ -92,7 +89,7 @@ func TestResolveRemoteImages_SSRFBlocked(t *testing.T) {
 	resolver := NewImageResolver()
 	fSvc := &mockFileService{}
 
-	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc, 1)
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -122,7 +119,7 @@ func TestResolveRemoteImages_NonImageContentType(t *testing.T) {
 	resolver := NewImageResolver()
 	fSvc := &mockFileService{}
 
-	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc, 1)
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -142,7 +139,7 @@ func TestResolveRemoteImages_ProviderSchemeSkipped(t *testing.T) {
 	resolver := NewImageResolver()
 	fSvc := &mockFileService{}
 
-	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc, 1)
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -175,7 +172,7 @@ func TestResolveRemoteImages_MultipleImages(t *testing.T) {
 	resolver := NewImageResolver()
 	fSvc := &mockFileService{}
 
-	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc, 10)
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -197,7 +194,7 @@ func TestResolveRemoteImages_NoImages(t *testing.T) {
 	resolver := NewImageResolver()
 	fSvc := &mockFileService{}
 
-	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc, 1)
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -224,7 +221,7 @@ func TestResolveRemoteImages_Server404(t *testing.T) {
 	resolver := NewImageResolver()
 	fSvc := &mockFileService{}
 
-	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc, 1)
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

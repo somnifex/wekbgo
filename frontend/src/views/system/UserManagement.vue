@@ -5,7 +5,7 @@
         <CreateUserDialog v-model:visible="createVisible" :active="active" @created="onUserCreated" @announced="announce">
           <t-button variant="text" size="small" class="user-management__create"
             :disabled="loading || busyId !== null || resetVisibleId !== null">
-            <template #icon><t-icon name="add" size="16px" /></template>
+            <template #icon><Plus :size="16" /></template>
             {{ t('system.globalSettings.createUser.action') }}
           </t-button>
         </CreateUserDialog>
@@ -17,12 +17,12 @@
           :placeholder="t('system.globalSettings.userList.searchPlaceholder')"
           :aria-label="t('system.globalSettings.userList.searchPlaceholder')"
           @enter="applySearchNow">
-          <template #prefix-icon><t-icon name="search" size="16px" /></template>
+          <template #prefix-icon><Search :size="16" /></template>
         </t-input>
         <t-button variant="text" shape="square" :loading="loading" :disabled="locked"
           :title="t('system.globalSettings.userList.refresh')" :aria-label="t('system.globalSettings.userList.refresh')"
           @click="refreshUsers">
-          <template #icon><t-icon name="refresh" size="16px" /></template>
+          <template #icon><RefreshCw :size="16" /></template>
         </t-button>
       </div>
     </Teleport>
@@ -96,12 +96,12 @@
         <span class="user-management__count">{{ t('system.globalSettings.userList.pageCount', { total: users.length }) }}</span>
         <t-button variant="text" shape="square" size="small" :disabled="offset === 0 || loading || locked || hasPendingSearch"
           :aria-label="t('system.globalSettings.userList.prev')" :title="t('system.globalSettings.userList.prev')" @click="fetchPage(offset - limit, appliedQuery)">
-          <template #icon><t-icon name="chevron-left" /></template>
+          <template #icon><ChevronLeft :size="16" /></template>
         </t-button>
         <span class="user-management__page">{{ Math.floor(offset / limit) + 1 }}</span>
         <t-button variant="text" shape="square" size="small" :disabled="!hasMore || loading || locked || hasPendingSearch"
           :aria-label="t('system.globalSettings.userList.next')" :title="t('system.globalSettings.userList.next')" @click="fetchPage(offset + limit, appliedQuery)">
-          <template #icon><t-icon name="chevron-right" /></template>
+          <template #icon><ChevronRight :size="16" /></template>
         </t-button>
       </div>
     </div>
@@ -109,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'

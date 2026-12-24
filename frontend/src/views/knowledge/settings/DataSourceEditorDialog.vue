@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check as RowCheck } from 'lucide-vue-next'
 import { ref, computed, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -1742,12 +1743,12 @@ const drawerConfirmText = computed(() => {
       </t-button>
       <t-button variant="outline" :loading="testing" @click="testConnection">
         <template #icon>
-          <t-icon
+          <AppIcon
             v-if="!testing && testResult === 'success'"
             name="check-circle-filled"
             class="status-icon available"
           />
-          <t-icon
+          <AppIcon
             v-else-if="!testing && testResult === 'error'"
             name="close-circle-filled"
             class="status-icon unavailable"
@@ -1782,7 +1783,7 @@ const drawerConfirmText = computed(() => {
         :class="['ds-step', { active: step === i, done: step > i }]"
       >
         <span class="ds-step-num">
-          <t-icon v-if="step > i" name="check" class="ds-step-check" />
+          <AppIcon v-if="step > i" name="check" class="ds-step-check" />
           <template v-else>{{ i + 1 }}</template>
         </span>
         <span class="ds-step-title">{{ title }}</span>
@@ -1823,11 +1824,11 @@ const drawerConfirmText = computed(() => {
           :aria-expanded="prereqExpanded"
           @click="prereqExpanded = !prereqExpanded"
         >
-          <t-icon name="info-circle-filled" size="15px" class="ds-setup-guide__icon" />
+          <AppIcon name="info-circle-filled" size="15px" class="ds-setup-guide__icon" />
           <span class="ds-setup-guide__summary">
             {{ t(`datasource.prereqBarText_${form.type}`, t('datasource.prereqBarText')) }}
           </span>
-          <t-icon
+          <AppIcon
             :name="prereqExpanded ? 'chevron-up' : 'chevron-down'"
             size="14px"
             class="ds-setup-guide__chevron"
@@ -1870,7 +1871,7 @@ const drawerConfirmText = computed(() => {
             class="doc-link ds-setup-guide__link"
           >
             {{ t(`datasource.prereqOpenConsole_${form.type}`, t('datasource.prereqOpenConsole')) }}
-            <t-icon name="link" class="link-icon" />
+            <AppIcon name="link" class="link-icon" />
           </a>
         </div>
       </div>
@@ -1879,7 +1880,7 @@ const drawerConfirmText = computed(() => {
         <h4 class="setting-drawer__section-title">{{ t('datasource.sectionBasic') }}</h4>
 
         <div v-if="currentDef?.docUrl" class="inline-alert">
-          <t-icon name="info-circle-filled" class="inline-alert__icon" />
+          <AppIcon name="info-circle-filled" class="inline-alert__icon" />
           <span class="inline-alert__text">{{ t('datasource.docHint') }}</span>
           <a
             :href="currentDef.docUrl"
@@ -1888,7 +1889,7 @@ const drawerConfirmText = computed(() => {
             class="inline-alert__action doc-link"
           >
             {{ t('datasource.openDoc') }}
-            <t-icon name="link" class="link-icon" />
+            <AppIcon name="link" class="link-icon" />
           </a>
         </div>
 
@@ -1923,7 +1924,7 @@ const drawerConfirmText = computed(() => {
             :title="pendingRemoveCredentials ? '' : t('credential.configured')"
           >
             <template v-if="pendingRemoveCredentials">
-              <t-icon name="error-circle-filled" class="credential-status-icon warn" />
+              <AppIcon name="error-circle-filled" class="credential-status-icon warn" />
               <span class="credential-faux-text danger">{{ t('credential.confirmRemovePrompt') }}</span>
               <div class="credential-actions">
                 <t-button size="small" variant="text" @click="cancelPendingRemoveCredentials">
@@ -1942,7 +1943,7 @@ const drawerConfirmText = computed(() => {
               </div>
             </template>
             <template v-else>
-              <t-icon name="check-circle-filled" class="credential-status-icon success" />
+              <AppIcon name="check-circle-filled" class="credential-status-icon success" />
               <span class="credential-faux-text">{{ t('credential.configured') }}</span>
               <div class="credential-actions">
                 <t-button size="small" variant="text" @click="enterReplaceCredentials">
@@ -1965,7 +1966,7 @@ const drawerConfirmText = computed(() => {
             class="credential-faux-input is-empty"
             @click="enterReplaceCredentials"
           >
-            <t-icon name="lock-on" class="credential-status-icon muted" />
+            <AppIcon name="lock-on" class="credential-status-icon muted" />
             <span class="credential-faux-text muted">{{ t('credential.unconfigured') }}</span>
             <div class="credential-actions">
               <t-button size="small" variant="text" theme="primary" @click.stop="enterReplaceCredentials">
@@ -1992,7 +1993,7 @@ const drawerConfirmText = computed(() => {
               <div class="custom-headers-header">
                 <label class="form-label" style="margin-bottom: 0;">{{ t(field.labelKey) }}</label>
                 <t-button variant="text" size="small" theme="primary" @click="addRssAuthHeader">
-                  <template #icon><t-icon name="add" /></template>
+                  <template #icon><AppIcon name="add" /></template>
                   {{ t('model.editor.customHeadersAdd') }}
                 </t-button>
               </div>
@@ -2021,7 +2022,7 @@ const drawerConfirmText = computed(() => {
                     :aria-label="t('common.delete')"
                     @click="removeRssAuthHeader(idx)"
                   >
-                    <t-icon name="close" />
+                    <AppIcon name="close" />
                   </t-button>
                 </div>
               </div>
@@ -2046,7 +2047,7 @@ const drawerConfirmText = computed(() => {
                 autocomplete="off"
                 spellcheck="false"
               >
-                <template v-if="field.secret" #prefix-icon><t-icon name="lock-on" /></template>
+                <template v-if="field.secret" #prefix-icon><AppIcon name="lock-on" /></template>
               </t-input>
               <p v-if="field.hintKey" class="form-desc">{{ t(field.hintKey) }}</p>
             </template>
@@ -2081,7 +2082,7 @@ const drawerConfirmText = computed(() => {
           <div v-for="(project, index) in gitlabProjects" :key="index" class="gitlab-project-row">
             <div class="gitlab-project-row__header">
               <strong>{{ t('datasource.gitlab.project') }} {{ index + 1 }}</strong>
-              <t-button variant="text" size="small" theme="danger" @click="removeGitLabProject(index)"><t-icon name="delete" /></t-button>
+              <t-button variant="text" size="small" theme="danger" @click="removeGitLabProject(index)"><AppIcon name="delete" /></t-button>
             </div>
             <label class="form-label required">{{ t('datasource.gitlab.projectId') }}</label>
             <t-input v-model="project.project_id" :placeholder="t('datasource.gitlab.projectIdPlaceholder')" />
@@ -2090,7 +2091,7 @@ const drawerConfirmText = computed(() => {
             <label class="form-label">{{ t('datasource.gitlab.paths') }}</label>
             <t-textarea v-model="project.pathsText" :placeholder="t('datasource.gitlab.pathsPlaceholder')" :autosize="{ minRows: 2, maxRows: 5 }" />
           </div>
-          <t-button variant="outline" @click="addGitLabProject"><template #icon><t-icon name="add" /></template>{{ t('datasource.gitlab.addProject') }}</t-button>
+          <t-button variant="outline" @click="addGitLabProject"><template #icon><AppIcon name="add" /></template>{{ t('datasource.gitlab.addProject') }}</t-button>
         </div>
       </template>
       <template v-else>
@@ -2105,7 +2106,7 @@ const drawerConfirmText = computed(() => {
         <label class="drive-folder-input__label required">
           {{ t('datasource.drive.folderTokenLabel') }}
           <t-tooltip :content="t('datasource.drive.rootNotSupportedHint')" placement="top">
-            <t-icon name="help-circle" class="drive-folder-input__help" />
+            <AppIcon name="help-circle" class="drive-folder-input__help" />
           </t-tooltip>
         </label>
         <div class="drive-folder-input__row">
@@ -2166,24 +2167,10 @@ const drawerConfirmText = computed(() => {
               :class="{ 'is-checked': resourceRowState(u.external_id) === 'checked' }"
               aria-hidden="true"
             >
-              <svg
-                v-if="resourceRowState(u.external_id) === 'checked'"
-                width="10"
-                height="10"
-                viewBox="0 0 12 12"
-                fill="none"
-              >
-                <path
-                  d="M10 3L4.5 8.5L2 6"
-                  stroke="#fff"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <RowCheck v-if="resourceRowState(u.external_id) === 'checked'" :size="10" color="white" />
             </span>
             <span class="resource-picker__icon" aria-hidden="true">
-              <t-icon name="file" size="16px" />
+              <AppIcon name="file" size="16px" />
             </span>
             <span class="resource-picker__label">
               <span
@@ -2223,7 +2210,7 @@ const drawerConfirmText = computed(() => {
               @click.stop="toggleExpand(r.external_id)"
             >
               <t-loading v-if="loadingChildrenIds.has(r.external_id)" size="12px" />
-              <t-icon
+              <AppIcon
                 v-else
                 :name="expandedResourceIds.has(r.external_id) ? 'chevron-down' : 'chevron-right'"
                 size="12px"
@@ -2238,24 +2225,10 @@ const drawerConfirmText = computed(() => {
               }"
               aria-hidden="true"
             >
-              <svg
-                v-if="resourceRowState(r.external_id) === 'checked'"
-                width="10"
-                height="10"
-                viewBox="0 0 12 12"
-                fill="none"
-              >
-                <path
-                  d="M10 3L4.5 8.5L2 6"
-                  stroke="#fff"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <RowCheck v-if="resourceRowState(r.external_id) === 'checked'" :size="10" color="white" />
             </span>
             <span class="resource-picker__icon" aria-hidden="true">
-              <t-icon :name="resourceIconName(r)" size="16px" />
+              <AppIcon :name="resourceIconName(r)" size="16px" />
             </span>
             <span class="resource-picker__label">
               <span class="resource-picker__name" :title="r.name || t('datasource.untitled')">
@@ -2278,7 +2251,7 @@ const drawerConfirmText = computed(() => {
         </div>
       </div>
       <div v-else class="ds-resource-empty">
-        <t-icon name="info-circle" size="32px" style="color: var(--td-warning-color); margin-bottom: 8px;" />
+        <AppIcon name="info-circle" size="32px" style="color: var(--td-warning-color); margin-bottom: 8px;" />
         <p class="ds-empty-title">{{ t('datasource.noResources') }}</p>
         <p class="ds-empty-desc">{{ t(`datasource.noResourcesDesc_${form.type}`, t('datasource.noResourcesDesc')) }}</p>
         <div class="ds-guide-steps">
@@ -2307,7 +2280,7 @@ const drawerConfirmText = computed(() => {
             class="doc-link"
           >
             {{ t('datasource.permissionDocLink') }}
-            <t-icon name="link" class="link-icon" />
+            <AppIcon name="link" class="link-icon" />
           </a>
         </div>
       </div>

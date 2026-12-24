@@ -17,7 +17,7 @@ import {
   type SkillInfo,
 } from '@/api/skill'
 import { getAgentTools, getAgentTypePresets, getPlaceholders, type AgentToolCatalog, type AgentTypePreset, type PlaceholdersResponse } from '@/api/agent'
-import { getTenantRetrievalConfig } from '@/api/retrieval'
+import { getRetrievalConfig } from '@/api/retrieval'
 import { createCachedResource } from './resourceCache'
 
 type EditorResourceKey =
@@ -28,7 +28,7 @@ type EditorResourceKey =
   | 'agentTools'
   | 'promptTemplates'
   | 'placeholders'
-  | 'tenantRetrievalConfig'
+  | 'retrievalConfig'
   | 'parserEngines'
   | 'systemInfo'
 
@@ -48,17 +48,16 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   const agentTools = ref<AgentToolCatalog | null>(null)
   const promptTemplates = ref<PromptTemplatesConfig | null>(null)
   const placeholders = ref<PlaceholdersResponse | null>(null)
-  const tenantRetrievalConfig = ref<Record<string, unknown> | null>(null)
+  const retrievalConfig = ref<Record<string, unknown> | null>(null)
   const parserEngines = ref<ParserEngineInfo[]>([])
   const systemInfo = ref<SystemInfo | null>(null)
 
-  // A shared agent's skills and MCP services live in its owner's workspace and
-  // are an entirely different set from this workspace's. The cache key has to
-  // carry the agent, or switching agents would leave another workspace's
+
+
   // entries in the @ picker.
   function scopeKey(configId: string, agent?: AgentScope): string {
-    if (!agent?.agentId || !agent?.sourceTenantId) return configId
-    return `${configId}@${agent.sourceTenantId}:${agent.agentId}`
+    if (!agent?.agentId) return configId
+    return `${configId}@${agent.agentId}`
   }
 
   let mcpServicesRequestScope: { key: string; agent?: AgentScope } = { key: '' }
@@ -78,10 +77,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   const skillsResource = createCachedResource(
     async () => {
       const scope = skillsRequestScope
-      // No sandbox config means no skills, for a shared agent too: its config
-      // id is part of the agent config this caller already holds. The backend
-      // re-reads it from the agent, so what is sent here only has to be
-      // non-empty when the agent actually has one.
       if (!scope.configId) {
         return { key: scope.key, available: false, list: [] as SkillInfo[] }
       }
@@ -153,13 +148,13 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     },
   )
 
-  const tenantRetrievalConfigResource = createCachedResource(
+  const retrievalConfigResource = createCachedResource(
     async () => {
-      const retrievalRes: any = await getTenantRetrievalConfig()
+      const retrievalRes: any = await getRetrievalConfig()
       return (retrievalRes?.data ?? null) as Record<string, unknown> | null
     },
     (config) => {
-      tenantRetrievalConfig.value = config
+      retrievalConfig.value = config
     },
   )
 
@@ -191,7 +186,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     agentTools: agentToolsResource,
     promptTemplates: promptTemplatesResource,
     placeholders: placeholdersResource,
-    tenantRetrievalConfig: tenantRetrievalConfigResource,
+    retrievalConfig: retrievalConfigResource,
     parserEngines: parserEnginesResource,
     systemInfo: systemInfoResource,
   }
@@ -242,8 +237,8 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     return placeholdersResource.ensure(force)
   }
 
-  async function ensureTenantRetrievalConfig(force = false): Promise<void> {
-    return tenantRetrievalConfigResource.ensure(force)
+  async function ensureRetrievalConfig(force = false): Promise<void> {
+    return retrievalConfigResource.ensure(force)
   }
 
   async function ensureParserEngines(force = false): Promise<void> {
@@ -257,14 +252,14 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   /** 智能体编辑器打开时预取的依赖（不含 IM channels / 单 KB shares） */
   async function prefetchAgentEditorDeps(force = false): Promise<void> {
     await Promise.all([
-      // The editor only edits this workspace's agents, so its MCP services
-      // are this workspace's too.
+
+
       ensureMcpServices(undefined, force),
       ensureAgentTypePresets(force),
       ensureAgentTools(force),
       ensurePromptTemplates(force),
       ensurePlaceholders(force),
-      ensureTenantRetrievalConfig(force),
+      ensureRetrievalConfig(force),
     ])
   }
 
@@ -283,7 +278,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
       agentTools.value = null
       promptTemplates.value = null
       placeholders.value = null
-      tenantRetrievalConfig.value = null
+      retrievalConfig.value = null
       parserEngines.value = []
       systemInfo.value = null
       return
@@ -300,7 +295,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     agentTools,
     promptTemplates,
     placeholders,
-    tenantRetrievalConfig,
+    retrievalConfig,
     parserEngines,
     systemInfo,
     ensureMcpServices,
@@ -310,7 +305,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     ensureAgentTools,
     ensurePromptTemplates,
     ensurePlaceholders,
-    ensureTenantRetrievalConfig,
+    ensureRetrievalConfig,
     ensureParserEngines,
     ensureSystemInfo,
     prefetchAgentEditorDeps,

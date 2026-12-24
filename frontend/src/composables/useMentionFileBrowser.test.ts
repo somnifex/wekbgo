@@ -62,7 +62,7 @@ function deferred<T = unknown>() {
   return { promise, resolve, reject };
 }
 function harness(api?: Partial<FileBrowserApi>) {
-  const access = reactive({ key: 'user:tenant:agent:session', agent_id: 'agent', agent_source_tenant_id: '2' });
+  const access = reactive({ key: 'user:agent:session', agent_id: 'agent' });
   const calls: any[] = [];
   const scope = effectScope();
   const browser = scope.run(() => useMentionFileBrowser(() => access, {
@@ -76,7 +76,7 @@ function harness(api?: Partial<FileBrowserApi>) {
 test('root, subtree and special characters preserve the existing wire contract and agent context', () => {
   const signal = new AbortController().signal;
   const url = withKnowledgeReadContext('/knowledge?' + buildListKnowledgeFilesQuery({ page: 1, page_size: 20,
-    folder_path: '中文/%_+#', folder_recursive: true }), { agent_id: 'agent &1', agent_source_tenant_id: '2', signal });
+    folder_path: '中文/%_+#', folder_recursive: true }), { agent_id: 'agent &1', signal });
   const query = new URL(url, 'http://localhost').searchParams;
   assert.equal(query.get('folder_path'), '中文/%_+#');
   assert.equal(query.get('folder_recursive'), 'true');
@@ -100,7 +100,6 @@ test('browsing is exact; searching is recursive; clearing the query restores the
     assert.equal(h.calls[0].params.folder_path, '');
     assert.equal(h.calls[0].params.folder_recursive, false);
     assert.equal(h.calls[0].options.agent_id, 'agent');
-    assert.equal(h.calls[0].options.agent_source_tenant_id, '2');
     await h.navigate('中文/%_+#');
     assert.equal(h.folders.value.length, 1);
     await h.search('query');
@@ -200,7 +199,7 @@ test('old keyword failures are ignored, including finally', async () => {
   } finally { h.stop(); }
 });
 
-for (const action of ['close', 'user', 'tenant', 'agent', 'session', 'unmount']) {
+for (const action of ['close', 'user', 'agent', 'session', 'unmount']) {
   test(`${action} invalidates pending requests without a cancellation error`, async () => {
     const wait = deferred(); let signal: AbortSignal | undefined;
     const h = harness({ files: (_id, _params, options) => { signal = options.signal; return wait.promise; } });

@@ -93,8 +93,7 @@ type Session struct {
 	Title string `json:"title" extensions:"x-agent,x-agent-response"`
 	// Description
 	Description string `json:"description"`
-	// Workspace ID
-	TenantID uint64 `json:"tenant_id"   gorm:"index"`
+
 	// Kind is empty for ordinary chats and SessionKindAssistant for assistant
 	// conversations; it is set at creation and never updated.
 	Kind string `json:"kind" gorm:"column:kind;type:varchar(32);not null;default:''"`
@@ -129,24 +128,6 @@ type Session struct {
 	// permanent would make "no session references this config" never true.
 	SandboxConfigID string `json:"sandbox_config_id,omitempty" gorm:"type:varchar(36)"`
 
-	// SandboxConfigTenantID names the workspace that owns SandboxConfigID.
-	// Sandbox configs are keyed by (tenant, id), so the id above is not an
-	// address on its own: a shared agent's sandbox lives on ITS OWNER's config
-	// while this session belongs to the borrower, and resolving that config
-	// under the borrower finds nothing.
-	//
-	// Zero means "this session's own tenant", which covers every sandbox
-	// created by an agent the session's workspace owns, plus pins written
-	// before the column existed.
-	SandboxConfigTenantID uint64 `json:"-" gorm:"column:sandbox_config_tenant_id;type:bigint;default:0"`
-
-	// HostWorkspaceDir is the user-selected project directory this session
-	// operates in, for the WeKBGo Lite host sandbox only. Empty means the session
-	// gets an auto-allocated workspace instead.
-	//
-	// Written once at creation and never updated: re-pointing a live session
-	// at a different directory would leave its transcript describing files
-	// that are no longer there. Standard edition never writes it.
 	HostWorkspaceDir string `json:"host_workspace_dir,omitempty" gorm:"type:varchar(1024)"`
 
 	// ParentSessionID names the session this one was forked from. Empty for
@@ -202,33 +183,11 @@ func (s *Session) BeforeCreate(tx *gorm.DB) (err error) {
 	return nil
 }
 
-// SandboxConfigOwner returns the workspace SandboxConfigID must be looked up
-// in. Sandbox configs are keyed by (tenant, id), so the two always travel
-// together; a shared agent's sandbox lives on the LENDING workspace's config
-// while the session belongs to the borrower. Zero falls back to the session's
-// own tenant, which is right for every sandbox an own agent created and for
-// pins written before the owner was recorded.
-func (s *Session) SandboxConfigOwner() uint64 {
-	if s == nil {
-		return 0
-	}
-	if s.SandboxConfigTenantID != 0 {
-		return s.SandboxConfigTenantID
-	}
-	return s.TenantID
-}
-
-// SessionSourceAPI is the source filter that lists every session created via a
-// tenant API key across the whole tenant. It is an admin-only view: the service
-// layer requires Admin+ and drops the per-user owner scope so a tenant
-// Owner/admin can observe API-key traffic that is otherwise isolated per key.
 const SessionSourceAPI = "api"
 
 // SessionSourceWeb is the source filter for a user's own Web-console chats.
 const SessionSourceWeb = "web"
 
-// SessionListSourceRequiresAdmin reports whether a session-list source filter
-// exposes tenant-wide channel traffic (API / IM / embed) in the Web console.
 func SessionListSourceRequiresAdmin(source string) bool {
 	src := strings.TrimSpace(source)
 	if src == "" || strings.EqualFold(src, SessionSourceWeb) {
@@ -281,16 +240,9 @@ func SanitizeClientSessionDescription(incoming, existing string) string {
 	return incoming
 }
 
-// SessionListQuery bundles the parameters for listing sessions.
-// UserID empty means "tenant-wide" (used by API-key callers / legacy rows).
-// Keyword matches title ILIKE '%keyword%'.
-// Source values: "web" (user chats, no IM/embed), "embed" / "embed:{channelID}",
-// "api" (all API-key sessions, Admin+ only), or an IM platform name
-// (e.g. "feishu", "wechat"). IM and embed sources are also Admin+ only.
-// AgentID currently only filters sessions that have an IM channel mapping.
 type SessionListQuery struct {
-	Kind     string
-	TenantID uint64
+	Kind string
+
 	UserID   string
 	Keyword  string
 	Source   string
@@ -427,3 +379,5 @@ func (c *ContextConfig) Scan(value interface{}) error {
 	}
 	return json.Unmarshal(b, c)
 }
+
+const SkillMaintenanceSessionMarker = "skill_maintenance:"

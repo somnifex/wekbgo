@@ -5,9 +5,9 @@ import (
 	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"strings"
 
+	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/mark3labs/mcp-go/mcp"
 )
 
 func addDocumentTool() mcp.Tool {
@@ -79,7 +79,7 @@ func (s *Server) handleAddDocument(ctx context.Context, req mcp.CallToolRequest)
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	kb := kbs[0]
-	ctx, err = s.scopedKBContext(ctx, kb, types.OrgRoleEditor)
+	ctx, err = s.scopedKBContext(ctx, kb, types.KBWrite)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -129,7 +129,7 @@ func (s *Server) handleUpdateDocument(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	ctx, err = s.scopedKBContext(ctx, kb, types.OrgRoleEditor)
+	ctx, err = s.scopedKBContext(ctx, kb, types.KBWrite)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -166,7 +166,7 @@ func (s *Server) handleDeleteDocument(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	ctx, err = s.scopedKBContext(ctx, kb, types.OrgRoleEditor)
+	ctx, err = s.scopedKBContext(ctx, kb, types.KBWrite)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}

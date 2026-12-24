@@ -100,7 +100,7 @@ export interface CustomAgentConfig {
   attachment_parse_wait_timeout_sec?: number;
 
   // ===== 聊天附件解析引擎策略 =====
-  // 按文件类型选择解析引擎；优先级：请求 parser_engine > 智能体规则 > 租户规则 > auto
+
   chat_parser_engine_rules?: { file_types: string[]; engine: string }[];
 
   // ===== 文件类型限制 =====
@@ -119,7 +119,7 @@ export interface CustomAgentConfig {
 
   // ===== 长期记忆 =====
   // 该智能体是否可以读取用户的长期记忆。
-  // 缺省（旧数据）等同于 true：这是一个只能"关"的开关，空间设置关闭时
+  // 缺省（旧数据）等同于 true：这是一个只能"关"的开关，系统设置关闭时
   // 这里打开也不会生效。
   memory_enabled?: boolean;
 
@@ -153,7 +153,7 @@ export interface CustomAgent {
   description?: string;
   avatar?: string;
   is_builtin: boolean;
-  tenant_id?: number;
+
   created_by?: string;
   // creator_name 由后端 list 接口批量回填，仅用于列表卡片来源徽章。
   creator_name?: string;
@@ -193,7 +193,7 @@ export const BUILTIN_AGENT_NORMAL_ID = BUILTIN_QUICK_ANSWER_ID;
 export const BUILTIN_AGENT_AGENT_ID = BUILTIN_SMART_REASONING_ID;
 
 // 获取智能体列表（包括内置智能体）
-// disabled_own_agent_ids: 当前空间在对话下拉中停用的「我的」智能体 ID，仅影响本空间
+
 export function listAgents(params?: {
   /**
    * Optional creator filter; mirrors listKnowledgeBases. Built-in agents
@@ -347,7 +347,7 @@ export function getAgentTools() {
 
 export interface IMChannel {
   id: string;
-  tenant_id?: number;
+
   agent_id: string;
   // 'lark' is Feishu's international edition; it shares Feishu's credentials and modes.
   platform: 'wecom' | 'feishu' | 'lark' | 'slack' | 'telegram' | 'dingtalk' | 'mattermost' | 'wechat' | 'qqbot' | 'yunzhijia';
@@ -367,11 +367,10 @@ export function listIMChannels(agentId: string) {
   return get<{ data: IMChannel[] }>(`/api/v1/agents/${agentId}/im-channels`);
 }
 
-// Tenant-wide overview row. Credentials are intentionally omitted — use
 // listIMChannels(agentId) when you need to edit a specific channel.
 export interface IMChannelOverview {
   id: string;
-  tenant_id: number;
+
   agent_id: string;
   agent_name: string; // localized built-in name when the agent is built-in
   platform: IMChannel['platform'];

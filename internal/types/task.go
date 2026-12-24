@@ -258,14 +258,9 @@ const (
 	TypeMemoryExtract = "memory:extract"
 )
 
-// MemoryExtractPayload carries everything the background distillation task
-// needs. Scope (tenant + subject) travels in the payload rather than being
-// read from the worker context: asynq and the Lite executor both start from a
-// bare context, so anything the request knew and the payload does not carry is
-// simply gone by the time the handler runs.
 type MemoryExtractPayload struct {
 	TracingContext
-	TenantID  uint64 `json:"tenant_id"`
+
 	SubjectID string `json:"subject_id"`
 	SessionID string `json:"session_id"`
 	// MessageID is the assistant message that closed the triggering turn. It
@@ -282,9 +277,9 @@ type MemoryExtractPayload struct {
 // ExtractChunkPayload represents the extract chunk task payload
 type ExtractChunkPayload struct {
 	TracingContext
-	TenantID uint64 `json:"tenant_id"`
-	ChunkID  string `json:"chunk_id"`
-	ModelID  string `json:"model_id"`
+
+	ChunkID string `json:"chunk_id"`
+	ModelID string `json:"model_id"`
 	// KnowledgeID + Attempt link the per-chunk extract back to the parent
 	// parse attempt's postprocess stage so the worker can record a
 	// postprocess.graph.chunk[i] subspan. 0 / "" means "skip span
@@ -300,8 +295,8 @@ type ExtractChunkPayload struct {
 // DocumentProcessPayload represents the document process task payload
 type DocumentProcessPayload struct {
 	TracingContext
-	RequestId                string   `json:"request_id"`
-	TenantID                 uint64   `json:"tenant_id"`
+	RequestId string `json:"request_id"`
+
 	KnowledgeID              string   `json:"knowledge_id"`
 	KnowledgeBaseID          string   `json:"knowledge_base_id"`
 	FilePath                 string   `json:"file_path,omitempty"` // 文件路径（文件导入时使用）
@@ -326,24 +321,25 @@ type DocumentProcessPayload struct {
 // FAQImportPayload represents the FAQ import task payload (including dry run mode)
 type FAQImportPayload struct {
 	TracingContext
-	TenantID    uint64            `json:"tenant_id"`
-	TaskID      string            `json:"task_id"`
-	KBID        string            `json:"kb_id"`
-	KnowledgeID string            `json:"knowledge_id,omitempty"` // 仅非 dry run 模式需要
-	Entries     []FAQEntryPayload `json:"entries,omitempty"`      // 小数据量时直接存储在 payload 中
-	EntriesURL  string            `json:"entries_url,omitempty"`  // 大数据量时存储到对象存储，这里存储 URL
-	EntryCount  int               `json:"entry_count,omitempty"`  // 条目总数（使用 EntriesURL 时需要）
-	Mode        string            `json:"mode"`
-	DryRun      bool              `json:"dry_run"`     // dry run 模式只验证不导入
-	EnqueuedAt  int64             `json:"enqueued_at"` // 任务入队时间戳，用于区分同一 TaskID 的不同次提交
-	InstanceID  string            `json:"instance_id,omitempty"`
-	Initiator   TaskInitiator     `json:"initiator,omitempty"`
+
+	TaskID        string            `json:"task_id"`
+	KBID          string            `json:"kb_id"`
+	KnowledgeID   string            `json:"knowledge_id,omitempty"` // 仅非 dry run 模式需要
+	Entries       []FAQEntryPayload `json:"entries,omitempty"`      // 小数据量时直接存储在 payload 中
+	EntriesDigest string            `json:"entries_digest,omitempty"`
+	EntriesURL    string            `json:"entries_url,omitempty"` // 大数据量时存储到对象存储，这里存储 URL
+	EntryCount    int               `json:"entry_count,omitempty"` // 条目总数（使用 EntriesURL 时需要）
+	Mode          string            `json:"mode"`
+	DryRun        bool              `json:"dry_run"`     // dry run 模式只验证不导入
+	EnqueuedAt    int64             `json:"enqueued_at"` // 任务入队时间戳，用于区分同一 TaskID 的不同次提交
+	InstanceID    string            `json:"instance_id,omitempty"`
+	Initiator     TaskInitiator     `json:"initiator,omitempty"`
 }
 
 // QuestionGenerationPayload represents the question generation task payload
 type QuestionGenerationPayload struct {
 	TracingContext
-	TenantID        uint64 `json:"tenant_id"`
+
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	KnowledgeID     string `json:"knowledge_id"`
 	QuestionCount   int    `json:"question_count"`
@@ -387,7 +383,7 @@ type QuestionGenerationPayload struct {
 // SummaryGenerationPayload represents the summary generation task payload
 type SummaryGenerationPayload struct {
 	TracingContext
-	TenantID        uint64 `json:"tenant_id"`
+
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	KnowledgeID     string `json:"knowledge_id"`
 	Language        string `json:"language,omitempty"`
@@ -404,7 +400,7 @@ type SummaryGenerationPayload struct {
 // KBClonePayload represents the knowledge base clone task payload
 type KBClonePayload struct {
 	TracingContext
-	TenantID  uint64        `json:"tenant_id"`
+
 	TaskID    string        `json:"task_id"`
 	SourceID  string        `json:"source_id"`
 	TargetID  string        `json:"target_id"`
@@ -419,7 +415,7 @@ type KBClonePayload struct {
 // IndexDeletePayload represents the index delete task payload
 type IndexDeletePayload struct {
 	TracingContext
-	TenantID         uint64                  `json:"tenant_id"`
+
 	KnowledgeBaseID  string                  `json:"knowledge_base_id"`
 	EmbeddingModelID string                  `json:"embedding_model_id"`
 	KBType           string                  `json:"kb_type"`
@@ -434,7 +430,7 @@ type IndexDeletePayload struct {
 // KBDeletePayload represents the knowledge base delete task payload
 type KBDeletePayload struct {
 	TracingContext
-	TenantID         uint64                  `json:"tenant_id"`
+
 	KnowledgeBaseID  string                  `json:"knowledge_base_id"`
 	DataSourceIDs    []string                `json:"data_source_ids,omitempty"`
 	EffectiveEngines []RetrieverEngineParams `json:"effective_engines"`
@@ -449,7 +445,7 @@ type KBDeletePayload struct {
 // KnowledgeListDeletePayload represents the batch knowledge delete task payload
 type KnowledgeListDeletePayload struct {
 	TracingContext
-	TenantID        uint64        `json:"tenant_id"`
+
 	KnowledgeIDs    []string      `json:"knowledge_ids"`
 	Initiator       TaskInitiator `json:"initiator,omitempty"`
 	KnowledgeBaseID string        `json:"knowledge_base_id,omitempty"`
@@ -459,12 +455,12 @@ type KnowledgeListDeletePayload struct {
 // KnowledgeListReparsePayload represents the batch knowledge reparse task payload
 type KnowledgeListReparsePayload struct {
 	TracingContext
-	KnowledgeBaseID string                     `json:"knowledge_base_id,omitempty"`
-	TenantID        uint64                     `json:"tenant_id"`
-	KnowledgeIDs    []string                   `json:"knowledge_ids"`
-	ProcessConfig   *KnowledgeProcessOverrides `json:"process_config,omitempty"`
-	Initiator       TaskInitiator              `json:"initiator,omitempty"`
-	Language        string                     `json:"language,omitempty"`
+	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
+
+	KnowledgeIDs  []string                   `json:"knowledge_ids"`
+	ProcessConfig *KnowledgeProcessOverrides `json:"process_config,omitempty"`
+	Initiator     TaskInitiator              `json:"initiator,omitempty"`
+	Language      string                     `json:"language,omitempty"`
 }
 
 // KnowledgeListReembedPayload is the payload of TypeKnowledgeListReembed. It
@@ -472,10 +468,10 @@ type KnowledgeListReparsePayload struct {
 // worker that predates it cannot pick it up and run a full reparse instead.
 type KnowledgeListReembedPayload struct {
 	TracingContext
-	KnowledgeBaseID string        `json:"knowledge_base_id"`
-	TenantID        uint64        `json:"tenant_id"`
-	KnowledgeIDs    []string      `json:"knowledge_ids"`
-	Initiator       TaskInitiator `json:"initiator,omitempty"`
+	KnowledgeBaseID string `json:"knowledge_base_id"`
+
+	KnowledgeIDs []string      `json:"knowledge_ids"`
+	Initiator    TaskInitiator `json:"initiator,omitempty"`
 }
 
 // Modes of POST /knowledge-bases/{id}/rebuild-index.
@@ -491,7 +487,7 @@ const (
 // KnowledgeMovePayload represents the knowledge move task payload
 type KnowledgeMovePayload struct {
 	TracingContext
-	TenantID     uint64        `json:"tenant_id"`
+
 	TaskID       string        `json:"task_id"`
 	KnowledgeIDs []string      `json:"knowledge_ids"`
 	SourceKBID   string        `json:"source_kb_id"`
@@ -521,8 +517,8 @@ type KnowledgeMoveProgress struct {
 // Used for both create (publish) and update operations.
 type ManualProcessPayload struct {
 	TracingContext
-	RequestId       string `json:"request_id"`
-	TenantID        uint64 `json:"tenant_id"`
+	RequestId string `json:"request_id"`
+
 	KnowledgeID     string `json:"knowledge_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	Content         string `json:"content"`      // cleaned markdown content
@@ -533,7 +529,7 @@ type ManualProcessPayload struct {
 // ImageMultimodalPayload represents the image multimodal processing task payload.
 type ImageMultimodalPayload struct {
 	TracingContext
-	TenantID        uint64 `json:"tenant_id"`
+
 	KnowledgeID     string `json:"knowledge_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	ChunkID         string `json:"chunk_id"`         // parent text chunk
@@ -593,7 +589,7 @@ type ImageMultimodalPayload struct {
 // KnowledgePostProcessPayload represents the knowledge post process task payload.
 type KnowledgePostProcessPayload struct {
 	TracingContext
-	TenantID        uint64 `json:"tenant_id"`
+
 	KnowledgeID     string `json:"knowledge_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	Language        string `json:"language,omitempty"` // Request locale for {{language}} in prompt templates
@@ -604,7 +600,7 @@ type KnowledgePostProcessPayload struct {
 // classified against the latest set of existing tags in its knowledge base.
 type KnowledgeAutoTagPayload struct {
 	TracingContext
-	TenantID        uint64 `json:"tenant_id"`
+
 	KnowledgeID     string `json:"knowledge_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	Language        string `json:"language,omitempty"`
@@ -616,7 +612,7 @@ type KnowledgeAutoTagPayload struct {
 // Force bypasses the aggregate-hash short circuit (manual regeneration).
 type KnowledgeBaseProfilePayload struct {
 	TracingContext
-	TenantID        uint64 `json:"tenant_id"`
+
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	Language        string `json:"language,omitempty"`
 	Force           bool   `json:"force,omitempty"`

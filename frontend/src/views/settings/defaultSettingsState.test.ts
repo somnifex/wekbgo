@@ -9,10 +9,10 @@ const models = [
   { id: 'rerank-a', type: 'Rerank', status: 'active' },
 ]
 
-test('a usable workspace choice is the effective default', () => {
+test('a usable configured choice is the effective default', () => {
   const got = effectiveModelDefault(models, 'KnowledgeQA', 'chat-a')
   assert.equal(got.model?.id, 'chat-a')
-  assert.equal(got.source, 'workspace')
+  assert.equal(got.source, 'configured')
   assert.equal(got.stale, false)
 })
 
@@ -39,7 +39,7 @@ test('without any default the first usable model is used, else none', () => {
 })
 
 test('the utility slot follows the chat default when unset or stale', () => {
-  assert.equal(effectiveUtilityDefault(models, 'chat-a', 'chat-yaml').source, 'workspace')
+  assert.equal(effectiveUtilityDefault(models, 'chat-a', 'chat-yaml').source, 'configured')
   const follow = effectiveUtilityDefault(models, '', 'chat-a')
   assert.equal(follow.model?.id, 'chat-a')
   assert.equal(follow.source, 'chat')
@@ -55,7 +55,7 @@ test('vision-capable chat choices are usable without inheriting chat default fla
     { id: 'native', type: 'VLLM', is_default: true },
   ]
   const explicit = effectiveModelDefault(models, 'VLLM', 'chat')
-  assert.equal(explicit.source, 'workspace')
+  assert.equal(explicit.source, 'configured')
   assert.equal(explicit.stale, false)
   assert.equal(explicit.model?.id, 'chat')
   const fallback = effectiveModelDefault(models, 'VLLM', 'deleted')

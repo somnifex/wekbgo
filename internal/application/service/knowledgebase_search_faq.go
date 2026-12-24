@@ -112,11 +112,8 @@ func (s *knowledgeBaseService) iterativeRetrieveWithDeduplication(ctx context.Co
 	filteredOutChunks := make(map[string]struct{})
 
 	queryTextLower := strings.ToLower(strings.TrimSpace(queryText))
-	tenantID := types.MustTenantIDFromContext(ctx)
-	var retrievalCfg *types.RetrievalConfig
-	if tenantInfo, _ := types.TenantInfoFromContext(ctx); tenantInfo != nil {
-		retrievalCfg = tenantInfo.RetrievalConfig
-	}
+
+	retrievalCfg := readSetting[types.RetrievalConfig](ctx, s.settings, RetrievalConfigKey)
 
 	for i := 0; i < maxIterations; i++ {
 		// Bump only the per-group TopK. BaseParams is immutable and read
@@ -169,7 +166,7 @@ func (s *knowledgeBaseService) iterativeRetrieveWithDeduplication(ctx context.Co
 
 		// Batch fetch only new chunks
 		if len(newChunkIDs) > 0 {
-			newChunks, err := s.listChunksByIDWithShared(ctx, tenantID, newChunkIDs)
+			newChunks, err := s.listChunksByIDAuthorized(ctx, newChunkIDs)
 			if err != nil {
 				logger.Warnf(ctx, "Failed to fetch chunks at iteration %d: %v", i+1, err)
 			} else {
@@ -247,8 +244,6 @@ func (s *knowledgeBaseService) filterByNegativeQuestions(ctx context.Context,
 		return chunks
 	}
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-
 	// Collect chunk IDs
 	chunkIDs := make([]string, 0, len(chunks))
 	for _, chunk := range chunks {
@@ -260,10 +255,7 @@ func (s *knowledgeBaseService) filterByNegativeQuestions(ctx context.Context,
 		return chunks
 	}
 
-	// Batch fetch chunks to get negative questions. Shared-KB chunks belong to
-	// the sharing workspace; a tenant-scoped lookup missed them and the
-	// "not found, keep it" branch below let them bypass the filter.
-	allChunks, err := s.listChunksByIDWithShared(ctx, tenantID, chunkIDs)
+	allChunks, err := s.listChunksByIDAuthorized(ctx, chunkIDs)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to fetch chunks for negative question filtering: %v", err)
 		// If we can't fetch chunks, return original results

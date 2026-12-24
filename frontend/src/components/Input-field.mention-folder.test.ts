@@ -10,7 +10,7 @@ import { ref } from 'vue';
 const source = readFileSync(new URL('./Input-field.vue', import.meta.url), 'utf8');
 const selection = source.slice(source.indexOf('const onMentionSelect ='), source.indexOf('const removeFile ='));
 const settings = readFileSync(new URL('../stores/settings.ts', import.meta.url), 'utf8');
-const params = settings.slice(settings.indexOf('getSuggestedQuestionsParams(limit?: number)'), settings.indexOf('// 选择智能体（'));
+const params = settings.slice(settings.indexOf('getSuggestedQuestionsParams(limit?: number)'), settings.indexOf('selectAgent(agentId: string)'));
 
 function harness(button = false) {
   const query = ref(button ? 'before after' : 'before @alpha after');
@@ -78,9 +78,9 @@ for (const stage of ['kb', 'tags', 'capabilities', 'skills']) {
       ref, console: { log() {}, error() {} }, mentionLoading: loading,
       mentionGroupCounts: ref({}), mentionOffset: ref(0), mentionItems: ref([]),
       mentionHasMore: ref(false), mentionActiveIndex: ref(0), mentionAllowedKbIds: ref(null),
-      mentionBrowserKbs: ref([]), sharedAgentKbList: ref([]), sharedAgentOrgName: ref(''),
+      mentionBrowserKbs: ref([]),
       settingsStore: {}, selectedAgentId: ref('agent'), knowledgeBases: ref([{ id: 'kb', name: 'Library' }]),
-      orgStore: { sharedKnowledgeBases: [] }, hasAgentConfig: ref(false),
+      hasAgentConfig: ref(false),
       agentKBSelectionMode: ref('all'), agentAllowedTools: ref([]), agentSupportedFileTypes: ref([]),
       toolsConsumeFiles: () => true,
       chatResources: { fetchKnowledgeBaseById: () => pause('kb', { knowledge_count: 1 }) },

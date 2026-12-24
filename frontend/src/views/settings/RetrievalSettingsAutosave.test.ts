@@ -8,6 +8,8 @@ import { fixture, flush } from '../../test-utils/vueFixture'
 
 type SettingsState = {
   canEdit: boolean
+  loadError: boolean
+  loadConfig: () => Promise<void>
   localConfig: RetrievalConfig
   handleParamChange: () => void
   handleModelChange: (modelId: string) => void
@@ -47,10 +49,10 @@ function deferred<T>() {
 function settingsFixture(t: TestContext, options: { canEdit?: boolean; deferLoad?: boolean } = {}) {
   const f = fixture(t)
   const load = deferred<ConfigResponse>()
-  const writes: { tenantId: number; body: RetrievalConfig; response: ReturnType<typeof deferred<ConfigResponse>> }[] = []
-  const readTenants: number[] = []
+  const writes: { userId: number; body: RetrievalConfig; response: ReturnType<typeof deferred<ConfigResponse>> }[] = []
+  const readUsers: number[] = []
   const isAdmin = vue.ref(options.canEdit ?? true)
-  const auth = vue.reactive({ effectiveTenantId: 1, hasRole: () => isAdmin.value })
+  const auth = vue.reactive({ currentUserId: 1, get isSystemAdmin() {return isAdmin.value} })
   const successMessages: string[] = []
   const errorMessages: string[] = []
   let activeWrites = 0
@@ -63,6 +65,7 @@ function settingsFixture(t: TestContext, options: { canEdit?: boolean; deferLoad
   const compiled = f.evaluate(script, {
     vue,
     '@/components/ModelSelector.vue': { default: {} },
+    'lucide-vue-next': { CircleHelp: {} },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': {
       MessagePlugin: {
@@ -72,17 +75,17 @@ function settingsFixture(t: TestContext, options: { canEdit?: boolean; deferLoad
     },
     '@/stores/auth': { useAuthStore: () => auth },
     '@/api/retrieval': {
-      getTenantRetrievalConfig: () => {
-        const tenantId = auth.effectiveTenantId
-        readTenants.push(tenantId)
-        if (options.deferLoad && readTenants.length === 1) return load.promise
-        return Promise.resolve({ data: { ...savedConfigs.get(tenantId)! } })
+      getRetrievalConfig: () => {
+        const userId = auth.currentUserId
+        readUsers.push(userId)
+        if (options.deferLoad && readUsers.length === 1) return load.promise
+        return Promise.resolve({ data: { ...savedConfigs.get(userId)! } })
       },
-      updateTenantRetrievalConfig: (config: RetrievalConfig) => {
+      updateRetrievalConfig: (config: RetrievalConfig) => {
         // API 会序列化请求体，之后的界面编辑不能改变已经发出的内容。
         const body: RetrievalConfig = JSON.parse(JSON.stringify(config))
         const response = deferred<ConfigResponse>()
-        writes.push({ tenantId: auth.effectiveTenantId, body, response })
+        writes.push({ userId: auth.currentUserId, body, response })
         activeWrites += 1
         maxActiveWrites = Math.max(maxActiveWrites, activeWrites)
         return response.promise.finally(() => { activeWrites -= 1 })
@@ -108,7 +111,7 @@ function settingsFixture(t: TestContext, options: { canEdit?: boolean; deferLoad
   const succeed = async (index: number) => {
     const request = writes[index]
     assert.ok(request, `Expected PUT request ${index}`)
-    savedConfigs.set(request.tenantId, { ...request.body })
+    savedConfigs.set(request.userId, { ...request.body })
     request.response.resolve({ data: { ...request.body } })
     await flush()
   }
@@ -119,7 +122,7 @@ function settingsFixture(t: TestContext, options: { canEdit?: boolean; deferLoad
     await flush()
   }
   return {
-    state, writes, load, close, ready, advance, editTopK, succeed, fail, auth, readTenants,
+    state, writes, load, close, ready, advance, editTopK, succeed, fail, auth, readUsers,
     setAdmin: (allowed: boolean) => { isAdmin.value = allowed },
     open: () => {
       const next = f.mount(compiled.default)
@@ -127,7 +130,7 @@ function settingsFixture(t: TestContext, options: { canEdit?: boolean; deferLoad
     },
     successMessages, errorMessages,
     topKRequests: () => writes.map(request => request.body.embedding_top_k),
-    savedConfig: (tenantId = 1) => savedConfigs.get(tenantId)!,
+    savedConfig: (userId = 1) => savedConfigs.get(userId)!,
     maxActiveWrites: () => maxActiveWrites,
   }
 }
@@ -399,11 +402,11 @@ test('non-admin input events cannot enqueue any configuration writes', async t =
   assert.deepEqual(h.writes, [])
 })
 
-test('changing the workspace before the debounce expires cancels the old save', async t => {
+test('changing the account before the debounce expires cancels the old save', async t => {
   const h = settingsFixture(t)
   await h.ready()
   h.editTopK(60)
-  h.auth.effectiveTenantId = 2
+  h.auth.currentUserId = 2
   await flush()
   await h.advance()
   assert.deepEqual(h.writes, [])
@@ -416,8 +419,8 @@ test('switching away and back does not revive an old view or its queued save', a
   h.editTopK(60)
   await h.advance()
   h.editTopK(70)
-  h.auth.effectiveTenantId = 2
-  h.auth.effectiveTenantId = 1
+  h.auth.currentUserId = 2
+  h.auth.currentUserId = 1
   await flush()
   await h.succeed(0)
   await h.advance()
@@ -425,10 +428,10 @@ test('switching away and back does not revive an old view or its queued save', a
   assert.deepEqual(h.successMessages, [])
 })
 
-test('a load completing after a workspace switch cannot populate the old view', async t => {
+test('a load completing after a account switch cannot populate the old view', async t => {
   const h = settingsFixture(t, { deferLoad: true })
   const beforeLoad = JSON.parse(JSON.stringify(h.state.localConfig))
-  h.auth.effectiveTenantId = 2
+  h.auth.currentUserId = 2
   await flush()
   h.load.resolve({ data: { ...baseConfig, embedding_top_k: 85 } })
   await flush()
@@ -437,7 +440,7 @@ test('a load completing after a workspace switch cannot populate the old view', 
   assert.deepEqual(h.writes, [])
 })
 
-test('reopening the same workspace waits for its previous save before loading', async t => {
+test('reopening the same account waits for its previous save before loading', async t => {
   const h = settingsFixture(t)
   await h.ready()
   h.editTopK(60)
@@ -446,10 +449,10 @@ test('reopening the same workspace waits for its previous save before loading', 
   h.close()
   const next = h.open()
   await flush()
-  assert.deepEqual(h.readTenants, [1], 'the new GET must not race the previous PUT')
+  assert.deepEqual(h.readUsers, [1], 'the new GET must not race the previous PUT')
   await h.succeed(0)
   await h.advance(1000)
-  assert.deepEqual(h.readTenants, [1, 1])
+  assert.deepEqual(h.readUsers, [1, 1])
   assert.equal(next.state.localConfig.embedding_top_k, 60)
   assert.deepEqual(h.successMessages, [])
   next.state.localConfig.embedding_top_k = 80
@@ -469,10 +472,10 @@ test('reopening after an earlier save fails still loads and allows editing', asy
   h.close()
   const next = h.open()
   await flush()
-  assert.deepEqual(h.readTenants, [1])
+  assert.deepEqual(h.readUsers, [1])
   await h.fail(0)
   await h.advance(1000)
-  assert.deepEqual(h.readTenants, [1, 1])
+  assert.deepEqual(h.readUsers, [1, 1])
   assert.equal(next.state.localConfig.embedding_top_k, 50)
   assert.deepEqual(h.errorMessages, [])
   next.state.localConfig.embedding_top_k = 70
@@ -482,22 +485,22 @@ test('reopening after an earlier save fails still loads and allows editing', asy
   await h.succeed(1)
 })
 
-test('a pending save in another workspace does not block the new workspace load', async t => {
+test('a pending save in another account does not block the new account load', async t => {
   const h = settingsFixture(t)
   await h.ready()
   h.editTopK(60)
   await h.advance()
   h.close()
-  h.auth.effectiveTenantId = 2
+  h.auth.currentUserId = 2
   const next = h.open()
   await flush()
   await h.advance(1000)
-  assert.deepEqual(h.readTenants, [1, 2])
+  assert.deepEqual(h.readUsers, [1, 2])
   assert.equal(next.state.localConfig.embedding_top_k, 35)
   next.state.localConfig.embedding_top_k = 45
   next.state.handleParamChange()
   await h.advance()
-  assert.deepEqual(h.writes.map(request => [request.tenantId, request.body.embedding_top_k]), [[1, 60], [2, 45]])
+  assert.deepEqual(h.writes.map(request => [request.userId, request.body.embedding_top_k]), [[1, 60], [2, 45]])
   await h.succeed(1)
   await h.succeed(0)
   assert.equal(h.savedConfig(2).embedding_top_k, 45)
@@ -530,6 +533,27 @@ test('a failed initial load cannot overwrite server settings with local defaults
   await h.advance()
   assert.deepEqual(h.writes, [])
   assert.deepEqual(h.successMessages, [])
+})
+
+test('ordinary accounts cannot fetch system retrieval parameters', async t => {
+  const h = settingsFixture(t, { canEdit: false })
+  await h.state.loadConfig()
+  assert.deepEqual(h.readUsers, [])
+  assert.equal(h.state.canEdit, false)
+})
+
+test('retry after an initial load error restores fetched values before enabling editing', async t => {
+  const h = settingsFixture(t, { deferLoad: true })
+  h.load.reject(new Error('unavailable'))
+  await flush()
+  assert.equal(h.state.loadError, true)
+  assert.equal(h.state.canEdit, false)
+  await h.state.loadConfig()
+  await h.advance(100)
+  assert.equal(h.state.loadError, false)
+  assert.equal(h.state.canEdit, true)
+  assert.equal(h.state.localConfig.embedding_top_k, h.savedConfig().embedding_top_k)
+  assert.deepEqual(h.writes, [])
 })
 
 test('an older request completing cannot shorten a new debounce after another edit', async t => {
@@ -578,16 +602,16 @@ test('closing a reopened view while it waits for an old save prevents its later 
   h.close()
   const waitingView = h.open()
   await flush()
-  assert.deepEqual(h.readTenants, [1])
+  assert.deepEqual(h.readUsers, [1])
   waitingView.close()
   await h.succeed(0)
   await h.advance(1000)
-  assert.deepEqual(h.readTenants, [1])
+  assert.deepEqual(h.readUsers, [1])
   assert.deepEqual(h.successMessages, [])
   const next = h.open()
   await flush()
   await h.advance(1000)
-  assert.deepEqual(h.readTenants, [1, 1])
+  assert.deepEqual(h.readUsers, [1, 1])
   assert.equal(next.state.localConfig.embedding_top_k, 60)
 })
 

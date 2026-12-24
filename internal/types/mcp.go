@@ -31,9 +31,9 @@ type MCPService struct {
 	// UsageInstructions is maintained locally and is not overwritten by directory refresh.
 	UsageInstructions string `json:"usage_instructions" gorm:"type:text;not null;default:''"`
 
-	ID             string             `json:"id"                     gorm:"type:varchar(36);primaryKey"`
-	TenantID       uint64             `json:"tenant_id"              gorm:"uniqueIndex:idx_tenant_name"`
-	Name           string             `json:"name"                   gorm:"type:varchar(255);not null;uniqueIndex:idx_tenant_name"`
+	ID string `json:"id"                     gorm:"type:varchar(36);primaryKey"`
+
+	Name           string             `json:"name"                   gorm:"type:varchar(255);not null;uniqueIndex:idx_mcp_name"`
 	Description    string             `json:"description"            gorm:"type:text"`
 	Enabled        bool               `json:"enabled"                gorm:"index"`
 	TransportType  MCPTransportType   `json:"transport_type"         gorm:"type:varchar(50);not null"`
@@ -41,9 +41,9 @@ type MCPService struct {
 	Headers        MCPHeaders         `json:"headers"                gorm:"type:json"`
 	AuthConfig     *MCPAuthConfig     `json:"auth_config"            gorm:"type:json"`
 	AdvancedConfig *MCPAdvancedConfig `json:"advanced_config"        gorm:"type:json"`
-	StdioConfig    *MCPStdioConfig    `json:"stdio_config,omitempty" gorm:"type:json"`     // Required for stdio transport
-	EnvVars        MCPEnvVars         `json:"env_vars,omitempty"     gorm:"type:json"`     // Environment variables for stdio
-	IsBuiltin      bool               `json:"is_builtin"             gorm:"default:false"` // Whether this is a builtin MCP service (visible to all workspaces)
+	StdioConfig    *MCPStdioConfig    `json:"stdio_config,omitempty" gorm:"type:json"` // Required for stdio transport
+	EnvVars        MCPEnvVars         `json:"env_vars,omitempty"     gorm:"type:json"` // Environment variables for stdio
+	IsBuiltin      bool               `json:"is_builtin"             gorm:"default:false"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
 	DeletedAt      gorm.DeletedAt     `json:"deleted_at"             gorm:"index"`
@@ -71,10 +71,7 @@ const (
 	MCPAuthAPIKey MCPAuthType = "api_key"
 	// MCPAuthBearer injects a static Authorization: Bearer <token> header.
 	MCPAuthBearer MCPAuthType = "bearer"
-	// MCPAuthOAuth performs the MCP OAuth2 authorization-code flow
-	// (discovery + dynamic client registration + PKCE) per user. Tokens are
-	// stored per (tenant, user, service) in mcp_oauth_tokens.
-	MCPAuthOAuth MCPAuthType = "oauth"
+	MCPAuthOAuth  MCPAuthType = "oauth"
 )
 
 // MCPAuthConfig represents authentication configuration for MCP service.
@@ -168,22 +165,17 @@ func (t *MCPTool) DeclaresReadOnly() bool {
 // whether the tool is enabled and whether calls require human approval.
 // The tool list itself comes from MCP ListTools; this table stores overrides.
 type MCPToolApproval struct {
-	ID              string `json:"id"               gorm:"type:varchar(36);primaryKey"`
-	TenantID        uint64 `json:"tenant_id"        gorm:"not null;uniqueIndex:idx_mcp_tool_approvals_tenant_svc_tool"`
-	ServiceID       string `json:"service_id"       gorm:"type:varchar(36);not null;uniqueIndex:idx_mcp_tool_approvals_tenant_svc_tool;index"`
-	ToolName        string `json:"tool_name"        gorm:"type:varchar(512);not null;uniqueIndex:idx_mcp_tool_approvals_tenant_svc_tool"`
+	ID string `json:"id"               gorm:"type:varchar(36);primaryKey"`
+
+	ServiceID       string `json:"service_id"       gorm:"type:varchar(36);not null;uniqueIndex:idx_mcp_tool_approvals_svc_tool;index"`
+	ToolName        string `json:"tool_name"        gorm:"type:varchar(512);not null;uniqueIndex:idx_mcp_tool_approvals_svc_tool"`
 	RequireApproval bool   `json:"require_approval" gorm:"not null;default:false"`
 	// Enabled controls whether this tool is exposed to the Agent. Missing rows
 	// are treated as enabled for backwards compatibility. The DB/GORM default is
 	// true; inserts persist false via a map Create so GORM does not omit the
 	// Go zero value.
-	Enabled bool `json:"enabled" gorm:"not null;default:true"`
-	// Risk is the workspace's explicit risk for the tool (read, probe, write
-	// or destructive); empty defers to ObservedRisk.
-	Risk string `json:"risk" gorm:"type:varchar(16);not null;default:''"`
-	// ObservedRisk is the highest risk the service has declared for the tool.
-	// It only rises on its own: a service cannot lower its tool's risk
-	// without the workspace setting Risk.
+	Enabled      bool      `json:"enabled" gorm:"not null;default:true"`
+	Risk         string    `json:"risk" gorm:"type:varchar(16);not null;default:''"`
 	ObservedRisk string    `json:"observed_risk" gorm:"type:varchar(16);not null;default:''"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`

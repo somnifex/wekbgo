@@ -3,34 +3,18 @@ package api
 import (
 	"encoding/base64"
 	"errors"
-	"fmt"
-	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
-
-	"github.com/somnifex/wekbgo/internal/types"
 )
 
-// ResolveImageURLForLLM converts stored image paths to a format that LLM APIs can consume.
-// - data: URIs and http(s):// URLs are returned as-is.
-// - resource:// references and provider:// paths are read through the
-// application resolver and converted to base64 data URIs.
 func ResolveImageURLForLLM(imageURL string) string {
 	if strings.HasPrefix(imageURL, "data:") ||
 		strings.HasPrefix(imageURL, "http://") ||
 		strings.HasPrefix(imageURL, "https://") {
 		return imageURL
 	}
-	if isApplicationStoredImage(imageURL) {
-		data := readLocalStorageBytes(imageURL)
-		if data != nil {
-			mime := http.DetectContentType(data)
-			return fmt.Sprintf("data:%s;base64,%s", mime, base64.StdEncoding.EncodeToString(data))
-		}
-	}
-	return imageURL
+	// Private images must be authorized and converted to a data URI by the caller.
+	return ""
 }
 
 // ResolveImageURLForOllama converts stored image paths to raw bytes for the Ollama API.
@@ -46,51 +30,7 @@ func ResolveImageURLForOllama(imageURL string) []byte {
 		}
 		return decoded
 	}
-	if isApplicationStoredImage(imageURL) {
-		return readLocalStorageBytes(imageURL)
-	}
 	return nil
-}
-
-// isApplicationStoredImage reports whether imageURL names an image the
-// application's storage layer can read: a resource:// reference, or a
-// provider:// URL in the scheme the storage backends write (local://,
-// minio://, s3://, cos://, ...). The provider list is owned by
-// types.ParseProviderScheme, so a backend added there is resolvable here too.
-// Keeping a second, narrower list in this package left "minio://bucket/key"
-// unrecognized and it reached the vendor verbatim.
-func isApplicationStoredImage(imageURL string) bool {
-	return strings.HasPrefix(imageURL, "resource://") || types.ParseProviderScheme(imageURL) != ""
-}
-
-// LocalImageResolver resolves a resource:// or provider storage URL to bytes
-// using the owning tenant's storage config. The application layer sets it at
-// startup.
-// Stored local:// URLs are relative to the storage base dir and do NOT encode
-// the tenant's configured PathPrefix, so a plain env-based join would miss the
-// prefix. When nil (e.g. in tests), callers fall back to the env-based
-// LOCAL_STORAGE_BASE_DIR resolution below.
-var LocalImageResolver func(storageURL string) ([]byte, bool)
-
-// readLocalStorageBytes resolves a local:// storage path to disk bytes.
-func readLocalStorageBytes(storagePath string) []byte {
-	if LocalImageResolver != nil {
-		if data, ok := LocalImageResolver(storagePath); ok {
-			return data
-		}
-	}
-	relPath := strings.TrimPrefix(storagePath, "local://")
-	baseDir := os.Getenv("LOCAL_STORAGE_BASE_DIR")
-	if baseDir == "" {
-		baseDir = "/data/files"
-	}
-	localPath := filepath.Join(baseDir, filepath.FromSlash(relPath))
-	data, err := os.ReadFile(localPath)
-	if err != nil {
-		log.Printf("[image-resolve] failed to read local file %s: %v", localPath, err)
-		return nil
-	}
-	return data
 }
 
 // IsMultimodalNotSupportedError checks if an error indicates the model does not

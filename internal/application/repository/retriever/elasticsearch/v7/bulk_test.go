@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elastic/go-elasticsearch/v7"
 	typesLocal "github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/elastic/go-elasticsearch/v7"
 )
 
 // bulkReasonSentinel stands for document content that a per-item error.reason

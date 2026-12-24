@@ -59,11 +59,11 @@
                     @click="closePreview"
                 >
                     <template #icon>
-                        <t-icon name="chevron-left" size="18px" />
+                        <AppIcon name="chevron-left" size="18px" />
                     </template>
                 </t-button>
                 <div class="artifact-drawer-header-icon">
-                    <t-icon :name="getFileIcon(previewItem.file_name)" />
+                    <AppIcon :name="getFileIcon(previewItem.file_name)" />
                 </div>
                 <div class="artifact-drawer-header-title" :title="previewItem.file_name">{{ previewItem.file_name }}</div>
                 <t-button
@@ -76,14 +76,14 @@
                     @click="handleDownload(previewItem)"
                 >
                     <template #icon>
-                        <t-icon name="download" size="16px" />
+                        <AppIcon name="download" size="16px" />
                     </template>
                 </t-button>
                 <div ref="previewActions" class="artifact-preview-actions" />
             </div>
             <div v-else class="artifact-drawer-header">
                 <div class="artifact-drawer-header-icon">
-                    <t-icon name="folder" />
+                    <AppIcon name="folder" />
                 </div>
                 <div class="artifact-drawer-header-title">{{ $t('agent.artifactDrawer.title') }}</div>
             </div>
@@ -105,7 +105,7 @@
             <span>{{ $t('common.loading') }}</span>
         </div>
         <div v-else-if="!items.length" class="artifact-drawer-empty">
-            <t-icon name="folder-open" size="32px" />
+            <AppIcon name="folder-open" size="32px" />
             <span>{{ $t('agent.artifactDrawer.empty') }}</span>
         </div>
         <ul v-else class="artifact-list">
@@ -116,7 +116,7 @@
                 @click="openPreview(item)"
             >
                 <span class="artifact-icon">
-                    <t-icon :name="getFileIcon(item.file_name)" />
+                    <AppIcon :name="getFileIcon(item.file_name)" />
                 </span>
                 <div class="artifact-body">
                     <div class="artifact-name" :title="item.file_name">{{ item.file_name }}</div>
@@ -135,7 +135,7 @@
                     @click.stop="openPreview(item)"
                 >
                     <template #icon>
-                        <t-icon name="browse" size="16px" />
+                        <AppIcon name="browse" size="16px" />
                     </template>
                 </t-button>
                 <t-button
@@ -148,7 +148,7 @@
                     @click.stop="handleDownload(item)"
                 >
                     <template #icon>
-                        <t-icon name="download" size="16px" />
+                        <AppIcon name="download" size="16px" />
                     </template>
                 </t-button>
             </li>

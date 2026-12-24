@@ -2,7 +2,7 @@
  * Canonical audit / KB-activity action strings and their i18n message roots.
  *
  * Action values mirror `internal/types/audit_log.go` (dot-namespaced, e.g.
- * `kb.created`, `rbac.member_added`). Locale bags under each root must expose
+ * `kb.created`, `rbac.access_denied`). Locale bags under each root must expose
  * those strings as **flat object keys** (not nested paths) because vue-i18n's
  * `t('root.kb.created')` would traverse nested objects, while the runtime
  * value from the API is the literal string `kb.created`.
@@ -10,27 +10,16 @@
  * Keep this list in sync when adding new AuditAction constants in Go.
  */
 export const AUDIT_ACTION_I18N_ROOTS = {
-  tenantMember: 'tenantMember.audit.action',
   systemGlobal: 'system.globalSettings.audit.action',
   kbActivity: 'knowledgeEditor.activity.actions',
 } as const
 
-/** Workspace membership / invitation audit events (tenantMember drawer). */
-export const TENANT_MEMBER_AUDIT_ACTIONS = [
-  'rbac.member_added',
-  'rbac.member_removed',
-  'rbac.member_role_changed',
-  'rbac.member_left',
-  'rbac.access_denied',
-  'rbac.invitation_sent',
-  'rbac.invitation_accepted',
-  'rbac.invitation_declined',
-  'rbac.invitation_revoked',
-  'rbac.invitation_expired',
-] as const
-
 /** Platform control-plane audit events (system settings → audit tab). */
 export const SYSTEM_GLOBAL_AUDIT_ACTIONS = [
+  'system.api_key_updated',
+  'system.configuration_updated',
+  'account.close',
+  'rbac.access_denied',
   'system.setting_changed',
   'system.admin_promoted',
   'system.api_key_created',
@@ -74,9 +63,6 @@ export const KB_ACTIVITY_ACTIONS = [
   'datasource.sync_failed',
   'datasource.paused',
   'datasource.resumed',
-  'kb.share_added',
-  'kb.share_permission_changed',
-  'kb.share_removed',
   'wiki.content_changed',
   'faq.import_started',
   'faq.import_completed',
@@ -121,7 +107,6 @@ export const KB_ACTIVITY_I18N_ROOTS = {
 
 /** Locale object paths whose children use flat keys containing dots. */
 export const FLAT_KEY_BAG_PATHS = [
-  AUDIT_ACTION_I18N_ROOTS.tenantMember,
   AUDIT_ACTION_I18N_ROOTS.systemGlobal,
   AUDIT_ACTION_I18N_ROOTS.kbActivity,
 ] as const
@@ -132,7 +117,6 @@ export const REGISTERED_AUDIT_ACTION_ENTRIES: ReadonlyArray<{
   root: FlatKeyBagPath
   actions: readonly string[]
 }> = [
-  { root: AUDIT_ACTION_I18N_ROOTS.tenantMember, actions: TENANT_MEMBER_AUDIT_ACTIONS },
   { root: AUDIT_ACTION_I18N_ROOTS.systemGlobal, actions: SYSTEM_GLOBAL_AUDIT_ACTIONS },
   { root: AUDIT_ACTION_I18N_ROOTS.kbActivity, actions: KB_ACTIVITY_ACTIONS },
 ]

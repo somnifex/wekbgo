@@ -29,7 +29,7 @@ func NewBackendScopedFileService(backendID string, inner interfaces.FileService)
 // storageBackendInnerPath strips the canonical storage://<backend-id>/ wrapper
 // from path when present. Drivers wrapped in backendScopedFileService already
 // unwrap through it; drivers reached bare (process-global env storage, legacy
-// tenants) call this first so canonical paths produced by the resource catalog
+
 // resolve to their provider path instead of failing scheme/bucket validation.
 func storageBackendInnerPath(path string) string {
 	if _, inner, ok := types.ParseStorageBackendPath(path); ok {
@@ -55,15 +55,15 @@ func (s *backendScopedFileService) wrap(path string) string {
 func (s *backendScopedFileService) CheckConnectivity(ctx context.Context) error {
 	return s.inner.CheckConnectivity(ctx)
 }
-func (s *backendScopedFileService) SaveFile(ctx context.Context, f *multipart.FileHeader, tenantID uint64, knowledgeID string) (string, error) {
-	p, err := s.inner.SaveFile(ctx, f, tenantID, knowledgeID)
+func (s *backendScopedFileService) SaveFile(ctx context.Context, f *multipart.FileHeader, knowledgeID string) (string, error) {
+	p, err := s.inner.SaveFile(ctx, f, knowledgeID)
 	if err != nil {
 		return "", err
 	}
 	return s.wrap(p), nil
 }
-func (s *backendScopedFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, name string, temp bool) (string, error) {
-	p, err := s.inner.SaveBytes(ctx, data, tenantID, name, temp)
+func (s *backendScopedFileService) SaveBytes(ctx context.Context, data []byte, name string, temp bool) (string, error) {
+	p, err := s.inner.SaveBytes(ctx, data, name, temp)
 	if err != nil {
 		return "", err
 	}
@@ -99,7 +99,7 @@ func (s *backendScopedFileService) GetFileURL(ctx context.Context, path string) 
 		if expires, convErr := strconv.ParseInt(u.Query().Get("expires"), 10, 64); convErr == nil {
 			ttl = time.Until(time.Unix(expires, 0))
 		}
-		if signed, signErr := secutils.SignFileURL(baseURL, scoped, secutils.ParseTenantIDFromStoragePath(scoped), ttl); signErr == nil {
+		if signed, signErr := secutils.SignFileURL(baseURL, scoped, ttl); signErr == nil {
 			return signed, nil
 		}
 	}
@@ -112,12 +112,12 @@ func (s *backendScopedFileService) DeleteFile(ctx context.Context, path string) 
 	}
 	return s.inner.DeleteFile(ctx, p)
 }
-func (s *backendScopedFileService) CopyFile(ctx context.Context, path string, tenantID uint64, knowledgeID string) (string, error) {
+func (s *backendScopedFileService) CopyFile(ctx context.Context, path string, knowledgeID string) (string, error) {
 	p, err := s.unwrap(path)
 	if err != nil {
 		return "", err
 	}
-	result, err := s.inner.CopyFile(ctx, p, tenantID, knowledgeID)
+	result, err := s.inner.CopyFile(ctx, p, knowledgeID)
 	if err != nil {
 		return "", err
 	}

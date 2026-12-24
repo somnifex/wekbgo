@@ -107,12 +107,12 @@ func CheckCosConnectivity(ctx context.Context, bucketName, region, secretID, sec
 }
 
 // SaveFile saves a file to COS storage
-// It generates a unique name for the file and organizes it by tenant and knowledge ID
+
 func (s *cosFileService) SaveFile(ctx context.Context,
-	file *multipart.FileHeader, tenantID uint64, knowledgeID string,
+	file *multipart.FileHeader, knowledgeID string,
 ) (string, error) {
 	ext := filepath.Ext(file.Filename)
-	objectName := fmt.Sprintf("%s/%d/%s/%s%s", s.cosPathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("%s/objects/%s/%s%s", s.cosPathPrefix, knowledgeID, uuid.New().String(), ext)
 	src, err := file.Open()
 	if err != nil {
 		return "", fmt.Errorf("failed to open file: %w", err)
@@ -182,9 +182,9 @@ func (s *cosFileService) parseCosObjectName(filePath string) (string, error) {
 		parts := strings.SplitN(rest, "/", 3)
 		if len(parts) == 3 {
 			// Bucket and region are not part of the object key, but the
-			// tenant check (ParseTenantIDFromStoragePath) scans them too: an
+
 			// unchecked numeric bucket or region would pass as the caller's
-			// tenant while the key reads another tenant's object.
+
 			if s.bucketName != "" && parts[0] != s.bucketName {
 				return "", fmt.Errorf("bucket mismatch in path: got %s, want %s", parts[0], s.bucketName)
 			}
@@ -203,7 +203,7 @@ func (s *cosFileService) parseCosObjectName(filePath string) (string, error) {
 // server-side Object.Copy (no data leaves COS). The destination uses the same
 // layout as SaveFile. Returns ErrCrossBackendCopy when srcPath is not a cos:// path.
 func (s *cosFileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	srcObjectKey, err := s.parseCosObjectName(srcPath)
 	if err != nil {
@@ -214,7 +214,7 @@ func (s *cosFileService) CopyFile(ctx context.Context,
 	}
 
 	ext := filepath.Ext(srcPath)
-	destKey := fmt.Sprintf("%s/%d/%s/%s%s", s.cosPathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+	destKey := fmt.Sprintf("%s/objects/%s/%s%s", s.cosPathPrefix, knowledgeID, uuid.New().String(), ext)
 
 	// sourceURL is the host + object key WITHOUT a scheme, per the COS SDK contract.
 	ctx, cancel := objectStorageTransferContext(ctx)
@@ -234,7 +234,7 @@ func (s *cosFileService) CopyFile(ctx context.Context,
 // SaveBytes saves bytes data to COS
 // If temp is true and temp bucket is configured, saves to temp bucket (with lifecycle auto-expiration)
 // Otherwise saves to main bucket
-func (s *cosFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
+func (s *cosFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
 	safeName, err := utils.SafeFileName(fileName)
 	if err != nil {
 		return "", fmt.Errorf("invalid file name: %w", err)
@@ -246,7 +246,7 @@ func (s *cosFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 
 	// ????????????????
 	if temp && s.tempClient != nil {
-		objectName := fmt.Sprintf("exports/%d/%s%s", tenantID, uuid.New().String(), ext)
+		objectName := fmt.Sprintf("exports/%s%s", uuid.New().String(), ext)
 		_, err := s.tempClient.Object.Put(ctx, objectName, reader, nil)
 		if err != nil {
 			return "", fmt.Errorf("failed to upload bytes to COS temp bucket: %w", err)
@@ -256,7 +256,7 @@ func (s *cosFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 	}
 
 	// ????
-	objectName := fmt.Sprintf("%s/%d/exports/%s%s", s.cosPathPrefix, tenantID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("%s/exports/%s%s", s.cosPathPrefix, uuid.New().String(), ext)
 	_, err = s.client.Object.Put(ctx, objectName, reader, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to upload bytes to COS: %w", err)

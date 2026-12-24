@@ -67,13 +67,7 @@ type KnowledgeBase struct {
 	IsTemporary bool `yaml:"is_temporary"            json:"is_temporary"            gorm:"default:false"`
 	// Description of the knowledge base
 	Description string `yaml:"description"             json:"description" extensions:"x-agent"`
-	// Workspace ID
-	TenantID uint64 `yaml:"tenant_id"               json:"tenant_id"`
-	// CreatorID records the user ID of whoever originally created the KB.
-	// Used by the workspace-level RBAC middleware to let Contributors edit
-	// their own KBs without granting them access to everyone else's.
-	// Nullable for backward compatibility with rows created before the
-	// RBAC migration backfilled the column to the workspace Owner.
+
 	CreatorID string `yaml:"creator_id"              json:"creator_id"              gorm:"type:varchar(36);index"`
 	// Chunking configuration
 	ChunkingConfig ChunkingConfig `yaml:"chunking_config"         json:"chunking_config"         gorm:"type:json" extensions:"x-agent,x-agent-detail"`
@@ -87,19 +81,10 @@ type KnowledgeBase struct {
 	// VLM config
 	VLMConfig VLMConfig `yaml:"vlm_config"              json:"vlm_config"              gorm:"type:json" extensions:"x-agent,x-agent-detail"`
 	// ASR config (Automatic Speech Recognition)
-	ASRConfig ASRConfig `yaml:"asr_config"              json:"asr_config"              gorm:"type:json" extensions:"x-agent,x-agent-detail"`
-	// Storage provider config (new): only stores provider selection; credentials from workspace StorageEngineConfig
+	ASRConfig             ASRConfig              `yaml:"asr_config"              json:"asr_config"              gorm:"type:json" extensions:"x-agent,x-agent-detail"`
 	StorageProviderConfig *StorageProviderConfig `yaml:"storage_provider_config" json:"storage_provider_config"  gorm:"column:storage_provider_config;type:jsonb"`
-	// StorageBackendID binds this KB to one concrete storage instance. The
-	// provider projection supports selecting the tenant storage default.
-	StorageBackendID *string `yaml:"storage_backend_id" json:"storage_backend_id,omitempty" gorm:"column:storage_backend_id;type:varchar(36);default:null" extensions:"x-agent=storage_backend_id"`
-	// VectorStoreID references the VectorStore this knowledge base is bound to.
-	// When nil, the KB falls back to the workspace's effective engines derived from
-	// the RETRIEVE_DRIVER environment variable (env store flow).
-	// This field is set once at creation time and must not be modified afterwards;
-	// enforcement lives at the GORM layer (`<-:create`) plus the service-layer
-	// KB update path, which omits this field from its update DTO.
-	VectorStoreID *string `yaml:"vector_store_id"         json:"vector_store_id,omitempty" gorm:"column:vector_store_id;type:varchar(36);<-:create" extensions:"x-agent=vector_store_id"`
+	StorageBackendID      *string                `yaml:"storage_backend_id" json:"storage_backend_id,omitempty" gorm:"column:storage_backend_id;type:varchar(36);default:null" extensions:"x-agent=storage_backend_id"`
+	VectorStoreID         *string                `yaml:"vector_store_id"         json:"vector_store_id,omitempty" gorm:"column:vector_store_id;type:varchar(36);<-:create" extensions:"x-agent=vector_store_id"`
 	// Extract config
 	ExtractConfig *ExtractConfig `yaml:"extract_config"          json:"extract_config"          gorm:"column:extract_config;type:json" extensions:"x-agent,x-agent-detail"`
 	// FAQConfig stores FAQ specific configuration such as indexing strategy
@@ -120,15 +105,7 @@ type KnowledgeBase struct {
 	// IndexingStrategy controls which indexing pipelines are active for this knowledge base.
 	// Pipelines: vector search, keyword search, wiki generation, knowledge graph extraction.
 	IndexingStrategy IndexingStrategy `yaml:"indexing_strategy"       json:"indexing_strategy"       gorm:"column:indexing_strategy;type:json" extensions:"x-agent,x-agent-response"`
-	// IsPinned and PinnedAt are computed per-caller from user_kb_pins
-	// (see migration 000050). They used to be stored on the row itself,
-	// which made pinning a workspace-wide ordering decision gated behind
-	// the kb-edit RBAC guard. The columns are still present in legacy
-	// schemas for rollback safety but are no longer read or written by
-	// the application — both fields are tagged `gorm:"-"` so GORM
-	// ignores them on every CRUD call and the list handler stamps them
-	// after enriching with the caller's pin set.
-	IsPinned bool `yaml:"is_pinned"               json:"is_pinned"               gorm:"-"`
+	IsPinned         bool             `yaml:"is_pinned"               json:"is_pinned"               gorm:"-"`
 	// PinnedAt records when the current caller pinned this knowledge
 	// base; nil when they have not.
 	PinnedAt *time.Time `yaml:"pinned_at"               json:"pinned_at"               gorm:"-"`
@@ -145,13 +122,8 @@ type KnowledgeBase struct {
 	// IsProcessing indicates if there is a processing import task (for FAQ type knowledge bases)
 	IsProcessing bool `yaml:"is_processing"           json:"is_processing"           gorm:"-" extensions:"x-agent,x-agent-response"`
 	// ProcessingCount indicates the number of knowledge items being processed (for document type knowledge bases)
-	ProcessingCount int64 `yaml:"processing_count"        json:"processing_count"        gorm:"-" extensions:"x-agent,x-agent-response"`
-	// ShareCount indicates the number of organizations this knowledge base is shared with (not stored in database)
-	ShareCount int64 `yaml:"share_count"             json:"share_count"             gorm:"-"`
-	// CreatorName 是 CreatorID 对应用户的展示名（username / email 等），
-	// 仅在列表场景由 handler 批量回填，不落库；为空表示创建者无法解析（用户已删除、
-	// CreatorID 为空的老数据等）。前端用它在卡片来源徽章上做 mine vs workspace 的二分。
-	CreatorName string `yaml:"-"                       json:"creator_name,omitempty"  gorm:"-"`
+	ProcessingCount int64  `yaml:"processing_count"        json:"processing_count"        gorm:"-" extensions:"x-agent,x-agent-response"`
+	CreatorName     string `yaml:"-"                       json:"creator_name,omitempty"  gorm:"-"`
 }
 
 // KnowledgeBaseConfig represents the knowledge base configuration
@@ -369,8 +341,6 @@ func normalizeParserFileType(fileType string) string {
 	return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(fileType)), ".")
 }
 
-// StorageProviderConfig stores the KB-level storage provider selection.
-// Credentials are managed at the tenant level (StorageEngineConfig).
 type StorageProviderConfig struct {
 	Provider string `yaml:"provider" json:"provider"` // "local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs"
 }
@@ -413,14 +383,10 @@ func (kb *KnowledgeBase) SetStorageProvider(provider string) {
 	kb.StorageProviderConfig = &StorageProviderConfig{Provider: provider}
 }
 
-// SharesStorageBackendWith 仅允许同一租户中绑定相同实例的库共用文件。
 func (kb *KnowledgeBase) SharesStorageBackendWith(other *KnowledgeBase) bool {
-	return kb != nil && other != nil && kb.TenantID != 0 && kb.TenantID == other.TenantID && kb.StorageBackendID != nil && other.StorageBackendID != nil && strings.TrimSpace(*kb.StorageBackendID) != "" && *kb.StorageBackendID == *other.StorageBackendID
+	return kb != nil && other != nil && kb.StorageBackendID != nil && other.StorageBackendID != nil && strings.TrimSpace(*kb.StorageBackendID) != "" && *kb.StorageBackendID == *other.StorageBackendID
 }
 
-// ParseProviderScheme extracts the provider from a provider:// scheme path.
-// e.g. "minio://bucket/key" → "minio", "local://tenant/file.pdf" → "local"
-// Returns "" if the path does not use a known provider scheme.
 func ParseProviderScheme(filePath string) string {
 	if _, inner, ok := ParseStorageBackendPath(filePath); ok {
 		filePath = inner
@@ -897,11 +863,6 @@ func (kb *KnowledgeBase) IsImageVectorEnabled() bool {
 	return kb.IsVectorEnabled() && kb.ImageProcessingConfig.ImageVectorEnabled
 }
 
-// HasVectorStore reports whether the KB is bound to a DB-managed VectorStore
-// (as opposed to the tenant's env-store fallback).
-//
-// Safe to call on a nil receiver (returns false). Mirrors the convention of
-// other Is*Enabled / Capabilities accessors in this file.
 func (kb *KnowledgeBase) HasVectorStore() bool {
 	return kb != nil && kb.VectorStoreID != nil && *kb.VectorStoreID != ""
 }

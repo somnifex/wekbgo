@@ -1,6 +1,6 @@
 import { get, post, put, del, postUpload, getDown } from "../../utils/request";
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
-import type { AuditLog, AuditOutcome, ListAuditLogResponse } from '@/api/tenant/audit-log';
+import type { AuditLog, AuditOutcome, ListAuditLogResponse } from '@/api/system/audit-log';
 import { buildListKnowledgeFilesQuery } from './knowledgeFileListQuery';
 import { withKnowledgeReadContext, type KnowledgeReadOptions } from './knowledgeReadOptions';
 export type { KnowledgeReadOptions } from './knowledgeReadOptions';
@@ -33,12 +33,14 @@ export async function listKnowledgeBaseActivity(
 
 // 知识库管理 API（列表、创建、获取、更新、删除、复制）
 export function listKnowledgeBases(params?: {
+  search_scope?: boolean;
+  signal?: AbortSignal;
   agent_id?: string;
-  agent_source_tenant_id?: string;
+
   /**
    * Optional creator filter. Server-side semantics:
    *   - "mine"   → only KBs whose creator_id matches the caller
-   *   - "others" → only KBs created by someone else in this tenant
+   *   - "others" → only KBs created by someone else
    *   - omitted/"all" → no filter
    * KBs predating the RBAC backfill (creator_id="") never match
    * mine/others — they fall out of both views by design.
@@ -46,11 +48,12 @@ export function listKnowledgeBases(params?: {
   creator?: 'all' | 'mine' | 'others';
 }) {
   const query = new URLSearchParams();
+  if (params?.search_scope) query.set('search_scope', 'true');
   if (params?.agent_id) query.set('agent_id', params.agent_id);
-  if (params?.agent_source_tenant_id) query.set('agent_source_tenant_id', params.agent_source_tenant_id);
+
   if (params?.creator && params.creator !== 'all') query.set('creator', params.creator);
   const qs = query.toString();
-  return get(qs ? `/api/v1/knowledge-bases?${qs}` : '/api/v1/knowledge-bases');
+  return get(qs ? `/api/v1/knowledge-bases?${qs}` : '/api/v1/knowledge-bases', { signal: params?.signal });
 }
 
 // Read-only vector-store binding metadata enriched onto every KB
@@ -58,17 +61,17 @@ export function listKnowledgeBases(params?: {
 // binding points; status reports whether that target is currently
 // reachable by the server.
 //
-//   - source 'env'    → KB uses the tenant's env-configured store
+
 //                       (RETRIEVE_DRIVER). vector_store_id is null and
 //                       vector_store_name is the localized "System
 //                       default" label; vector_store_engine_type still
 //                       reports the underlying engine (e.g. "postgres").
-//   - source 'user'   → KB is bound to a tenant-owned VectorStore.
+
 //                       vector_store_id / name / engine_type are real.
-//   - source 'shared' → KB belongs to a different tenant and is
-//                       readable via cross-organization sharing. The
+
+
 //                       server strips vector_store_id and engine_type
-//                       to avoid leaking the owner tenant's store
+
 //                       inventory; only this source marker arrives.
 //   - status 'unavailable' → the binding cannot be reached right now
 //                       (deleted row, registry miss, transient infra
@@ -310,7 +313,7 @@ export async function fetchImagePipelines(): Promise<ImagePipelineSpec[]> {
   return res.data;
 }
 
-export type VectorStoreSource = 'env' | 'user' | 'shared' | 'unavailable';
+export type VectorStoreSource = 'env' | 'user' | 'unavailable';
 export type VectorStoreStatus = 'available' | 'unavailable';
 
 export interface KnowledgeBaseStoreView {
@@ -330,12 +333,12 @@ export interface KnowledgeBaseInput {
   embedding_model_id?: string;
   summary_model_id?: string;
   auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean };
-  // Opt-in binding to a specific tenant-owned VectorStore. Omit (or
+
   // send undefined / empty string) to fall back to the env-configured
   // store. Immutable after creation — UpdateKnowledgeBase intentionally
   // does not accept this field.
   vector_store_id?: string;
-  // Concrete tenant-owned storage instance. When omitted, the tenant default
+
   // backend is bound by the server at creation time.
   storage_backend_id?: string;
   vlm_config?: {
@@ -373,10 +376,10 @@ export function createKnowledgeBase(data: KnowledgeBaseInput) {
   return post(`/api/v1/knowledge-bases`, data);
 }
 
-export function getKnowledgeBaseById(id: string, options?: { agent_id?: string; agent_source_tenant_id?: string }) {
+export function getKnowledgeBaseById(id: string, options?: { agent_id?: string }) {
   const query = new URLSearchParams();
   if (options?.agent_id) query.set('agent_id', options.agent_id);
-  if (options?.agent_source_tenant_id) query.set('agent_source_tenant_id', options.agent_source_tenant_id);
+
   const qs = query.toString();
   return get(qs ? `/api/v1/knowledge-bases/${id}?${qs}` : `/api/v1/knowledge-bases/${id}`);
 }
@@ -453,7 +456,7 @@ export function duplicateKnowledgeBase(id: string) {
 
 // 获取可移动目标知识库列表（同类型、同Embedding模型）
 export function listMoveTargets(sourceKbId: string) {
-  return get(`/api/v1/knowledge-bases/${sourceKbId}/move-targets`);
+  return get<{ success: boolean; data: Array<{ id: string; name: string; allowed_actions: string[] }> }>(`/api/v1/knowledge-bases/${sourceKbId}/move-targets`);
 }
 
 // 移动知识到其他知识库
@@ -598,10 +601,10 @@ export function renameKnowledgeFolder(kbId: string, from: string, to: string) {
   return put(`/api/v1/knowledge-bases/${kbId}/knowledge/folders`, { from, to });
 }
 
-export function getKnowledgeDetails(id: string, options?: { agent_id?: string; agent_source_tenant_id?: string }) {
+export function getKnowledgeDetails(id: string, options?: { agent_id?: string }) {
   const query = new URLSearchParams();
   if (options?.agent_id) query.set('agent_id', options.agent_id);
-  if (options?.agent_source_tenant_id) query.set('agent_source_tenant_id', options.agent_source_tenant_id);
+
   const qs = query.toString();
   return get(qs ? `/api/v1/knowledge/${id}?${qs}` : `/api/v1/knowledge/${id}`);
 }
@@ -639,7 +642,6 @@ export function downKnowledgeDetails(id: string) {
   return getDown(`/api/v1/knowledge/${id}/download`);
 }
 
-// 使用已有登录和租户请求头下载 ZIP，不将凭据放入下载链接。
 export function batchDownloadKnowledge(kbId: string, ids: string[], signal?: AbortSignal): Promise<Blob> {
   return post<Blob>(`/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/knowledge/batch-download`, { ids }, {
     responseType: 'blob',
@@ -653,11 +655,11 @@ export function previewKnowledgeFile(id: string) {
 }
 
 /** @param idsQueryString - query string with ids (e.g. ids=xxx&ids=yyy) */
-export function batchQueryKnowledge(idsQueryString: string, kbId?: string, agentId?: string, agentSourceTenantId?: string) {
+export function batchQueryKnowledge(idsQueryString: string, kbId?: string, agentId?: string) {
   let qs = idsQueryString;
   if (kbId) qs += `&kb_id=${encodeURIComponent(kbId)}`;
   if (agentId) qs += `&agent_id=${encodeURIComponent(agentId)}`;
-  if (agentSourceTenantId) qs += `&agent_source_tenant_id=${encodeURIComponent(agentSourceTenantId)}`;
+
   return get(`/api/v1/knowledge/batch?${qs}`);
 }
 
@@ -884,7 +886,7 @@ export function searchKnowledge(
   offset = 0,
   limit = 20,
   fileTypes?: string[],
-  options?: { agent_id?: string; agent_source_tenant_id?: string; recent?: boolean }
+  options?: { agent_id?: string; recent?: boolean }
 ) {
   const query = new URLSearchParams();
   if (keyword) {
@@ -896,7 +898,7 @@ export function searchKnowledge(
     query.set('file_types', fileTypes.join(','));
   }
   if (options?.agent_id) query.set('agent_id', options.agent_id);
-  if (options?.agent_source_tenant_id) query.set('agent_source_tenant_id', options.agent_source_tenant_id);
+
   if (options?.recent) query.set('recent', 'true');
   return get(`/api/v1/knowledge/search?${query.toString()}`);
 }
@@ -905,8 +907,8 @@ export function knowledgeSemanticSearch(data: {
   query: string;
   knowledge_base_ids?: string[];
   knowledge_ids?: string[];
-}) {
-  return post('/api/v1/knowledge-search', data);
+}, signal?: AbortSignal) {
+  return post('/api/v1/knowledge-search', data, { signal });
 }
 
 export function batchReparseKnowledge(kbId: string, ids: string[], processConfig?: KnowledgeProcessOverrides) {

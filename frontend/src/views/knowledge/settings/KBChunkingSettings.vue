@@ -32,7 +32,7 @@
 
       <!-- Strategy explanation panel -->
       <div v-if="currentStrategyInfo" class="strategy-info-panel">
-        <t-icon name="info-circle" class="strategy-info-icon" />
+        <AppIcon name="info-circle" class="strategy-info-icon" />
         <p>
           <strong>{{ currentStrategyInfo.label }}:</strong>
           {{ currentStrategyInfo.tooltip }}
@@ -215,7 +215,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRightIcon } from 'tdesign-icons-vue-next'
+import { ChevronRight as ChevronRightIcon } from 'lucide-vue-next'
 import KBChunkingDebug from './KBChunkingDebug.vue'
 
 interface ParserEngineRule {

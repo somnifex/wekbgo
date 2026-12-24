@@ -52,7 +52,6 @@ func NewVectorStoreService(
 
 // CreateStore validates and creates a new vector store.
 func (s *vectorStoreService) CreateStore(ctx context.Context, store *types.VectorStore) error {
-	// 1. Basic validation (name, engine_type, tenant_id)
 	if err := store.Validate(); err != nil {
 		return err
 	}
@@ -86,7 +85,7 @@ func (s *vectorStoreService) CreateStore(ctx context.Context, store *types.Vecto
 	endpoint := store.ConnectionConfig.GetEndpoint()
 	indexName := store.IndexConfig.GetIndexNameOrDefault(store.EngineType)
 
-	exists, err := s.repo.ExistsByEndpointAndIndex(ctx, store.TenantID, store.EngineType, endpoint, indexName)
+	exists, err := s.repo.ExistsByEndpointAndIndex(ctx, store.EngineType, endpoint, indexName)
 	if err != nil {
 		return errors.NewInternalServerError("failed to check for duplicates")
 	}
@@ -120,8 +119,8 @@ func (s *vectorStoreService) CreateStore(ctx context.Context, store *types.Vecto
 	}
 
 	// 6. Persist
-	logger.Infof(ctx, "Creating vector store: tenant=%d, name=%s, engine=%s",
-		store.TenantID, secutils.SanitizeForLog(store.Name), store.EngineType)
+	logger.Infof(ctx, "Creating vector store: name=%s, engine=%s",
+		secutils.SanitizeForLog(store.Name), store.EngineType)
 	if err := s.repo.Create(ctx, store); err != nil {
 		return err
 	}
@@ -137,61 +136,21 @@ func (s *vectorStoreService) CreateStore(ctx context.Context, store *types.Vecto
 // NOTE: If connection_config or index_config become mutable in the future,
 // registry re-registration must be added here (unregister old + register new).
 func (s *vectorStoreService) UpdateStore(ctx context.Context, store *types.VectorStore) error {
-	if store.TenantID == 0 {
-		return errors.NewValidationError("tenant_id is required")
-	}
 	if store.Name == "" {
 		return errors.NewValidationError("name is required")
 	}
 
-	logger.Infof(ctx, "Updating vector store: tenant=%d, id=%s", store.TenantID, store.ID)
+	logger.Infof(ctx, "Updating vector store: id=%s", store.ID)
 	return s.repo.Update(ctx, store)
 }
 
-// DeleteStore deletes a vector store by tenant + id, after verifying that no
-// knowledge base is currently bound to it.
-//
-// Guard rules:
-//
-//  1. Run inside a transaction so that the binding count and the store
-//     delete are atomic with respect to other writers holding the store
-//     row lock. Default isolation is Read Committed; this is a write-lock
-//     relationship, not a "shared snapshot" relationship.
-//  2. PostgreSQL: take a row-level X-lock on the vector_stores row via
-//     SELECT … FOR UPDATE so concurrent KB-create requests reading the
-//     same store row block until our transaction completes. SQLite
-//     serializes writes via WAL + max-open-conns=1, so the lock hint is
-//     skipped and we rely on the transaction boundary alone.
-//  3. Count knowledge_bases rows via the shared CountByVectorStoreID
-//     repository method (tx-aware), which leverages the composite index
-//     (tenant_id, vector_store_id). GORM auto-applies the soft-delete
-//     scope — no explicit deleted_at predicate is needed.
-//  4. After commit, unregister from the in-memory registry. Wrapped in
-//     defer/recover so a panic in UnregisterByStoreID surfaces as a
-//     structured warning instead of silently leaking the stale engine.
-//
-// Race window remaining:
-//
-//	A narrow window exists between CreateKnowledgeBase's binding check and
-//	the INSERT — a KB can be created against a store that is simultaneously
-//	being deleted. The retrieve-engine factory then rejects searches with
-//	the ErrVectorStoreForbidden / NotFound sentinel; the KB response view
-//	surfaces the condition through vector_store_status="unavailable" so the
-//	UI can guide recovery (admin tool / rebind / KB recreation).
-//
-// Multi-replica registry staleness:
-//
-//	The in-memory registry is per-process. After a successful commit +
-//	UnregisterByStoreID on this replica, sibling replicas continue serving
-//	the engine from their own caches until process restart. This method
-//	does not broadcast invalidation across the cluster.
-func (s *vectorStoreService) DeleteStore(ctx context.Context, tenantID uint64, id string) error {
+func (s *vectorStoreService) DeleteStore(ctx context.Context, id string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// tx inherits ctx from WithContext above; no need to re-attach.
 
 		// 1. Lock the store row (PG row-level X-lock; skipped on SQLite).
 		var store types.VectorStore
-		q := tx.Where("id = ? AND tenant_id = ?", id, tenantID)
+		q := tx.Where("id = ?", id)
 		if s.isPostgres(tx) {
 			q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
@@ -203,7 +162,7 @@ func (s *vectorStoreService) DeleteStore(ctx context.Context, tenantID uint64, i
 		}
 
 		// 2. Binding count under the same write-lock boundary.
-		count, err := s.kbRepo.CountByVectorStoreID(ctx, tx, tenantID, id)
+		count, err := s.kbRepo.CountByVectorStoreID(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -224,7 +183,7 @@ func (s *vectorStoreService) DeleteStore(ctx context.Context, tenantID uint64, i
 	// 4. Unregister from registry — wrapped to convert panics into ops
 	//    warnings rather than silent stale-engine leaks.
 	s.unregisterSafely(ctx, id)
-	logger.Infof(ctx, "Deleted vector store: tenant=%d, id=%s", tenantID,
+	logger.Infof(ctx, "Deleted vector store: id=%s",
 		secutils.SanitizeForLog(id))
 	return nil
 }
@@ -262,35 +221,17 @@ func (s *vectorStoreService) SaveDetectedVersion(ctx context.Context, store *typ
 	return s.repo.UpdateConnectionConfig(ctx, &updated)
 }
 
-// ResolveStoreView returns the API-safe display projection of a single
-// store ID for embedding in another resource's response (typically a KB).
-//
-// Resolution order:
-//
-//  1. storeID == "" → DefaultStoreDisplay (env fallback semantics).
-//  2. DB store row matching (id, tenantID) → user-source display.
-//  3. Cached env store with matching ID → env-source display.
-//  4. Otherwise → UnavailableStoreDisplay with a structured warn log.
-//
-// Errors from the underlying repository are returned to the caller so
-// transient infrastructure failures can be classified, but the returned
-// StoreDisplay is still UnavailableStoreDisplay so a handler that ignores
-// the error degrades gracefully rather than panicking on a zero value.
-// EnvDefaultStoreView is the env-fallback display, enriched with the
-// active env store's engine type when one is configured. Exposed
-// separately from ResolveStoreView so list paths can fill the
-// env-bound entries without invoking the single-KB resolver.
 func (s *vectorStoreService) EnvDefaultStoreView(_ context.Context) types.StoreDisplay {
 	return s.defaultStoreDisplay()
 }
 
 func (s *vectorStoreService) ResolveStoreView(
-	ctx context.Context, tenantID uint64, storeID string,
+	ctx context.Context, storeID string,
 ) (types.StoreDisplay, error) {
 	if storeID == "" {
 		return s.defaultStoreDisplay(), nil
 	}
-	store, err := s.repo.GetByID(ctx, tenantID, storeID)
+	store, err := s.repo.GetByID(ctx, storeID)
 	if err != nil {
 		return types.UnavailableStoreDisplay(), err
 	}
@@ -313,25 +254,14 @@ func (s *vectorStoreService) ResolveStoreView(
 		}
 	}
 	logger.WarnWithFields(ctx, logger.Fields{
-		"tenant_id": tenantID,
-		"store_id":  secutils.SanitizeForLog(storeID),
+
+		"store_id": secutils.SanitizeForLog(storeID),
 	}, "[vectorstore.resolve] bound store missing from DB and env set")
 	return types.UnavailableStoreDisplay(), nil
 }
 
-// BatchResolveStoreView resolves multiple store IDs in a single DB read
-// plus the cached env-store match. Returned map keys are the storeIDs
-// originally requested; missing IDs map to UnavailableStoreDisplay.
-//
-// Intended for list endpoints that need store metadata for many KBs at
-// once without incurring N+1 ResolveStoreView calls.
-//
-// Implementation note: the tenant-store count is bounded by operator
-// config (typically tens), so iterating the tenant's full store list
-// once is cheaper than a SELECT … WHERE id IN (…) round-trip and avoids
-// adding a batch-by-ids repository method that has no other caller.
 func (s *vectorStoreService) BatchResolveStoreView(
-	ctx context.Context, tenantID uint64, storeIDs []string,
+	ctx context.Context, storeIDs []string,
 ) (map[string]types.StoreDisplay, error) {
 	out := make(map[string]types.StoreDisplay, len(storeIDs))
 	if len(storeIDs) == 0 {
@@ -349,7 +279,7 @@ func (s *vectorStoreService) BatchResolveStoreView(
 	}
 
 	if hasNonEmpty {
-		dbStores, err := s.repo.List(ctx, tenantID)
+		dbStores, err := s.repo.List(ctx)
 		if err != nil {
 			return nil, err
 		}

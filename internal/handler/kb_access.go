@@ -3,46 +3,39 @@ package handler
 import (
 	stderrors "errors"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/middleware"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
-// resolvedKBAccess reuses only a grant for this caller and this resource. A
-// Viewer grant cannot satisfy an Editor check after the tenant context switches.
-func resolvedKBAccess(c *gin.Context, kbID string, required types.OrgMemberRole) (*access.KBAccess, bool) {
+func resolvedKBAccess(c *gin.Context, kbID string, required types.KBPermission) (*access.KBAccess, bool) {
 	grant, ok := middleware.KBAccessFromContext(c)
 	return grant, ok && grant.KnowledgeBase != nil && grant.KnowledgeBase.ID == kbID &&
-		grant.Caller == middleware.KBAccessRequest(c).Caller &&
-		access.HasKBGrant(grant.WithGrant(c.Request.Context()), kbID, grant.EffectiveTenantID, required)
+		grant.Caller == types.CallerFromContext(c.Request.Context()) &&
+		access.HasKBGrant(grant.WithGrant(c.Request.Context()), kbID, required)
 }
 
 // resolveHandlerKBAccess is also used by body/query-based endpoints that cannot
 // resolve a single KB in route middleware. It always enforces access, preserving
 // the handler checks even when the middleware's RBAC rollout flag is disabled.
 func resolveHandlerKBAccess(c *gin.Context, kbID string, kbService middleware.KBLookup,
-	shares interfaces.KBShareService,
+
 ) (*access.KBAccess, error) {
-	return resolveHandlerKBAccessFor(c, kbID, kbService, shares, types.OrgRoleViewer)
+	return resolveHandlerKBAccessFor(c, kbID, kbService, types.KBRead)
 }
 
 func resolveHandlerKBAccessFor(c *gin.Context, kbID string, kbService middleware.KBLookup,
-	shares interfaces.KBShareService, required types.OrgMemberRole,
+	required types.KBPermission,
 ) (*access.KBAccess, error) {
 	ctx := c.Request.Context()
-	request := middleware.KBAccessRequest(c)
-	if request.Caller.TenantID == 0 {
-		return nil, apperrors.NewUnauthorizedError("Unauthorized")
-	}
 	if kbID == "" {
 		return nil, apperrors.NewBadRequestError("Knowledge base ID cannot be empty")
 	}
-	if err := requireTenantAPIKeyKnowledgeBase(ctx, kbID); err != nil {
+	if err := requireAPIKeyKnowledgeBase(ctx, kbID); err != nil {
 		return nil, err
 	}
 	if grant, ok := resolvedKBAccess(c, kbID, required); ok {
@@ -56,10 +49,11 @@ func resolveHandlerKBAccessFor(c *gin.Context, kbID string, kbService middleware
 		logger.ErrorWithFields(ctx, err, nil)
 		return nil, apperrors.NewInternalServerError(err.Error())
 	}
-	grant, err := access.ResolveKB(ctx, request, kb, required, shares, nil)
+	if kb == nil || kb.ID != kbID {
+		return nil, apperrors.NewNotFoundError("knowledge base not found")
+	}
+	grant, err := access.ResolveKB(ctx, kb, required)
 	if err == nil {
-		// Preserve authorization for body-based routes without changing the
-		// execution tenant until the handler performs its resource operation.
 		c.Request = c.Request.WithContext(grant.WithGrant(ctx))
 	}
 	return grant, kbAccessHTTPError(err)
@@ -73,8 +67,6 @@ func kbAccessHTTPError(err error) error {
 		return apperrors.NewNotFoundError("knowledge base not found")
 	case stderrors.Is(err, access.ErrForbidden):
 		return apperrors.NewForbiddenError("Permission denied to access this knowledge base")
-	case stderrors.Is(err, access.ErrInvalidAgentSource):
-		return apperrors.NewBadRequestError("invalid agent_source_tenant_id")
 	default:
 		return err
 	}

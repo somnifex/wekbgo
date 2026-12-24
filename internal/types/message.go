@@ -129,12 +129,7 @@ func (m *MessageImages) Scan(value interface{}) error {
 
 // MessageAttachment represents a file attachment in a chat message
 type MessageAttachment struct {
-	ID string `json:"id,omitempty"` // Temporary document ID for session-scoped uploads
-	// URL is the internal storage handle (provider://path / resource://...). It is
-	// an internal locator only: previews are served via the session-scoped
-	// attachment endpoints, so this handle must never reach the client. Kept out
-	// of both JSON responses and DB serialization to avoid leaking a cross-session
-	// downloadable reference (see /files tenant-only check).
+	ID             string `json:"id,omitempty"`              // Temporary document ID for session-scoped uploads
 	URL            string `json:"-"`                         // Storage URL (provider://path)
 	FileName       string `json:"file_name"`                 // Original filename
 	FileType       string `json:"file_type"`                 // File extension (e.g., ".pdf", ".docx")
@@ -533,9 +528,7 @@ type Message struct {
 	// AgentID is the agent used for this individual assistant turn. Unlike the
 	// session's last_request_state it remains stable when users switch agents.
 	AgentID string `json:"agent_id,omitempty" gorm:"type:varchar(36);default:'';index"`
-	// AgentTenantID is the effective/source tenant used to resolve a shared
-	// agent's models and knowledge. It is intentionally not exposed in JSON.
-	AgentTenantID uint64 `json:"-" gorm:"column:agent_tenant_id;default:0"`
+
 	// ModelID is the requested/effective chat model binding captured for this
 	// turn. It is useful for reproducibility and suggestion generation.
 	ModelID string `json:"model_id,omitempty" gorm:"type:varchar(64);default:''"`
@@ -549,12 +542,7 @@ type Message struct {
 	// answer, so the chat UI can show them and let the user delete one on the
 	// spot. Persisted rather than only streamed so reopening a conversation
 	// still explains what the answer saw.
-	UsedMemories UsedMemories `json:"used_memories,omitempty" gorm:"type:jsonb;column:used_memories"`
-	// SandboxCheckpoint is the git commit this assistant turn produced in the
-	// session sandbox's /workspace. Nil for user messages, for turns that ran
-	// without a sandbox, and for turns whose commit failed (best-effort — a
-	// failed checkpoint must never block the reply). A message without a
-	// checkpoint cannot serve as a fork point with sandbox state.
+	UsedMemories      UsedMemories       `json:"used_memories,omitempty" gorm:"type:jsonb;column:used_memories"`
 	SandboxCheckpoint *SandboxCheckpoint `json:"sandbox_checkpoint,omitempty" gorm:"type:jsonb"`
 	// ContextCheckpoint is the agent compaction summary covering this turn
 	// and every turn before it (see ContextCheckpoint). Assistant messages

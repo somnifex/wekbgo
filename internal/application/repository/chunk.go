@@ -95,10 +95,9 @@ func (r *chunkRepository) CreateChunks(ctx context.Context, chunks []*types.Chun
 	})
 }
 
-// GetChunkByID retrieves a chunk by its ID and tenant ID
-func (r *chunkRepository) GetChunkByID(ctx context.Context, tenantID uint64, id string) (*types.Chunk, error) {
+func (r *chunkRepository) GetChunkByID(ctx context.Context, id string) (*types.Chunk, error) {
 	var chunk types.Chunk
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).First(&chunk).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&chunk).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrChunkNotFound
 		}
@@ -107,7 +106,6 @@ func (r *chunkRepository) GetChunkByID(ctx context.Context, tenantID uint64, id 
 	return &chunk, nil
 }
 
-// GetChunkByIDOnly retrieves a chunk by ID without tenant filter (for permission resolution).
 func (r *chunkRepository) GetChunkByIDOnly(ctx context.Context, id string) (*types.Chunk, error) {
 	var chunk types.Chunk
 	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&chunk).Error; err != nil {
@@ -119,10 +117,9 @@ func (r *chunkRepository) GetChunkByIDOnly(ctx context.Context, id string) (*typ
 	return &chunk, nil
 }
 
-// GetChunkBySeqID retrieves a chunk by its seq_id and tenant ID
-func (r *chunkRepository) GetChunkBySeqID(ctx context.Context, tenantID uint64, seqID int64) (*types.Chunk, error) {
+func (r *chunkRepository) GetChunkBySeqID(ctx context.Context, seqID int64) (*types.Chunk, error) {
 	var chunk types.Chunk
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND seq_id = ?", tenantID, seqID).First(&chunk).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("seq_id = ?", seqID).First(&chunk).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrChunkNotFound
 		}
@@ -133,18 +130,17 @@ func (r *chunkRepository) GetChunkBySeqID(ctx context.Context, tenantID uint64, 
 
 // ListChunksByID retrieves multiple chunks by their IDs
 func (r *chunkRepository) ListChunksByID(
-	ctx context.Context, tenantID uint64, ids []string,
+	ctx context.Context, ids []string,
 ) ([]*types.Chunk, error) {
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND id IN ?", tenantID, ids).
+		Where("id IN ?", ids).
 		Find(&chunks).Error; err != nil {
 		return nil, err
 	}
 	return chunks, nil
 }
 
-// ListChunksByIDOnly retrieves multiple chunks by their IDs without tenant filter (for shared KB resolution).
 func (r *chunkRepository) ListChunksByIDOnly(ctx context.Context, ids []string) ([]*types.Chunk, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -173,14 +169,14 @@ func (r *chunkRepository) ListChunkEvidenceByIDOnly(ctx context.Context, ids []s
 
 // ListChunksBySeqID retrieves multiple chunks by their seq_ids
 func (r *chunkRepository) ListChunksBySeqID(
-	ctx context.Context, tenantID uint64, seqIDs []int64,
+	ctx context.Context, seqIDs []int64,
 ) ([]*types.Chunk, error) {
 	if len(seqIDs) == 0 {
 		return []*types.Chunk{}, nil
 	}
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND seq_id IN ?", tenantID, seqIDs).
+		Where("seq_id IN ?", seqIDs).
 		Find(&chunks).Error; err != nil {
 		return nil, err
 	}
@@ -189,11 +185,11 @@ func (r *chunkRepository) ListChunksBySeqID(
 
 // ListChunksByKnowledgeID lists all chunks for a knowledge ID
 func (r *chunkRepository) ListChunksByKnowledgeID(
-	ctx context.Context, tenantID uint64, knowledgeID string,
+	ctx context.Context, knowledgeID string,
 ) ([]*types.Chunk, error) {
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_id = ? and chunk_type = ?", tenantID, knowledgeID, "text").
+		Where("knowledge_id = ? and chunk_type = ?", knowledgeID, "text").
 		Order("chunk_index ASC").
 		Find(&chunks).Error; err != nil {
 		return nil, err
@@ -206,14 +202,14 @@ func (r *chunkRepository) ListChunksByKnowledgeID(
 // that also need summary / parent_text / image chunks come through here rather
 // than widening that query underneath its existing callers.
 func (r *chunkRepository) ListChunksByKnowledgeIDAndTypes(
-	ctx context.Context, tenantID uint64, knowledgeID string, chunkTypes []types.ChunkType,
+	ctx context.Context, knowledgeID string, chunkTypes []types.ChunkType,
 ) ([]*types.Chunk, error) {
 	if len(chunkTypes) == 0 {
 		return nil, nil
 	}
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_id = ? AND chunk_type IN ?", tenantID, knowledgeID, chunkTypes).
+		Where("knowledge_id = ? AND chunk_type IN ?", knowledgeID, chunkTypes).
 		Order("chunk_index ASC").
 		Find(&chunks).Error; err != nil {
 		return nil, err
@@ -224,7 +220,7 @@ func (r *chunkRepository) ListChunksByKnowledgeIDAndTypes(
 // ListPagedChunksByKnowledgeID lists chunks for a knowledge ID with pagination
 func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 	ctx context.Context,
-	tenantID uint64,
+
 	knowledgeID string,
 	page *types.Pagination,
 	chunkType []types.ChunkType,
@@ -240,8 +236,8 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 	keyword = strings.TrimSpace(keyword)
 
 	baseFilter := func(db *gorm.DB) *gorm.DB {
-		db = db.Where("tenant_id = ? AND knowledge_id = ? AND chunk_type IN (?) AND status in (?)",
-			tenantID, knowledgeID, chunkType, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)})
+		db = db.Where("knowledge_id = ? AND chunk_type IN (?) AND status in (?)",
+			knowledgeID, chunkType, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)})
 		if len(tagIDs) > 0 {
 			db = db.Where("tag_id IN ?", tagIDs)
 		}
@@ -342,12 +338,12 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 
 func (r *chunkRepository) ListChunkByParentID(
 	ctx context.Context,
-	tenantID uint64,
+
 	parentID string,
 ) ([]*types.Chunk, error) {
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND parent_chunk_id = ?", tenantID, parentID).
+		Where("parent_chunk_id = ?", parentID).
 		Find(&chunks).Error; err != nil {
 		return nil, err
 	}
@@ -357,7 +353,7 @@ func (r *chunkRepository) ListChunkByParentID(
 // ListChunkNeighbors implements interfaces.ChunkRepository.
 func (r *chunkRepository) ListChunkNeighbors(
 	ctx context.Context,
-	tenantID uint64,
+
 	knowledgeID string,
 	chunkIndex int,
 	before int,
@@ -366,8 +362,8 @@ func (r *chunkRepository) ListChunkNeighbors(
 ) ([]*types.Chunk, error) {
 	base := func() *gorm.DB {
 		return r.db.WithContext(ctx).
-			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type IN (?) AND status in (?) AND is_enabled = ?",
-				tenantID, knowledgeID, chunkTypes,
+			Where("knowledge_id = ? AND chunk_type IN (?) AND status in (?) AND is_enabled = ?",
+				knowledgeID, chunkTypes,
 				[]int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)}, true)
 	}
 	var preceding, following []*types.Chunk
@@ -392,7 +388,7 @@ func (r *chunkRepository) ListChunkNeighbors(
 
 func (r *chunkRepository) ListChunksByParentIDs(
 	ctx context.Context,
-	tenantID uint64,
+
 	parentIDs []string,
 ) ([]*types.Chunk, error) {
 	if len(parentIDs) == 0 {
@@ -400,16 +396,13 @@ func (r *chunkRepository) ListChunksByParentIDs(
 	}
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND parent_chunk_id IN ?", tenantID, parentIDs).
+		Where("parent_chunk_id IN ?", parentIDs).
 		Find(&chunks).Error; err != nil {
 		return nil, err
 	}
 	return chunks, nil
 }
 
-// ListChunksByParentIDsOnly retrieves chunks by parent IDs without tenant
-// filter, for expansions whose parent IDs come from org-shared KB retrieval
-// results owned by another workspace (#3342).
 func (r *chunkRepository) ListChunksByParentIDsOnly(
 	ctx context.Context, parentIDs []string,
 ) ([]*types.Chunk, error) {
@@ -462,7 +455,7 @@ func (r *chunkRepository) SaveChunkRevision(
 			fields["content_hash"] = chunk.ContentHash
 		}
 		result := tx.Model(&types.Chunk{}).
-			Where("id = ? AND tenant_id = ? AND content_revision = ?", chunk.ID, chunk.TenantID, expectedRevision).
+			Where("id = ? AND content_revision = ?", chunk.ID, expectedRevision).
 			Updates(fields)
 		if result.Error != nil {
 			return result.Error
@@ -475,21 +468,21 @@ func (r *chunkRepository) SaveChunkRevision(
 }
 
 func (r *chunkRepository) ListChunkRevisions(
-	ctx context.Context, tenantID uint64, chunkID string,
+	ctx context.Context, chunkID string,
 ) ([]*types.ChunkRevision, error) {
 	var revisions []*types.ChunkRevision
 	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND chunk_id = ?", tenantID, chunkID).
+		Where("chunk_id = ?", chunkID).
 		Order("revision DESC").Find(&revisions).Error
 	return revisions, err
 }
 
 func (r *chunkRepository) GetChunkRevision(
-	ctx context.Context, tenantID uint64, chunkID string, revision int,
+	ctx context.Context, chunkID string, revision int,
 ) (*types.ChunkRevision, error) {
 	var item types.ChunkRevision
 	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND chunk_id = ? AND revision = ?", tenantID, chunkID, revision).
+		Where("chunk_id = ? AND revision = ?", chunkID, revision).
 		First(&item).Error
 	return &item, err
 }
@@ -620,7 +613,7 @@ func updateChunksRowByRow(tx *gorm.DB, chunks []*types.Chunk) error {
 //
 // fields maps column names to values. updated_at is set automatically.
 func (r *chunkRepository) UpdateChunkFieldsByIDs(
-	ctx context.Context, tenantID uint64, ids []string, fields map[string]interface{},
+	ctx context.Context, ids []string, fields map[string]interface{},
 ) error {
 	if len(ids) == 0 || len(fields) == 0 {
 		return nil
@@ -640,7 +633,7 @@ func (r *chunkRepository) UpdateChunkFieldsByIDs(
 				end = len(ids)
 			}
 			err := tx.Model(&types.Chunk{}).
-				Where("tenant_id = ? AND id IN ?", tenantID, ids[start:end]).
+				Where("id IN ?", ids[start:end]).
 				Updates(updates).Error
 			if err != nil {
 				return err
@@ -651,13 +644,13 @@ func (r *chunkRepository) UpdateChunkFieldsByIDs(
 }
 
 // DeleteChunk deletes a chunk by its ID
-func (r *chunkRepository) DeleteChunk(ctx context.Context, tenantID uint64, id string) error {
-	return r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).Delete(&types.Chunk{}).Error
+func (r *chunkRepository) DeleteChunk(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&types.Chunk{}).Error
 }
 
 // DeleteChunks deletes chunks by IDs in batch.
 // To avoid MySQL Error 1390 (too many placeholders), IDs are split into batches.
-func (r *chunkRepository) DeleteChunks(ctx context.Context, tenantID uint64, ids []string) error {
+func (r *chunkRepository) DeleteChunks(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -667,7 +660,7 @@ func (r *chunkRepository) DeleteChunks(ctx context.Context, tenantID uint64, ids
 		if end > len(ids) {
 			end = len(ids)
 		}
-		if err := r.db.WithContext(ctx).Where("tenant_id = ? AND id IN ?", tenantID, ids[i:end]).Delete(&types.Chunk{}).Error; err != nil {
+		if err := r.db.WithContext(ctx).Where("id IN ?", ids[i:end]).Delete(&types.Chunk{}).Error; err != nil {
 			return err
 		}
 	}
@@ -677,9 +670,9 @@ func (r *chunkRepository) DeleteChunks(ctx context.Context, tenantID uint64, ids
 // DeleteChunksByKnowledgeID soft-deletes all active chunks for a knowledge ID.
 // The rows remain available for recovery until a later successful replacement
 // proves that a newer chunk with the same document position is now active.
-func (r *chunkRepository) DeleteChunksByKnowledgeID(ctx context.Context, tenantID uint64, knowledgeID string) error {
+func (r *chunkRepository) DeleteChunksByKnowledgeID(ctx context.Context, knowledgeID string) error {
 	return r.db.WithContext(ctx).Where(
-		"tenant_id = ? AND knowledge_id = ?", tenantID, knowledgeID,
+		"knowledge_id = ?", knowledgeID,
 	).Delete(&types.Chunk{}).Error
 }
 
@@ -695,7 +688,7 @@ func (r *chunkRepository) DeleteChunksByKnowledgeID(ctx context.Context, tenantI
 // existing DELETE trigger; other stores have already removed their indexes
 // before this method is called.
 func (r *chunkRepository) PurgeSupersededChunksByKnowledgeID(
-	ctx context.Context, tenantID uint64, knowledgeID string,
+	ctx context.Context, knowledgeID string,
 ) (int64, error) {
 	var chunkIDs []string
 	var purged int64
@@ -706,18 +699,17 @@ func (r *chunkRepository) PurgeSupersededChunksByKnowledgeID(
 		// delete as superseded merely because an older live chunk has the same
 		// index. COALESCE keeps legacy NULL chunk_type rows comparable.
 		if err := tx.Unscoped().Model(&types.Chunk{}).Where(
-			`chunks.tenant_id = ? AND chunks.knowledge_id = ?
+			`chunks.knowledge_id = ?
 				AND chunks.deleted_at IS NOT NULL
 				AND EXISTS (
 					SELECT 1 FROM chunks AS replacement
-					WHERE replacement.tenant_id = chunks.tenant_id
-						AND replacement.knowledge_id = chunks.knowledge_id
+					WHERE replacement.knowledge_id = chunks.knowledge_id
 						AND replacement.deleted_at IS NULL
 						AND replacement.chunk_index = chunks.chunk_index
 						AND COALESCE(replacement.chunk_type, '') = COALESCE(chunks.chunk_type, '')
 						AND replacement.created_at >= chunks.deleted_at
 				)`,
-			tenantID, knowledgeID,
+			knowledgeID,
 		).Pluck("chunks.id", &chunkIDs).Error; err != nil {
 			return err
 		}
@@ -741,34 +733,27 @@ func (r *chunkRepository) PurgeSupersededChunksByKnowledgeID(
 // ListImageInfoByKnowledgeIDs returns non-empty image_info values for the given knowledge IDs.
 // No chunk_type filter — collects from text, image_ocr, and image_caption chunks.
 func (r *chunkRepository) ListImageInfoByKnowledgeIDs(
-	ctx context.Context, tenantID uint64, knowledgeIDs []string,
+	ctx context.Context, knowledgeIDs []string,
 ) ([]interfaces.ChunkImageInfo, error) {
 	var results []interfaces.ChunkImageInfo
 	err := r.db.WithContext(ctx).
 		Model(&types.Chunk{}).
 		Select("knowledge_id, image_info").
-		Where("tenant_id = ? AND knowledge_id IN ? AND image_info != ''", tenantID, knowledgeIDs).
+		Where("knowledge_id IN ? AND image_info != ''", knowledgeIDs).
 		Scan(&results).Error
 	return results, err
 }
 
 // DeleteByKnowledgeList deletes all chunks for a knowledge list
-func (r *chunkRepository) DeleteByKnowledgeList(ctx context.Context, tenantID uint64, knowledgeIDs []string) error {
+func (r *chunkRepository) DeleteByKnowledgeList(ctx context.Context, knowledgeIDs []string) error {
 	return r.db.WithContext(ctx).Where(
-		"tenant_id = ? AND knowledge_id in ?", tenantID, knowledgeIDs,
+		"knowledge_id in ?", knowledgeIDs,
 	).Delete(&types.Chunk{}).Error
-}
-
-// MoveChunksByKnowledgeID updates knowledge_base_id for all chunks of a knowledge item
-func (r *chunkRepository) MoveChunksByKnowledgeID(ctx context.Context, tenantID uint64, knowledgeID string, targetKBID string) error {
-	return r.db.WithContext(ctx).Model(&types.Chunk{}).
-		Where("tenant_id = ? AND knowledge_id = ?", tenantID, knowledgeID).
-		Updates(map[string]any{"knowledge_base_id": targetKBID, "tag_id": ""}).Error
 }
 
 // DeleteChunksByTagID deletes all chunks with the specified tag ID
 // Returns the IDs of deleted chunks for index cleanup
-func (r *chunkRepository) DeleteChunksByTagID(ctx context.Context, tenantID uint64, kbID string, tagID string, excludeIDs []string) ([]string, error) {
+func (r *chunkRepository) DeleteChunksByTagID(ctx context.Context, kbID string, tagID string, excludeIDs []string) ([]string, error) {
 	// Build exclude set for O(1) lookup
 	excludeSet := make(map[string]struct{}, len(excludeIDs))
 	for _, id := range excludeIDs {
@@ -778,7 +763,7 @@ func (r *chunkRepository) DeleteChunksByTagID(ctx context.Context, tenantID uint
 	// Get all chunk IDs for this tag
 	var allIDs []string
 	if err := r.db.WithContext(ctx).Model(&types.Chunk{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id = ?", tenantID, kbID, tagID).
+		Where("knowledge_base_id = ? AND tag_id = ?", kbID, tagID).
 		Pluck("id", &allIDs).Error; err != nil {
 		return nil, err
 	}
@@ -816,12 +801,12 @@ func (r *chunkRepository) DeleteChunksByTagID(ctx context.Context, tenantID uint
 // CountChunksByKnowledgeBaseID counts the number of chunks in a knowledge base
 func (r *chunkRepository) CountChunksByKnowledgeBaseID(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 ) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&types.Chunk{}).
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Where("knowledge_base_id = ?", kbID).
 		Count(&count).Error
 	return count, err
 }
@@ -829,18 +814,18 @@ func (r *chunkRepository) CountChunksByKnowledgeBaseID(
 // DeleteUnindexedChunks by knowledge id and chunk index range
 func (r *chunkRepository) DeleteUnindexedChunks(
 	ctx context.Context,
-	tenantID uint64,
+
 	knowledgeID string,
 ) ([]*types.Chunk, error) {
 	var chunks []*types.Chunk
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_id = ? AND status = ?", tenantID, knowledgeID, types.ChunkStatusStored).
+		Where("knowledge_id = ? AND status = ?", knowledgeID, types.ChunkStatusStored).
 		Find(&chunks).Error; err != nil {
 		return nil, err
 	}
 	if len(chunks) > 0 {
 		if err := r.db.WithContext(ctx).
-			Where("tenant_id = ? AND knowledge_id = ? AND status = ?", tenantID, knowledgeID, types.ChunkStatusStored).
+			Where("knowledge_id = ? AND status = ?", knowledgeID, types.ChunkStatusStored).
 			Delete(&types.Chunk{}).Error; err != nil {
 			return nil, err
 		}
@@ -852,7 +837,7 @@ func (r *chunkRepository) DeleteUnindexedChunks(
 // Uses batch query to handle large datasets
 func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 	ctx context.Context,
-	tenantID uint64,
+
 	knowledgeID string,
 ) ([]*types.Chunk, error) {
 	const batchSize = 1000 // 每批查询1000条
@@ -862,8 +847,8 @@ func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 	for {
 		var batchChunks []*types.Chunk
 		if err := r.db.WithContext(ctx).
-			Select("id, content_hash").
-			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type = ?", tenantID, knowledgeID, types.ChunkTypeFAQ).
+			Select("id, knowledge_id, knowledge_base_id, content_hash, content, metadata, flags, is_enabled, tag_id, updated_at").Order("id").
+			Where("knowledge_id = ? AND chunk_type = ?", knowledgeID, types.ChunkTypeFAQ).
 			Offset(offset).
 			Limit(batchSize).
 			Find(&batchChunks).Error; err != nil {
@@ -893,7 +878,7 @@ func (r *chunkRepository) ListAllFAQChunksByKnowledgeID(
 // Uses batch query to handle large datasets
 func (r *chunkRepository) ListAllFAQChunksWithMetadataByKnowledgeBaseID(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 ) ([]*types.Chunk, error) {
 	const batchSize = 1000 // 每批查询1000条
@@ -904,8 +889,8 @@ func (r *chunkRepository) ListAllFAQChunksWithMetadataByKnowledgeBaseID(
 		var batchChunks []*types.Chunk
 		if err := r.db.WithContext(ctx).
 			Select("id, metadata").
-			Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ? AND status = ?",
-				tenantID, kbID, types.ChunkTypeFAQ, types.ChunkStatusIndexed).
+			Where("knowledge_base_id = ? AND chunk_type = ? AND status = ?",
+				kbID, types.ChunkTypeFAQ, types.ChunkStatusIndexed).
 			Offset(offset).
 			Limit(batchSize).
 			Find(&batchChunks).Error; err != nil {
@@ -935,7 +920,7 @@ func (r *chunkRepository) ListAllFAQChunksWithMetadataByKnowledgeBaseID(
 // Uses dialect-specific JSON queries (MySQL / PostgreSQL / SQLite).
 func (r *chunkRepository) FindFAQChunkWithDuplicateQuestion(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	excludeChunkID string,
 	questions []string,
@@ -950,8 +935,8 @@ func (r *chunkRepository) FindFAQChunkWithDuplicateQuestion(
 	// question. Soft-deleted rows are excluded by GORM.
 	db := r.db.WithContext(ctx).
 		Select("id, metadata").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ? AND status IN (?) AND id != ?",
-			tenantID, kbID, types.ChunkTypeFAQ,
+		Where("knowledge_base_id = ? AND chunk_type = ? AND status IN (?) AND id != ?",
+			kbID, types.ChunkTypeFAQ,
 			[]int{
 				int(types.ChunkStatusDefault),
 				int(types.ChunkStatusStored),
@@ -1004,7 +989,7 @@ func (r *chunkRepository) FindFAQChunkWithDuplicateQuestion(
 // Uses batch query to handle large datasets.
 func (r *chunkRepository) ListAllFAQChunksForExport(
 	ctx context.Context,
-	tenantID uint64,
+
 	knowledgeID string,
 ) ([]*types.Chunk, error) {
 	const batchSize = 1000 // 每批查询1000条
@@ -1015,8 +1000,8 @@ func (r *chunkRepository) ListAllFAQChunksForExport(
 		var batchChunks []*types.Chunk
 		if err := r.db.WithContext(ctx).
 			Select("id, metadata, tag_id, is_enabled, flags").
-			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type = ? AND status = ?",
-				tenantID, knowledgeID, types.ChunkTypeFAQ, types.ChunkStatusIndexed).
+			Where("knowledge_id = ? AND chunk_type = ? AND status = ?",
+				knowledgeID, types.ChunkTypeFAQ, types.ChunkStatusIndexed).
 			Order("created_at ASC").
 			Offset(offset).
 			Limit(batchSize).
@@ -1048,7 +1033,7 @@ func (r *chunkRepository) ListAllFAQChunksForExport(
 // clearFlags: map of chunk ID to flags to clear (AND NOT operation)
 func (r *chunkRepository) UpdateChunkFlagsBatch(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	setFlags map[string]types.ChunkFlags,
 	clearFlags map[string]types.ChunkFlags,
@@ -1114,12 +1099,11 @@ func (r *chunkRepository) UpdateChunkFlagsBatch(
 	UPDATE chunks
     SET flags = (flags | (%s)) & ~(%s),
         updated_at = %s
-    WHERE tenant_id = ?
-      AND knowledge_base_id = ?
+    WHERE knowledge_base_id = ?
       AND id IN (%s)
 `, setExpr, clearExpr, nowFunc, strings.Join(inPlaceholders, ","))
 
-	args = append(args, tenantID, kbID)
+	args = append(args, kbID)
 	for _, id := range allIDs {
 		args = append(args, id)
 	}
@@ -1132,7 +1116,7 @@ func (r *chunkRepository) UpdateChunkFlagsBatch(
 // newTagID: if not nil, updates tag_id to this value (empty string means uncategorized)
 func (r *chunkRepository) UpdateChunkFieldsByTagID(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	tagID string,
 	isEnabled *bool,
@@ -1148,7 +1132,7 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 	// Callers use these IDs for index synchronization and subsequent patches.
 	var affectedIDs []string
 	selection := r.db.WithContext(ctx).Model(&types.Chunk{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ?", tenantID, kbID, types.ChunkTypeFAQ)
+		Where("knowledge_base_id = ? AND chunk_type = ?", kbID, types.ChunkTypeFAQ)
 	if tagID != "" {
 		selection = selection.Where("tag_id = ?", tagID)
 	}
@@ -1174,8 +1158,8 @@ func (r *chunkRepository) UpdateChunkFieldsByTagID(
 	}
 
 	query := r.db.WithContext(ctx).Model(&types.Chunk{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ?",
-			tenantID, kbID, types.ChunkTypeFAQ)
+		Where("knowledge_base_id = ? AND chunk_type = ?",
+			kbID, types.ChunkTypeFAQ)
 
 	if tagID != "" {
 		query = query.Where("tag_id = ?", tagID)
@@ -1214,7 +1198,7 @@ const faqChunkDiffBatchSize = 5000
 // listFAQChunkIDHashesByKB loads id/content_hash pairs for all FAQ chunks in a KB.
 func (r *chunkRepository) listFAQChunkIDHashesByKB(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 ) ([]chunkIDHash, error) {
 	var all []chunkIDHash
@@ -1224,8 +1208,8 @@ func (r *chunkRepository) listFAQChunkIDHashesByKB(
 		var batch []chunkIDHash
 		query := r.db.WithContext(ctx).Model(&types.Chunk{}).
 			Select("id, content_hash").
-			Where("tenant_id = ? AND knowledge_base_id = ? AND chunk_type = ?",
-				tenantID, kbID, types.ChunkTypeFAQ).
+			Where("knowledge_base_id = ? AND chunk_type = ?",
+				kbID, types.ChunkTypeFAQ).
 			Order("id ASC").
 			Limit(faqChunkDiffBatchSize)
 		if lastID != "" {
@@ -1307,14 +1291,14 @@ func diffFAQChunkIDsByContentHash(src, dst []chunkIDHash) (
 //	that hash still exists in src)
 func (r *chunkRepository) FAQChunkDiff(
 	ctx context.Context,
-	srcTenantID uint64, srcKBID string,
-	dstTenantID uint64, dstKBID string,
+	srcKBID string,
+	dstKBID string,
 ) (*types.FAQChunkDiffResult, error) {
-	srcPairs, err := r.listFAQChunkIDHashesByKB(ctx, srcTenantID, srcKBID)
+	srcPairs, err := r.listFAQChunkIDHashesByKB(ctx, srcKBID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list source FAQ chunks: %w", err)
 	}
-	dstPairs, err := r.listFAQChunkIDHashesByKB(ctx, dstTenantID, dstKBID)
+	dstPairs, err := r.listFAQChunkIDHashesByKB(ctx, dstKBID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list destination FAQ chunks: %w", err)
 	}
@@ -1330,7 +1314,7 @@ func (r *chunkRepository) FAQChunkDiff(
 // ListFAQChunkStatusByIDs loads status fields for FAQ clone sync.
 func (r *chunkRepository) ListFAQChunkStatusByIDs(
 	ctx context.Context,
-	tenantID uint64,
+
 	ids []string,
 ) (map[string]*types.FAQChunkStatus, error) {
 	if len(ids) == 0 {
@@ -1346,7 +1330,7 @@ func (r *chunkRepository) ListFAQChunkStatusByIDs(
 		var batch []*types.Chunk
 		if err := r.db.WithContext(ctx).
 			Select("id, tag_id, is_enabled, flags, metadata").
-			Where("tenant_id = ? AND id IN ?", tenantID, ids[i:end]).
+			Where("id IN ?", ids[i:end]).
 			Find(&batch).Error; err != nil {
 			return nil, err
 		}
@@ -1375,7 +1359,7 @@ func (r *chunkRepository) ListFAQChunkStatusByIDs(
 // Returns up to `limit` chunks sorted by updated_at descending.
 func (r *chunkRepository) ListRecommendedFAQChunks(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbIDs []string,
 	knowledgeIDs []string,
 	tagIDs []string,
@@ -1390,8 +1374,8 @@ func (r *chunkRepository) ListRecommendedFAQChunks(
 	var chunks []*types.Chunk
 	query := r.db.WithContext(ctx).
 		Select("id, knowledge_id, knowledge_base_id, chunk_type, metadata, flags, updated_at").
-		Where("tenant_id = ? AND chunk_type = ? AND status IN ? AND is_enabled = ? AND flags & ? != 0",
-			tenantID, types.ChunkTypeFAQ, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)}, true, int(types.ChunkFlagRecommended))
+		Where("chunk_type = ? AND status IN ? AND is_enabled = ? AND flags & ? != 0",
+			types.ChunkTypeFAQ, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)}, true, int(types.ChunkFlagRecommended))
 	var scopeClauses []string
 	var scopeArgs []interface{}
 	if len(kbIDs) > 0 {
@@ -1427,7 +1411,7 @@ func (r *chunkRepository) ListRecommendedFAQChunks(
 // Returns up to `limit` chunks sorted by updated_at descending.
 func (r *chunkRepository) ListRecentDocumentChunksWithQuestions(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbIDs []string,
 	knowledgeIDs []string,
 	limit int,
@@ -1442,8 +1426,8 @@ func (r *chunkRepository) ListRecentDocumentChunksWithQuestions(
 
 	baseQuery := r.db.WithContext(ctx).
 		Select("id, knowledge_id, knowledge_base_id, chunk_type, metadata, updated_at").
-		Where("tenant_id = ? AND chunk_type = ? AND status IN ? AND is_enabled = ?",
-			tenantID, types.ChunkTypeText, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)}, true)
+		Where("chunk_type = ? AND status IN ? AND is_enabled = ?",
+			types.ChunkTypeText, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)}, true)
 
 	if len(kbIDs) > 0 && len(knowledgeIDs) > 0 {
 		baseQuery = baseQuery.Where("knowledge_base_id IN ? OR knowledge_id IN ?", kbIDs, knowledgeIDs)
@@ -1492,12 +1476,12 @@ func (r *chunkRepository) ListRecentDocumentChunksWithQuestions(
 
 func (r *chunkRepository) ListAllChunksByKnowledgeID(
 	ctx context.Context,
-	tenantID uint64,
+
 	knowledgeID string,
 ) ([]*types.Chunk, error) {
 	var chunks []*types.Chunk
 	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_id = ?", tenantID, knowledgeID).
+		Where("knowledge_id = ?", knowledgeID).
 		Order("id ASC").
 		Find(&chunks).
 		Error

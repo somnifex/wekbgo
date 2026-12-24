@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { MessagePlugin } from 'tdesign-vue-next'
+import { Download, LockKeyhole, ZoomIn, ZoomOut, RotateCw, Info, X, ExternalLink } from 'lucide-vue-next'
+import { galleryImageRequest } from './galleryImageSrc'
 import { useI18n } from 'vue-i18n'
 import type { ImageAsset } from '@/api/image-gallery'
 import { copyWithToast } from '@/utils/clipboard'
@@ -23,6 +26,9 @@ const props = defineProps<{
   resolveSrc: (url: string) => Promise<string>
   attrRows: (img: ImageAsset) => GalleryAttrRow[]
   canEdit?: boolean
+  canDownload: boolean
+  canPreview: boolean
+  knowledgeBaseId: string
 }>()
 
 const emit = defineEmits<{
@@ -181,7 +187,7 @@ watch(
     loaded.value = false
     failed.value = false
     natural.value = null
-    if (!url) return
+    if (!props.canPreview || !url) return
     const resolved = await props.resolveSrc(url)
     if (token !== srcToken) return
     src.value = resolved
@@ -227,11 +233,23 @@ function downloadName(img: ImageAsset, type: string): string {
   return `${base}-${position.value}.${ext}`
 }
 
+const downloading = ref(false)
+const canDownload = computed(() => props.canDownload && !!current.value &&
+  !!galleryImageRequest(current.value.url, props.knowledgeBaseId, 'download'))
+const downloadRequest = new AbortController()
+onBeforeUnmount(() => downloadRequest.abort())
+
 async function download(): Promise<void> {
   const img = current.value
-  if (!img || !src.value) return
+  if (!img || !canDownload.value || downloading.value) return
+  const req = galleryImageRequest(img.url, props.knowledgeBaseId, 'download')
+  if (!req) return
+  downloading.value = true
   try {
-    const blob = await (await fetch(src.value)).blob()
+    const response = await fetch(req.url, { headers: req.headers, signal: downloadRequest.signal })
+    if (!response.ok) throw new Error(String(response.status))
+    const blob = await response.blob()
+    if (!props.canDownload || img !== current.value || downloadRequest.signal.aborted) return
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -239,13 +257,14 @@ async function download(): Promise<void> {
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch {
-    // A cross-origin image the browser may not read back: let it open instead.
-    openOriginal()
+    if (!downloadRequest.signal.aborted) MessagePlugin.error(t('knowledgeBase.downloadFailed'))
+  } finally {
+    downloading.value = false
   }
 }
 
 function openOriginal(): void {
-  if (src.value) window.open(src.value, '_blank', 'noopener')
+  if (props.canPreview && src.value) window.open(src.value, '_blank', 'noopener')
 }
 
 const copyText = (text: string) => copyWithToast(text, 'common.copySuccess')
@@ -341,47 +360,49 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <span class="igv-name" :title="current?.source_name">{{ current?.source_name || current?.knowledge_id }}</span>
           </div>
           <div class="igv-tools">
-            <t-tooltip :content="t(`${NS}.zoomOut`)">
-              <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomOut`)" @click="zoomOut">
-                <t-icon name="zoom-out" />
+            <template v-if="canPreview">
+              <t-tooltip :content="t(`${NS}.zoomOut`)">
+                <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomOut`)" @click="zoomOut">
+                  <ZoomOut :size="18" aria-hidden="true" />
+                </button>
+              </t-tooltip>
+              <t-tooltip :content="t(`${NS}.zoomReset`)">
+                <button type="button" class="igv-tool igv-tool--text" :disabled="!loaded" @click="resetView">{{ zoomPercent }}</button>
+              </t-tooltip>
+              <t-tooltip :content="t(`${NS}.zoomIn`)">
+                <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomIn`)" @click="zoomIn">
+                  <ZoomIn :size="18" aria-hidden="true" />
+                </button>
+              </t-tooltip>
+              <t-tooltip :content="t(`${NS}.actualSize`)">
+                <button type="button" class="igv-tool igv-tool--text" :disabled="!loaded" @click="zoomActual">1:1</button>
+              </t-tooltip>
+              <t-tooltip :content="t(`${NS}.rotate`)">
+                <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.rotate`)" @click="rotate">
+                  <RotateCw :size="18" aria-hidden="true" />
+                </button>
+              </t-tooltip>
+              <span class="igv-tools__sep" />
+            </template>
+            <t-tooltip v-if="canDownload" :content="t(`${NS}.download`)">
+              <button type="button" class="igv-tool" :disabled="downloading" :aria-label="t(`${NS}.download`)" @click="download">
+                <Download :size="18" aria-hidden="true" />
               </button>
             </t-tooltip>
-            <t-tooltip :content="t(`${NS}.zoomReset`)">
-              <button type="button" class="igv-tool igv-tool--text" :disabled="!loaded" @click="resetView">{{ zoomPercent }}</button>
-            </t-tooltip>
-            <t-tooltip :content="t(`${NS}.zoomIn`)">
-              <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomIn`)" @click="zoomIn">
-                <t-icon name="zoom-in" />
-              </button>
-            </t-tooltip>
-            <t-tooltip :content="t(`${NS}.actualSize`)">
-              <button type="button" class="igv-tool igv-tool--text" :disabled="!loaded" @click="zoomActual">1:1</button>
-            </t-tooltip>
-            <t-tooltip :content="t(`${NS}.rotate`)">
-              <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.rotate`)" @click="rotate">
-                <t-icon name="rotation" />
-              </button>
-            </t-tooltip>
-            <span class="igv-tools__sep" />
-            <t-tooltip :content="t(`${NS}.download`)">
-              <button type="button" class="igv-tool" :disabled="!src" :aria-label="t(`${NS}.download`)" @click="download">
-                <t-icon name="download" />
-              </button>
-            </t-tooltip>
-            <t-tooltip :content="t(`${NS}.openOriginal`)">
+            <t-tooltip v-if="canPreview" :content="t(`${NS}.openOriginal`)">
               <button type="button" class="igv-tool" :disabled="!src" :aria-label="t(`${NS}.openOriginal`)" @click="openOriginal">
-                <t-icon name="jump" />
+                <ExternalLink :size="18" aria-hidden="true" />
               </button>
             </t-tooltip>
             <t-tooltip :content="t(`${NS}.toggleInfo`)">
               <button type="button" class="igv-tool" :class="{ 'is-on': showInfo }" :aria-pressed="showInfo" :aria-label="t(`${NS}.toggleInfo`)" @click="toggleInfo">
-                <t-icon name="info-circle" />
+                <Info :size="18" aria-hidden="true" />
               </button>
             </t-tooltip>
             <span class="igv-tools__sep" />
             <t-tooltip :content="t(`${NS}.viewerClose`)">
               <button type="button" class="igv-tool" :aria-label="t(`${NS}.viewerClose`)" @click="emit('close')">
-                <t-icon name="close" />
+                <X :size="18" aria-hidden="true" />
               </button>
             </t-tooltip>
           </div>
@@ -411,17 +432,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             @load="onImgLoad"
             @error="onImgError"
           />
-          <div v-if="failed" class="igv-state">
-            <t-icon name="image-error" size="32px" />
+          <div v-if="!canPreview" class="igv-state">
+            <LockKeyhole :size="24" aria-hidden="true" />
+            <span>{{ t('knowledgeBase.previewRestricted') }}</span>
+          </div>
+          <div v-else-if="failed" class="igv-state">
+            <AppIcon name="image-error" size="32px" />
             <span>{{ t(`${NS}.imageLoadError`) }}</span>
           </div>
           <t-loading v-else-if="!loaded || loading" class="igv-state" size="medium" />
 
           <button type="button" class="igv-nav igv-nav--prev" :disabled="!hasPrev || loading" :aria-label="t(`${NS}.prev`)" @click.stop="prev">
-            <t-icon name="chevron-left" size="24px" />
+            <AppIcon name="chevron-left" size="24px" />
           </button>
           <button type="button" class="igv-nav igv-nav--next" :disabled="!hasNext || loading" :aria-label="t(`${NS}.next`)" @click.stop="next">
-            <t-icon name="chevron-right" size="24px" />
+            <AppIcon name="chevron-right" size="24px" />
           </button>
         </div>
 
@@ -453,7 +478,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   @click="captionExpanded = !captionExpanded"
                 >
                   <span>{{ t(`${NS}.caption`) }}</span>
-                  <t-icon :name="captionExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
+                  <AppIcon :name="captionExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
                 </button>
               </h3>
               <div v-if="current.caption" class="igv-section__actions">
@@ -466,10 +491,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   :disabled="captionEditor?.editing"
                   @click="captionExpanded = true; captionEditor?.beginEdit()"
                 >
-                  <t-icon name="edit" size="14px" aria-hidden="true" />
+                  <AppIcon name="edit" size="14px" aria-hidden="true" />
                 </button>
                 <button type="button" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.caption`)}`" @click="copyText(current.caption)">
-                  <t-icon name="file-copy" size="14px" aria-hidden="true" />
+                  <AppIcon name="file-copy" size="14px" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -493,7 +518,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   @click="ocrExpanded = !ocrExpanded"
                 >
                   <span>{{ t(`${NS}.ocr`) }}</span>
-                  <t-icon :name="ocrExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
+                  <AppIcon :name="ocrExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
                 </button>
               </h3>
               <div v-if="current.ocr_text" class="igv-section__actions">
@@ -506,10 +531,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   :disabled="ocrEditor?.editing"
                   @click="ocrExpanded = true; ocrEditor?.beginEdit()"
                 >
-                  <t-icon name="edit" size="14px" aria-hidden="true" />
+                  <AppIcon name="edit" size="14px" aria-hidden="true" />
                 </button>
                 <button type="button" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.ocr`)}`" @click="copyText(current.ocr_text)">
-                  <t-icon name="file-copy" size="14px" aria-hidden="true" />
+                  <AppIcon name="file-copy" size="14px" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -539,7 +564,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <dt>{{ t(`${NS}.source`) }}</dt>
             <dd>
               <button type="button" class="igv-source" :title="t(`${NS}.openSource`)" @click="emit('open-source', current.knowledge_id)">
-                <t-icon name="file" size="14px" />
+                <AppIcon name="file" size="14px" />
                 <span>{{ current.source_name || current.knowledge_id }}</span>
               </button>
             </dd>

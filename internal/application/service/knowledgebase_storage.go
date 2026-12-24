@@ -16,12 +16,12 @@ import (
 func (s *knowledgeBaseService) resolveKBDeleteFiles(
 	ctx context.Context, payload types.KBDeletePayload, knowledge []*types.Knowledge, imageURLs []string,
 ) (map[string]interfaces.FileService, error) {
-	kb := &types.KnowledgeBase{ID: payload.KnowledgeBaseID, TenantID: payload.TenantID}
+	kb := &types.KnowledgeBase{ID: payload.KnowledgeBaseID}
 	if id := strings.TrimSpace(payload.StorageBackendID); id != "" {
 		kb.StorageBackendID = &id
 	}
 	kb.SetStorageProvider(payload.StorageProvider)
-	storage := knowledgeStorage{tenantRepo: s.tenantRepo, resolver: s.storageResolver, catalog: s.resourceCatalog}
+	storage := knowledgeStorage{resolver: s.storageResolver, catalog: s.resourceCatalog}
 	files := make(map[string]interfaces.FileService, len(knowledge)+len(imageURLs))
 	add := func(path string) error {
 		if _, exists := files[path]; exists || path == "" {
@@ -45,18 +45,18 @@ func (s *knowledgeBaseService) resolveKBDeleteFiles(
 			if err != nil {
 				return fmt.Errorf("读取资源存储绑定失败: %w", err)
 			}
-			if stored == nil || stored.TenantID != payload.TenantID || strings.TrimSpace(stored.StorageBackendID) == "" || strings.TrimSpace(stored.Provider) == "" {
-				return fmt.Errorf("待清理资源所属租户或存储绑定不完整")
+			if stored == nil || strings.TrimSpace(stored.StorageBackendID) == "" || strings.TrimSpace(stored.Provider) == "" {
+				return fmt.Errorf("待清理资源存储绑定不完整")
 			}
-			fileService, err := storage.resolve(ctx, stored.TenantID, stored.StorageBackendID, stored.Provider)
+			fileService, err := storage.resolve(ctx, stored.StorageBackendID, stored.Provider)
 			if err != nil {
 				return err
 			}
 			files[path] = fileService
 			return nil
 		}
-		if err := secutils.ValidateStoragePathTenant(path, payload.TenantID); err != nil {
-			return fmt.Errorf("待清理文件所属租户不一致: %w", err)
+		if err := secutils.ValidateKBScopedStoragePath(path); err != nil {
+			return fmt.Errorf("待清理文件路径无效: %w", err)
 		}
 		_, _, scoped := types.ParseStorageBackendPath(path)
 		if !scoped && kb.StorageBackendID == nil {
@@ -70,7 +70,7 @@ func (s *knowledgeBaseService) resolveKBDeleteFiles(
 		return nil
 	}
 	for _, row := range knowledge {
-		if row == nil || row.TenantID != payload.TenantID || row.KnowledgeBaseID != payload.KnowledgeBaseID {
+		if row == nil || row.KnowledgeBaseID != payload.KnowledgeBaseID {
 			return nil, fmt.Errorf("删除任务的知识所属范围不一致")
 		}
 		if err := add(row.FilePath); err != nil {
@@ -92,7 +92,7 @@ func (s *knowledgeBaseService) resolveKBDeleteFiles(
 // deleteKBDeleteFiles 释放原件与派生文件的知识引用，其他所有者仍在使用时保留文件。
 // 失败返回给任务重试。资源引用仅在清理事务成功时释放。
 func (s *knowledgeBaseService) deleteKBDeleteFiles(
-	ctx context.Context, tenantID uint64, knowledgeIDs []string, files map[string]interfaces.FileService,
+	ctx context.Context, knowledgeIDs []string, files map[string]interfaces.FileService,
 ) error {
 	for path, fileService := range files {
 		if fileService == nil {
@@ -103,7 +103,7 @@ func (s *knowledgeBaseService) deleteKBDeleteFiles(
 			if !ok {
 				return fmt.Errorf("资源目录不支持可重试清理")
 			}
-			if err := cleaner.DeleteForOwners(ctx, tenantID, path, types.ResourceOwnerKnowledge, knowledgeIDs, func(physical string) error {
+			if err := cleaner.DeleteForOwners(ctx, path, types.ResourceOwnerKnowledge, knowledgeIDs, func(physical string) error {
 				return fileService.DeleteFile(ctx, physical)
 			}); err != nil {
 				return fmt.Errorf("清理资源文件失败: %w", err)

@@ -7,7 +7,7 @@ import (
 
 // Canonical storage://<backend-id>/... paths are produced by the resource
 // catalog and consumed by backendScopedFileService. Providers reached bare
-// (process-global env storage, legacy tenants) must tolerate the same form,
+
 // otherwise storageurl outbound rewrites fail with "invalid ... file path" and
 // internal handles leak to IM channels (#3151).
 func TestStorageBackendInnerPath(t *testing.T) {

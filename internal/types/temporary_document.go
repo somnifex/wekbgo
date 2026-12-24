@@ -26,8 +26,8 @@ const (
 // Parsed artifacts are retained separately from the source file so a question
 // can select only the useful parts without parsing the upload again.
 type TemporaryDocument struct {
-	ID                string         `json:"id" gorm:"type:varchar(36);primaryKey"`
-	TenantID          uint64         `json:"tenant_id" gorm:"not null;index"`
+	ID string `json:"id" gorm:"type:varchar(36);primaryKey"`
+
 	SessionID         string         `json:"session_id" gorm:"type:varchar(36);not null;index"`
 	ResourceRef       string         `json:"-" gorm:"type:text;not null"`
 	FileName          string         `json:"file_name" gorm:"type:varchar(1024);not null"`
@@ -160,16 +160,12 @@ func NumberAttachmentImages(content string, images []TemporaryDocumentImage) str
 }
 
 type TemporaryDocumentTaskPayload struct {
-	TenantID   uint64 `json:"tenant_id"`
 	DocumentID string `json:"document_id"`
 }
 
 type TemporaryDocumentCreateOptions struct {
-	// ResourceTenantID is the verified agent source workspace used to resolve
-	// parser/model dependencies. The document itself remains owned by TenantID.
-	ResourceTenantID uint64 `json:"resource_tenant_id,omitempty"`
-	ASRModelID       string `json:"asr_model_id,omitempty"`
-	ParserEngine     string `json:"parser_engine,omitempty"`
+	ASRModelID   string `json:"asr_model_id,omitempty"`
+	ParserEngine string `json:"parser_engine,omitempty"`
 	// VLMModelID enables image understanding (caption/OCR) during async parse.
 	// Images use it to produce real text content; scanned/image-only documents
 	// use it as an OCR fallback when ImageUnderstanding is on.

@@ -8,12 +8,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
-// MemoryScope is the resolved (workspace, principal) pair a memory operation
-// runs under. Personal APIs derive it from the request context; administrator
-// APIs resolve a subject UUID inside the authenticated caller's tenant after
-// enforcing the administrator role. Request data never selects the tenant.
 type MemoryScope struct {
-	TenantID  uint64
 	SubjectID string
 	// Generation fences results computed before a clear. nil is an unguarded
 	// operation; a pointer to "" captures the initial, pre-clear generation.
@@ -29,7 +24,7 @@ func (s MemoryScope) WithGeneration(generation string) MemoryScope {
 }
 
 func (s MemoryScope) Valid() bool {
-	return s.TenantID > 0 && s.SubjectID != ""
+	return s.SubjectID != ""
 }
 
 // MemoryVectorQuery is one semantic lookup over a subject's stored vectors.
@@ -58,10 +53,8 @@ type MemoryVectorHit struct {
 // worker cannot accidentally operate on whatever the ambient context happens
 // to hold.
 type MemoryRepository interface {
-	// ListSubjects 分页返回租户内主体标识及不含记忆内容的统计信息。
-	ListSubjects(ctx context.Context, tenantID uint64, limit, offset int) ([]*types.MemorySubjectSummary, int64, error)
-	// GetSubjectByID 按租户和主体 UUID 查询，缺失或属于其他租户时返回 nil。
-	GetSubjectByID(ctx context.Context, tenantID uint64, id string) (*types.MemorySubject, error)
+	ListSubjects(ctx context.Context, limit, offset int) ([]*types.MemorySubjectSummary, int64, error)
+	GetSubjectByID(ctx context.Context, id string) (*types.MemorySubject, error)
 	// ClearSubjectMemory 原子清除主体记忆和派生状态，并保留开关与历史提取游标。
 	ClearSubjectMemory(ctx context.Context, scope MemoryScope) (int64, error)
 	// RejectPendingItem 在主体事务内校验待确认状态、记录拒绝并删除记忆。
@@ -270,8 +263,6 @@ type MemoryRecall struct {
 // different answers, and collapsing both into an empty slice would have the
 // agent report a blank memory store to someone who simply disabled it.
 type MemorySearchResult struct {
-	// Available is false when memory is off at any level — workspace, user or
-	// the agent handling this request.
 	Available bool
 	// Items are the matches, most relevant first.
 	Items []*types.MemoryItem
@@ -304,7 +295,6 @@ func (c RetrievalContext) Empty() bool {
 
 // MemoryService is the read/write API for long-term memory.
 type MemoryService interface {
-	// AdminListSubjects 分页列出租户主体及不含记忆内容的统计，仅限具有用户身份的管理员。
 	AdminListSubjects(ctx context.Context, limit, offset int) ([]*types.MemorySubjectSummary, int64, error)
 	// AdminListItems 按主体 UUID 查询记忆，不受记忆开关限制。
 	AdminListItems(ctx context.Context, subjectID, status string, limit, offset int) ([]*types.MemoryItem, int64, error)
@@ -324,15 +314,6 @@ type MemoryService interface {
 	// query, for callers that need to reach past what Recall's per-turn budget
 	// admitted. Like Recall it performs no LLM call and never errors.
 	SearchMemory(ctx context.Context, query string, limit int) MemorySearchResult
-	// MemoryAvailable reports whether this request may read memory at all:
-	// the workspace switch, the user's own opt out and the agent's preference
-	// combined.
-	//
-	// Read paths do not need this — Recall and SearchMemory already degrade on
-	// their own. It exists for callers that must decide whether to *offer* a
-	// memory-backed feature, where the difference between "off" and "empty"
-	// has to be settled before anything is built rather than after it is
-	// called.
 	MemoryAvailable(ctx context.Context) bool
 	// RetrievalContextFor returns what memory contributes to retrieval. Like
 	// Recall it makes no model call and degrades to an empty value.

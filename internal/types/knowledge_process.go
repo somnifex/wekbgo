@@ -29,12 +29,9 @@ type KnowledgeProcessOverrides struct {
 	// ImageActions overrides rows of the attribute->work table for this document
 	// (merged per action key on top of the knowledge base's table).
 	// nil keeps the knowledge base's setting.
-	ImageActions  *ImageActionsConfig `json:"image_actions,omitempty"`
-	ExtractConfig *ExtractConfig      `json:"extract_config,omitempty"`
-	// ParserEngineOverrides passes key-value configuration to docreader parsers
-	// (e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the
-	// parse pipeline; per-upload values take priority on conflict.
-	ParserEngineOverrides map[string]string `json:"parser_engine_overrides,omitempty"`
+	ImageActions          *ImageActionsConfig `json:"image_actions,omitempty"`
+	ExtractConfig         *ExtractConfig      `json:"extract_config,omitempty"`
+	ParserEngineOverrides map[string]string   `json:"parser_engine_overrides,omitempty"`
 }
 
 // ChunkingConfigOverride records whether a document supplied a token budget.

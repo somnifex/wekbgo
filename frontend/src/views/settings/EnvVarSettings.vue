@@ -5,7 +5,7 @@
         <h2>{{ envText('title') }}</h2>
         <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '380px' }">
           <button type="button" class="hint-trigger" :aria-label="envText('helpAria')">
-            <t-icon name="help-circle" size="16px" />
+            <AppIcon name="help-circle" size="16px" />
           </button>
           <template #content>
             <div class="hint-popover">
@@ -55,7 +55,7 @@
             <header class="env-skill-card__head">
               <div class="env-skill-card__identity">
                 <div class="env-skill-card__title">
-                  <t-icon :name="SKILL_ICON" size="16px" class="env-group__icon" />
+                  <AppIcon :name="SKILL_ICON" size="16px" class="env-group__icon" />
                   <h4>{{ card.skill.skill_name || card.skill.skill_id }}</h4>
                   <span
                     v-if="multipleSandboxes"
@@ -95,8 +95,8 @@
                       <span v-if="entry.required" class="env-tag env-tag--required">
                         {{ t('envVarSettings.requiredTag') }}
                       </span>
-                      <span v-if="statusOf(entry).key === 'workspace'" class="env-tag env-tag--workspace">
-                        {{ t(STATUS_LABEL.workspace) }}
+                      <span v-if="statusOf(entry).key === 'system'" class="env-tag env-tag--system">
+                        {{ t(STATUS_LABEL.system) }}
                       </span>
                     </div>
                     <p v-if="entry.description" class="env-secret__desc" :title="entry.description">
@@ -124,7 +124,7 @@
                       "
                       @click="startEdit(skillKey(card.skill.skill_id, entry.name))"
                     >
-                      <template #icon><t-icon name="key" /></template>
+                      <template #icon><AppIcon name="key" /></template>
                     </t-button>
                     <t-popconfirm
                       v-if="statusOf(entry).key === 'user'"
@@ -143,7 +143,7 @@
                         :aria-label="t('envVarSettings.clear')"
                         :loading="busyKey === skillKey(card.skill.skill_id, entry.name)"
                       >
-                        <template #icon><t-icon name="delete" /></template>
+                        <template #icon><AppIcon name="delete" /></template>
                       </t-button>
                     </t-popconfirm>
                   </div>
@@ -178,7 +178,7 @@
                     :loading="busyKey === skillKey(card.skill.skill_id, entry.name)"
                     @click="saveSkill(card.skill, entry)"
                   >
-                    <template #icon><t-icon name="check" /></template>
+                    <template #icon><AppIcon name="check" /></template>
                   </t-button>
                   <t-button
                     variant="text"
@@ -188,7 +188,7 @@
                     :aria-label="t('common.cancel')"
                     @click="cancelEdit(skillKey(card.skill.skill_id, entry.name))"
                   >
-                    <template #icon><t-icon name="close" /></template>
+                    <template #icon><AppIcon name="close" /></template>
                   </t-button>
                 </div>
               </li>
@@ -212,7 +212,7 @@
             :aria-label="t('envVarSettings.addRow')"
             @click="startAddSandbox"
           >
-            <template #icon><t-icon name="add" /></template>
+            <template #icon><AppIcon name="add" /></template>
           </t-button>
         </header>
 
@@ -250,7 +250,7 @@
               :loading="busyKey === 'sandbox-new'"
               @click="saveNewSandboxRow"
             >
-              <template #icon><t-icon name="check" /></template>
+              <template #icon><AppIcon name="check" /></template>
             </t-button>
             <t-button
               variant="text"
@@ -260,7 +260,7 @@
               :aria-label="t('common.cancel')"
               @click="cancelAddSandbox"
             >
-              <template #icon><t-icon name="close" /></template>
+              <template #icon><AppIcon name="close" /></template>
             </t-button>
           </div>
           <p class="env-sandbox-card__empty">{{ t('envVarSettings.nameRule') }}</p>
@@ -269,11 +269,7 @@
         <div v-if="sandboxCards.length" class="env-sandbox-list">
           <article v-for="group in sandboxCards" :key="group.sandbox_config_id" class="env-sandbox-card">
             <div class="env-skill-card__title">
-              <svg class="env-group__icon" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <rect x="2.5" y="3" width="13" height="12" rx="2" stroke="currentColor" stroke-width="1.2" fill="none" />
-                <path d="M2.5 6.5h13" stroke="currentColor" stroke-width="1.2" />
-                <path d="M5.5 10h4M5.5 12.5h2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-              </svg>
+              <TerminalIcon class="env-group__icon" :size="16" aria-hidden="true" />
               <h4>{{ configLabel(group, t('settings.skills.hostTarget')) }}</h4>
             </div>
             <p v-if="group.description" class="env-group__desc" :title="group.description">
@@ -306,7 +302,7 @@
                       :aria-label="t('envVarSettings.replaceValue')"
                       @click="startEdit(sandboxKey(group.sandbox_config_id, entry.name))"
                     >
-                      <template #icon><t-icon name="key" /></template>
+                      <template #icon><AppIcon name="key" /></template>
                     </t-button>
                     <t-popconfirm
                       theme="warning"
@@ -324,7 +320,7 @@
                         :aria-label="t('envVarSettings.delete')"
                         :loading="busyKey === sandboxKey(group.sandbox_config_id, entry.name)"
                       >
-                        <template #icon><t-icon name="delete" /></template>
+                        <template #icon><AppIcon name="delete" /></template>
                       </t-button>
                     </t-popconfirm>
                   </div>
@@ -358,7 +354,7 @@
                     :loading="busyKey === sandboxKey(group.sandbox_config_id, entry.name)"
                     @click="saveSandbox(group, entry.name)"
                   >
-                    <template #icon><t-icon name="check" /></template>
+                    <template #icon><AppIcon name="check" /></template>
                   </t-button>
                   <t-button
                     variant="text"
@@ -368,7 +364,7 @@
                     :aria-label="t('common.cancel')"
                     @click="cancelEdit(sandboxKey(group.sandbox_config_id, entry.name))"
                   >
-                    <template #icon><t-icon name="close" /></template>
+                    <template #icon><AppIcon name="close" /></template>
                   </t-button>
                 </div>
               </li>
@@ -384,6 +380,7 @@
 </template>
 
 <script setup lang="ts">
+import { Terminal as TerminalIcon } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -429,7 +426,7 @@ function envText(key: string, params: Record<string, unknown> = {}) {
 
 const STATUS_LABEL: Record<EnvVarSource, string> = {
   unset: 'envVarSettings.statusUnset',
-  workspace: 'envVarSettings.statusWorkspace',
+  system: 'envVarSettings.statusSystem',
   user: 'envVarSettings.statusUser',
 }
 
@@ -925,7 +922,7 @@ onMounted(() => {
   color: var(--td-success-color);
 }
 
-.env-tag--workspace {
+.env-tag--system {
   background: var(--td-brand-color-light);
   color: var(--td-brand-color);
 }

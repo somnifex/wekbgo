@@ -19,11 +19,11 @@ func NewUserResourceFavoriteRepository(db *gorm.DB) interfaces.UserResourceFavor
 }
 
 func (r *userResourceFavoriteRepository) List(
-	ctx context.Context, userID string, tenantID uint64, resourceType string,
+	ctx context.Context, userID string, resourceType string,
 ) ([]*types.UserResourceFavorite, error) {
 	var list []*types.UserResourceFavorite
 	err := r.db.WithContext(ctx).
-		Where("user_id = ? AND tenant_id = ? AND resource_type = ?", userID, tenantID, resourceType).
+		Where("user_id = ? AND resource_type = ?", userID, resourceType).
 		Order("created_at DESC").
 		Find(&list).Error
 	return list, err
@@ -34,11 +34,11 @@ func (r *userResourceFavoriteRepository) List(
 // from the same user collapse into one row with no error path needed.
 // `created` reflects whether the row was newly inserted vs already present.
 func (r *userResourceFavoriteRepository) Add(
-	ctx context.Context, userID string, tenantID uint64, resourceType, resourceID string,
+	ctx context.Context, userID string, resourceType, resourceID string,
 ) (bool, error) {
 	rec := &types.UserResourceFavorite{
-		UserID:       userID,
-		TenantID:     tenantID,
+		UserID: userID,
+
 		ResourceType: resourceType,
 		ResourceID:   resourceID,
 	}
@@ -50,11 +50,11 @@ func (r *userResourceFavoriteRepository) Add(
 }
 
 func (r *userResourceFavoriteRepository) Remove(
-	ctx context.Context, userID string, tenantID uint64, resourceType, resourceID string,
+	ctx context.Context, userID string, resourceType, resourceID string,
 ) (bool, error) {
 	res := r.db.WithContext(ctx).
-		Where("user_id = ? AND tenant_id = ? AND resource_type = ? AND resource_id = ?",
-			userID, tenantID, resourceType, resourceID).
+		Where("user_id = ? AND resource_type = ? AND resource_id = ?",
+			userID, resourceType, resourceID).
 		Delete(&types.UserResourceFavorite{})
 	if res.Error != nil {
 		return false, res.Error
@@ -63,12 +63,12 @@ func (r *userResourceFavoriteRepository) Remove(
 }
 
 func (r *userResourceFavoriteRepository) IsFavorite(
-	ctx context.Context, userID string, tenantID uint64, resourceType, resourceID string,
+	ctx context.Context, userID string, resourceType, resourceID string,
 ) (bool, error) {
 	var rec types.UserResourceFavorite
 	err := r.db.WithContext(ctx).
-		Where("user_id = ? AND tenant_id = ? AND resource_type = ? AND resource_id = ?",
-			userID, tenantID, resourceType, resourceID).
+		Where("user_id = ? AND resource_type = ? AND resource_id = ?",
+			userID, resourceType, resourceID).
 		First(&rec).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

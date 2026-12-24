@@ -152,7 +152,7 @@ export default {
       description: '选择此知识库要写入的向量存储。绑定不可更改 — 如需将现有 KB 迁移到其他存储，请创建新 KB 并重新索引。',
       loading: '正在加载向量存储列表...',
       engineLabel: '向量存储',
-      engineDesc: '从全局向量存储配置中选择，或保持系统默认以使用空间的 RETRIEVE_DRIVER 引擎。',
+      engineDesc: '从全局向量存储配置中选择，或保持系统默认以使用系统的 RETRIEVE_DRIVER 引擎。',
       boundLabel: '已绑定的向量存储',
       systemDefault: '系统默认',
       immutableHint: '创建后不可更改。如需迁移，请创建一个绑定到目标存储的新 KB 并重新索引。',
@@ -478,14 +478,6 @@ export default {
       indexModeRequired: '请选择 FAQ 的索引方式',
       storageChangeConfirm: '知识库中已有文件，更改存储引擎后旧文件可能无法正常访问。是否确认更改？'
     },
-    share: {
-      description: '将知识库共享给空间，让空间成员可以访问和使用',
-      hintTitle: '共享说明',
-      addShare: '共享',
-      unshareConfirm: '确定要取消对「{name}」的共享吗？',
-      tip1: '共享后，空间成员将根据设定的权限访问此知识库',
-      tip2: '可编辑权限允许成员修改知识库内容，只读权限仅允许检索和问答'
-    },
     buttons: {
       create: '创建知识库',
       save: '保存配置',
@@ -496,8 +488,8 @@ export default {
     },
     postCreateHint: {
       title: '创建成功',
-      footer: '可继续调整配置，设置共享与数据源，完成后点击「保存并关闭」。',
-      followUpDesc: '可在左侧配置数据源，或在「共享管理」中发布到空间'
+      footer: "创建完成。可继续调整设置或保存并关闭。",
+      followUpDesc: "可在左侧配置数据源，在知识库列表中管理访问权限。",
     },
     wikiBrowser: {
       editBtn: '编辑',
@@ -824,7 +816,6 @@ export default {
       descriptionPlaceholder: '请输入知识库描述（可选）',
       profile: {
         title: 'AI 生成描述',
-        hint: '由文档画像聚合生成，不会覆盖上方手写描述；智能体会同时读取两者来判断问题是否该在本知识库中检索。',
         empty: '尚未生成。上传文档并生成摘要后，点击下方按钮即可生成。',
         noDocuments: '知识库中还没有已解析完成的文档。',
         questions: '典型问题',
@@ -854,7 +845,6 @@ export default {
       multimodal: '图像处理',
       asr: '音频处理',
       datasource: '数据源',
-      share: '共享管理',
       activity: '活动记录'
     },
     navGroups: {
@@ -940,9 +930,6 @@ export default {
         'datasource.sync_failed': '数据源同步失败',
         'datasource.paused': '暂停数据源',
         'datasource.resumed': '恢复数据源',
-        'kb.share_added': '添加共享',
-        'kb.share_permission_changed': '修改共享权限',
-        'kb.share_removed': '移除共享',
         'wiki.content_changed': '更新 Wiki 内容',
         'faq.import_started': '开始导入 FAQ',
         'faq.import_completed': '完成导入 FAQ',
@@ -970,7 +957,6 @@ export default {
         faq_entry: 'FAQ 条目',
         knowledge_tag: '标签',
         data_source: '数据源',
-        knowledge_base_share: '共享',
         knowledge_move: '知识移动',
         wiki: 'Wiki'
       },
@@ -1001,29 +987,12 @@ export default {
   },
   knowledgeList: {
     create: '新建知识库',
-    subtitle: '管理和组织您的知识库，支持文档型和问答型知识库',
-    sharedToOrgs: '已共享给 {count} 个空间',
-    uninitializedBanner: '部分知识库尚未初始化，需要先在设置中配置模型信息才能添加知识文档',
+    uninitializedBanner: '部分知识库尚未选择模型。请在知识库中选择模型，如无可用模型，请联系管理员。',
     features: {
       knowledgeGraph: '知识图谱',
       multimodal: '多模态',
       questionGeneration: '问题生成',
       wiki: 'Wiki'
-    },
-    detail: {
-      title: '共享知识库',
-      sourceType: '来源方式',
-      sourceTypeKbShare: '知识库直接共享到本空间',
-      sourceTypeAgent: '智能体可访问（通过共享智能体可见）',
-      sourceOrg: '来源空间',
-      sourceFromAgent: '智能体',
-      agentKbStrategy: '智能体知识库策略',
-      agentKbStrategyAll: '全部知识库',
-      agentKbStrategySelected: '指定知识库',
-      agentKbStrategyNone: '不使用知识库',
-      sharedAt: '共享时间',
-      myPermission: '我的权限',
-      goToKb: '进入知识库'
     },
     messages: {
       deleted: '已删除',
@@ -1034,11 +1003,6 @@ export default {
     sections: {
       pinned: '置顶',
       mine: '我创建的',
-      tenantOthers: '本空间 · 其他成员',
-      tenantReadonly: '本空间 · 仅查看',
-      sharedByMe: '我共享的',
-      sharedEditable: '共享给我 · 可编辑',
-      sharedReadonly: '共享给我 · 仅查看'
     },
     pin: {
       pin: '置顶',
@@ -1059,8 +1023,6 @@ export default {
     empty: {
       title: '暂无知识库',
       description: '点击左侧快捷操作"新建知识库"按钮创建第一个知识库',
-      sharedTitle: '暂无共享知识库',
-      sharedDescription: '您可以加入共享空间或请求他人共享知识库给您',
       favoritesTitle: '暂无收藏',
       favoritesDescription: '在知识库卡片右上角点击星标即可收藏',
       recentsTitle: '暂无最近访问',
@@ -1228,7 +1190,7 @@ export default {
       TASK_STALLED: '长时间无进展，已自动终止',
       TASK_STALLED_SUGGESTION: '处理超过阈值仍没有任何进展，且队列中已无对应任务，已被系统标记为失败。请点击「重试」；如反复出现，请检查该阶段依赖的服务（文档解析、模型、向量库）是否正常。',
       STORAGE_QUOTA_EXCEEDED: '存储空间不足',
-      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文档本身解析成功，但写入索引会超出当前空间的存储配额，因此没有写入任何内容。请删除不再需要的文档释放空间，或联系管理员提高配额后重试。',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文档本身解析成功，但写入索引会超出系统的存储配额，因此没有写入任何内容。请删除不再需要的文档释放存储容量，或联系管理员提高配额后重试。',
       UNKNOWN_SUGGESTION: '请查看应用日志获取详细信息。'
     },
     status: {
@@ -1364,6 +1326,24 @@ export default {
     }
   },
   knowledgeBase: {
+    modelUnavailable: '模型不可用',
+    contactAdmin: '请联系管理员配置',
+    resourceUnavailable: '资源不可用或无权访问',
+    allUsersPaused: '开放注册期间，全员查看已暂停',
+    credentialDisabled: '已停用',
+    credentialExpired: '已过期',
+    credentialRevoked: '已撤销',
+    credentialRemoved: '已移除',
+    localChanges: '本地修改',
+    savedChanges: '已保存的修改',
+    confirmAllUsers: '允许所有现有和未来注册的账号查看此知识库？',
+    confirmReplaceFaq: '替换「{name}」中的全部问答？此操作会删除原有条目。',
+    refreshProgress: '刷新进度',
+    importSubmitted: '已提交导入任务',
+    retryDirectory: '目录加载失败，重试',
+    previewRestricted: '无预览权限',
+    downloadFailed: '下载失败',
+    selectKnowledgeBase: '请选择知识库',
     tagAddAction: '添加标签',
     documentCount: '{count} 个文档',
     filters: '筛选',
@@ -1561,7 +1541,8 @@ export default {
     questionsRegenerated: '辅助召回问题已更新',
     staleGeneratedQuestions: '问题基于编辑前内容生成，可按需重新生成',
     noGeneratedQuestions: '暂无辅助召回问题',
-    notInitialized: '该知识库尚未完成初始化配置，请先前往设置页面配置模型信息后再上传文件',
+    contactOwnerForModels: '知识库缺少模型，请联系知识库所有者。',
+    notInitialized: '上传前请在知识库中选择模型，如无可用模型，请联系管理员。',
     missingStorageEngine: '该知识库尚未选择存储引擎，请先前往设置页面配置存储引擎后再上传内容。',
     missingStorageEngineUpload: '请先配置存储引擎后再上传内容',
     goToStorageSettings: '前往配置',
@@ -1702,7 +1683,6 @@ export default {
       type: '类型',
       createdAt: '创建时间',
       source: '来源',
-      sharedTo: '共享范围',
       enabled: '已启用',
       vectorStore: '向量存储',
       fileStorage: '文件存储',
@@ -1717,11 +1697,8 @@ export default {
       myRole: '我的身份',
       roleOwner: '创建者',
       permissionOwner: '可编辑、管理设置、删除知识库',
-      permissionAdmin: '可编辑、管理共享设置',
       permissionEditor: '可编辑文档与标签',
       permissionViewer: '仅查看与检索',
-      fromOrg: '来自空间',
-      sharedAt: '共享于',
       lastUpdated: '最后更新'
     }
   },

@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import { after, before, test } from 'node:test'
 import { createPinia } from 'pinia'
 import { createRenderer, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { createMemoryHistory, createRouter, isNavigationFailure, NavigationFailureType, onBeforeRouteUpdate, RouterView, useRoute } from 'vue-router'
+import { createMemoryHistory, createRouter, onBeforeRouteUpdate, RouterView, useRoute } from 'vue-router'
 import { createServer, type ViteDevServer } from 'vite'
 import { parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
@@ -18,8 +18,6 @@ const routeUpdate = inputSource.statements.find(node => ts.isExpressionStatement
   && ts.isCallExpression(node.expression) && node.expression.expression.getText(inputSource) === 'onBeforeRouteUpdate')!
 const focus = inputSource.statements.find(node => ts.isVariableStatement(node)
   && node.declarationList.declarations.some(item => item.name.getText(inputSource) === 'focusInput'))!
-const startSource = ts.createSourceFile('start.ts', readFileSync(new URL('./GlobalCommandPalette/useStartChat.ts', import.meta.url), 'utf8'), ts.ScriptTarget.ES2022, true)
-const start = startSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'useStartChat')!
 const routerSource = readFileSync(new URL('../router/index.ts', import.meta.url), 'utf8')
 const referenceGuard = routerSource.slice(routerSource.indexOf('router.beforeResolve('), routerSource.indexOf('router.afterEach('))
 const execute = (code: string, context: Record<string, unknown>) => vm.runInNewContext(ts.transpileModule(code, {
@@ -128,11 +126,7 @@ async function fixture(path = '/platform/creatChat', initial = '') {
   const app = renderer.createApp({ render: () => h(RouterView) })
   app.use(pinia).use(router).mount(node())
   await flush()
-  const { startChat } = execute(`${start.getText(startSource).replace(/^export /, '')}\nuseStartChat()`, {
-    useRouter: () => router, useMenuStore: () => menu, useSettingsStore: () => settings,
-    isNavigationFailure, NavigationFailureType,
-  }) as { startChat(query: string, kbIds?: string[], fileIds?: string[]): void }
-  return { router, menu, settings, instances, startChat, dispose: () => app.unmount(),
+  return { router, menu, settings, instances, dispose: () => app.unmount(),
     main: () => instances.slice().reverse().find(item => !item.embedded && item.connected)!,
     embedded: () => instances.slice().reverse().find(item => item.embedded && item.connected)!,
   }
@@ -146,95 +140,6 @@ test('mount consumes the queued search once and leaves the embedded composer alo
   assert.equal(f.menu.prefillQuery, '')
   assert.equal(f.embedded().query.value, 'Existing draft')
   assert.equal(f.embedded().focuses, 0)
-})
-
-for (const path of ['/platform/creatChat', '/platform/creatChat?cmdk=travel', '/platform/knowledge-bases/old-kb/creatChat', '/platform/chat/old-session']) {
-  test(`search fills the destination from ${path} without sending or retaining old references`, async t => {
-    const f = await fixture(path)
-    t.after(f.dispose)
-    f.settings.selectKnowledgeBases(['old-kb'])
-    f.settings.addFile('old-file')
-    f.settings.addTag({ id: 'old-tag', name: 'Old tag', kbId: 'old-kb' })
-    f.startChat('  New search question  ', ['search-kb'], ['search-file'])
-    await flush()
-    assert.equal(f.router.currentRoute.value.fullPath, '/platform/creatChat')
-    assert.equal(f.main().query.value, 'New search question')
-    assert.equal(f.menu.prefillQuery, '')
-    assert.deepEqual(f.settings.getSelectedKnowledgeBases(), ['search-kb'])
-    assert.deepEqual(f.settings.getSelectedFiles(), ['search-file'])
-    assert.deepEqual(f.settings.settings.selectedTags, [])
-    assert.equal(f.menu.firstQuery, '', 'prefilling must not queue an automatic send')
-    assert.equal(f.embedded().query.value, 'Existing draft')
-  })
-}
-
-test('successive searches, including identical text, replace the draft; empty input leaves it alone', async t => {
-  const f = await fixture()
-  t.after(f.dispose)
-  for (const text of ['First search', 'Second search', 'Second search']) {
-    f.main().query.value = 'Edited draft'
-    f.startChat(text)
-    await flush()
-    assert.equal(f.main().query.value, text)
-    assert.equal(f.menu.prefillQuery, '')
-  }
-  const focused = f.main().focuses
-  f.startChat('  ')
-  await flush()
-  assert.equal(f.main().query.value, 'Second search')
-  assert.equal(f.main().focuses, focused)
-})
-
-test('cancelled navigation keeps the current draft and permits a later search retry', async t => {
-  const f = await fixture('/platform/chat/existing')
-  t.after(f.dispose)
-  const removeGuard = f.router.beforeEach(() => false)
-  f.startChat('Cancelled search')
-  await flush()
-  assert.equal(f.router.currentRoute.value.path, '/platform/chat/existing')
-  assert.equal(f.main().query.value, 'Existing draft')
-  assert.equal(f.menu.prefillQuery, '')
-  removeGuard()
-  f.startChat('Retried search')
-  await flush()
-  assert.equal(f.main().query.value, 'Retried search')
-})
-
-test('a superseded search cannot consume the latest navigation references', async t => {
-  const f = await fixture('/platform/chat/existing')
-  t.after(f.dispose)
-  let release!: () => void
-  let entered!: () => void
-  const started = new Promise<void>(resolve => { entered = resolve })
-  let attempts = 0
-  f.router.beforeEach(to => {
-    if (to.path === '/platform/creatChat' && ++attempts === 1) {
-      entered()
-      return new Promise<void>(resolve => { release = resolve })
-    }
-  })
-  f.startChat('First search', ['first-kb'], ['first-file'])
-  await started
-  f.startChat('Latest search', ['latest-kb'], ['latest-file'])
-  release()
-  await flush()
-  assert.equal(f.main().query.value, 'Latest search')
-  assert.deepEqual(f.settings.getSelectedKnowledgeBases(), ['latest-kb'])
-  assert.deepEqual(f.settings.getSelectedFiles(), ['latest-file'])
-})
-
-test('a redirected search does not leave text for an unrelated later new chat', async t => {
-  const f = await fixture('/platform/chat/existing')
-  t.after(f.dispose)
-  const removeGuard = f.router.beforeEach(to => to.path === '/platform/creatChat' ? '/other' : undefined)
-  f.startChat('Redirected search')
-  await flush()
-  assert.equal(f.router.currentRoute.value.path, '/other')
-  assert.equal(f.menu.prefillQuery, '')
-  removeGuard()
-  await f.router.push('/platform/creatChat')
-  await flush()
-  assert.equal(f.main().query.value, 'Existing draft')
 })
 
 test('unmount stops prefill observation so the destination mount consumes the text', async t => {

@@ -17,18 +17,19 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     const ids = new URLSearchParams(query).getAll('ids')
     return { success: true, data: hook.cardList.value.filter(card => ids.includes(card.id)).map(card => ({ ...card })) }
   })
-  const fetchKnowledgeBaseById = t.mock.fn(async (_id: string, _force: boolean) => ({ id: 'kb', type: 'document' }))
+  const fetchKnowledgeBaseById = t.mock.fn(async (_id: string, _force: boolean) => ({ id: 'kb', type: 'document', allowed_actions: ['asset.convert'] }))
   let settle: () => void = () => {}
   const waitForKnowledgeDeletion = t.mock.fn((_ids: string[]) => new Promise<string>((resolve) => {
     settle = () => resolve('completed')
   }))
+  const getKnowledgeMoveProgress = t.mock.fn(async (_id: string): Promise<any> => ({ data: { status: 'processing' } }))
+  const moveKnowledge = t.mock.fn(async () => ({ data: { task_id: 'task' } }))
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: translate }) },
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, info() {}, warning() {} } },
     '@/hooks/useKnowledgeBase': () => hook,
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
@@ -38,9 +39,9 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
-    '@/utils/kbPermission': { permissionCanEditKB: () => true, permissionCanManageKB: () => true },
+
     '@/utils/knowledgeDeletion': { waitForKnowledgeDeletion }, '@/utils/knowledgeTrace': {},
-    '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
+    '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': { moveKnowledge, getKnowledgeMoveProgress },
     '@/api/knowledge-base/index': {
       listKnowledgeFolders, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
       batchReparseKnowledge: async () => ({ success: true }),
@@ -53,7 +54,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   listKnowledgeFolders.mock.resetCalls()
   fetchKnowledgeBaseById.mock.resetCalls()
   return {
-    ...f, ...page, route, hook, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
+    ...f, ...page, route, hook, moveKnowledge, getKnowledgeMoveProgress, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
     settleDeletion: () => settle(),
   }
 }
@@ -319,4 +320,66 @@ test('does not loop on an empty page and retries the same page on scroll', async
   f.vm.handleScroll()
   await flush()
   assert.deepEqual(f.hook.getKnowled.mock.calls.map(call => call.arguments[0]?.page), [2, 2])
+})
+
+async function moveFixture(t: TestContext, targetTaskView = true) {
+  const f = await setup(t)
+  f.vm.kbInfo = { id: 'kb', allowed_actions: ['content.edit', 'content.delete', 'asset.download', 'task.view'] }
+  f.vm.moveTargetKbs = [{ id: 'target', allowed_actions: targetTaskView ? ['task.view'] : [] }]
+  f.vm.moveSelectedTargetId = 'target'
+  f.vm.moveKnowledgeId = 'doc'
+  await flush()
+  await f.vm.handleMoveConfirm()
+  assert.equal(f.moveKnowledge.mock.callCount(), 1)
+  return f
+}
+
+test('移动目标不可查看任务时，提交完成后不轮询', async t => {
+  const f = await moveFixture(t, false)
+  t.mock.timers.tick(10000)
+  await flush()
+  assert.equal(f.getKnowledgeMoveProgress.mock.callCount(), 0)
+  assert.equal(f.vm.moveSubmitting, false)
+})
+
+for (const status of [401, 403, 404]) {
+  test('移动进度返回 ' + status + ' 时停止轮询并释放提交按钮', async t => {
+    const f = await moveFixture(t)
+    f.getKnowledgeMoveProgress.mock.mockImplementation(async () => { throw { status } })
+    t.mock.timers.tick(2000)
+    await flush()
+    t.mock.timers.tick(20000)
+    await flush()
+    assert.equal(f.getKnowledgeMoveProgress.mock.callCount(), 1)
+    assert.equal(f.vm.moveSubmitting, false)
+    assert.equal(f.vm.pausedMoveTaskId, '')
+  })
+}
+
+test('移动进度临时失败最多自动重试三次，手动刷新不重复提交', async t => {
+  const f = await moveFixture(t)
+  f.getKnowledgeMoveProgress.mock.mockImplementation(async () => { throw { status: 503 } })
+  for (const delay of [2000, 4000, 6000, 8000, 20000]) {
+    t.mock.timers.tick(delay)
+    await flush()
+  }
+  assert.equal(f.getKnowledgeMoveProgress.mock.callCount(), 4)
+  assert.equal(f.vm.moveSubmitting, false)
+  assert.equal(f.vm.pausedMoveTaskId, 'task')
+  f.vm.startMovePoll(f.vm.pausedMoveTaskId)
+  t.mock.timers.tick(2000)
+  await flush()
+  assert.equal(f.getKnowledgeMoveProgress.mock.callCount(), 5)
+  assert.equal(f.moveKnowledge.mock.callCount(), 1)
+})
+
+test('查看者不能通过拖入文件和任务徽章打开受限入口', async t => {
+  const f = await setup(t)
+  f.vm.kbInfo = { id: 'kb', summary_model_id: 'model', embedding_model_id: 'vector', allowed_actions: [] }
+  assert.equal(f.vm.ensureDocumentKbReady(), false)
+  f.vm.handleViewTrace(0, { id: 'doc', parse_status: 'failed' })
+  assert.equal(f.hook.getCardDetails.mock.callCount(), 0)
+  f.vm.kbInfo.allowed_actions = ['asset.upload']
+  assert.equal(f.vm.canUpload, true)
+  assert.equal(f.vm.canEdit, false)
 })

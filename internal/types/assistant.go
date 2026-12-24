@@ -13,15 +13,12 @@ type AssistantAccessLevel string
 const (
 	// AssistantAccessReadOnly offers no operation that changes anything.
 	AssistantAccessReadOnly AssistantAccessLevel = "read_only"
-	// AssistantAccessConfirm asks the user before every change. It is the
-	// level when neither the caller nor the workspace chose one.
-	AssistantAccessConfirm AssistantAccessLevel = "confirm"
+	AssistantAccessConfirm  AssistantAccessLevel = "confirm"
 	// AssistantAccessAutoWrite runs recoverable changes without asking; a
 	// destructive change still asks.
 	AssistantAccessAutoWrite AssistantAccessLevel = "auto_write"
 )
 
-// MaxAssistantDisplayNameRunes bounds the workspace's assistant name.
 const MaxAssistantDisplayNameRunes = 24
 
 var assistantAccessRank = map[AssistantAccessLevel]int{
@@ -36,8 +33,6 @@ func (l AssistantAccessLevel) Valid() bool {
 	return ok
 }
 
-// AssistantConfig is the workspace's assistant setting, stored as JSONB on
-// the tenant.
 type AssistantConfig struct {
 	// DisplayName replaces the product name in the assistant UI; empty keeps
 	// the default.
@@ -55,9 +50,6 @@ func (c *AssistantConfig) Normalize() {
 	}
 }
 
-// EffectiveAccessLevel is the level a run gets for the requested one: the
-// default when unset or unknown, never above the workspace ceiling. A nil
-// config caps at the default.
 func (c *AssistantConfig) EffectiveAccessLevel(requested AssistantAccessLevel) AssistantAccessLevel {
 	ceiling := AssistantAccessConfirm
 	if c != nil && c.MaxAccessLevel.Valid() {

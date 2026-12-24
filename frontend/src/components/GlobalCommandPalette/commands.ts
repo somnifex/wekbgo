@@ -1,7 +1,6 @@
 import type { Router } from 'vue-router'
 import type { Composer } from 'vue-i18n'
 import { openNewUserGuide } from '@/config/contextualGuides'
-import { useSettingsStore } from '@/stores/settings'
 
 /**
  * A single command that can be searched and invoked from the palette.
@@ -12,7 +11,7 @@ export interface CmdkCommand {
   id: string
   /** Localized display label. */
   label: string
-  /** TDesign icon name, or "assistant" for the shared assistant icon. */
+  /** Result row icon. */
   icon: string
   /** Extra tokens used purely for fuzzy matching (aliases, synonyms). */
   keywords?: string[]
@@ -28,10 +27,6 @@ export interface CommandContext {
 }
 
 
-/**
- * Build the flat command list. Commands are intentionally static — dynamic
- * entities (KBs / agents / sessions) live in their own result groups.
- */
 export function buildCommands(ctx: CommandContext): CmdkCommand[] {
   const { router, t, close } = ctx
   return [
@@ -43,16 +38,6 @@ export function buildCommands(ctx: CommandContext): CmdkCommand[] {
       run: () => {
         close()
         router.push('/platform/knowledge-bases')
-      },
-    },
-    {
-      id: 'open-organizations',
-      label: t('commandPalette.quick.organizations'),
-      icon: 'usergroup',
-      keywords: ['org', 'organization', 'team', 'space', '组织', '共享'],
-      run: () => {
-        close()
-        router.push('/platform/organizations')
       },
     },
     {

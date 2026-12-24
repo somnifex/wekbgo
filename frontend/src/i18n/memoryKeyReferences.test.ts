@@ -11,13 +11,13 @@ import { LOCALE_BUNDLES, collectLocaleKeys, type LocaleName } from './localeKeyA
 // the keys that already exist.
 //
 // That gap is not hypothetical — the memory settings shipped a reference to
-// `memoryWorkspaceSettings.instructionsLabel` while it existed in no locale,
+// `memorySettings.instructionsLabel` while it existed in no locale,
 // and every check stayed green while the UI would have rendered the raw key.
 //
 // This guards the memory namespaces specifically. There are pre-existing
 // violations elsewhere in the app; widening this check means fixing those
 // first, which is a separate change.
-const GUARDED_PREFIXES = ['memorySettings.', 'memoryWorkspaceSettings.', 'chat.memory']
+const GUARDED_PREFIXES = ['memorySettings.', 'chat.memory']
 
 const STATIC_KEY_PATTERN = /\$?\bt\(\s*['"]([a-zA-Z][\w]*(?:\.[\w]+)+)['"]/g
 

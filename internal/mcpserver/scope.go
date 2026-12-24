@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/somnifex/wekbgo/internal/kbtools"
+	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/kbtools"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/mark3labs/mcp-go/mcp"
 )
 
 // optionalKnowledgeBaseSelectors rejects malformed explicit scopes instead of
@@ -34,14 +34,13 @@ func optionalKnowledgeBaseSelectors(req mcp.CallToolRequest) ([]string, error) {
 // allowedKnowledgeBases returns every knowledge base the endpoint may touch,
 // each one re-authorized for the calling principal through access.ResolveKB
 // so a stale or foreign ID in the allowlist is dropped rather than trusted.
-// An unrestricted endpoint sees the workspace's own knowledge bases.
 func (s *Server) allowedKnowledgeBases(ctx context.Context, ep *types.MCPEndpoint) ([]*types.KnowledgeBase, error) {
-	if !ep.RestrictsKnowledgeBases() {
-		return s.kbService.ListKnowledgeBases(ctx)
+	if ep == nil || len(ep.KnowledgeBaseIDs) == 0 {
+		return nil, access.ErrForbidden
 	}
 	out := make([]*types.KnowledgeBase, 0, len(ep.KnowledgeBaseIDs))
 	for _, id := range ep.KnowledgeBaseIDs {
-		kb, err := s.authorizedKnowledgeBase(ctx, id, types.OrgRoleViewer)
+		kb, err := s.authorizedKnowledgeBase(ctx, id, types.KBRead)
 		if err != nil {
 			logger.Warnf(ctx, "[mcpserver] endpoint %s references unavailable knowledge base %s: %v",
 				ep.ID, id, err)
@@ -53,10 +52,10 @@ func (s *Server) allowedKnowledgeBases(ctx context.Context, ep *types.MCPEndpoin
 }
 
 // authorizedKnowledgeBase loads a knowledge base by ID and resolves the
-// caller's permission on it (ownership or organization share). The returned
+// caller's permission on it. The returned
 // error is access.ErrForbidden / ErrNotFound for authorization failures.
 func (s *Server) authorizedKnowledgeBase(
-	ctx context.Context, kbID string, required types.OrgMemberRole,
+	ctx context.Context, kbID string, required types.KBPermission,
 ) (*types.KnowledgeBase, error) {
 	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, strings.TrimSpace(kbID))
 	if err != nil || kb == nil {
@@ -69,31 +68,18 @@ func (s *Server) authorizedKnowledgeBase(
 }
 
 func (s *Server) resolveKB(
-	ctx context.Context, kb *types.KnowledgeBase, required types.OrgMemberRole,
+	ctx context.Context, kb *types.KnowledgeBase, required types.KBPermission,
 ) (*access.KBAccess, error) {
-	request := access.KBRequest{Caller: types.CallerFromContext(ctx)}
-	return access.ResolveKB(ctx, request, kb, required, s.kbShareService, nil)
+	return access.ResolveKB(ctx, kb, required)
 }
 
-// scopedKBContext authorizes one knowledge base at the required permission
-// and returns the context every document-level call must run under: it
-// carries the resolved grant (so access.RequireKBWrite sees an explicit
-// authorization instead of an implicit "same tenant") and switches the
-// execution tenant to the knowledge base owner, which is what makes shared
-// knowledge bases work. Their documents are stored under the owner tenant,
-// so listing, reading and writing them through the caller's tenant would
-// either find nothing or create rows under the wrong tenant.
-//
-// TenantInfo is swapped to the owner as well so model and storage settings
-// resolve against the workspace that holds the data, mirroring the service
-// layer's withKBWriteTenantInfo.
 func (s *Server) scopedKBContext(
-	ctx context.Context, kb *types.KnowledgeBase, required types.OrgMemberRole,
+	ctx context.Context, kb *types.KnowledgeBase, required types.KBPermission,
 ) (context.Context, error) {
 	_, scoped, err := s.authorizeKB(ctx, kb, required)
 	if err != nil {
 		if errors.Is(err, access.ErrForbidden) || errors.Is(err, access.ErrUnauthorized) {
-			if required == types.OrgRoleViewer {
+			if required == types.KBRead {
 				return ctx, fmt.Errorf("this endpoint is not allowed to read knowledge base %q", kb.ID)
 			}
 			return ctx, fmt.Errorf("this endpoint is not allowed to write to knowledge base %q", kb.ID)
@@ -106,21 +92,13 @@ func (s *Server) scopedKBContext(
 // authorizeKB resolves the caller's grant on kb and returns it together with
 // the owner-scoped context described on scopedKBContext.
 func (s *Server) authorizeKB(
-	ctx context.Context, kb *types.KnowledgeBase, required types.OrgMemberRole,
+	ctx context.Context, kb *types.KnowledgeBase, required types.KBPermission,
 ) (*access.KBAccess, context.Context, error) {
 	grant, err := s.resolveKB(ctx, kb, required)
 	if err != nil {
 		return nil, ctx, err
 	}
 	scoped := grant.Context(ctx)
-	caller := types.CallerFromContext(ctx)
-	if kb.TenantID != caller.TenantID && s.tenantService != nil {
-		owner, err := s.tenantService.GetTenantByID(ctx, kb.TenantID)
-		if err != nil || owner == nil {
-			return nil, ctx, fmt.Errorf("the workspace owning knowledge base %q is unavailable", kb.ID)
-		}
-		scoped = context.WithValue(scoped, types.TenantInfoContextKey, owner)
-	}
 	return grant, scoped, nil
 }
 
@@ -177,15 +155,12 @@ func matchKnowledgeBase(kbs []*types.KnowledgeBase, selector string) *types.Know
 	return nil
 }
 
-// searchTargetsFor builds whole-knowledge-base search targets. TenantID is
-// carried per target because shared knowledge bases index under their owner.
 func searchTargetsFor(kbs []*types.KnowledgeBase) types.SearchTargets {
 	targets := make(types.SearchTargets, 0, len(kbs))
 	for _, kb := range kbs {
 		targets = append(targets, &types.SearchTarget{
 			Type:            types.SearchTargetTypeKnowledgeBase,
 			KnowledgeBaseID: kb.ID,
-			TenantID:        kb.TenantID,
 		})
 	}
 	return targets
@@ -224,7 +199,7 @@ func (s *Server) documentSearchTargets(
 		target := byKB[kb.ID]
 		if target == nil {
 			target = &types.SearchTarget{
-				Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: kb.ID, TenantID: kb.TenantID,
+				Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: kb.ID,
 				DisableRecallThresholds: true,
 			}
 			byKB[kb.ID] = target
@@ -272,9 +247,6 @@ func wikiScopesFor(kbs []*types.KnowledgeBase) []kbtools.WikiScope {
 }
 
 // knowledgeInScope loads a document and confirms it belongs to a knowledge
-// base the endpoint may touch. The lookup is tenant-agnostic because a shared
-// knowledge base's documents live under the owner tenant; the document must
-// then match an allowed knowledge base and that knowledge base's tenant.
 func (s *Server) knowledgeInScope(
 	ctx context.Context, ep *types.MCPEndpoint, knowledgeID string,
 ) (*types.Knowledge, *types.KnowledgeBase, error) {
@@ -305,7 +277,7 @@ func (s *Server) knowledgeInKnowledgeBases(
 			break
 		}
 	}
-	if kb == nil || kb.TenantID != k.TenantID {
+	if kb == nil {
 		return nil, nil, fmt.Errorf("document %q is outside this endpoint's scope or the selected knowledge bases",
 			knowledgeID)
 	}

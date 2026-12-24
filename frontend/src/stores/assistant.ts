@@ -4,10 +4,8 @@ import type { PageContextPayload, PageSelectionPayload } from '@/api/chat/stream
 import {
   DEFAULT_ASSISTANT_ACCESS_LEVEL,
   capAssistantAccessLevel,
-  getTenantAssistantConfig,
   isAssistantAccessLevel,
   type AssistantAccessLevel,
-  type AssistantConfig,
 } from '@/api/assistant'
 import { useAuthStore } from './auth'
 
@@ -222,27 +220,23 @@ export const useAssistantStore = defineStore('assistant', () => {
 
   // The conversation and whether the panel is open survive reloads within
   // the tab and the model choice persists, all scoped like the command palette's history so another user
-  // or workspace never inherits them.
+
   const storageKey = (prefix: string): string => {
     const auth = useAuthStore()
-    return `${prefix}:${auth.user?.id || 'anon'}:${auth.effectiveTenantId ?? 'none'}`
+    return `${prefix}:${auth.user?.id || 'anon'}`
   }
-  // The user's own level; the workspace ceiling caps what a run gets.
+
   const accessLevel = ref<AssistantAccessLevel>(DEFAULT_ASSISTANT_ACCESS_LEVEL)
-  // Workspace name and ceiling. Until it loads the ceiling is the default,
-  // the same one the server applies to a workspace that never set it.
-  const workspaceConfig = ref<AssistantConfig | null>(null)
   const accessCeiling = computed<AssistantAccessLevel>(() => {
-    const level = workspaceConfig.value?.max_access_level
-    return isAssistantAccessLevel(level) ? level : DEFAULT_ASSISTANT_ACCESS_LEVEL
+    return DEFAULT_ASSISTANT_ACCESS_LEVEL
   })
   // Whether the assistant may read and fill the page beside it.
   const pageAccess = ref(true)
   // Suggestions belong to the page or dialog from which the assistant was opened.
   watch([attachKey, pageAccess], clearActionSuggestions, { flush: 'sync' })
   const effectiveAccessLevel = computed(() => capAssistantAccessLevel(accessLevel.value, accessCeiling.value))
-  /** The workspace's name for the assistant; empty means the default. */
-  const displayName = computed(() => workspaceConfig.value?.display_name?.trim() || '')
+  /** The assistant display name; empty means the default. */
+  const displayName = computed(() => '')
 
   const restore = () => {
     clearActionSuggestions()
@@ -260,26 +254,6 @@ export const useAssistantStore = defineStore('assistant', () => {
       accessLevel.value = DEFAULT_ASSISTANT_ACCESS_LEVEL
       pageAccess.value = true
     }
-    void loadWorkspaceConfig()
-  }
-  const workspaceOwner = () => {
-    const auth = useAuthStore()
-    return auth.user?.id && auth.effectiveTenantId != null ? `${auth.user.id}:${auth.effectiveTenantId}` : ''
-  }
-  const loadWorkspaceConfig = async () => {
-    workspaceConfig.value = null
-    const owner = workspaceOwner()
-    if (!owner) return
-    try {
-      const res = await getTenantAssistantConfig()
-      // A workspace switch can complete while the request is in flight.
-      if (workspaceOwner() === owner) workspaceConfig.value = res?.data || null
-    } catch {
-      // The defaults stand; the server applies the same ones.
-    }
-  }
-  const setWorkspaceConfig = (config: AssistantConfig) => {
-    workspaceConfig.value = { ...config }
   }
   const setAccessLevel = (level: AssistantAccessLevel) => {
     accessLevel.value = level
@@ -350,7 +324,7 @@ export const useAssistantStore = defineStore('assistant', () => {
   restore()
   watch(() => {
     const auth = useAuthStore()
-    return `${auth.user?.id}:${auth.effectiveTenantId}`
+    return `${auth.user?.id}`
   }, restore)
 
   const setVisible = (next: boolean) => {
@@ -470,7 +444,6 @@ export const useAssistantStore = defineStore('assistant', () => {
     effectiveAccessLevel,
     pageAccess,
     displayName,
-    workspaceConfig,
     entry,
     layout,
     width,
@@ -499,8 +472,6 @@ export const useAssistantStore = defineStore('assistant', () => {
     setModel,
     setAccessLevel,
     setPageAccess,
-    setWorkspaceConfig,
-    loadWorkspaceConfig,
     setEntry,
     setLayout,
     setWidth,

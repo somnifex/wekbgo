@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/hibiken/asynq"
+	"github.com/somnifex/wekbgo/internal/types"
 )
 
 // ──────────────────────────────────────────────────────────────────────
@@ -178,14 +178,14 @@ func (e *fakeTaskEnqueuer) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 func TestScheduler_StartWithActiveDataSources(t *testing.T) {
 	repo := newFakeDataSourceRepo()
 	_ = repo.Create(context.Background(), &types.DataSource{
-		ID:           "ds-1",
-		TenantID:     1,
+		ID: "ds-1",
+
 		Status:       types.DataSourceStatusActive,
 		SyncSchedule: "*/2 * * * * *", // every 2 seconds (6-field cron with seconds)
 	})
 	_ = repo.Create(context.Background(), &types.DataSource{
-		ID:           "ds-2",
-		TenantID:     1,
+		ID: "ds-2",
+
 		Status:       types.DataSourceStatusPaused, // should NOT be scheduled
 		SyncSchedule: "*/2 * * * * *",
 	})
@@ -207,8 +207,8 @@ func TestScheduler_StartWithActiveDataSources(t *testing.T) {
 func TestScheduler_CronFires(t *testing.T) {
 	repo := newFakeDataSourceRepo()
 	_ = repo.Create(context.Background(), &types.DataSource{
-		ID:           "ds-fire",
-		TenantID:     1,
+		ID: "ds-fire",
+
 		Status:       types.DataSourceStatusActive,
 		SyncSchedule: "* * * * * *", // every second
 	})
@@ -239,8 +239,8 @@ func TestScheduler_AddOrUpdate(t *testing.T) {
 	defer scheduler.Stop()
 
 	ds := &types.DataSource{
-		ID:           "ds-new",
-		TenantID:     1,
+		ID: "ds-new",
+
 		Status:       types.DataSourceStatusActive,
 		SyncSchedule: "0 0 * * * *", // every hour
 	}
@@ -270,8 +270,8 @@ func TestScheduler_AddOrUpdate_PausedIsNoop(t *testing.T) {
 	defer scheduler.Stop()
 
 	ds := &types.DataSource{
-		ID:           "ds-paused",
-		TenantID:     1,
+		ID: "ds-paused",
+
 		Status:       types.DataSourceStatusPaused,
 		SyncSchedule: "0 0 * * * *",
 	}
@@ -291,8 +291,8 @@ func TestScheduler_AddOrUpdate_EmptyScheduleIsNoop(t *testing.T) {
 	defer scheduler.Stop()
 
 	ds := &types.DataSource{
-		ID:           "ds-no-sched",
-		TenantID:     1,
+		ID: "ds-no-sched",
+
 		Status:       types.DataSourceStatusActive,
 		SyncSchedule: "",
 	}
@@ -312,8 +312,8 @@ func TestScheduler_Remove(t *testing.T) {
 	defer scheduler.Stop()
 
 	ds := &types.DataSource{
-		ID:           "ds-rm",
-		TenantID:     1,
+		ID: "ds-rm",
+
 		Status:       types.DataSourceStatusActive,
 		SyncSchedule: "0 0 * * * *",
 	}
@@ -339,8 +339,8 @@ func TestScheduler_InvalidCron(t *testing.T) {
 	defer scheduler.Stop()
 
 	ds := &types.DataSource{
-		ID:           "ds-bad",
-		TenantID:     1,
+		ID: "ds-bad",
+
 		Status:       types.DataSourceStatusActive,
 		SyncSchedule: "not a cron",
 	}
@@ -444,16 +444,16 @@ func TestScheduler_TriggerSync_InactiveSkipped(t *testing.T) {
 	repo := newFakeDataSourceRepo()
 	// Create a data source that is paused
 	_ = repo.Create(context.Background(), &types.DataSource{
-		ID:       "ds-inactive",
-		TenantID: 1,
-		Status:   types.DataSourceStatusPaused,
+		ID: "ds-inactive",
+
+		Status: types.DataSourceStatusPaused,
 	})
 
 	enqueuer := &fakeTaskEnqueuer{}
 	scheduler := NewScheduler(repo, newFakeSyncLogRepo(), enqueuer)
 
 	// Directly call triggerSync — it should skip because ds is not active
-	scheduler.triggerSync("ds-inactive", 1)
+	scheduler.triggerSync("ds-inactive")
 
 	if enqueuer.count.Load() != 0 {
 		t.Error("should not enqueue for inactive data source")
@@ -466,7 +466,7 @@ func TestScheduler_TriggerSync_NotFound(t *testing.T) {
 	scheduler := NewScheduler(repo, newFakeSyncLogRepo(), enqueuer)
 
 	// Should not panic, just skip
-	scheduler.triggerSync("nonexistent", 1)
+	scheduler.triggerSync("nonexistent")
 
 	if enqueuer.count.Load() != 0 {
 		t.Error("should not enqueue for non-existent data source")

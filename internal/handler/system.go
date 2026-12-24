@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gorm.io/gorm"
 	"net"
 	"net/http"
 	"net/url"
@@ -38,15 +39,19 @@ type runtimeKnowledgeCanceller interface {
 
 // SystemHandler handles system-related requests
 type SystemHandler struct {
+	db               *gorm.DB
+	settings         interfaces.SystemSettingRepository
+	kbService        interfaces.KnowledgeBaseService
+	modelService     interfaces.ModelService
 	documentProgress *service.DocumentProgressService
 	cfg              *config.Config
 	neo4jDriver      neo4j.Driver
 	documentReader   interfaces.DocumentReader
-	tenantSvc        interfaces.TenantService
+
 	userSvc          interfaces.UserService
 	modelCatalogSvc  *service.ModelCatalogService
 	systemSettingSvc interfaces.SystemSettingService
-	apiKeySvc        interfaces.TenantAPIKeyService
+	apiKeySvc        interfaces.APIKeyService
 	// auditSvc is optional — when nil, emitAdminAudit no-ops so unit
 	// tests that wire a partial container still compile. In production
 	// the dig graph always provides one.
@@ -59,34 +64,33 @@ type SystemHandler struct {
 	// knowledgeSvc supplies the domain-level cancellation path used by the
 	// runtime task console. It updates business state and tracing before queue
 	// records are removed, unlike a raw Redis deletion.
-	knowledgeSvc runtimeKnowledgeCanceller
-	// storageBackendRepo 提供当前租户的具体存储实例状态。
+	knowledgeSvc       runtimeKnowledgeCanceller
 	storageBackendRepo interfaces.StorageBackendRepository
 	// startup snapshot for GET /system/capabilities; bound in router.NewRouter.
 	deploymentCapabilities DeploymentCapabilitiesData
 }
 
 // NewSystemHandler creates a new system handler
-func NewSystemHandler(cfg *config.Config,
+func NewSystemHandler(db *gorm.DB, settings interfaces.SystemSettingRepository, kb interfaces.KnowledgeBaseService, models interfaces.ModelService, cfg *config.Config,
 	neo4jDriver neo4j.Driver,
 	documentReader interfaces.DocumentReader,
-	tenantSvc interfaces.TenantService,
+
 	userSvc interfaces.UserService,
 	systemSettingSvc interfaces.SystemSettingService,
 	modelCatalogSvc *service.ModelCatalogService,
-	apiKeySvc interfaces.TenantAPIKeyService,
+	apiKeySvc interfaces.APIKeyService,
 	auditSvc interfaces.AuditLogService,
 	taskInspector interfaces.TaskInspector,
 	knowledgeSvc interfaces.KnowledgeService,
 	storageBackendRepo interfaces.StorageBackendRepository,
 	documentProgress *service.DocumentProgressService,
 ) *SystemHandler {
-	return &SystemHandler{
-		documentProgress:   documentProgress,
-		cfg:                cfg,
-		neo4jDriver:        neo4jDriver,
-		documentReader:     documentReader,
-		tenantSvc:          tenantSvc,
+	return &SystemHandler{db: db, settings: settings, kbService: kb, modelService: models,
+		documentProgress: documentProgress,
+		cfg:              cfg,
+		neo4jDriver:      neo4jDriver,
+		documentReader:   documentReader,
+
 		userSvc:            userSvc,
 		systemSettingSvc:   systemSettingSvc,
 		modelCatalogSvc:    modelCatalogSvc,
@@ -106,10 +110,10 @@ type platformAPIKeyCreateRequest struct {
 
 // ListPlatformAPIKeys godoc
 // @Summary      List platform API keys
-// @Description  Lists non-workspace API keys. Full tokens are always masked. Human SystemAdmin only.
+// @Description  Lists platform API keys. Full tokens are always masked. Human SystemAdmin only.
 // @Tags         System Admin
 // @Produce      json
-// @Success      200 {object} handler.DataResponse{data=[]handler.tenantAPIKeyResponse}
+// @Success      200 {object} handler.DataResponse{data=[]handler.apiKeyResponse}
 // @Security     Bearer
 // @Router       /system/admin/api-keys [get]
 func (h *SystemHandler) ListPlatformAPIKeys(c *gin.Context) {
@@ -118,9 +122,9 @@ func (h *SystemHandler) ListPlatformAPIKeys(c *gin.Context) {
 		c.Error(apperrors.NewInternalServerError("Failed to list platform API keys").WithDetails(err.Error()))
 		return
 	}
-	response := make([]tenantAPIKeyResponse, 0, len(keys))
+	response := make([]apiKeyResponse, 0, len(keys))
 	for _, key := range keys {
-		item := tenantAPIKeyForResponse(key)
+		item := apiKeyForResponse(key)
 		item.APIKey = maskManagedAPIKey(key.APIKey)
 		response = append(response, item)
 	}
@@ -129,12 +133,12 @@ func (h *SystemHandler) ListPlatformAPIKeys(c *gin.Context) {
 
 // CreatePlatformAPIKey godoc
 // @Summary      Create a platform API key
-// @Description  Creates a capability-scoped key that may target any workspace through X-Tenant-ID. The plaintext token is returned once. Human SystemAdmin only.
+// @Description  Creates a system administration key. Save the plaintext token when it is returned.
 // @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        request body platformAPIKeyCreateRequest true "Platform API key"
-// @Success      201 {object} handler.DataResponse{data=handler.tenantAPIKeyCreateResponse}
+// @Success      201 {object} handler.DataResponse{data=handler.apiKeyCreateResponse}
 // @Security     Bearer
 // @Router       /system/admin/api-keys [post]
 func (h *SystemHandler) CreatePlatformAPIKey(c *gin.Context) {
@@ -148,7 +152,7 @@ func (h *SystemHandler) CreatePlatformAPIKey(c *gin.Context) {
 		return
 	}
 	capabilities := types.NormalizeAPIKeyCapabilities(types.StringArray(req.Capabilities))
-	if len(capabilities) == 0 || len(capabilities) != len(req.Capabilities) {
+	if !types.ValidKeyCapabilities(types.APIKeyScopePlatform, req.Capabilities) {
 		c.Error(apperrors.NewValidationError("valid capabilities are required"))
 		return
 	}
@@ -161,7 +165,7 @@ func (h *SystemHandler) CreatePlatformAPIKey(c *gin.Context) {
 		}
 		expiresAt = &value
 	}
-	result, err := h.apiKeySvc.CreateAPIKey(c.Request.Context(), interfaces.TenantAPIKeyCreateRequest{
+	result, err := h.apiKeySvc.CreateAPIKey(c.Request.Context(), interfaces.APIKeyCreateRequest{
 		ScopeType:    types.APIKeyScopePlatform,
 		Name:         req.Name,
 		Capabilities: []string(capabilities),
@@ -171,12 +175,12 @@ func (h *SystemHandler) CreatePlatformAPIKey(c *gin.Context) {
 		c.Error(apperrors.NewInternalServerError("Failed to create platform API key").WithDetails(err.Error()))
 		return
 	}
-	item := tenantAPIKeyForResponse(result.APIKey)
+	item := apiKeyForResponse(result.APIKey)
 	item.APIKey = maskManagedAPIKey(result.Token)
 	h.emitAPIKeyAudit(c.Request.Context(), types.AuditActionSystemAPIKeyCreated, result.APIKey)
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"data":    tenantAPIKeyCreateResponse{tenantAPIKeyResponse: item, Token: result.Token},
+		"data":    apiKeyCreateResponse{apiKeyResponse: item, Token: result.Token},
 	})
 }
 
@@ -199,7 +203,7 @@ func (h *SystemHandler) DeletePlatformAPIKey(c *gin.Context) {
 		c.Error(apperrors.NewNotFoundError("Platform API key not found"))
 		return
 	}
-	h.emitAPIKeyAudit(c.Request.Context(), types.AuditActionSystemAPIKeyRevoked, &types.TenantAPIKey{ID: id})
+	h.emitAPIKeyAudit(c.Request.Context(), types.AuditActionSystemAPIKeyRevoked, &types.APIKey{ID: id})
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
@@ -211,7 +215,7 @@ func maskManagedAPIKey(token string) string {
 	return token[:7] + "..." + token[len(token)-4:]
 }
 
-func (h *SystemHandler) emitAPIKeyAudit(ctx context.Context, action types.AuditAction, key *types.TenantAPIKey) {
+func (h *SystemHandler) emitAPIKeyAudit(ctx context.Context, action types.AuditAction, key *types.APIKey) {
 	if h.auditSvc == nil || key == nil {
 		return
 	}
@@ -221,26 +225,19 @@ func (h *SystemHandler) emitAPIKeyAudit(ctx context.Context, action types.AuditA
 		"capabilities": key.Capabilities,
 	})
 	_ = h.auditSvc.Log(ctx, &types.AuditLog{
-		TenantID: 0, ActorUserID: actorID, ActorRole: systemAuditActorRole(ctx),
+		ActorUserID: actorID, ActorRole: systemAuditActorRole(ctx),
 		Action: action, TargetType: "api_key", TargetID: strconv.FormatUint(key.ID, 10),
 		Outcome: types.AuditOutcomeSuccess, Details: types.JSON(details),
 	})
 }
 
 func systemAuditActorRole(ctx context.Context) string {
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && scope.IsPlatform() {
+	if scope, ok := types.APIKeyScopeFromContext(ctx); ok && scope.IsPlatform() {
 		return "platform_api_key"
 	}
 	return "system_admin"
 }
 
-// emitAdminAudit writes one audit row for a system-admin lifecycle event
-// (promote / revoke). Best-effort — a nil audit service or a write
-// failure does not bubble up to the caller. Mirrors the failure
-// semantics of tenantMemberService.emitAudit and the system settings
-// audit hook.
-//
-// `details` may be nil; the JSON `{}` default applies.
 func (h *SystemHandler) emitAdminAudit(
 	ctx context.Context,
 	action types.AuditAction,
@@ -258,10 +255,7 @@ func (h *SystemHandler) emitAdminAudit(
 		}
 	}
 	entry := &types.AuditLog{
-		// tenant_id=0 marks the row as system-scope. The audit_logs
-		// table is tenant-scoped; 0 is the convention for platform-wide
-		// events (matches AuditActionSystemSettingChanged).
-		TenantID:    0,
+
 		ActorUserID: actorID,
 		ActorRole:   systemAuditActorRole(ctx),
 		Action:      action,
@@ -421,14 +415,11 @@ func (h *SystemHandler) getDocReaderConnInfo() (addr, transport string) {
 // @x-agent-hint "Lists parser engine names, supported file extensions and availability. Choose an available engine supporting every requested file type before setting parser_engine in knowledge_base.update. Never guess an engine name."
 // @Router       /system/parser-engines [get]
 func (h *SystemHandler) ListParserEngines(c *gin.Context) {
-	var overrides map[string]string
-	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
-		if tenant, ok := v.(*types.Tenant); ok && tenant != nil {
-			if tenant.ParserEngineConfig != nil {
-				overrides = tenant.ParserEngineConfig.ToOverridesMap()
-			}
-		}
+	var cfg types.ParserEngineConfig
+	if !h.loadPreference(c, service.ParserConfigKey, &cfg) {
+		return
 	}
+	overrides := cfg.ToOverridesMap()
 
 	reader := h.documentReader
 	docreaderAddr, docreaderTransport := h.getDocReaderConnInfo()
@@ -478,14 +469,11 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 		return
 	}
 
-	var overrides map[string]string
-	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
-		if tenant, ok := v.(*types.Tenant); ok && tenant != nil {
-			if tenant.ParserEngineConfig != nil {
-				overrides = tenant.ParserEngineConfig.ToOverridesMap()
-			}
-		}
+	var cfg types.ParserEngineConfig
+	if !h.loadPreference(c, service.ParserConfigKey, &cfg) {
+		return
 	}
+	overrides := cfg.ToOverridesMap()
 	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), h.documentReader, overrides)
 	engines := docparser.ListAllEngines(true, overrides, remoteEngines)
 
@@ -508,11 +496,9 @@ func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 		c.JSON(400, gin.H{"code": 1, "msg": "请求体格式错误"})
 		return
 	}
-	var existing *types.ParserEngineConfig
-	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
-		if t, ok := v.(*types.Tenant); ok && t != nil {
-			existing = t.ParserEngineConfig
-		}
+	existing := new(types.ParserEngineConfig)
+	if !h.loadPreference(c, service.ParserConfigKey, existing) {
+		return
 	}
 	merged := types.MergeParserEngineConfigForUpdate(&body, existing)
 	overrides := merged.ToOverridesMap()
@@ -620,27 +606,18 @@ func (h *SystemHandler) supportsRetrieverType(driver string, retrieverType types
 	return false
 }
 
-// activeBackendProviders 仅统计当前租户已启用且配置完整的存储实例。
 func (h *SystemHandler) activeBackendProviders(c *gin.Context) map[string]bool {
 	result := map[string]bool{}
 	if h.storageBackendRepo == nil {
 		return result
 	}
-	v, exists := c.Get(types.TenantInfoContextKey.String())
-	if !exists {
-		return result
-	}
-	tenant, ok := v.(*types.Tenant)
-	if !ok || tenant == nil {
-		return result
-	}
-	backends, err := h.storageBackendRepo.List(c.Request.Context(), tenant.ID)
+	backends, err := h.storageBackendRepo.List(c.Request.Context())
 	if err != nil {
-		logger.Warnf(c.Request.Context(), "[storage] list backends for status failed: tenant=%d err=%v", tenant.ID, err)
+		logger.Warnf(c.Request.Context(), "[storage] list backends for status failed: err=%v", err)
 		return result
 	}
 	for _, backend := range backends {
-		if backend == nil || backend.TenantID != tenant.ID || backend.Status != types.StorageBackendStatusActive || backend.Config.ValidateForProvider(backend.Provider) != nil {
+		if backend == nil || backend.Status != types.StorageBackendStatusActive || backend.Config.ValidateForProvider(backend.Provider) != nil {
 			continue
 		}
 		result[strings.ToLower(strings.TrimSpace(backend.Provider))] = true
@@ -670,7 +647,6 @@ type GetStorageEngineStatusResponse struct {
 // @Success      200  {object}  GetStorageEngineStatusResponse
 // @Router       /system/storage-engine-status [get]
 func (h *SystemHandler) GetStorageEngineStatus(c *gin.Context) {
-	// 可用性来自租户已注册实例，不读取单例配置或进程环境。
 	activeBackend := h.activeBackendProviders(c)
 	allowed := getAllowedStorageProviders()
 	allowedProviders := make([]string, 0, len(getSupportedStorageProviders()))
@@ -1099,16 +1075,6 @@ func (h *SystemHandler) checkOBS(c *gin.Context, ctx context.Context, cfg *types
 	c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: true, Message: fmt.Sprintf("连接成功，Bucket「%s」已确认存在", cfg.BucketName)}})
 }
 
-// PromoteUserToSystemAdminRequest defines the request for promoting a user to system admin.
-//
-// Either user_id (UUID) or email must be supplied. When both are present
-// user_id wins — explicit IDs are unambiguous, an email collision (extremely
-// rare in practice but possible during a tenant merge) would otherwise
-// silently target the wrong row.
-//
-// We don't expose a `binding:"required"` tag on either field because gin's
-// validator can't express the OR constraint; the handler does the check
-// manually and returns 400 with a specific message for each branch.
 type PromoteUserToSystemAdminRequest struct {
 	UserID string `json:"user_id"`
 	Email  string `json:"email"`
@@ -1182,7 +1148,7 @@ func (h *SystemHandler) PromoteUserToSystemAdmin(c *gin.Context) {
 		return
 	}
 	user.IsSystemAdmin = true
-	if err := h.userSvc.UpdateUser(ctx, user); err != nil {
+	if err := h.userSvc.GrantSystemAdmin(ctx, user.ID); err != nil {
 		logger.Errorf(ctx, "Error promoting user %s to system admin: %v", req.UserID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to promote user"})
 		return
@@ -1300,7 +1266,7 @@ type ListSystemAdminsResponse struct {
 // @Success      200  {object}  ListSystemAdminsResponse  "System admins retrieved successfully"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @x-agent {"id":"system_admin.list_admins","risk":"read","system_admin":true,"root":"admins","max_items":50}
-// @x-agent-hint "Lists platform system administrators across workspaces. Paginate with offset/limit until total is covered. These privileges differ from workspace roles."
+// @x-agent-hint "Lists platform system administrators. Paginate with offset/limit until total is covered. Knowledge base permissions are independent."
 // @Router       /system/admin/list [get]
 func (h *SystemHandler) ListSystemAdmins(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1357,7 +1323,7 @@ type ListAllUsersResponse struct {
 
 // ListUsers godoc
 // @Summary      查询平台用户（List platform users）
-// @Description  Retrieve a paginated list of every user across tenants (SystemAdmin only).
+// @Description  Retrieve a paginated list of every user (SystemAdmin only).
 // @Description  Supports `offset` (default 0), `limit` (default 50, max 200), and optional `q`.
 // @Description  `q` performs case-insensitive substring matching against username or email.
 // @Description  Password/hashes are never serialised — only the redacted UserInfo shape.
@@ -1369,7 +1335,7 @@ type ListAllUsersResponse struct {
 // @Success      200  {object}  ListAllUsersResponse  "Users retrieved successfully"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @x-agent {"id":"system_admin.list_users","risk":"read","system_admin":true,"root":"users","max_items":50}
-// @x-agent-hint "Lists platform users across workspaces, including account enabled state and system administrator flag. q filters username or email (not role); follow has_more using offset + limit. tenant_id is the home workspace, not a list of memberships."
+// @x-agent-hint "Lists platform users, including account enabled state and system administrator flag. q filters username or email (not role); follow has_more using offset + limit."
 // @Router       /system/admin/users [get]
 func (h *SystemHandler) ListUsers(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1545,8 +1511,7 @@ type CreateSystemUserResponse struct {
 // @Description  When `password` is omitted or null, a cryptographically random
 // @Description  password is generated (OIDC-style crypto/rand + base64url)
 // @Description  and returned once in the response body. Any provided value,
-// @Description  including empty string, is policy-checked. Tenant provisioning
-// @Description  follows the shared auth.default_tenant_mode policy.
+// @Description  including empty string, is policy-checked.
 // @Tags         System Admin
 // @Accept       json
 // @Produce      json
@@ -1579,7 +1544,7 @@ func (h *SystemHandler) CreateSystemUser(c *gin.Context) {
 		return
 	}
 
-	user, generatedPassword, err := h.userSvc.AdminCreateUser(ctx, &req, h.resolveDefaultTenantMode(ctx))
+	user, generatedPassword, err := h.userSvc.AdminCreateUser(ctx, &req)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrUserEmailExists) || errors.Is(err, service.ErrUserUsernameExists):
@@ -1633,8 +1598,7 @@ func (h *SystemHandler) CreateSystemUser(c *gin.Context) {
 
 // ListSystemSettings godoc
 // @Summary      List all system settings
-// @Description  Return every row in the system_settings table (system-scope,
-// @Description  not workspace-scoped). SystemAdmin only.
+// @Description  List registered system settings. SystemAdmin only.
 // @Tags         System Admin
 // @Produce      json
 // @Success      200 {array} types.SystemSetting "list of settings"
@@ -1916,7 +1880,7 @@ func (h *SystemHandler) emitQueueTaskAudit(
 		targetID = queue
 	}
 	_ = h.auditSvc.Log(ctx, &types.AuditLog{
-		TenantID:    0,
+
 		ActorUserID: actorID,
 		ActorRole:   systemAuditActorRole(ctx),
 		Action:      action,
@@ -1969,11 +1933,11 @@ func (h *SystemHandler) mutateRuntimeTask(c *gin.Context, action types.RuntimeTa
 	}
 	switch action {
 	case types.RuntimeTaskActionCancel:
-		if h.knowledgeSvc == nil || task.TenantID == 0 || task.KnowledgeID == "" {
+		if h.knowledgeSvc == nil || task.KnowledgeID == "" {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Business cancellation is unavailable"})
 			return
 		}
-		cancelCtx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, task.TenantID)
+		cancelCtx := c.Request.Context()
 		if _, err = h.knowledgeSvc.CancelKnowledgeParse(cancelCtx, task.KnowledgeID); err != nil {
 			if isKnowledgeGone(err) {
 				if h.purgeOrphanRuntimeTask(c.Request.Context(), inspector, queue, taskID, task.KnowledgeID) {
@@ -2255,60 +2219,6 @@ func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 	c.JSON(http.StatusOK, row)
 }
 
-// ApplyDefaultStorageQuotaToAllTenants godoc
-// @Summary      Apply the default storage quota to every existing workspace
-// @Description  Resolves the MB override or legacy GB default (DB > ENV > default per setting)
-// @Description  and writes the effective byte quota to every existing workspace. Bypasses
-// @Description  the per-workspace PUT whitelist, which forbids storage_quota
-// @Description  edits by Owners. SystemAdmin only.
-// @Description  Idempotent — running twice with the same setting is a no-op.
-// @Tags         System Admin
-// @Produce      json
-// @Success 200 {object} handler.ApplyDefaultStorageQuotaToAllTenantsResponse "{ affected: int64, quota_bytes: int64 }"
-// @Failure      500 {object} map[string]interface{} "DB write failed"
-// @Router       /system/admin/tenants/apply-default-storage-quota [post]
-func (h *SystemHandler) ApplyDefaultStorageQuotaToAllTenants(c *gin.Context) {
-	ctx := logger.CloneContext(c.Request.Context())
-
-	quotaBytes := service.ResolveDefaultTenantStorageQuota(ctx, h.systemSettingSvc)
-	gb := float64(quotaBytes) / float64(1024*1024*1024)
-
-	affected, err := h.tenantSvc.BulkSetStorageQuota(ctx, quotaBytes)
-	if err != nil {
-		logger.Errorf(ctx, "BulkSetStorageQuota failed: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to apply storage quota"})
-		return
-	}
-
-	// Audit. We capture quota_bytes (the actual value written) rather
-	// than the GB literal so the audit row is unambiguous if someone
-	// later changes the setting's units.
-	if h.auditSvc != nil {
-		actorID, _ := types.UserIDFromContext(ctx)
-		details, _ := json.Marshal(map[string]any{
-			"quota_bytes": quotaBytes,
-			"quota_gb":    gb,
-			"affected":    affected,
-		})
-		_ = h.auditSvc.Log(ctx, &types.AuditLog{
-			TenantID:    0,
-			ActorUserID: actorID,
-			ActorRole:   systemAuditActorRole(ctx),
-			Action:      types.AuditActionSystemSettingChanged,
-			TargetType:  "tenant_storage_quota",
-			TargetID:    "all",
-			Outcome:     types.AuditOutcomeSuccess,
-			Details:     types.JSON(details),
-		})
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"affected":    affected,
-		"quota_bytes": quotaBytes,
-		"quota_gb":    gb,
-	})
-}
-
 // ResetSystemSetting godoc
 // @Summary      Reset a system setting to ENV / built-in default
 // @Description  Removes the DB override for :key so the 3-tier resolver
@@ -2333,4 +2243,24 @@ func (h *SystemHandler) ResetSystemSetting(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+type StorageUsage struct {
+	ObjectBytes int64 `json:"object_bytes"`
+	IndexBytes  int64 `json:"index_bytes"`
+}
+
+// GetStorageUsage godoc
+// @Summary 查询原件、衍生文件与索引用量（字节）
+// @Tags System
+// @Produce json
+// @Success 200 {object} StorageUsage
+// @Router /system/admin/storage-usage [get]
+func (h *SystemHandler) GetStorageUsage(c *gin.Context) {
+	var usage StorageUsage
+	if err := h.db.WithContext(c.Request.Context()).Table("storage_usage").Take(&usage).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Storage usage unavailable"})
+		return
+	}
+	c.JSON(http.StatusOK, usage)
 }

@@ -271,7 +271,7 @@ test('a 403 in a new scope clears an optimistically cached blob URL and clearPro
   assert.match(denied.img.src, /^data:image\/gif/, '403 must clear previously displayed blob bytes')
   assert.equal(denied.img.dataset.authHydrated, '0')
 
-  // Logout / workspace switch clears all cached entries and revokes blob URLs.
+  // Logout clears all cached entries and revokes blob URLs.
   clearProtectedFileCache()
   assert.ok(revoked.includes(cachedBlobUrl), 'clearProtectedFileCache must revoke cached blob URLs')
   const afterClearHtml = protectProviderImageSrcInHTML(`<img src="${source}">`)

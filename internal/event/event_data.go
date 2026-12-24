@@ -283,8 +283,8 @@ type StopData struct {
 
 // ToolApprovalRequiredData is emitted when an MCP tool marked dangerous is about to run.
 type ToolApprovalRequiredData struct {
-	PendingID          string      `json:"pending_id"`
-	TenantID           uint64      `json:"tenant_id"`
+	PendingID string `json:"pending_id"`
+
 	SessionID          string      `json:"session_id"`
 	AssistantMessageID string      `json:"assistant_message_id"`
 	ServiceID          string      `json:"service_id"`
@@ -394,8 +394,8 @@ type AgentPromptResolvedData struct {
 // during a conversation but the current user has not authorized it yet. The
 // UI surfaces an "Authorize" card; the agent pauses until the user authorizes.
 type MCPOAuthRequiredData struct {
-	PendingID          string `json:"pending_id"`
-	TenantID           uint64 `json:"tenant_id"`
+	PendingID string `json:"pending_id"`
+
 	SessionID          string `json:"session_id"`
 	AssistantMessageID string `json:"assistant_message_id"`
 	ServiceID          string `json:"service_id"`

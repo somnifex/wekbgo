@@ -5,22 +5,12 @@ import (
 	"fmt"
 )
 
-// RerankOptions is the per-request rerank control shared by the retrieval
-// APIs (knowledge-search and hybrid-search).
-//
-// On hybrid-search, an absent object means "no rerank" (the endpoint is a raw
-// recall primitive). On knowledge-search, an absent object means "rerank with
-// the tenant configuration", which is what the endpoint has always done.
 type RerankOptions struct {
 	// Enabled turns the rerank stage off when explicitly false. Nil means on.
-	Enabled *bool `json:"enabled,omitempty"`
-	// ModelID selects the rerank model. Empty falls back to the tenant
-	// RetrievalConfig, then to the first rerank model of the tenant.
+	Enabled *bool  `json:"enabled,omitempty"`
 	ModelID string `json:"model_id,omitempty"`
 	// TopK caps the reranked results. Zero uses the endpoint's result count.
-	TopK int `json:"top_k,omitempty"`
-	// Threshold is the minimum rerank model score. Nil uses the tenant
-	// RetrievalConfig. A pointer because 0 and negative scores are valid.
+	TopK      int      `json:"top_k,omitempty"`
 	Threshold *float64 `json:"threshold,omitempty"`
 }
 
@@ -62,9 +52,7 @@ const (
 	// RerankOutcomeModelUnavailable means the configured model could not be
 	// loaded and the retrieval order was returned instead.
 	RerankOutcomeModelUnavailable RerankOutcome = "model_unavailable"
-	// RerankOutcomeNoModel means rerank was wanted but the tenant has no rerank
-	// model, so the retrieval order was returned.
-	RerankOutcomeNoModel RerankOutcome = "no_model"
+	RerankOutcomeNoModel          RerankOutcome = "no_model"
 	// RerankOutcomeDisabled means the request turned rerank off.
 	RerankOutcomeDisabled RerankOutcome = "disabled"
 	// RerankOutcomeNoCandidates means retrieval returned nothing to rerank.
@@ -77,20 +65,19 @@ const (
 
 // Rerank model ID sources reported in RerankDiagnostics.ModelSource.
 const (
-	RerankModelSourceRequest = "request"
-	RerankModelSourceTenant  = "tenant"
-	RerankModelSourceAuto    = "auto"
+	RerankModelSourceRequest    = "request"
+	RerankModelSourceConfigured = "configured"
+	RerankModelSourceAuto       = "auto"
 )
 
 // RerankDiagnostics reports what the rerank stage did, so an empty or
 // unexpectedly ordered result can be explained to API callers.
 type RerankDiagnostics struct {
 	// Applied is true when rerank scores decided the returned order.
-	Applied bool          `json:"applied"`
-	Outcome RerankOutcome `json:"outcome"`
-	// ModelID and ModelSource (request / tenant / auto) identify the model.
-	ModelID     string `json:"model_id,omitempty"`
-	ModelSource string `json:"model_source,omitempty"`
+	Applied     bool          `json:"applied"`
+	Outcome     RerankOutcome `json:"outcome"`
+	ModelID     string        `json:"model_id,omitempty"`
+	ModelSource string        `json:"model_source,omitempty"`
 	// Threshold is the requested minimum score; EffectiveThreshold is the one
 	// applied after degradation.
 	Threshold          float64 `json:"threshold"`
@@ -120,8 +107,6 @@ type RetrievalResult struct {
 	Meta    RetrievalMeta
 }
 
-// KnowledgeSearchOptions are the caller overrides accepted by the
-// knowledge-search API. Zero values keep the tenant RetrievalConfig.
 type KnowledgeSearchOptions struct {
 	// VectorThreshold and KeywordThreshold override the recall thresholds.
 	VectorThreshold  *float64
@@ -133,8 +118,7 @@ type KnowledgeSearchOptions struct {
 	// ParentSlotAggregation collapses same-parent child hits into one top-k
 	// slot. Off by default.
 	ParentSlotAggregation bool
-	// Rerank overrides the rerank stage. Nil reranks with the tenant config.
-	Rerank *RerankOptions
+	Rerank                *RerankOptions
 	// QueryImage, when set, is the raw bytes of an image used as the vector
 	// query instead of Query text: recall runs in the same image vector space
 	// the index stored image_vector chunks in, so a page can find similar

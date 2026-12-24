@@ -37,14 +37,14 @@ function setup(t: TestContext, api: Record<string, unknown> = {}, ensure = async
     '@/stores/ui': { useUIStore: () => ui },
     '@/utils/manualKnowledgeDraft': manualDraft,
     '@/api/knowledge-base': {
+      getKnowledgeBaseById: async () => ({ data: { allowed_actions: ['content.edit', 'asset.upload'] } }),
       getKnowledgeDetails: async (id: string) => detail(id),
       updateManualKnowledge: async (id: string, payload: unknown) => { writes.push({ id, payload }); return { success: true } },
       ...api,
     },
     '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [] }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
-      ensureKnowledgeBases: ensure, rawKnowledgeBases: [{ id: 'kb', name: 'Documents', type: 'document' }],
+      ensureKnowledgeBases: ensure, rawKnowledgeBases: [{ id: 'kb', name: 'Documents', type: 'document', allowed_actions: ['content.edit', 'asset.upload'] }],
     }) },
     '@/utils/security': { sanitizeHTML: (s: string) => s, safeMarkdownToHTML: (s: string) => s, hydrateProtectedFileImages: async () => {} },
     '@/utils/markdownEditing': markdownEditing,

@@ -82,12 +82,11 @@ const EXTRA_PREFIXES = [
   'knowledgeEditor.activity.outcomes.',
   'knowledgeEditor.activity.actions.',
   'knowledgeEditor.activity.targets.',
-  'tenantMember.audit.action.',
   'newUserGuide.steps.',
   'contextualGuide.kbList.steps.',
   'contextualGuide.kbCreate.steps.',
-  'contextualGuide.tenantModels.steps.',
-  'contextualGuide.tenantModels.stepsAgent.',
+  'contextualGuide.modelSetup.steps.',
+  'contextualGuide.modelSetup.stepsAgent.',
   'contextualGuide.kbDetail.steps.',
   'contextualGuide.chat.steps.',
   'contextualGuide.agentList.steps.',
@@ -105,8 +104,6 @@ const EXTRA_PREFIXES = [
   'system.globalSettings.runtime.queueNames.',
   'system.globalSettings.runtime.queueDescriptions.',
   'system.globalSettings.runtime.tasks.taskTypes.',
-  'organization.role.',
-  'inviteRegister.',
   'modelSettings.builtinModels.',
   // Image-attribute display text is keyed by the backend attribute registry
   // (imageAttr.contain_text.label …), built from the schema response at runtime,
@@ -129,17 +126,14 @@ const EXTRA_PREFIXES = [
 
 /** Keys that must survive pruning even when static analysis misses them. */
 export const CRITICAL_LOCALE_KEYS = [
-  'newUserGuide.steps.welcome.title',
+  'kbPermissions.allUsers',
+  'applicationKeys.owner',
   'contextualGuide.kbList.steps.create.title',
-  'tenantMember.audit.action.rbac.member_added',
   'system.globalSettings.audit.action.system.setting_changed',
   'knowledgeEditor.activity.targets.knowledge_base',
   'modelSettings.builtinModels.descriptionAdmin',
   'model.editor.description.chat',
   'model.editor.description.asr',
-  'inviteRegister.emailPlaceholder',
-  'knowledgeList.sections.tenantOthers',
-  'agent.sections.tenantOthers',
 ] as const
 
 function addPrefix(usage: I18nUsage, prefix: string): void {

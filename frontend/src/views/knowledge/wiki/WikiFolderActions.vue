@@ -8,21 +8,21 @@
     :overlay-class-name="popupOverlayClass" @visible-change="onVisibleChange">
     <span :class="['wiki-directory-action', 'wiki-directory-action--reveal', { 'is-open': open }]"
       :title="t('knowledgeEditor.wikiBrowser.folderActions')" @click.stop @dragstart.prevent.stop>
-      <t-icon name="more" />
+      <AppIcon name="more" />
     </span>
     <template #content>
       <div class="wiki-folder-menu" @click.stop>
         <div v-if="mode === 'menu'" class="popup-menu">
-          <div class="popup-menu-item" @click="enterMode('create')">
-            <t-icon name="folder-add" class="menu-icon" />
+          <div v-if="canEdit" class="popup-menu-item" @click="enterMode('create')">
+            <AppIcon name="folder-add" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.newSubfolder') }}</span>
           </div>
-          <div class="popup-menu-item" @click="emitRename">
-            <t-icon name="edit" class="menu-icon" />
+          <div v-if="canEdit" class="popup-menu-item" @click="emitRename">
+            <AppIcon name="edit" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.renameFolder') }}</span>
           </div>
-          <div class="popup-menu-item delete" @click="enterMode('delete')">
-            <t-icon name="delete" class="menu-icon" />
+          <div v-if="canDelete" class="popup-menu-item delete" @click="enterMode('delete')">
+            <AppIcon name="delete" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.deleteFolder') }}</span>
           </div>
         </div>
@@ -73,6 +73,8 @@ import { ref, computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const props = withDefaults(defineProps<{
+  canEdit?: boolean
+  canDelete?: boolean
   name?: string
   pageCount?: number
   hasChildren?: boolean
@@ -95,7 +97,7 @@ const mode = ref<'menu' | 'create' | 'delete'>('menu')
 const nameInput = ref('')
 const inputRef = ref<{ focus: () => void } | null>(null)
 
-const deletable = computed(() => props.pageCount === 0 && !props.hasChildren)
+const deletable = computed(() => props.canDelete && props.pageCount === 0 && !props.hasChildren)
 
 const popupOverlayClass = computed(() => (
   mode.value === 'menu'
@@ -121,11 +123,13 @@ function enterMode(next: 'create' | 'delete') {
 }
 
 function emitRename() {
+  if (!props.canEdit) return
   emit('rename')
   open.value = false
 }
 
 function submitName() {
+  if (!props.canEdit) return
   const value = nameInput.value.trim()
   if (!value) return
   emit('create', value)
@@ -133,6 +137,7 @@ function submitName() {
 }
 
 function submitDelete() {
+  if (!deletable.value) return
   emit('delete')
   open.value = false
 }

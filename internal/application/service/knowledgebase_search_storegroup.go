@@ -20,29 +20,11 @@ import (
 // this bounds the total rather than the individual attempt.
 const storeResolveBudget = 12 * time.Second
 
-// storeGroup is one fan-out unit of HybridSearch: a set of KB IDs that share
-// the same (VectorStore, owning tenant) pair.
-//
-// Partition key is (VectorStoreID, OwnerTenantID), not VectorStoreID alone,
-// because Organization-shared KBs (kb.TenantID != requestTenantID) need
-// their own group whose ownership lookup runs against kb.TenantID — the
-// store is owned by the source tenant, not the caller.
-//
-// BaseParams are immutable across iterations and goroutines. TopK is the
-// only mutable per-iteration value; paramsWithTopK builds a fresh
-// []RetrieveParams per call so no goroutine sees a slice being mutated by
-// another. Callers MUST NOT mutate BaseParams after resolveStoreGroups
-// returns; doing so would race with the fan-out goroutines.
 type storeGroup struct {
 	// StoreID is the bound VectorStore UUID, or "" for the env-store group
 	// (KBs with VectorStoreID = NULL). Never echo this in user-facing
 	// errors; use secutils.SanitizeForLog when emitting in structured logs.
 	StoreID string
-
-	// OwnerTenantID is the tenant that owns the KBs and the store for this
-	// group. For Organization-shared KBs this differs from the request's
-	// tenant; the factory's StoreOwnedBy must be called with this value.
-	OwnerTenantID uint64
 
 	// KBIDs are the knowledge base IDs in this group. The caller MUST have
 	// authorized the request to access every ID here (the trust boundary
@@ -78,26 +60,6 @@ func (g *storeGroup) imageRecall() bool {
 	return len(g.ImageKBIDs) > 0
 }
 
-// resolveStoreGroups partitions kbs by (VectorStoreID, KB.TenantID),
-// resolves the engine per group via the PR2 factory using the OWNING
-// tenant for ownership lookup, and builds the per-store base RetrieveParams
-// once. Returns groups in non-deterministic order (caller must not rely on
-// iteration order).
-//
-// The primary KB supplies the embedding model and FAQ type for params; the
-// caller MUST invoke validateSameEmbeddingModel first to guarantee a
-// single embedding model identity across kbs.
-//
-// Errors are translated from sentinel to typed AppError so that the
-// upstream handler reports a stable error code without leaking storeIDs:
-//
-//   - retriever.ErrVectorStoreForbidden →
-//     apperrors.NewVectorStoreBindingInvalidError (2200)
-//   - retriever.ErrVectorStoreNotFound →
-//     apperrors.NewVectorStoreUnavailableError (2201)
-//   - retriever.ErrTenantInfoMissing →
-//     apperrors.NewVectorStoreBindingInvalidError (2200)
-//   - any other error → returned with %w wrap (no UUID embedded).
 func (s *knowledgeBaseService) resolveStoreGroups(
 	ctx context.Context,
 	primary *types.KnowledgeBase,
@@ -106,8 +68,7 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 	matchCount int,
 ) ([]*storeGroup, error) {
 	type partitionKey struct {
-		storeID  string
-		tenantID uint64
+		storeID string
 	}
 	buckets := make(map[partitionKey][]*types.KnowledgeBase)
 	for _, kb := range kbs {
@@ -115,7 +76,7 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 		if kb.HasVectorStore() {
 			sid = *kb.VectorStoreID
 		}
-		key := partitionKey{storeID: sid, tenantID: kb.TenantID}
+		key := partitionKey{storeID: sid}
 		buckets[key] = append(buckets[key], kb)
 	}
 
@@ -136,9 +97,9 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 			storeIDPtr = &sid
 		}
 		engine, err := retriever.CreateRetrieveEngineForKB(
-			resolveCtx, s.retrieveEngine, s.ownership, key.tenantID, storeIDPtr)
+			resolveCtx, s.retrieveEngine, s.ownership, storeIDPtr)
 		if err != nil {
-			return nil, classifyFactoryError(ctx, err, key.tenantID, key.storeID)
+			return nil, classifyFactoryError(ctx, err, key.storeID)
 		}
 		baseParams, err := s.buildRetrievalParams(
 			ctx, engine, primary, groupKBs, params, matchCount)
@@ -150,12 +111,12 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 			ids[i] = kb.ID
 		}
 		groups = append(groups, &storeGroup{
-			StoreID:       key.storeID,
-			OwnerTenantID: key.tenantID,
-			KBIDs:         ids,
-			Engine:        engine,
-			BaseParams:    baseParams,
-			TopK:          matchCount,
+			StoreID: key.storeID,
+
+			KBIDs:      ids,
+			Engine:     engine,
+			BaseParams: baseParams,
+			TopK:       matchCount,
 		})
 	}
 	return groups, nil
@@ -166,12 +127,12 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 // recorded in the structured log only, sanitized via SanitizeForLog to
 // defeat log-injection through CR/LF in store IDs.
 func classifyFactoryError(
-	ctx context.Context, err error, tenantID uint64, storeID string,
+	ctx context.Context, err error, storeID string,
 ) error {
 	logger.WarnWithFields(ctx, logger.Fields{
-		"tenant_id": tenantID,
-		"store_id":  secutils.SanitizeForLog(storeID),
-		"reason":    "resolve store engine",
+
+		"store_id": secutils.SanitizeForLog(storeID),
+		"reason":   "resolve store engine",
 	}, err.Error())
 	switch {
 	case errors.Is(err, retriever.ErrVectorStoreForbidden):
@@ -190,9 +151,6 @@ func classifyFactoryError(
 		// an internal error.
 		return apperrors.NewVectorStoreUnavailableError(
 			"vector store is currently unavailable")
-	case errors.Is(err, retriever.ErrTenantInfoMissing):
-		return apperrors.NewVectorStoreBindingInvalidError(
-			"tenant information missing in context")
 	default:
 		return err
 	}
@@ -204,19 +162,9 @@ func (s *knowledgeBaseService) authorizeKBAccess(
 	ctx context.Context,
 	kbs []*types.KnowledgeBase,
 ) error {
-	return access.AuthorizeKBAccess(ctx, s.kbShareService, kbs)
+	return access.AuthorizeKBAccess(ctx, kbs)
 }
 
-// validateSameEmbeddingModel rejects multi-KB searches that span more than
-// one resolved embedding-model identity key. Single-KB calls no-op.
-//
-// Wiki-only / graph-only KBs (empty resolved key) are tolerated: if every
-// KB lacks an embedding model, validation passes and HybridSearch returns
-// an empty result set via the allBaseParamsEmpty fast path.
-//
-// Log fields are sanitized via secutils.SanitizeForLog because resolved
-// keys are derived from model.Parameters.BaseURL, which is tenant-
-// configured and can contain CR/LF or other control characters.
 func (s *knowledgeBaseService) validateSameEmbeddingModel(
 	ctx context.Context,
 	kbs []*types.KnowledgeBase,

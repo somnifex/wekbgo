@@ -68,7 +68,7 @@ export function isChannelBucketKey(key: string): boolean {
 }
 
 // API_SESSION_BUCKET_KEY is the admin-only bucket that lists every API-key
-// session in the tenant. IM and embed folders are also admin-only; they are
+
 // probed for a count first and only surfaced when they have sessions.
 export const API_SESSION_BUCKET_KEY = 'api'
 

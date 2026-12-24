@@ -29,14 +29,14 @@ type AuditLogQuery struct {
 // is none — once written, an entry is permanent.
 type AuditLogRepository interface {
 	Create(ctx context.Context, entry *types.AuditLog) error
-	List(ctx context.Context, tenantID uint64, q *AuditLogQuery) ([]*types.AuditLog, error)
+	List(ctx context.Context, q *AuditLogQuery) ([]*types.AuditLog, error)
 	// CountSinceForDedup is the rate-limit primitive for LogDenied —
 	// returns the count of matching rows in the trailing window so the
 	// service can skip writing duplicates. Filter is
-	// (tenant_id, actor_user_id, action, request_path, created_at >= since).
+	// (actor_user_id, action, request_path, created_at >= since).
 	CountSinceForDedup(
 		ctx context.Context,
-		tenantID uint64,
+
 		actorUserID string,
 		action types.AuditAction,
 		requestPath string,
@@ -54,21 +54,19 @@ type AuditLogRepository interface {
 // uses. It owns timestamp defaulting (Log) and rate-limit dedup
 // (LogDenied) so callers don't have to think about either.
 type AuditLogService interface {
-	// Log writes a single audit entry. Callers fill TenantID + Action +
-	// any per-event fields; the service fills CreatedAt if zero.
 	Log(ctx context.Context, entry *types.AuditLog) error
 	// LogDenied records a middleware-level reject decision. Subject to
 	// 1-minute sliding-window dedup keyed by
-	// (tenant_id, actor_user_id, action, request_path) so a probing
+	// (actor_user_id, action, request_path) so a probing
 	// client cannot flood the table.
 	LogDenied(
 		ctx context.Context,
 		c *gin.Context,
-		tenantID uint64,
+
 		actorUserID, actorRole string,
-		requiredRole types.TenantRole,
+		requiredRole string,
 	) error
-	List(ctx context.Context, tenantID uint64, q *AuditLogQuery) ([]*types.AuditLog, error)
+	List(ctx context.Context, q *AuditLogQuery) ([]*types.AuditLog, error)
 	// Purge deletes rows whose created_at is strictly older than the
 	// retention horizon. retentionDays <= 0 makes the call a no-op,
 	// which keeps the daily sweep cheap when retention is disabled.

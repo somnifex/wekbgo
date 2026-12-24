@@ -15,15 +15,14 @@ func checkWikiPageWriteSnapshot(tx *gorm.DB, page *types.WikiPage) error {
 	if !guarded {
 		return nil
 	}
-	if page == nil || page.ID != expected.ID || page.TenantID != expected.TenantID ||
-		page.KnowledgeBaseID != expected.KnowledgeBaseID || page.Slug != expected.Slug ||
+	if page == nil || page.ID != expected.ID || page.KnowledgeBaseID != expected.KnowledgeBaseID || page.Slug != expected.Slug ||
 		page.Version != expected.Version {
 		return ErrWikiPageConflict
 	}
 	var current types.WikiPage
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND slug = ?",
-			expected.ID, expected.TenantID, expected.KnowledgeBaseID, expected.Slug).
+		Where("id = ? AND knowledge_base_id = ? AND slug = ?",
+			expected.ID, expected.KnowledgeBaseID, expected.Slug).
 		First(&current).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrWikiPageNotFound

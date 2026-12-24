@@ -20,14 +20,14 @@ type catalogStub struct {
 
 func (c *catalogStub) Register(
 	_ context.Context,
-	tenantID uint64,
+
 	physicalPath string,
 	meta interfaces.ResourceRegistration,
 ) (string, error) {
 	c.resource = &types.StoredResource{
-		ID:               "resource-1",
-		Handle:           "AbCdEfGhIjKlMnOpQrStUv",
-		TenantID:         tenantID,
+		ID:     "resource-1",
+		Handle: "AbCdEfGhIjKlMnOpQrStUv",
+
 		StorageBackendID: "test", Provider: types.ParseProviderScheme(physicalPath), PhysicalPath: physicalPath,
 		OriginalName: meta.OriginalName,
 	}
@@ -41,7 +41,7 @@ func (c *catalogStub) Resolve(_ context.Context, _ string) (*types.StoredResourc
 
 // ReuseByContentHash never hits in this stub: these tests exercise reference
 // shape and resolution, not payload deduplication.
-func (c *catalogStub) ReuseByContentHash(context.Context, uint64, string, string) (string, bool, error) {
+func (c *catalogStub) ReuseByContentHash(context.Context, string, string) (string, bool, error) {
 	return "", false, nil
 }
 
@@ -76,11 +76,11 @@ type physicalFileStub struct {
 }
 
 func (s *physicalFileStub) CheckConnectivity(context.Context) error { return nil }
-func (s *physicalFileStub) SaveFile(context.Context, *multipart.FileHeader, uint64, string) (string, error) {
+func (s *physicalFileStub) SaveFile(context.Context, *multipart.FileHeader, string) (string, error) {
 	return "", nil
 }
 
-func (s *physicalFileStub) SaveBytes(context.Context, []byte, uint64, string, bool) (string, error) {
+func (s *physicalFileStub) SaveBytes(context.Context, []byte, string, bool) (string, error) {
 	return s.savedPath, nil
 }
 
@@ -90,7 +90,7 @@ func (s *physicalFileStub) GetFile(_ context.Context, path string) (io.ReadClose
 }
 func (s *physicalFileStub) GetFileURL(context.Context, string) (string, error) { return "", nil }
 func (s *physicalFileStub) DeleteFile(context.Context, string) error           { return nil }
-func (s *physicalFileStub) CopyFile(context.Context, string, uint64, string) (string, error) {
+func (s *physicalFileStub) CopyFile(context.Context, string, string) (string, error) {
 	return "", nil
 }
 
@@ -99,7 +99,7 @@ func TestResourceCatalogFileServiceReturnsReferenceAndResolvesReads(t *testing.T
 	catalog := &catalogStub{}
 	svc := NewResourceCatalogFileService(inner, catalog)
 
-	ref, err := svc.SaveBytes(context.Background(), []byte("image"), 7, "a.png", false)
+	ref, err := svc.SaveBytes(context.Background(), []byte("image"), "a.png", false)
 	require.NoError(t, err)
 	require.Equal(t, "resource://AbCdEfGhIjKlMnOpQrStUv", ref)
 	reader, err := svc.GetFile(context.Background(), ref)
@@ -114,7 +114,7 @@ func TestResourceCatalogFileServiceReturnsShortExternalGrantURL(t *testing.T) {
 	catalog := &catalogStub{}
 	svc := NewResourceCatalogFileService(inner, catalog)
 
-	ref, err := svc.SaveBytes(context.Background(), []byte("image"), 7, "a.png", false)
+	ref, err := svc.SaveBytes(context.Background(), []byte("image"), "a.png", false)
 	require.NoError(t, err)
 	externalURL, err := svc.GetFileURL(context.Background(), ref)
 	require.NoError(t, err)

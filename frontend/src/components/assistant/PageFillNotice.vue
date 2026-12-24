@@ -2,14 +2,14 @@
   <Teleport to="body">
     <div v-if="notice && undoable && box" class="page-fill-notice" data-assistant-ignore role="status"
       :style="{ left: `${box.left}px`, top: `${box.top}px` }" @mouseenter="pause" @mouseleave="resume">
-      <t-icon name="ai-edit" class="page-fill-notice__icon" />
+      <AppIcon name="ai-edit" class="page-fill-notice__icon" />
       <span class="page-fill-notice__text">{{ t('assistant.fillNotice.title', { count: notice.count }) }}</span>
       <button type="button" class="page-fill-notice__btn" :disabled="undoing" @click="undo">
         {{ t('assistant.fillNotice.undo') }}
       </button>
       <button type="button" class="page-fill-notice__close" :aria-label="t('assistant.fillNotice.dismiss')"
         @click="dismiss">
-        <t-icon name="close" />
+        <AppIcon name="close" />
       </button>
     </div>
   </Teleport>

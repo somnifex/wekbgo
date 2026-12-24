@@ -55,6 +55,24 @@ export default {
     closeConfirmKeep: 'アップロードを続ける'
   },
   knowledgeBase: {
+    modelUnavailable: 'モデルを利用できません',
+    contactAdmin: '管理者に設定を依頼してください',
+    resourceUnavailable: 'リソースが利用できないか、アクセス権がありません',
+    allUsersPaused: '新規登録の受付中は全員の閲覧を停止しています',
+    credentialDisabled: '無効',
+    credentialExpired: '期限切れ',
+    credentialRevoked: '取り消し済み',
+    credentialRemoved: '削除済み',
+    localChanges: '手元の変更',
+    savedChanges: '保存済みの変更',
+    confirmAllUsers: '現在および今後登録するすべてのユーザーにこのナレッジベースの閲覧を許可しますか？',
+    confirmReplaceFaq: '「{name}」のすべての質問と回答を置き換えますか？既存の項目は削除されます。',
+    refreshProgress: '進捗を更新',
+    importSubmitted: 'インポートを受け付けました',
+    retryDirectory: '目次を読み込めません。再試行',
+    previewRestricted: 'プレビュー権限がありません',
+    downloadFailed: 'ダウンロードに失敗しました',
+    selectKnowledgeBase: 'ナレッジベースを選択してください',
     tagAddAction: 'タグを追加',
     documentCount: '{count} 件のドキュメント',
     filters: '絞り込み',
@@ -65,11 +83,8 @@ export default {
       myRole: '自分のロール',
       roleOwner: 'オーナー',
       permissionOwner: '編集、設定の管理、ナレッジベースの削除',
-      permissionAdmin: '編集、共有の管理',
       permissionEditor: 'ドキュメントとタグの編集',
       permissionViewer: '閲覧と検索のみ',
-      fromOrg: '提供元スペース',
-      sharedAt: '共有日時',
       lastUpdated: '最終更新'
     },
     infoCard: {
@@ -83,7 +98,6 @@ export default {
       type: 'タイプ',
       createdAt: '作成日時',
       source: '提供元',
-      sharedTo: '共有先',
       enabled: '有効',
       vectorStore: 'ベクトルストア',
       fileStorage: 'ファイルストレージ',
@@ -285,7 +299,8 @@ export default {
     questionsRegenerated: '検索用質問を更新しました',
     staleGeneratedQuestions: '編集前の内容から生成された質問です。必要に応じて再生成してください',
     noGeneratedQuestions: '検索用質問はありません',
-    notInitialized: 'ナレッジベースが初期化されていません。ファイルをアップロードする前に、設定でモデルを設定してください',
+    contactOwnerForModels: 'モデルが未設定です。ナレッジベースの所有者に連絡してください。',
+    notInitialized: 'アップロードの前にナレッジベースでモデルを選択してください。利用できるモデルがない場合は管理者に連絡してください。',
     missingStorageEngine: 'このナレッジベースにはストレージエンジンが選択されていません。コンテンツをアップロードする前に、設定でストレージエンジンを設定してください。',
     missingStorageEngineUpload: 'コンテンツをアップロードする前にストレージエンジンを設定してください',
     goToStorageSettings: '設定を開く',
@@ -590,7 +605,7 @@ export default {
       TASK_STALLED: '進捗がないため自動停止しました',
       TASK_STALLED_SUGGESTION: 'しきい値を超えても進捗がなく、キューにも対応するタスクがないため失敗としてマークされました。「再試行」を押してください。繰り返し発生する場合は、この段階が依存するサービス（文書解析、モデル、ベクトルストア）を確認してください。',
       STORAGE_QUOTA_EXCEEDED: 'ストレージ容量が不足しています',
-      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文書の解析自体は成功しましたが、インデックスの書き込みがワークスペースのストレージ容量を超えるため、何も保存されていません。不要な文書を削除して空き容量を確保するか、管理者に容量の上限引き上げを依頼してから再試行してください。',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文書の解析自体は成功しましたが、インデックスの書き込みがシステムのストレージ容量を超えるため、何も保存されていません。不要な文書を削除して空き容量を確保するか、管理者に容量の上限引き上げを依頼してから再試行してください。',
       UNKNOWN_SUGGESTION: '詳細はアプリケーションログを確認してください。'
     }
   },
@@ -714,14 +729,10 @@ export default {
   },
   knowledgeList: {
     create: 'ナレッジベースを作成',
-    subtitle: 'ナレッジベースを管理・整理します。ドキュメント型とFAQ型のナレッジベースに対応しています',
-    sharedToOrgs: '{count}件の共有スペースに共有中',
-    uninitializedBanner: '一部のナレッジベースが初期化されていません。ドキュメントを追加する前に、設定でモデル情報を設定してください。',
+    uninitializedBanner: 'モデルが未選択のナレッジベースがあります。各ナレッジベースで選択してください。利用できるモデルがない場合は管理者に連絡してください。',
     empty: {
       title: 'ナレッジベースがまだありません',
       description: '右上の「ナレッジベースを作成」をクリックして、最初のナレッジベースを追加してください。',
-      sharedTitle: '共有されたナレッジベースはありません',
-      sharedDescription: '共有スペースに参加するか、他のメンバーにナレッジベースの共有を依頼してください',
       favoritesTitle: 'お気に入りはまだありません',
       favoritesDescription: 'ナレッジベースのカードからスターを付けると、ここに追加されます',
       recentsTitle: 'まだ何もありません',
@@ -746,32 +757,12 @@ export default {
     sections: {
       pinned: '固定済み',
       mine: '自分が作成',
-      tenantOthers: 'ワークスペース・他のメンバー',
-      tenantReadonly: 'ワークスペース・閲覧のみ',
-      sharedByMe: '自分が共有',
-      sharedEditable: '自分に共有・編集可能',
-      sharedReadonly: '自分に共有・閲覧のみ'
     },
     messages: {
       deleted: 'ナレッジベースを削除しました',
       deleteFailed: 'ナレッジベースの削除に失敗しました',
       duplicateSuccess: 'ナレッジベースの複製を作成しました（内容は含まれません）',
       duplicateFailed: 'ナレッジベースの複製の作成に失敗しました'
-    },
-    detail: {
-      title: '共有ナレッジベース',
-      sourceType: '共有方法',
-      sourceTypeKbShare: 'ナレッジベースがこの共有スペースに直接共有されています',
-      sourceTypeAgent: '共有エージェント経由で表示',
-      sourceOrg: '共有スペース',
-      sourceFromAgent: 'エージェント',
-      agentKbStrategy: 'エージェントのナレッジベース戦略',
-      agentKbStrategyAll: 'すべてのナレッジベース',
-      agentKbStrategySelected: '指定したナレッジベース',
-      agentKbStrategyNone: 'ナレッジベースを使用しない',
-      sharedAt: '共有日時',
-      myPermission: '自分の権限',
-      goToKb: 'ナレッジベースに移動'
     },
     features: {
       knowledgeGraph: 'ナレッジグラフ',
@@ -831,7 +822,6 @@ export default {
         faq_entry: 'FAQエントリ',
         knowledge_tag: 'タグ',
         data_source: 'データソース',
-        knowledge_base_share: '共有',
         knowledge_move: 'ナレッジの移動',
         wiki: 'Wiki'
       },
@@ -879,9 +869,6 @@ export default {
         'datasource.sync_failed': 'データソースの同期に失敗',
         'datasource.paused': 'データソースを一時停止',
         'datasource.resumed': 'データソースを再開',
-        'kb.share_added': '共有を追加',
-        'kb.share_permission_changed': '共有権限を変更',
-        'kb.share_removed': '共有を解除',
         'wiki.content_changed': 'Wikiの内容を変更',
         'faq.import_started': 'FAQのインポートを開始',
         'faq.import_completed': 'FAQのインポートが完了',
@@ -936,7 +923,6 @@ export default {
       multimodal: '画像処理',
       asr: '音声',
       datasource: 'データソース',
-      share: '共有',
       activity: 'アクティビティ'
     },
     errors: {
@@ -958,7 +944,6 @@ export default {
       descriptionPlaceholder: 'ナレッジベースの説明を入力してください（任意）',
       profile: {
         title: 'AI 生成の説明',
-        hint: 'ドキュメントプロファイルの集計から生成されます。上の手入力の説明を上書きすることはなく、エージェントは両方を読んで質問がこのナレッジベースに属するか判断します。',
         empty: 'まだ生成されていません。ドキュメントをアップロードし要約が完了したら、下のボタンで生成してください。',
         noDocuments: 'このナレッジベースには解析済みのドキュメントがまだありません。',
         questions: '典型的な質問',
@@ -1292,16 +1277,8 @@ export default {
     },
     postCreateHint: {
       title: '作成しました',
-      footer: '設定の調整を続け、共有やデータソースを設定してから「保存して閉じる」をクリックしてください。',
-      followUpDesc: '左側でデータソースを設定するか、共有管理から共有スペースに公開してください'
-    },
-    share: {
-      description: 'ナレッジベースを共有スペースに共有して、メンバーが利用できるようにします',
-      hintTitle: '共有に関する注意',
-      addShare: '共有',
-      unshareConfirm: '「{name}」への共有を解除してもよろしいですか？',
-      tip1: '共有すると、共有スペースのメンバーは付与された権限に応じてこのナレッジベースを利用できます',
-      tip2: '編集可能権限ではメンバーが内容を変更できます。読み取り専用権限では検索とQ&Aのみ行えます'
+      footer: "設定を続けるか、保存して閉じてください。",
+      followUpDesc: "左側でデータソースを設定します。アクセス権はナレッジベース一覧で管理します。",
     },
     messages: {
       loadModelsFailed: 'モデル一覧の読み込みに失敗しました',
@@ -1624,7 +1601,7 @@ export default {
       description: 'このナレッジベースの書き込み先ベクトルストアを選択します。この紐づけは変更できません。既存のナレッジベースを別のストアへ移すには、新しいナレッジベースを作成してインデックスを再作成してください。',
       loading: 'ベクトルストアを読み込み中...',
       engineLabel: 'ベクトルストア',
-      engineDesc: 'グローバルのベクトルストア設定からストアを選択します。システムデフォルトのままにすると、ワークスペース全体のRETRIEVE_DRIVERエンジンが使用されます。',
+      engineDesc: 'グローバルのベクトルストア設定からストアを選択します。システムデフォルトのままにすると、システム全体のRETRIEVE_DRIVERエンジンが使用されます。',
       boundLabel: '紐づけ済みベクトルストア',
       systemDefault: 'システムデフォルト',
       immutableHint: '作成後は変更できません。後から移行するには、目的のストアに紐づけた新しいナレッジベースを作成し、インデックスを再作成してください。',

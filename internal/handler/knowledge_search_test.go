@@ -3,15 +3,19 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,11 +27,7 @@ type searchKBStub struct {
 }
 
 func (s *searchKBStub) GetKnowledgeBaseByID(_ context.Context, id string) (*types.KnowledgeBase, error) {
-	tenant := uint64(1)
-	if id == "foreign" {
-		tenant = 2
-	}
-	return &types.KnowledgeBase{ID: id, TenantID: tenant}, nil
+	return &types.KnowledgeBase{ID: id}, nil
 }
 
 func (s *searchKBStub) HybridSearch(_ context.Context, id string, params types.SearchParams) ([]*types.SearchResult, error) {
@@ -43,14 +43,14 @@ func TestKnowledgeSearch(t *testing.T) {
 		{"multi", `{"query":" hello ","knowledge_base_ids":["one","two"],"knowledge_ids":["doc"]}`, 200},
 		{"blank", `{"query":"  ","knowledge_base_ids":["one"]}`, 400},
 		{"missing scope", `{"query":"hello"}`, 400},
-		{"unauthorized second KB", `{"query":"hello","knowledge_base_ids":["one","foreign"]}`, 403},
+		{"unauthorized second KB", `{"query":"hello","knowledge_base_ids":["one","foreign"]}`, 404},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			stub := &searchKBStub{}
 			h := &KnowledgeBaseHandler{service: stub}
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
-			ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 1, UserID: "user"})
+			ctx := knowledgeRequest(t, "one", "two")
 			c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "/knowledge-search", strings.NewReader(tt.body))
 			h.SearchKnowledge(c)
 			if tt.status != 200 {
@@ -79,8 +79,8 @@ func TestKnowledgeSearchRestrictedKey(t *testing.T) {
 	stub := &searchKBStub{}
 	h := &KnowledgeBaseHandler{service: stub}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 1})
-	ctx = types.WithTenantAPIKeyScope(ctx, types.TenantAPIKeyScope{KeyID: 7, KnowledgeBaseIDs: types.StringArray{"one"}})
+	ctx := types.WithCaller(context.Background(), types.Caller{})
+	ctx = types.WithAPIKeyScope(ctx, types.APIKeyScope{KeyID: 7, KnowledgeBaseIDs: types.StringArray{"one"}})
 	body := `{"query":"hello","knowledge_base_ids":["one","two"]}`
 	c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "/knowledge-search", strings.NewReader(body))
 	h.SearchKnowledge(c)
@@ -89,4 +89,25 @@ func TestKnowledgeSearchRestrictedKey(t *testing.T) {
 	err, ok := apperrors.IsAppError(c.Errors.Last().Err)
 	require.True(t, ok)
 	require.Equal(t, http.StatusForbidden, err.HTTPCode)
+}
+
+func knowledgeRequest(t *testing.T, ids ...string) context.Context {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	conn, err := db.DB()
+	require.NoError(t, err)
+	conn.SetMaxOpenConns(1)
+	t.Cleanup(func() { conn.Close() })
+	require.NoError(t, db.Exec("CREATE TABLE kb_permissions(kb_id text primary key, revision int, settings text)").Error)
+	for _, id := range append(ids, "foreign") {
+		uid := "user"
+		if id == "foreign" {
+			uid = "other"
+		}
+		require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES(?,1,?)", id, `{"revision":1,"visibility":"restricted","members":[{"role":"owner","user_id":"`+uid+`"}]}`).Error)
+	}
+	ctx := types.WithCaller(t.Context(), types.Caller{UserID: "user"})
+	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "user"})
+	return access.WithPolicy(ctx, access.PermissionStore{DB: db}, policy.SearchExecute)
 }

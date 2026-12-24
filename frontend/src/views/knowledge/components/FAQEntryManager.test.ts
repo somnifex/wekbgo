@@ -40,14 +40,6 @@ function setup(t: TestContext) {
       '@/stores/auth': {
         useAuthStore: () => ({ user: { id: 'u1' }, hasRole: () => true }),
       },
-      '@/stores/organization': {
-        useOrganizationStore: () => ({
-          sharedKnowledgeBases: [],
-          canEditKB: () => true,
-          canManageKB: () => true,
-          fetchSharedKnowledgeBases: async () => {},
-        }),
-      },
       '@/stores/chatResources': {
         useChatResourcesStore: () => ({
           ensureKnowledgeBases: async () => {},

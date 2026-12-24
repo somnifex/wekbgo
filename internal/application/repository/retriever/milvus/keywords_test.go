@@ -7,12 +7,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/somnifex/wekbgo/internal/logger"
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/milvus-io/milvus-proto/go-api/v2/commonpb"
 	"github.com/milvus-io/milvus-proto/go-api/v2/milvuspb"
 	"github.com/milvus-io/milvus-proto/go-api/v2/schemapb"
 	client "github.com/milvus-io/milvus/client/v2/milvusclient"
+	"github.com/somnifex/wekbgo/internal/logger"
+	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 )

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/application/access/policy"
-	"github.com/gin-gonic/gin"
 )
 
 func permissionContext(store access.PermissionStore) gin.HandlerFunc {
@@ -22,7 +22,7 @@ func routeAction(path, method string) policy.Action {
 	path = strings.TrimPrefix(path, "/api/v1")
 	switch {
 	case strings.HasPrefix(path, "/initialization/"), strings.HasSuffix(path, "/profile/generate"), path == "/knowledge-bases/:id/knowledge" && method == http.MethodDelete:
-		return policy.SpaceKeyManage
+		return policy.KBKeyManage
 	case path == "/knowledge/search":
 		return policy.AssetView
 	case strings.HasSuffix(path, "/duplicate"), strings.HasSuffix(path, "/export"), strings.HasSuffix(path, "/download"), strings.HasSuffix(path, "/batch-download"), path == "/knowledge-bases/copy":
@@ -31,15 +31,15 @@ func routeAction(path, method string) policy.Action {
 		return policy.AssetPreview
 	case strings.HasSuffix(path, "/rebuild-index"):
 		return policy.IndexRebuild
-	case strings.Contains(path, "/shares"), strings.HasSuffix(path, "/activity"):
+	case strings.HasSuffix(path, "/activity"), strings.HasSuffix(path, "/permissions"):
 		return policy.MemberManage
 	case strings.HasSuffix(path, "/pin"), path == "/knowledge-bases", strings.HasSuffix(path, "/move-targets"):
-		return policy.SpaceView
+		return policy.KBView
 	case path == "/knowledge-bases/:id":
 		if method == http.MethodGet {
-			return policy.SpaceView
+			return policy.KBView
 		}
-		return policy.SpaceKeyManage
+		return policy.KBKeyManage
 	case strings.HasSuffix(path, "/search"), strings.HasSuffix(path, "-search"), strings.Contains(path, "/mcp/"):
 		return policy.SearchExecute
 	case strings.HasSuffix(path, "/reparse"), strings.HasSuffix(path, "/batch-reparse"):
@@ -66,8 +66,9 @@ func routeAction(path, method string) policy.Action {
 type permissionResponse struct {
 	Success bool `json:"success"`
 	Data    struct {
-		Settings   access.Settings    `json:"settings"`
-		Candidates []access.Candidate `json:"candidates"`
+		Settings      access.Settings    `json:"settings"`
+		AllowAllUsers bool               `json:"allow_all_users"`
+		Candidates    []access.Candidate `json:"candidates"`
 	} `json:"data"`
 }
 
@@ -120,8 +121,33 @@ func permissionSettings(store access.PermissionStore) gin.HandlerFunc {
 		default:
 			response := permissionResponse{Success: true}
 			response.Data.Settings = s
+			response.Data.AllowAllUsers = store.AllUsersEnabled(c.Request.Context())
 			response.Data.Candidates = choices
 			c.JSON(200, response)
+		}
+	}
+}
+
+// @Summary 所有者按用户名查找可添加的成员
+// @Tags 知识库
+// @Produce json
+// @Param id path string true "知识库 ID"
+// @Param q query string true "用户名片段"
+// @Success 200 {object} object{data=[]access.Candidate}
+// @Router /knowledge-bases/{id}/permissions/users [get]
+func permissionUsers(store access.PermissionStore) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		rows, err := store.SearchMembers(c.Request.Context(), c.Param("id"), c.Query("q"))
+		var invalid *access.InvalidSettings
+		switch {
+		case errors.Is(err, access.ErrNotFound), errors.Is(err, access.ErrForbidden):
+			c.AbortWithStatus(404)
+		case errors.As(err, &invalid):
+			c.AbortWithStatus(400)
+		case err != nil:
+			c.AbortWithStatus(503)
+		default:
+			c.JSON(200, gin.H{"success": true, "data": rows})
 		}
 	}
 }

@@ -30,14 +30,12 @@ func (s *knowledgeBaseService) GetQueryEmbedding(ctx context.Context, kbID strin
 		return nil, err
 	}
 
-	currentTenantID := types.MustTenantIDFromContext(ctx)
+	if err := requireKBRead(ctx, kb); err != nil {
+		return nil, err
+	}
 	var embeddingModel embedding.Embedder
 
-	if kb.TenantID != currentTenantID {
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
+	embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
 		logger.Errorf(ctx, "GetQueryEmbedding: failed to get embedding model %s: %v", kb.EmbeddingModelID, err)
 		return nil, err
@@ -69,12 +67,11 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 	if err != nil {
 		return nil, err
 	}
-	var embeddingModel embedding.Embedder
-	if kb.TenantID != types.MustTenantIDFromContext(ctx) {
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+	if err := requireKBRead(ctx, kb); err != nil {
+		return nil, err
 	}
+	var embeddingModel embedding.Embedder
+	embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
 		logger.Errorf(ctx, "GetQueryImageEmbedding: failed to get embedding model %s: %v", kb.EmbeddingModelID, err)
 		return nil, err
@@ -132,35 +129,28 @@ func validateQueryEmbeddingDimension(model embedding.Embedder, actual int) error
 	})
 }
 
-// ResolveEmbeddingModelKeys resolves embedding model IDs to their actual model
-// identity key (name + endpoint + configured vector dimension). KBs using the
-// same underlying model and vector space across different tenants will share
-// the same key, enabling optimal grouping without reusing a query embedding
-// across incompatible index dimensions.
 func (s *knowledgeBaseService) ResolveEmbeddingModelKeys(ctx context.Context, kbs []*types.KnowledgeBase) map[string]string {
 	type modelRef struct {
-		ModelID  string
-		TenantID uint64
+		ModelID string
 	}
 
 	// Deduplicate model references
 	uniqueRefs := make(map[modelRef]struct{})
 	kbRefs := make(map[string]modelRef, len(kbs))
 	for _, kb := range kbs {
-		ref := modelRef{ModelID: kb.EmbeddingModelID, TenantID: kb.TenantID}
+		ref := modelRef{ModelID: kb.EmbeddingModelID}
 		uniqueRefs[ref] = struct{}{}
 		kbRefs[kb.ID] = ref
 	}
 
-	// Resolve each unique (modelID, tenantID) to a model identity key. The
-	// configured dimension is part of the key because providers such as OpenAI
-	// support multiple output widths for one model name and endpoint.
 	resolvedKeys := make(map[modelRef]string, len(uniqueRefs))
 	for ref := range uniqueRefs {
-		tenantCtx := types.WithExecutionTenant(ctx, ref.TenantID)
-		model, err := s.modelService.GetModelByID(tenantCtx, ref.ModelID)
+		if ref.ModelID == "" {
+			continue
+		}
+		model, err := s.modelService.GetModelByID(ctx, ref.ModelID)
 		if err != nil || model == nil {
-			logger.Warnf(ctx, "ResolveEmbeddingModelKeys: cannot resolve model %s for tenant %d: %v", ref.ModelID, ref.TenantID, err)
+			logger.Warnf(ctx, "ResolveEmbeddingModelKeys: cannot resolve model %s: %v", ref.ModelID, err)
 			resolvedKeys[ref] = ref.ModelID
 			continue
 		}
@@ -221,14 +211,6 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	logger.Infof(ctx, "Hybrid search parameters, knowledge base IDs: %v, query text: %s",
 		searchKBIDs, secutils.SanitizeForLog(params.QueryText))
 
-	tenantInfo, _ := types.TenantInfoFromContext(ctx)
-
-	// Batch-load every KB in scope. Required for store grouping,
-	// embedding-model consistency validation, and FAQ type detection.
-	// GetKnowledgeBaseByIDs is intentionally tenant-agnostic at the
-	// repository layer so that Organization-shared KBs (owned by a
-	// different tenant) can be loaded here; authorization for each
-	// returned row is enforced explicitly below.
 	kbs, err := s.repo.GetKnowledgeBaseByIDs(ctx, searchKBIDs)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -240,12 +222,6 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 		return nil, apperrors.NewNotFoundError("knowledge base not found")
 	}
 
-	// Authorize every KB for the original caller, using exact upstream
-	// grants or organization permissions. Execution in a shared tenant
-	// does not grant access to its other KBs. Without this guard, a
-	// caller could pass arbitrary KB UUIDs in params.KnowledgeBaseIDs
-	// and reach foreign tenants' bound vector stores via the per-group
-	// engine resolution downstream.
 	if err := s.authorizeKBAccess(ctx, kbs); err != nil {
 		return nil, err
 	}
@@ -300,8 +276,6 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 		params.QueryEmbedding = emb
 	}
 
-	// Group KBs by (storeID, owner tenant), resolve the bound engine for
-	// each group, and build the per-group base RetrieveParams once.
 	groups, err := s.resolveStoreGroups(ctx, kb, kbs, params, matchCount)
 	if err != nil {
 		return nil, err
@@ -362,10 +336,7 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	logger.Infof(ctx, "Result count before fusion: vector=%d, keyword=%d",
 		len(vectorResults), len(keywordResults))
 
-	var retrievalCfg *types.RetrievalConfig
-	if tenantInfo != nil {
-		retrievalCfg = tenantInfo.RetrievalConfig
-	}
+	retrievalCfg := readSetting[types.RetrievalConfig](ctx, s.settings, RetrievalConfigKey)
 	deduplicatedChunks := fuseOrDeduplicate(ctx, vectorLists, keywordLists, retrievalCfg)
 
 	kb.EnsureDefaults()
@@ -477,7 +448,7 @@ func (s *knowledgeBaseService) buildRetrievalParams(
 	params types.SearchParams,
 	matchCount int,
 ) ([]types.RetrieveParams, error) {
-	currentTenantID := types.MustTenantIDFromContext(ctx)
+
 	var retrieveParams []types.RetrieveParams
 
 	// Partition the group's KBs by index routing. A KB that does not have
@@ -529,7 +500,7 @@ func (s *knowledgeBaseService) buildRetrievalParams(
 		(len(faqVectorKBIDs) > 0 || len(docVectorKBIDs) > 0) {
 		logger.Info(ctx, "Vector retrieval supported, preparing vector retrieval parameters")
 
-		queryEmbedding, err := s.resolveQueryEmbedding(ctx, embeddingKB, params, currentTenantID)
+		queryEmbedding, err := s.resolveQueryEmbedding(ctx, embeddingKB, params)
 		if err != nil {
 			return nil, err
 		}
@@ -601,17 +572,11 @@ func generatedQuestionKBIDs(searched, disabled []string) []string {
 	return matched
 }
 
-// resolveQueryEmbedding returns the query embedding for a store group. It
-// reuses params.QueryEmbedding when the caller pre-computed it (the common
-// path — HybridSearch embeds once before fan-out), otherwise it embeds the
-// query text using the embedding model of the supplied KB. For cross-tenant
-// shared KBs the source tenant's embedding model is used so the produced
-// vector is compatible with the index it will be searched against.
 func (s *knowledgeBaseService) resolveQueryEmbedding(
 	ctx context.Context,
 	kb *types.KnowledgeBase,
 	params types.SearchParams,
-	currentTenantID uint64,
+
 ) ([]float32, error) {
 	if len(params.QueryEmbedding) > 0 {
 		logger.Infof(ctx, "Using pre-computed query embedding, vector length: %d", len(params.QueryEmbedding))
@@ -622,12 +587,7 @@ func (s *knowledgeBaseService) resolveQueryEmbedding(
 
 	var embeddingModel embedding.Embedder
 	var err error
-	if kb.TenantID != currentTenantID {
-		logger.Infof(ctx, "Cross-tenant knowledge base detected, using source tenant's embedding model. KB tenant: %d, current tenant: %d", kb.TenantID, currentTenantID)
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
+	embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get embedding model, model ID: %s, error: %v", kb.EmbeddingModelID, err)
 		return nil, err

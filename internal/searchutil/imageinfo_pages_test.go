@@ -37,7 +37,7 @@ func TestEnrichSearchResultsGivesScannedPagesTheirOCRText(t *testing.T) {
 		{ID: "text", SourceLocators: boxed},
 	}
 
-	EnrichSearchResultsImageInfo(context.Background(), repo, 1, results)
+	EnrichSearchResultsImageInfo(context.Background(), repo, results)
 
 	got := results[0].SourceLocators
 	if got[0].Quote != "一、作业人员必须持证上岗。" || got[1].Quote != "五、吊篮每班作业前应进行空载试运行。" {

@@ -3,13 +3,13 @@ package handler
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/handler/dto"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
-	"github.com/gin-gonic/gin"
 )
 
 // DataSourceCredentialsHandler handles credentials for data source
@@ -32,23 +32,16 @@ func NewDataSourceCredentialsHandler(
 	return &DataSourceCredentialsHandler{service: service, kbService: kbService}
 }
 
-// ownDataSource is the same tenant-isolation check used in datasource.go,
-// duplicated here to avoid coupling the two handlers via internal helpers.
 func (h *DataSourceCredentialsHandler) ownDataSource(c *gin.Context) (*types.DataSource, bool) {
 	ctx := c.Request.Context()
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
-		return nil, false
-	}
+
 	id := c.Param("id")
 	ds, err := h.service.GetDataSource(ctx, id)
 	if err != nil || ds == nil {
 		c.Error(errors.NewNotFoundError("data source not found"))
 		return nil, false
 	}
-	kb, err := h.kbService.GetKnowledgeBaseByID(ctx, ds.KnowledgeBaseID)
-	if err != nil || kb == nil || kb.TenantID != tenantID {
+	if _, status, _ := (&DataSourceHandler{kbService: h.kbService}).getOwnedKnowledgeBase(ctx, ds.KnowledgeBaseID); status != http.StatusOK {
 		c.Error(errors.NewNotFoundError("data source not found"))
 		return nil, false
 	}

@@ -42,8 +42,6 @@ func ParserEngineConfigForResponse(cfg *ParserEngineConfig, maskSecrets bool) *P
 	return &out
 }
 
-// MergeWebSearchConfigForUpdate applies preserve semantics to secret fields on
-// tenant KV PUT.
 func MergeWebSearchConfigForUpdate(incoming, existing *WebSearchConfig) *WebSearchConfig {
 	out := *EffectiveWebSearchConfig(incoming)
 	var prev WebSearchConfig
@@ -55,8 +53,6 @@ func MergeWebSearchConfigForUpdate(incoming, existing *WebSearchConfig) *WebSear
 	return &out
 }
 
-// MergeParserEngineConfigForUpdate applies preserve semantics to secret fields
-// on tenant KV PUT.
 func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *ParserEngineConfig {
 	if incoming == nil {
 		return nil
@@ -69,8 +65,6 @@ func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *P
 	out.MinerUAPIKey = PreserveIfRedacted(out.MinerUAPIKey, prev.MinerUAPIKey)
 	out.MinerUServerAPIKey = PreserveIfRedacted(out.MinerUServerAPIKey, prev.MinerUServerAPIKey)
 	out.PaddleOCRVLCloudToken = PreserveIfRedacted(out.PaddleOCRVLCloudToken, prev.PaddleOCRVLCloudToken)
-	// Chat attachment parser rules are configured per agent; preserve any legacy
-	// tenant-level rules when the settings UI omits this field on engine updates.
 	if incoming.ChatParserEngineRules == nil && existing != nil {
 		out.ChatParserEngineRules = existing.ChatParserEngineRules
 	}
@@ -81,7 +75,7 @@ func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *P
 // response. When maskSecrets is true every secret-bearing field is replaced
 // with RedactedSecretPlaceholder. Unset secrets stay empty so the UI can tell
 // "configured" apart from "not configured".
-func SandboxConfigForResponse(cfg *TenantSandboxConfig, maskSecrets bool) *TenantSandboxConfig {
+func SandboxConfigForResponse(cfg *SandboxConfig, maskSecrets bool) *SandboxConfig {
 	if cfg == nil {
 		return nil
 	}
@@ -132,7 +126,7 @@ func SandboxConfigForResponse(cfg *TenantSandboxConfig, maskSecrets bool) *Tenan
 // against the currently stored config, so a client that never received the
 // real secret can submit the rest of the form without wiping it. Pointers
 // the editor does not own (SkillImage, VolumeMount) are kept from existing.
-func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *TenantSandboxConfig {
+func MergeSandboxConfigForUpdate(incoming, existing *SandboxConfig) *SandboxConfig {
 	if incoming == nil {
 		return nil
 	}

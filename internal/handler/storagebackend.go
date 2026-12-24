@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/storageallowlist"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
 // storageTestErrorMessage returns a safe user-facing message for a storage
@@ -39,11 +39,37 @@ type storageBackendRequest struct {
 	Status   string                     `json:"status,omitempty"`
 }
 
-func storageTenantID(c *gin.Context) uint64 { return c.GetUint64(types.TenantIDContextKey.String()) }
+// Options godoc
+// @Summary List active storage choices for knowledge bases
+// @Description Only ID, name, provider and status are included. The default ID is returned separately.
+// @Tags StorageBackend
+// @Produce json
+// @Success 200 {object} handler.ListResponse
+// @Security Bearer
+// @Router /storage-backends/options [get]
+func (h *StorageBackendHandler) Options(c *gin.Context) {
+	backends, err := h.repo.List(c.Request.Context())
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	options := make([]gin.H, 0, len(backends))
+	var defaultID *string
+	for _, b := range backends {
+		if b.Status != types.StorageBackendStatusActive {
+			continue
+		}
+		options = append(options, gin.H{"id": b.ID, "name": b.Name, "provider": b.Provider, "status": b.Status})
+		if b.IsDefault {
+			defaultID = &b.ID
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": options, "default_storage_backend_id": defaultID})
+}
 
 // List godoc
 // @Summary      List storage backends
-// @Description  List all storage backend instances for the current workspace, with credentials masked. The workspace default backend id is returned alongside the list.
+// @Description  List all storage backend instances, with credentials masked. The system default backend id is returned alongside the list.
 // @Tags         StorageBackend
 // @Produce      json
 // @Success      200  {object}  handler.ListResponse   "List of storage backends and default_storage_backend_id"
@@ -52,8 +78,8 @@ func storageTenantID(c *gin.Context) uint64 { return c.GetUint64(types.TenantIDC
 // @Security     ApiKeyAuth
 // @Router       /storage-backends [get]
 func (h *StorageBackendHandler) List(c *gin.Context) {
-	tenantID := storageTenantID(c)
-	backends, err := h.repo.List(c.Request.Context(), tenantID)
+
+	backends, err := h.repo.List(c.Request.Context())
 	if err != nil {
 		c.Error(err)
 		return
@@ -62,17 +88,19 @@ func (h *StorageBackendHandler) List(c *gin.Context) {
 	for _, backend := range backends {
 		result = append(result, types.NewStorageBackendResponse(backend))
 	}
-	tenant, _ := types.TenantInfoFromContext(c.Request.Context())
 	var defaultID *string
-	if tenant != nil {
-		defaultID = tenant.DefaultStorageBackendID
+	for _, b := range backends {
+		if b.IsDefault {
+			defaultID = &b.ID
+			break
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result, "default_storage_backend_id": defaultID})
 }
 
 // Get godoc
 // @Summary      Get storage backend
-// @Description  Retrieve a single storage backend by ID for the current workspace. Credentials are masked.
+// @Description  Retrieve a single storage backend by ID. Credentials are masked.
 // @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
@@ -83,7 +111,7 @@ func (h *StorageBackendHandler) List(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /storage-backends/{id} [get]
 func (h *StorageBackendHandler) Get(c *gin.Context) {
-	backend, err := h.repo.GetByID(c.Request.Context(), storageTenantID(c), c.Param("id"))
+	backend, err := h.repo.GetByID(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		c.Error(err)
 		return
@@ -97,7 +125,7 @@ func (h *StorageBackendHandler) Get(c *gin.Context) {
 
 // Create godoc
 // @Summary      Create storage backend
-// @Description  Register a new object/file storage instance for the current workspace. The configuration is validated and a connectivity test is run before the backend is persisted.
+// @Description  Register a new object/file storage instance. The configuration is validated and a connectivity test is run before the backend is persisted.
 // @Tags         StorageBackend
 // @Accept       json
 // @Produce      json
@@ -115,7 +143,7 @@ func (h *StorageBackendHandler) Create(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError(err.Error()))
 		return
 	}
-	backend := &types.StorageBackend{TenantID: storageTenantID(c), Name: req.Name, Provider: req.Provider, Config: req.Config, Status: req.Status}
+	backend := &types.StorageBackend{Name: req.Name, Provider: req.Provider, Config: req.Config, Status: req.Status}
 	if err := h.service.Create(c.Request.Context(), backend); err != nil {
 		c.Error(err)
 		return
@@ -144,12 +172,12 @@ func (h *StorageBackendHandler) Update(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError(err.Error()))
 		return
 	}
-	backend := &types.StorageBackend{ID: c.Param("id"), TenantID: storageTenantID(c), Name: req.Name, Provider: req.Provider, Config: req.Config, Status: req.Status}
+	backend := &types.StorageBackend{ID: c.Param("id"), Name: req.Name, Provider: req.Provider, Config: req.Config, Status: req.Status}
 	if err := h.service.Update(c.Request.Context(), backend); err != nil {
 		c.Error(err)
 		return
 	}
-	updated, err := h.repo.GetByID(c.Request.Context(), backend.TenantID, backend.ID)
+	updated, err := h.repo.GetByID(c.Request.Context(), backend.ID)
 	if err != nil {
 		c.Error(err)
 		return
@@ -159,7 +187,7 @@ func (h *StorageBackendHandler) Update(c *gin.Context) {
 
 // Delete godoc
 // @Summary      Delete storage backend
-// @Description  Soft-delete a storage backend. A backend that is the workspace default, still bound to knowledge bases, environment-sourced, or a legacy alias cannot be deleted.
+// @Description  Soft-delete a storage backend. A backend that is the system default, still bound to knowledge bases, environment-sourced, or a legacy alias cannot be deleted.
 // @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
@@ -171,7 +199,7 @@ func (h *StorageBackendHandler) Update(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /storage-backends/{id} [delete]
 func (h *StorageBackendHandler) Delete(c *gin.Context) {
-	if err := h.service.Delete(c.Request.Context(), storageTenantID(c), c.Param("id")); err != nil {
+	if err := h.service.Delete(c.Request.Context(), c.Param("id")); err != nil {
 		c.Error(err)
 		return
 	}
@@ -180,7 +208,7 @@ func (h *StorageBackendHandler) Delete(c *gin.Context) {
 
 // SetDefault godoc
 // @Summary      Set default storage backend
-// @Description  Mark a storage backend as the workspace default. Only an active backend can become the default. New knowledge bases without an explicit binding use the default.
+// @Description  Mark a storage backend as the system default. Only an active backend can become the default. New knowledge bases without an explicit binding use the default.
 // @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
@@ -192,7 +220,7 @@ func (h *StorageBackendHandler) Delete(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /storage-backends/{id}/default [put]
 func (h *StorageBackendHandler) SetDefault(c *gin.Context) {
-	if err := h.service.SetDefault(c.Request.Context(), storageTenantID(c), c.Param("id")); err != nil {
+	if err := h.service.SetDefault(c.Request.Context(), c.Param("id")); err != nil {
 		c.Error(err)
 		return
 	}
@@ -218,7 +246,7 @@ func (h *StorageBackendHandler) TestRaw(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError(err.Error()))
 		return
 	}
-	backend := &types.StorageBackend{TenantID: storageTenantID(c), Name: req.Name, Provider: req.Provider, Config: req.Config}
+	backend := &types.StorageBackend{Name: req.Name, Provider: req.Provider, Config: req.Config}
 	if err := backend.Validate(); err != nil {
 		c.Error(err)
 		return
@@ -230,9 +258,15 @@ func (h *StorageBackendHandler) TestRaw(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
+type storageConnectionDraft struct {
+	Config *types.StorageBackendConfig `json:"config"`
+}
+
 // TestByID godoc
-// @Summary      Test storage backend by ID
-// @Description  Test connectivity of an existing saved storage backend using its stored credentials. Returns success=false with a sanitized error message on failure (the HTTP status stays 200).
+// @Summary Test saved storage or an unsaved credential change
+// @Description Draft credentials are merged in memory. The storage destination cannot change.
+// @Accept json
+// @Param request body storageConnectionDraft false "Optional draft configuration"
 // @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
@@ -243,7 +277,7 @@ func (h *StorageBackendHandler) TestRaw(c *gin.Context) {
 // @Security     ApiKeyAuth
 // @Router       /storage-backends/{id}/test [post]
 func (h *StorageBackendHandler) TestByID(c *gin.Context) {
-	backend, err := h.repo.GetByID(c.Request.Context(), storageTenantID(c), c.Param("id"))
+	backend, err := h.repo.GetByID(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		c.Error(err)
 		return
@@ -251,6 +285,22 @@ func (h *StorageBackendHandler) TestByID(c *gin.Context) {
 	if backend == nil {
 		c.Error(apperrors.NewNotFoundError("storage backend not found"))
 		return
+	}
+	if c.Request.ContentLength != 0 {
+		var draft storageConnectionDraft
+		if err := c.ShouldBindJSON(&draft); err != nil {
+			c.Error(apperrors.NewBadRequestError("invalid storage configuration"))
+			return
+		}
+		if config := draft.Config; config != nil {
+			if backend.Source == types.StorageBackendSourceEnv || config.LocationKey(backend.Provider) != backend.Config.LocationKey(backend.Provider) {
+				c.Error(apperrors.NewBadRequestError("storage destination cannot be changed"))
+				return
+			}
+			copy := *backend
+			copy.Config = config.MergeSecrets(backend.Config)
+			backend = &copy
+		}
 	}
 	if err := h.service.Test(c.Request.Context(), backend); err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "error": storageTestErrorMessage(err)})

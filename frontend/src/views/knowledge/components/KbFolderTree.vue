@@ -14,7 +14,7 @@
             :aria-label="t('knowledgeBase.folderTree.collapse')"
             @click="emit('update:collapsed', true)"
           >
-            <t-icon name="chevron-left-double" size="15px" />
+            <AppIcon name="chevron-left-double" size="15px" />
           </button>
         </t-tooltip>
       </template>
@@ -25,7 +25,7 @@
           :aria-label="t('knowledgeBase.folderTree.expand')"
           @click="emit('update:collapsed', false)"
         >
-          <t-icon name="chevron-right-double" size="15px" />
+          <AppIcon name="chevron-right-double" size="15px" />
         </button>
       </t-tooltip>
     </div>
@@ -68,11 +68,11 @@
               : 'knowledgeBase.folderTree.expandFolder')"
             @click.stop="toggle(row.path)"
           >
-            <t-icon :name="isExpanded(row.path) ? 'chevron-down' : 'chevron-right'" />
+            <AppIcon :name="isExpanded(row.path) ? 'chevron-down' : 'chevron-right'" />
           </span>
           <span v-else class="kb-folder-row__toggle-placeholder" aria-hidden="true" />
 
-          <t-icon
+          <AppIcon
             :name="row.kind === 'root' || (row.hasChildren && isExpanded(row.path)) ? 'folder-open' : 'folder'"
             class="kb-folder-row__icon"
           />
@@ -113,12 +113,12 @@
                   :aria-label="t('knowledgeBase.columnActions')"
                   @click.stop
                 >
-                  <t-icon name="more" />
+                  <AppIcon name="more" />
                 </button>
                 <template #content>
                   <div class="popup-menu kb-folder-row__menu" @click.stop>
                     <div class="popup-menu-item" @click="onFolderMenuRename(row)">
-                      <t-icon name="edit" class="menu-icon" />
+                      <AppIcon name="edit" class="menu-icon" />
                       <span>{{ t('knowledgeBase.folderTree.rename') }}</span>
                     </div>
                   </div>

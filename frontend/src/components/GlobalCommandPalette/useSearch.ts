@@ -1,29 +1,10 @@
-import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
-import { knowledgeSemanticSearch } from '@/api/knowledge-base'
-import type { MessageSearchGroupItem } from '@/api/chat-history'
-import { useOrganizationStore } from '@/stores/organization'
-import { useChatResourcesStore } from '@/stores/chatResources'
-import { useMenuStore } from '@/stores/menu'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { knowledgeSemanticSearch, listKnowledgeBases } from '@/api/knowledge-base'
 
 export interface CmdkKb {
   id: string
   name: string
-  type?: string
-}
-
-export interface CmdkAgent {
-  id: string
-  name: string
-  description?: string
-  avatar?: string
-  isBuiltin: boolean
-  source: 'own' | 'shared'
-  orgName?: string
-}
-
-export interface CmdkSessionItem {
-  id: string
-  title: string
+  search_group?: number
 }
 
 export interface CmdkChunk {
@@ -47,247 +28,131 @@ export interface CmdkFileGroup {
   chunks: CmdkChunk[]
 }
 
-export interface CmdkMsgGroup {
-  sessionId: string
-  sessionTitle: string
-  items: MessageSearchGroupItem[]
+export const SEARCH_LIMIT = 32
+
+export function selectionIssue(rows: CmdkKb[], ids: string[]) {
+  const selected = new Set(ids)
+  if (!selected.size) return 'choose'
+  if (selected.size > SEARCH_LIMIT) return 'limit'
+  const matches = rows.filter(k => selected.has(k.id))
+  if (matches.length !== selected.size) return 'changed'
+  const groups = new Set(matches.map(k => k.search_group).filter(Boolean))
+  return groups.size > 1 ? 'incompatible' : ''
 }
 
-// A request sequence discards stale results after a query or scope change.
 export function useCmdkSearch(options: {
-  /** When set, scopes knowledge search to these KBs. Re-evaluated on each search. */
   lockedKbIds?: () => string[]
-  /** Whether the palette may search; closing it invalidates pending work. */
   enabled?: () => boolean
-  /** How many knowledge chunks to keep after grouping; default no-cap. */
-  chunkLimit?: number
-  /** Debounce delay in ms. */
+  identity?: () => string | undefined
   debounceMs?: number
-  /** 当前部署是否提供智能体路由；不提供时不发起预加载请求。 */
-  agentsEnabled?: () => boolean
 }) {
-  const debounceMs = options.debounceMs ?? 350
-  let disposed = false
-  const isEnabled = () => options.enabled?.() !== false
+  const enabled = () => options.enabled?.() !== false
+  const lockedIds = () => [...new Set(options.lockedKbIds?.() || [])].sort()
   const query = ref('')
   const loading = ref(false)
   const hasSearched = ref(false)
-  const searchFailures = ref<Array<'knowledge' | 'messages'>>([])
-
-  // All KBs the current user can see (own + shared). Loaded lazily & cached.
-  const knowledgeBases = ref<CmdkKb[]>([])
-  const kbsLoaded = ref(false)
-  let kbsLoadingPromise: Promise<boolean> | null = null
-
+  const searchFailures = ref<'knowledge'[]>([])
   const fileGroups = ref<CmdkFileGroup[]>([])
-  const messageGroups = ref<CmdkMsgGroup[]>([])
   const totalChunks = ref(0)
-  const totalMessages = ref(0)
-
-  // Agents the current user can access (own + builtin + shared via orgs).
-  const agents = ref<CmdkAgent[]>([])
-  const agentsLoaded = ref(false)
-  let agentsLoadingPromise: Promise<void> | null = null
-
-  const orgStore = useOrganizationStore()
-  const menuStore = useMenuStore()
-
-  const ensureKbs = async (): Promise<boolean> => {
-    if (disposed) return false
-    if (kbsLoaded.value) return true
-    if (kbsLoadingPromise) return kbsLoadingPromise
-    kbsLoadingPromise = (async () => {
-      try {
-        const chatResources = useChatResourcesStore()
-        await chatResources.ensureKnowledgeBases()
-        if (disposed) return false
-        const own: CmdkKb[] = chatResources.rawKnowledgeBases.map((kb: any) => ({
-          id: String(kb.id),
-          name: kb.name || '',
-          type: kb.type,
-        }))
-        const ownIds = new Set(own.map(k => k.id))
-        const sharedList: CmdkKb[] = (orgStore.sharedKnowledgeBases || [])
-          .filter((s: any) => s?.knowledge_base != null)
-          .map((s: any) => ({
-            id: String(s.knowledge_base.id),
-            name: s.knowledge_base.name || '',
-            type: s.knowledge_base.type,
-          }))
-          .filter((k: CmdkKb) => !ownIds.has(k.id))
-        knowledgeBases.value = [...own, ...sharedList]
-        kbsLoaded.value = true
-        return true
-      } catch (e) {
-        if (!disposed) console.error('[cmdk] failed to load knowledge bases', e)
-        return false
-      } finally {
-        kbsLoadingPromise = null
-      }
-    })()
-    return kbsLoadingPromise
-  }
-
-  // Derived: KB name lookup
-  const getKbName = (kbId: string): string => {
-    if (!kbId) return ''
-    const kb = knowledgeBases.value.find(k => k.id === kbId)
-    return kb?.name || ''
-  }
-
-  // KB name hits (client-side, works even before a remote search returns).
-  const kbMatches = computed<CmdkKb[]>(() => {
+  const knowledgeBases = ref<CmdkKb[]>([])
+  const selectedIds = ref<string[]>([])
+  const scopeLoading = ref(false)
+  const scopeIssue = ref('')
+  const scoped = computed(() => {
+    const ids = new Set(selectedIds.value)
+    return knowledgeBases.value.filter(k => ids.has(k.id))
+  })
+  const kbMatches = computed(() => {
     const q = query.value.trim().toLowerCase()
-    if (!q) return []
-    return knowledgeBases.value
-      .filter(k => k.name.toLowerCase().includes(q))
-      .slice(0, 4)
+    return q ? scoped.value.filter(k => k.name.toLowerCase().includes(q)).slice(0, 4) : []
   })
+  const getKbName = (id: string) => scoped.value.find(k => k.id === id)?.name || ''
 
-  // Agents (own + shared). Lazily loaded & cached; no backend search endpoint
-  // exists so we always filter client-side.
-  const ensureAgents = async (): Promise<void> => {
-    if (disposed || options.agentsEnabled?.() === false) return
-    if (agentsLoaded.value) return
-    if (agentsLoadingPromise) return agentsLoadingPromise
-    agentsLoadingPromise = (async () => {
-      try {
-        const chatResources = useChatResourcesStore()
-        await chatResources.ensureAgents()
-        if (disposed) return
-        const own: CmdkAgent[] = chatResources.agents.map((a: any) => ({
-          id: String(a.id),
-          name: a.name || '',
-          description: a.description,
-          avatar: a.avatar,
-          isBuiltin: !!a.is_builtin,
-          source: 'own',
-        }))
-        const ownIds = new Set(own.map(a => a.id))
-        const sharedList: CmdkAgent[] = (orgStore.sharedAgents || [])
-          .filter((s: any) => s?.agent != null)
-          .map((s: any) => ({
-            id: String(s.agent.id),
-            name: s.agent.name || '',
-            description: s.agent.description,
-            avatar: s.agent.avatar,
-            isBuiltin: !!s.agent.is_builtin,
-            source: 'shared' as const,
-            orgName: s.org_name,
-          }))
-          .filter((a: CmdkAgent) => !ownIds.has(a.id))
-        agents.value = [...own, ...sharedList]
-        agentsLoaded.value = true
-      } catch (e) {
-        if (!disposed) console.error('[cmdk] failed to load agents', e)
-      } finally {
-        agentsLoadingPromise = null
-      }
-    })()
-    return agentsLoadingPromise
-  }
+  let mustConfirm = false
+  let disposed = false
+  let discovery: AbortController | undefined
+  let request: AbortController | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
 
-  const agentMatches = computed<CmdkAgent[]>(() => {
-    if (options.agentsEnabled?.() === false) return []
-    const q = query.value.trim().toLowerCase()
-    if (!q) return []
-    return agents.value
-      .filter(a => {
-        const name = (a.name || '').toLowerCase()
-        const desc = (a.description || '').toLowerCase()
-        return name.includes(q) || desc.includes(q)
-      })
-      .slice(0, 5)
-  })
-
-  // Sessions: no dedicated list API; we re-use whatever menuStore already has
-  // cached (the sidebar already paginates them). Good enough for "jump to a
-  // session I've seen recently" — not a substitute for message-content search.
-  const sessionList = computed<CmdkSessionItem[]>(() => {
-    const chatMenu = (menuStore.menuArr as any[]).find((m: any) => m.path === 'creatChat')
-    const children = (chatMenu?.children as any[]) || []
-    return children.map((c: any) => ({
-      id: String(c.id || ''),
-      title: c.title || '',
-    }))
-  })
-
-  const sessionMatches = computed<CmdkSessionItem[]>(() => {
-    const q = query.value.trim().toLowerCase()
-    if (!q) return []
-    // If a session already appears in the message-content group, suppress it
-    // here — showing the same session title twice (once with a message hit,
-    // once by title match) is noise. The message-group entry is strictly
-    // more informative (it shows which message matched), so it wins.
-    const coveredBySession = new Set(messageGroups.value.map(g => g.sessionId))
-    return sessionList.value
-      .filter(s => s.title && s.title.toLowerCase().includes(q))
-      .filter(s => !coveredBySession.has(s.id))
-      .slice(0, 5)
-  })
-
-  // Monotonic id to drop stale responses.
-  let requestSeq = 0
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null
-
-  const clearResults = () => {
+  const invalidate = () => {
+    request?.abort()
+    clearTimeout(timer)
+    loading.value = false
     searchFailures.value = []
     fileGroups.value = []
-    messageGroups.value = []
     totalChunks.value = 0
-    totalMessages.value = 0
     hasSearched.value = false
   }
 
-  // Invalidate synchronously: Vue's default batching can hide A -> B -> A changes.
-  const invalidateSearch = () => {
-    requestSeq++
-    if (debounceTimer !== null) clearTimeout(debounceTimer)
-    debounceTimer = null
-    loading.value = false
-    clearResults()
-    return requestSeq
+  const setSelection = (ids: string[]) => {
+    const unique = [...new Set(ids)]
+    const locked = lockedIds()
+    if (locked.length && locked.join() !== [...unique].sort().join()) return
+    if (selectionIssue(knowledgeBases.value, unique)) return
+    mustConfirm = false
+    scopeIssue.value = ''
+    selectedIds.value = unique
   }
 
-  const isCurrent = (seq: number) => !disposed && isEnabled() && seq === requestSeq
+  const reloadScope = async (reconfirm = mustConfirm) => {
+    mustConfirm = reconfirm
+    discovery?.abort()
+    selectedIds.value = []
+    knowledgeBases.value = []
+    scopeIssue.value = ''
+    scopeLoading.value = false
+    if (disposed || !enabled()) return
+    discovery = new AbortController()
+    const { signal } = discovery
+    scopeLoading.value = true
+    try {
+      const res = await listKnowledgeBases({ search_scope: true, signal })
+      if (signal.aborted) return
+      if (!res?.success || (res.data !== null && !Array.isArray(res.data))) throw new Error('Invalid scope')
+      const locked = lockedIds()
+      const rows: CmdkKb[] = res.data ?? []
+      knowledgeBases.value = locked.length ? rows.filter(k => locked.includes(k.id)) : rows
+      const ids = locked.length ? locked : rows.map(k => k.id)
+      if (locked.length && knowledgeBases.value.length !== locked.length) scopeIssue.value = 'unavailable'
+      else if (!ids.length) scopeIssue.value = 'empty'
+      else if (reconfirm) scopeIssue.value = 'changed'
+      else {
+        scopeIssue.value = selectionIssue(knowledgeBases.value, ids)
+        if (!scopeIssue.value) setSelection(ids)
+      }
+    } catch {
+      if (!signal.aborted) scopeIssue.value = 'failed'
+    } finally {
+      if (!signal.aborted) scopeLoading.value = false
+    }
+  }
 
-  const runSearch = async (q: string, seq: number) => {
-    if (!isCurrent(seq)) return
+  const runSearch = async () => {
+    const q = query.value.trim()
+    const ids = selectedIds.value.slice()
+    if (disposed || !enabled() || !q || loading.value || selectionIssue(knowledgeBases.value, ids)) return
+    clearTimeout(timer)
+    request = new AbortController()
+    const { signal } = request
     loading.value = true
     hasSearched.value = true
     searchFailures.value = []
-
-    // Determine knowledge_base_ids for chunk search. A non-empty lockedKbIds
-    // narrows the scope to the current selection.
-    const locked = (options.lockedKbIds?.() || []).slice()
-    const scoped = locked.length > 0
-    let knowledgeAvailable = true
-    let kbIds: string[]
-    if (scoped) {
-      kbIds = locked
-    } else {
-      knowledgeAvailable = await ensureKbs()
-      kbIds = knowledgeBases.value.map(k => k.id)
-    }
-    if (!isCurrent(seq)) return
-
-    let chunks: any[] = []
+    let chunks: any[]
     try {
-      if (!knowledgeAvailable) throw new Error('Knowledge base discovery failed')
-      if (kbIds.length) {
-        const res: any = await knowledgeSemanticSearch({ query: q, knowledge_base_ids: kbIds })
-        if (!res?.success || (res.data !== null && !Array.isArray(res.data))) {
-          throw new Error('Invalid knowledge search response')
-        }
-        chunks = res.data ?? []
+      const res = await knowledgeSemanticSearch({ query: q, knowledge_base_ids: ids }, signal)
+      if (signal.aborted) return
+      if (!res?.success || (res.data !== null && !Array.isArray(res.data))) throw new Error('Invalid response')
+      chunks = res.data ?? []
+    } catch (error: any) {
+      if (signal.aborted) return
+      loading.value = false
+      if ([400, 403, 404].includes(error?.status)) {
+        await reloadScope(true)
+      } else {
+        searchFailures.value = ['knowledge']
       }
-    } catch (error) {
-      if (!isCurrent(seq)) return
-      searchFailures.value.push('knowledge')
-      console.error('[cmdk] knowledge search failed', error)
+      return
     }
-    if (!isCurrent(seq)) return
-
     // Group chunks by knowledge_id.
     const fmap = new Map<string, CmdkFileGroup>()
     for (const item of chunks) {
@@ -310,7 +175,7 @@ export function useCmdkSearch(options: {
         kb_name: getKbName(item.knowledge_base_id),
         content: item.content || '',
         matched_content: item.matched_content,
-        match_type: item.match_type || 'vector',
+        match_type: item.match_type === 1 ? 'keyword' : item.match_type || 'vector',
         score: item.score || 0,
       })
     }
@@ -320,62 +185,27 @@ export function useCmdkSearch(options: {
     loading.value = false
   }
 
-  // Compare complete scope snapshots independent of order. The sync watcher
-  // still sees intermediate values from in-place multi-KB mutations; callers
-  // should replace the array atomically when reordering the same set of IDs.
-  const lockedSignature = () =>
-    (options.lockedKbIds?.() || []).slice().sort().join(',')
-
-  const retrySearch = () => {
-    const trimmed = query.value.trim()
-    if (disposed || !isEnabled() || !trimmed || loading.value) return
-    if (debounceTimer) clearTimeout(debounceTimer)
-    debounceTimer = null
-    void runSearch(trimmed, ++requestSeq)
-  }
-
-  watch([query, lockedSignature, isEnabled], ([val]) => {
-    const seq = invalidateSearch()
-    const trimmed = (val as string).trim()
-    if (!trimmed || !isCurrent(seq)) return
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null
-      void runSearch(trimmed, seq)
-    }, debounceMs)
+  watch([query, selectedIds], () => {
+    invalidate()
+    if (query.value.trim() && selectedIds.value.length && enabled()) {
+      timer = setTimeout(runSearch, options.debounceMs ?? 350)
+    }
   }, { flush: 'sync' })
+
+  watch([enabled, () => lockedIds().join(), () => options.identity?.()], (_, previous) => {
+    if (previous.length && previous[2] !== options.identity?.()) query.value = ''
+    void reloadScope(false)
+  }, { immediate: true, flush: 'sync' })
 
   onBeforeUnmount(() => {
     disposed = true
-    invalidateSearch()
-  })
-
-  onMounted(() => {
-    // Preload KB and agent lists so name matches show up instantly on first
-    // keystroke. Sessions come from the menuStore (already populated by the
-    // sidebar) so no extra fetch needed here.
-    ensureKbs()
-    if (options.agentsEnabled?.() !== false) {
-      ensureAgents()
-    }
+    discovery?.abort()
+    invalidate()
   })
 
   return {
-    query,
-    loading,
-    hasSearched,
-    searchFailures,
-    retrySearch,
-    knowledgeBases,
-    fileGroups,
-    messageGroups,
-    kbMatches,
-    agents,
-    agentMatches,
-    sessionMatches,
-    totalChunks,
-    totalMessages,
-    clearResults,
-    ensureKbs,
-    ensureAgents,
+    query, loading, hasSearched, searchFailures, retrySearch: runSearch,
+    knowledgeBases, selectedIds, setSelection, scopeIssue, scopeLoading, reloadScope,
+    fileGroups, kbMatches, totalChunks,
   }
 }

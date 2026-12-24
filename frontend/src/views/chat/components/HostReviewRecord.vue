@@ -1,6 +1,6 @@
 <template>
   <div class="host-review" :class="stateClass">
-    <t-icon class="host-review__icon" :name="icon" />
+    <AppIcon class="host-review__icon" :name="icon" />
     <div class="host-review__body">
       <div class="host-review__line">{{ $t(labelKey, { reason: resolveReason || '' }) }}</div>
       <code v-if="target" class="host-review__target">{{ target }}</code>

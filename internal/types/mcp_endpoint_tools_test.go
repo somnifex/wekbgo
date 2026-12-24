@@ -55,9 +55,6 @@ func TestMCPEndpointScopeMirrorsEndpoint(t *testing.T) {
 		Tools:            StringArray{MCPEndpointToolAsk, MCPEndpointToolDeleteDocument},
 	}
 	scope := MCPEndpointScope(ep)
-	if scope.FullAccess {
-		t.Fatal("endpoint scope must never be full access")
-	}
 	if !scope.AllowsKnowledgeBase("kb-1") || scope.AllowsKnowledgeBase("kb-3") {
 		t.Fatal("knowledge base allowlist not mirrored")
 	}
@@ -70,7 +67,7 @@ func TestMCPEndpointScopeMirrorsEndpoint(t *testing.T) {
 	if !ep.HasTool("ask") || ep.HasTool("search_knowledge") {
 		t.Fatal("HasTool mismatch")
 	}
-	if !(&MCPEndpoint{}).AllowsKnowledgeBase("anything") {
-		t.Fatal("unrestricted endpoint must allow any knowledge base")
+	if (&MCPEndpoint{}).AllowsKnowledgeBase("anything") {
+		t.Fatal("empty endpoint scope must deny access")
 	}
 }

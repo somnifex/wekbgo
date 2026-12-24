@@ -33,11 +33,7 @@ type TracingContext struct {
 	// is also what propagates a sop3 run's W3C trace_id into any asynq jobs
 	// WeKBGo enqueues while serving sop3's agent-chat call.
 	LangfuseTraceparent string `json:"lf_traceparent,omitempty"`
-	// LangfuseUserID preserves the userId / tenant label across the async
-	// boundary so that orphan async traces (when no upstream trace id is
-	// available) still show up in the Langfuse "Users" view under the
-	// right tenant.
-	LangfuseUserID string `json:"lf_user_id,omitempty"`
+	LangfuseUserID      string `json:"lf_user_id,omitempty"`
 	// LangfuseSessionID preserves the sessionId for the same reason.
 	LangfuseSessionID string `json:"lf_session_id,omitempty"`
 }

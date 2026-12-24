@@ -1,5 +1,6 @@
 export default {
   documentProgress: {
+    noScope: '暂无可查看进度的知识库',
     queueView: '队列任务',
     title: '资料与 Wiki 进度',
     description: '分别查看当前入库和 Wiki 处理情况，恢复后的原始失败记录继续保留。',
@@ -104,8 +105,9 @@ export default {
     graphDatabaseEngineDescription: '当前使用的图数据库引擎',
     unknown: '未知',
     globalSettings: {
+      storageUsage: "文件 {files} MiB，索引 {index} MiB",
       title: '系统设置',
-      description: '平台级运行时配置，保存后立即对所有空间生效。仅系统管理员可见可改。',
+      description: '平台级运行时配置，保存后立即对所有用户生效。仅系统管理员可见可改。',
       loading: '加载中...',
       empty: '暂无可配置的系统设置',
       saving: '保存中',
@@ -119,8 +121,9 @@ export default {
       modifiedAt: '上次修改：{value}',
       tagInputPlaceholder: '回车添加条目，例：example.com / *.foo.com / 10.0.0.0/8',
       audit: {
+        unknown: "其他（{value}）",
         tabLabel: '审计日志',
-        description: '记录平台级操作：系统设置变更、系统管理员授予/回收、配额批量同步等。按时间倒序展示。',
+        description: "系统设置、账号和权限变更记录",
         refresh: '刷新',
         retry: '重试',
         loading: '加载中...',
@@ -143,18 +146,24 @@ export default {
           details: '原始详情'
         },
         target: {
-          bulkQuota: '批量同步：默认存储配额',
-          bulkQuotaDiff: '应用到 {count} 个空间（{gb} GB）',
           promoteIdempotent: '目标已是系统管理员（幂等）',
           revokeNoop: '目标本就不是系统管理员（幂等）',
           requiredRole: '需要角色：{role}',
           valueNull: '(空)'
         },
         outcome: {
+          accepted: "已接收",
+          failed: "失败",
+          partial: "部分成功",
+          canceled: "已取消",
           success: '成功',
           denied: '拒绝'
         },
         action: {
+          'system.api_key_updated': '更新应用密钥',
+          'system.configuration_updated': '更新系统配置',
+          'account.close': "注销账号",
+          'rbac.access_denied': "拒绝访问",
           'system.setting_changed': '系统设置变更',
           'system.admin_promoted': '授予系统管理员',
           'system.api_key_created': '创建平台 API Key',
@@ -183,18 +192,10 @@ export default {
           generic: '加载审计日志失败'
         }
       },
-      bulkApply: {
-        label: '应用到所有现有空间',
-        tooltip: '保存的值默认只对之后新建的空间生效；点击此按钮将当前值同步写入所有现有空间。',
-        confirmBtn: '应用',
-        confirmBody: '将把所有现有空间的存储配额覆盖为 {value} {unit}。如有空间被运维单独调整过的配额，也会一并被覆盖。是否继续？',
-        success: '已将 {count} 个空间的存储配额更新为 {value} {unit}',
-        failed: '应用到所有空间失败'
-      },
       userList: {
         title: '平台用户列表',
         rowLabel: '用户管理',
-        rowDesc: '查看平台上的全部注册用户（跨空间），支持分页与按用户名/邮箱筛选。',
+        rowDesc: "按用户名或邮箱查找账号",
         searchPlaceholder: '按用户名或邮箱筛选',
         refresh: '刷新',
         active: '正常',
@@ -210,7 +211,7 @@ export default {
         enable: '启用',
         disable: '停用',
         resetPassword: '重置密码',
-        confirmDisable: '确定停用账号 {name} 吗？将立即吊销其登录状态。',
+        confirmDisable: "停用 {name}？所有会话将立即失效，直接授予的知识库权限会被撤销，重新启用后不会恢复。",
         confirmEnable: '确定启用账号 {name} 吗？',
         enabledMsg: '已启用 {name}',
         disabledMsg: '已停用 {name}',
@@ -305,28 +306,32 @@ export default {
         }
       },
       confirm: {
+        allowWhenOpen: "开放注册时允许全员查看。",
+        pauseWhenOpen: "开放注册时暂停全员查看。",
+        accessGranted: "保存后，现有和未来账号可立即查看已设为全员查看的知识库。",
+        accessSuspended: "保存后，全员查看立即暂停，仅保留直接授权。",
+        available: "全员查看已启用",
+        paused: "全员查看已暂停",
+        stopDocker: "确定关闭本机 Docker？",
+        resetAccess: "重置后可能立即恢复现有和未来账号对全员可见库的访问。",
         confirmBtn: '确认保存',
         cancelBtn: '取消',
         emptyValue: '（空）',
-        bodyAuthRegistrationMode: '即将把「{label}」改为：{value}\n\n如果切到 self_serve，公网任何人都可以注册账号 — 务必确认是预期行为。',
-        bodySandboxDockerEnabled: '打开后，空间管理员可以把沙箱指到本机 Docker。本机 docker.sock 等同宿主机 root，只适合已挂载 daemon 或配了 TLS 远程 tcp:// 的私有化单机。'
+        bodyAuthRegistrationMode: "注册模式改为“{value}”。",
+        bodySandboxDockerEnabled: '打开后，系统管理员可以把沙箱指到本机 Docker。本机 docker.sock 等同宿主机 root，只适合已挂载 daemon 或配了 TLS 远程 tcp:// 的私有化单机。'
       },
       enumLabels: {
         auth: {
-          default_tenant_mode: {
-            create_personal: '自动创建个人空间',
-            tenantless: '不自动创建空间'
-          },
           registration_mode: {
             self_serve: '自助注册（任何人可注册）',
-            invite_register: '仅限邀请注册（需有效邀请链接）',
-            invite_only: '禁止注册（已有账号仍可接受邀请）'
+            closed: "关闭注册",
           }
         }
       },
       keyDescriptions: {
+        storage: { quota_mb: "文件和索引合计用量达到上限后将停止新增写入。设为 0 表示不限。" },
         model: {
-          max_concurrency: '后台任务（文档入库/富化）对单个模型的默认并发上限，按模型 ID 全副本共享。每次调用实时读取，修改后立即生效、无需重启。0 或负数表示关闭默认限制（各模型仍会尊重自身在模型管理里配置的上限）。仅影响后台任务，不影响交互式对话。'
+          max_concurrency: '同一模型的所有副本共享后台并发上限。填 0 关闭默认限制，单个模型的设置仍然生效。'
         },
         asynq: {
           core_concurrency: '文档解析与手工重解析的每实例保底并发，可额外借用共享弹性池；修改后需重启。',
@@ -336,14 +341,6 @@ export default {
           shared_concurrency: '核心解析与内容富化共同使用的每实例弹性并发，由有积压的一侧自动借用；修改后需重启。',
           wiki_concurrency: '每个服务实例的 Wiki 专用 Worker 并发数，与上游任务池相互隔离。最小值为 1；修改后需重启服务进程方可生效。'
         },
-        tenant: {
-          max_owned_per_user: '每个非超管用户通过自助创建可拥有的最大空间数。每次创建空间时实时读取，修改后立即生效。0 表示使用内置默认值 10；负数表示完全关闭限制（不建议在公开部署使用）。',
-          self_service_creation_enabled: '是否允许非超管用户主动创建空间。关闭后，普通用户只能通过邀请加入已有空间；跨空间超管仍可创建。修改后立即生效。',
-          default_storage_quota_gb: '新建空间时默认分配的存储配额（GB），包含向量、原文、文本、索引等。仅在创建时读取，修改后只对之后新建的空间生效，不会回写已存在的空间。0 或负数表示使用内置默认值 10GB。',
-          default_storage_quota_mb: '包括注册自动创建的个人空间。正数优先于 GB 设置；0 或负数沿用 GB 设置。每个设置按数据库、环境变量、内置默认值的顺序读取，仅影响之后新建的空间。',
-          auto_create_api_key: '为新空间自动生成 full_access API Key，并在创建响应中返回明文 token。仅用于兼容依赖旧行为的集成；默认关闭，建议通过 API Key 管理显式创建。',
-          auto_accept_invitation: '开启后，空间管理员通过邮箱邀请已注册用户时，对方会立即成为成员，不再经过收件箱确认。关闭时保持「发出邀请 → 被邀请人确认」流程。修改后立即生效。'
-        },
         ssrf: {
           whitelist: 'SSRF 防护白名单。可填入 example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1。修改后立即生效。SSRF_WHITELIST_EXTRA 环境变量仍由部署方维护，不在此处覆盖。'
         },
@@ -351,12 +348,13 @@ export default {
           docker_enabled: '是否允许 Docker 沙箱后端。本机 docker.sock 等同宿主机 root，默认关闭。仅系统管理员可打开；打开后立即生效，无需重启。私有化单机且已挂载 daemon socket，或配置了带 TLS 的远程 tcp:// 时再启用。'
         },
         auth: {
-          registration_mode: '注册模式。开放注册允许任何人创建账号；仅限邀请注册要求有效邀请链接；禁止注册不允许创建账号，但已有账号仍可接受邀请。保存后立即生效。',
-          default_tenant_mode: '公开注册后的空间初始化策略。create_personal 会自动创建个人空间并授予 Owner；tenantless 仅创建账户，用户需要接受邀请或主动创建空间。只影响之后注册的用户。',
+          registration_mode: "控制新用户能否自行注册。",
+          allow_all_users: "关闭注册时，库主始终可以选择全员查看。",
           complex_password_enabled: '是否启用复杂密码。开启后密码必须包含大小写字母、数字和特殊字符。修改后立即生效，只影响新注册用户或新密码修改/重置操作。特殊字符包含：{specialChars}'
         }
       },
       keyLabels: {
+        storage: { quota_mb: "存储上限（MiB）" },
         model: {
           max_concurrency: '模型默认并发上限'
         },
@@ -368,14 +366,6 @@ export default {
           shared_concurrency: '共享弹性并发数',
           wiki_concurrency: 'Wiki Worker 并发数'
         },
-        tenant: {
-          max_owned_per_user: '每用户最大空间数',
-          self_service_creation_enabled: '允许用户自助创建空间',
-          default_storage_quota_gb: '新空间默认存储配额 (GB)',
-          default_storage_quota_mb: '新空间默认存储配额 (MB)',
-          auto_create_api_key: '创建空间时自动生成 API Key',
-          auto_accept_invitation: '邀请已注册用户时自动加入'
-        },
         ssrf: {
           whitelist: 'SSRF 防护白名单'
         },
@@ -384,7 +374,7 @@ export default {
         },
         auth: {
           registration_mode: '注册模式',
-          default_tenant_mode: '注册默认空间策略',
+          allow_all_users: "自助注册时允许全员查看",
           complex_password_enabled: '启用复杂密码'
         }
       },
@@ -445,7 +435,6 @@ export default {
           knowledgeBaseLabel: '知识库 ID',
           knowledgeLabel: '文档 ID',
           taskIDLabel: '业务任务 ID',
-          tenantLabel: '空间 ID',
           sourceLabel: '来源 ID',
           targetLabel: '目标 ID',
           sourceKBLabel: '来源知识库',
@@ -502,7 +491,7 @@ export default {
           taskTypes: {
             documentProcess: '文档解析',
             manualProcess: '手工重新处理',
-            temporaryDocumentProcess: '聊天附件解析',
+            temporaryDocumentProcess: '临时文档解析',
             postProcess: '文档后处理',
             summary: '摘要生成',
             tableSummary: '表格摘要生成',
@@ -569,7 +558,7 @@ export default {
         },
         queueNames: {
           default: '文档解析',
-          chat_attachment: '对话附件解析',
+          chat_attachment: '临时文档解析',
           postprocess: '后处理编排',
           summary: '摘要生成',
           sync: '数据源同步',
@@ -581,7 +570,7 @@ export default {
         },
         queueDescriptions: {
           default: '文档解析、手工重解析',
-          chat_attachment: '会话内上传附件解析',
+          chat_attachment: '解析临时上传的文档',
           postprocess: '解析收尾、富化扇出',
           summary: '文档摘要、表格摘要',
           sync: '手动与定时同步',
@@ -609,13 +598,9 @@ export default {
           description: '配置后台任务池与模型服务的并发容量。',
           restartHint: 'Worker 配置需重启生效'
         },
-        tenant: {
-          title: '空间默认值',
-          description: '设置新空间的初始配额与兼容性行为，不会自动改写已有空间。'
-        },
         access: {
           title: '注册与访问',
-          description: '管理注册方式、密码要求和用户创建空间的规则。'
+          description: "控制新用户能否自行注册。",
         }
       },
       priorityHint: {

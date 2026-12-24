@@ -13,11 +13,11 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/filetransport"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -66,33 +66,32 @@ func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 
 	kbID := c.Param("id")
 	grant, err := resolveHandlerKBAccessFor(
-		c, kbID, h.kbService, h.kbShareService, types.OrgRoleEditor,
+		c, kbID, h.kbService, types.KBRead,
 	)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
-	tenantID := grant.EffectiveTenantID
-	ctx := types.WithExecutionTenant(c.Request.Context(), tenantID)
+
+	ctx := grant.Context(c.Request.Context())
 	ids := uniqueKnowledgeDownloadIDs(req.IDs)
 	if len(ids) == 0 {
 		_ = c.Error(errors.NewBadRequestError("文档 ID 不能为空"))
 		return
 	}
 
-	items, err := h.kgService.GetKnowledgeBatch(ctx, tenantID, ids)
+	items, err := h.kgService.GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		_ = c.Error(errors.NewInternalServerError("无法获取待下载文档，请稍后重试"))
 		return
 	}
 	byID := make(map[string]*types.Knowledge, len(items))
 	for _, item := range items {
-		if item != nil && item.KnowledgeBaseID == kbID && item.TenantID == tenantID {
+		if item != nil && item.KnowledgeBaseID == kbID {
 			byID[item.ID] = item
 		}
 	}
 	entries := make([]knowledgeDownloadEntry, 0, len(ids))
-	// 在读取任何文件之前检查整批文档，防止混入其他知识库或租户的 ID。
 	for _, id := range ids {
 		item := byID[id]
 		if item == nil {

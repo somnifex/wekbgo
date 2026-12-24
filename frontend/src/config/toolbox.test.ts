@@ -7,11 +7,8 @@ import ts from 'typescript'
 import { TOOLBOX_ITEMS, canAccessToolboxSection, isToolboxSection, toolboxLocation } from './toolbox'
 import zhCN from '../i18n/locales/zh-CN'
 
-const roles = ['viewer', 'contributor', 'admin', 'owner']
-const access = (role: string | null, unsupported: string[] = [], superuser = false) => ({
-  currentTenantRole: role,
-  canAccessAllTenants: superuser,
-  hasRole: (min: string) => roles.indexOf(role || '') >= roles.indexOf(min),
+const access = (isSystemAdmin: boolean, unsupported: string[] = []) => ({
+  isSystemAdmin,
   isSupported: (capability?: string) => !capability || !unsupported.includes(capability),
 })
 
@@ -29,23 +26,12 @@ test('toolbox contains only the agreed tools; infrastructure and secrets stay in
   }
 })
 
-test('toolbox preserves role and deployment gates, including workspace switches', () => {
-  for (const role of ['viewer', 'contributor']) {
-    assert.equal(canAccessToolboxSection('skills', access(role)), false)
-    assert.equal(canAccessToolboxSection('mcp', access(role)), false)
-    assert.equal(canAccessToolboxSection('browserconnection', access(role)), true)
-  }
-  assert.equal(canAccessToolboxSection('skills', access('admin')), true)
-  assert.equal(canAccessToolboxSection('skills', access('owner', ['settings.sandbox'])), false)
-  assert.equal(canAccessToolboxSection('mcp', access('owner', ['settings.mcp'])), false)
-  assert.equal(canAccessToolboxSection('mcp', access(null)), false)
-  assert.equal(canAccessToolboxSection('mcp', access(null, [], true)), true)
-  assert.equal(canAccessToolboxSection('mcp', access(null, ['settings.mcp'], true)), false)
-  const role = ref('admin')
-  const allowed = computed(() => canAccessToolboxSection('skills', access(role.value)))
-  assert.equal(allowed.value, true)
-  role.value = 'viewer'
-  assert.equal(allowed.value, false)
+test('toolbox respects system administration and deployment settings', () => {
+  assert.equal(canAccessToolboxSection('skills', access(false)), false)
+  assert.equal(canAccessToolboxSection('mcp', access(false)), false)
+  assert.equal(canAccessToolboxSection('browserconnection', access(false)), true)
+  assert.equal(canAccessToolboxSection('skills', access(true)), true)
+  assert.equal(canAccessToolboxSection('mcp', access(true, ['settings.mcp'])), false)
 })
 
 test('skill shortcut retains its target sandbox without leaking it to other tools', () => {

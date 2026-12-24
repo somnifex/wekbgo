@@ -14,7 +14,6 @@ import (
 
 const pollInterval = 500 * time.Millisecond
 
-// Store supplies the session inventory and tenant-scoped document lookup.
 type Store interface {
 	SessionAttachments(context.Context) (types.MessageAttachments, error)
 	TemporaryDocument(context.Context, string) (*types.TemporaryDocument, error)

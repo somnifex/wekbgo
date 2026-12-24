@@ -39,7 +39,7 @@ func (q Request) validate() string {
 	if !ok || rule.resource != r.Kind {
 		return "invalid_action"
 	}
-	if strings.TrimSpace(r.ID) == "" || (r.Kind == KnowledgeBase && r.TenantID == 0) || (r.Kind == Platform && r.TenantID != 0) {
+	if strings.TrimSpace(r.ID) == "" {
 		return "invalid_resource"
 	}
 	switch q.Actor.Kind {
@@ -48,10 +48,10 @@ func (q Request) validate() string {
 			return "invalid_delegation"
 		}
 	case Application, APIKey:
-		if u := q.OnBehalfOf; u != nil && (u.Kind != User || u.TenantID != q.Actor.TenantID) {
+		if u := q.OnBehalfOf; u != nil && u.Kind != User {
 			return "invalid_delegation"
 		}
-		if k := q.Credential; k != nil && (q.Actor.Kind != Application || k.Kind != APIKey || k.TenantID != q.Actor.TenantID) {
+		if k := q.Credential; k != nil && (q.Actor.Kind != Application || k.Kind != APIKey) {
 			return "invalid_credential"
 		}
 	default:
@@ -60,8 +60,7 @@ func (q Request) validate() string {
 	if r.State != Active {
 		return "resource_unavailable"
 	}
-	internalUser := q.Actor.Kind == User && q.Actor.TenantID == r.TenantID
-	if r.Kind == KnowledgeBase && !r.Published && !internalUser {
+	if r.Kind == KnowledgeBase && !r.Published && q.Actor.Kind != User {
 		return "not_published"
 	}
 	return ""
@@ -85,7 +84,7 @@ func Evaluate(ctx context.Context, source GrantSource, q Request, now time.Time)
 			continue
 		}
 		denied := Decision{FailedSubject: actor.Kind}
-		if actor.TenantID == 0 || strings.TrimSpace(actor.ID) == "" {
+		if strings.TrimSpace(actor.ID) == "" {
 			denied.Reason = "invalid_subject"
 			return denied, nil
 		}

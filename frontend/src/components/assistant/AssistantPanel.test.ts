@@ -47,18 +47,14 @@ const flush = async () => {
 
 async function fixture(
   createSession: (data?: any) => Promise<any> = async () => ({ data: { id: 'new-session' } }),
-  workspaceConfig = { display_name: '', max_access_level: 'confirm' },
   api: Record<string, (...args: any[]) => Promise<any>> = {},
 ) {
-  let workspaceRefreshes = 0
-  let workspaceChanged: (() => void) | undefined
-  const auth = vue.reactive({ user: { id: 'user-a' }, effectiveTenantId: 1, refreshFromAuthMe: async () => { workspaceRefreshes++; return true } })
+  const auth = vue.reactive({user:{id:'user-a'}})
   const assistantApi = evaluate(assistantApiScript, {
-    '@/utils/request': { get: async () => ({ success: true, data: workspaceConfig }), put: assert.fail },
+    '@/utils/request': { get: async () => ({ success: true, data: {} }), put: assert.fail },
   })
   const sessionStorage = storage()
-  sessionStorage.setItem('wekbgo:assistant-session:user-a:2', 'workspace-b-session')
-  sessionStorage.setItem('wekbgo:assistant-session:user-b:1', 'user-b-session')
+  sessionStorage.setItem('wekbgo:assistant-session:user-b', 'user-b-session')
   const localStorage = storage()
   const stores = evaluate(storeScript, {
     vue, pinia, './auth': { useAuthStore: () => auth }, '@/api/assistant': assistantApi,
@@ -125,10 +121,6 @@ async function fixture(
     '@/stores/menu': { useMenuStore: () => ({ updataMenuChildren: (entry: unknown) => menuEntries.push(entry) }) },
     '@/stores/auth': { useAuthStore: () => auth },
     '@/stores/assistant': stores,
-    '@/utils/assistantDataChange': { useAssistantDataChange: (callback: () => void, options: { areas: string[] }) => {
-      assert.deepEqual(Array.from(options.areas), ['workspace'])
-      workspaceChanged = callback
-    } },
     '@/components/sessionMutations': {
       SESSION_MUTATION_EVENT: 'session-mutation',
       removeSession: async (id: string) => {
@@ -185,7 +177,7 @@ async function fixture(
     await flush()
   }
   await flush()
-  return { workspaceChanged: () => workspaceChanged?.(), workspaceRefreshes: () => workspaceRefreshes, route, auth, assistant, mounted, sent, menuEntries, sessionStorage, localStorage, findAll, click, listCalls, deleted, dialogs, errors, close: () => app.unmount() }
+  return { route, auth, assistant, mounted, sent, menuEntries, sessionStorage, localStorage, findAll, click, listCalls, deleted, dialogs, errors, close: () => app.unmount() }
 }
 
 test('welcome descriptions and questions change with pages and toolbox tabs without starting a conversation', async () => {
@@ -204,7 +196,6 @@ test('welcome descriptions and questions change with pages and toolbox tabs with
       ['knowledgeBaseDetail', {}, 'knowledgeBase', ['knowledgeTopics', 'recentActivity', 'knowledgeGaps']],
       ['artifactLibrary', {}, 'artifacts', ['artifactRecent', 'artifactSources', 'artifactCreate']],
       ['agentList', {}, 'agents', ['agents', 'agentCreate', 'agentChoose']],
-      ['organizationList', {}, 'organizations', ['organizationShared', 'organizationJoin', 'organizationCreate']],
       ['automationList', {}, 'automation', ['automationIdeas', 'automationCreate', 'automationOverview']],
       ['automationList', { automationId: 'weekly' }, 'automation', ['automationSummary', 'automationSchedule', 'automationImprove']],
       ['toolbox', { section: 'skills' }, 'skills', ['skillFind', 'skillAdd', 'skillUse']],
@@ -448,7 +439,7 @@ for (const existing of [false, true]) {
   })
 }
 
-test('contextual actions expire when their page, conversation, workspace or access changes', async () => {
+test('contextual actions expire when their page, conversation, account or access changes', async () => {
   const f = await fixture()
   try {
     const owner = Symbol()
@@ -462,7 +453,6 @@ test('contextual actions expire when their page, conversation, workspace or acce
       () => f.assistant.dismissPageContext(),
       () => f.assistant.startNewConversation(),
       () => f.assistant.setSession('another-session'),
-      () => { f.auth.effectiveTenantId = 2 },
       () => f.assistant.setPageAccess(false),
     ]) {
       suggest()
@@ -476,21 +466,18 @@ test('contextual actions expire when their page, conversation, workspace or acce
   } finally { f.close() }
 })
 
-test('a run asks for the chosen access level, capped by the workspace ceiling', async () => {
-  const f = await fixture(undefined, { display_name: ' Kora ', max_access_level: 'confirm' })
+test('a run asks for the chosen access level, capped by the account ceiling', async () => {
+  const f = await fixture()
   try {
-    assert.equal(f.assistant.displayName, 'Kora')
     f.assistant.setAccessLevel('auto_write')
     assert.equal(f.assistant.effectiveAccessLevel, 'confirm')
     f.assistant.open({ query: 'Clean up the wiki' })
     await flush()
     assert.equal(f.sent[0].scope.assistantAccess, 'confirm')
-    f.assistant.setWorkspaceConfig({ display_name: '', max_access_level: 'auto_write' })
-    assert.equal(f.assistant.effectiveAccessLevel, 'auto_write', 'raising the ceiling restores the choice')
   } finally { f.close() }
 })
 
-for (const identity of ['workspace', 'user']) {
+for (const identity of ['user']) {
   test(`restoring another ${identity}'s session does not resend the old first message`, async () => {
     const f = await fixture()
     try {
@@ -501,10 +488,9 @@ for (const identity of ['workspace', 'user']) {
       assert.equal(f.sent[0].query, 'Fix this issue')
       assert.deepEqual(Array.from(f.sent[0].scope.pageContext.wiki_issue_ids), ['issue-2'])
       f.assistant.close()
-      if (identity === 'workspace') f.auth.effectiveTenantId = 2
-      else f.auth.user = { id: 'user-b' }
+      f.auth.user = { id: 'user-b' }
       await flush()
-      const restored = identity === 'workspace' ? 'workspace-b-session' : 'user-b-session'
+      const restored = 'user-b-session'
       assert.deepEqual(f.mounted.at(-1), { sessionId: restored, query: '' })
       assert.equal(f.sent.length, 1, 'restoring a session must load history instead of sending')
       f.assistant.open()
@@ -517,29 +503,29 @@ for (const identity of ['workspace', 'user']) {
 test('a new conversation still sends its own first message after restoring a session', async () => {
   const f = await fixture()
   try {
-    f.auth.effectiveTenantId = 2
+    f.auth.user = { id: 'user-b' }
     await flush()
     f.assistant.open({ query: 'New request' })
     await flush()
     assert.equal(f.sent.length, 1)
     assert.equal(f.sent[0].sessionId, 'new-session')
     assert.equal(f.sent[0].query, 'New request')
-    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-a:2'), 'new-session')
+    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-b'), 'new-session')
   } finally { f.close() }
 })
 
-test('session creation finishing after a workspace switch cannot replace the restored session', async () => {
+test('session creation finishing after a account switch cannot replace the restored session', async () => {
   let resolve!: (value: { data: { id: string } }) => void
   const f = await fixture(() => new Promise(done => { resolve = done }))
   try {
-    f.assistant.open({ query: 'Old workspace request' })
+    f.assistant.open({ query: 'Old account request' })
     await flush()
-    f.auth.effectiveTenantId = 2
+    f.auth.user = { id: 'user-b' }
     await flush()
-    resolve({ data: { id: 'old-workspace-session' } })
+    resolve({ data: { id: 'old-account-session' } })
     await flush()
-    assert.equal(f.assistant.sessionId, 'workspace-b-session')
-    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-a:2'), 'workspace-b-session')
+    assert.equal(f.assistant.sessionId, 'user-b-session')
+    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-b'), 'user-b-session')
     assert.equal(f.sent.length, 0)
     assert.equal(f.menuEntries.length, 0)
   } finally { f.close() }
@@ -562,7 +548,7 @@ test('assistant creation marks the kind and never inserts a sidebar entry', asyn
 })
 
 test('history loads, paginates, highlights and switches the current session', async () => {
-  const f = await fixture(undefined, undefined, {
+  const f = await fixture(undefined, {
     getSessionsList: async page => ({
       success: true, total: 21,
       data: Array.from({ length: page === 1 ? 20 : 1 }, (_, i) => ({
@@ -593,7 +579,7 @@ test('history loads, paginates, highlights and switches the current session', as
 })
 
 test('deleting the current history session requires confirmation and returns to welcome', async () => {
-  const f = await fixture(undefined, undefined, {
+  const f = await fixture(undefined, {
     getSessionsList: async () => ({ success: true, total: 1, data: [{ id: 'current', title: 'Current' }] }),
   })
   try {
@@ -606,20 +592,20 @@ test('deleting the current history session requires confirmation and returns to 
     await flush()
     assert.deepEqual(f.deleted, ['current'])
     assert.equal(f.assistant.sessionId, '')
-    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-a:1'), null)
+    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-a'), null)
     assert.equal(f.findAll(n => n.props.class === 'assistant-welcome').length, 1)
   } finally { f.close() }
 })
 
 for (const status of [403, 404, 500]) {
   test(`stored session load with HTTP ${status} handles stale ids without mounting a transcript`, async () => {
-    const f = await fixture(undefined, undefined, {
+    const f = await fixture(undefined, {
       getSession: async () => { throw { $httpStatus: status } },
     })
     try {
-      f.auth.effectiveTenantId = 2
+      f.auth.user = { id: 'user-b' }
       await flush()
-      assert.equal(f.assistant.sessionId, status === 500 ? 'workspace-b-session' : '')
+      assert.equal(f.assistant.sessionId, status === 500 ? 'user-b-session' : '')
       assert.equal(f.mounted.length, 0)
       if (status === 500) assert.equal(f.findAll(n => n.props.role === 'alert').length, 1)
     } finally { f.close() }
@@ -627,21 +613,21 @@ for (const status of [403, 404, 500]) {
 }
 
 test('stored ordinary session is rejected instead of mounting it as assistant history', async () => {
-  const f = await fixture(undefined, undefined, {
-    getSession: async () => ({ success: true, data: { id: 'workspace-b-session', kind: '' } }),
+  const f = await fixture(undefined, {
+    getSession: async () => ({ success: true, data: { id: 'user-b-session', kind: '' } }),
   })
   try {
-    f.auth.effectiveTenantId = 2
+    f.auth.user = { id: 'user-b' }
     await flush()
     assert.equal(f.assistant.sessionId, '')
-    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-a:2'), null)
+    assert.equal(f.sessionStorage.getItem('wekbgo:assistant-session:user-b'), null)
     assert.equal(f.mounted.length, 0)
   } finally { f.close() }
 })
 
 test('history distinguishes empty and failed loads and retries the same page', async () => {
   let failed = true
-  const f = await fixture(undefined, undefined, {
+  const f = await fixture(undefined, {
     getSessionsList: async () => {
       if (failed) throw new Error('offline')
       return { success: true, total: 0, data: [] }
@@ -658,24 +644,24 @@ test('history distinguishes empty and failed loads and retries the same page', a
   } finally { f.close() }
 })
 
-test('a history response from the previous workspace is discarded', async () => {
+test('a history response from the previous account is discarded', async () => {
   let resolve!: (value: any) => void
-  const f = await fixture(undefined, undefined, {
+  const f = await fixture(undefined, {
     getSessionsList: () => new Promise(done => { resolve = done }),
   })
   try {
     await f.click('assistant.history')
-    f.auth.effectiveTenantId = 2
+    f.auth.user = { id: 'user-b' }
     await flush()
     resolve({ success: true, total: 1, data: [{ id: 'private' }] })
     await flush()
     assert.equal(f.findAll(n => n.props.class === 'assistant-history__select').length, 0)
-    assert.equal(f.assistant.sessionId, 'workspace-b-session')
+    assert.equal(f.assistant.sessionId, 'user-b-session')
   } finally { f.close() }
 })
 
 test('failed history deletion retains the conversation and reports the error', async () => {
-  const f = await fixture(undefined, undefined, {
+  const f = await fixture(undefined, {
     getSessionsList: async () => ({ success: true, total: 1, data: [{ id: 'current' }] }),
     removeSession: async () => { throw new Error('offline') },
   })
@@ -692,18 +678,18 @@ test('failed history deletion retains the conversation and reports the error', a
   } finally { f.close() }
 })
 
-test('a pending delete confirmation cannot delete a session after switching workspaces', async () => {
-  const f = await fixture(undefined, undefined, {
+test('a pending delete confirmation cannot delete a session after switching accounts', async () => {
+  const f = await fixture(undefined, {
     getSessionsList: async () => ({ success: true, total: 1, data: [{ id: 'old' }] }),
   })
   try {
     await f.click('assistant.history')
     await f.click('common.delete')
-    f.auth.effectiveTenantId = 2
+    f.auth.user = { id: 'user-b' }
     await flush()
     await f.dialogs[0].onConfirm()
     assert.deepEqual(f.deleted, [])
-    assert.equal(f.assistant.sessionId, 'workspace-b-session')
+    assert.equal(f.assistant.sessionId, 'user-b-session')
   } finally { f.close() }
 })
 
@@ -821,16 +807,5 @@ test('ask sends into the open conversation and starts one when there is none', a
     assert.equal(f.assistant.queuedMessage?.query, 'Second', 'the open conversation sends it')
     assert.equal(f.assistant.takeQueuedMessage()?.query, 'Second')
     assert.equal(f.assistant.queuedMessage, null)
-  } finally { f.close() }
-})
-
- test('workspace changes refresh the shared profile and workspace selector even while the panel is hidden', async () => {
-  const f = await fixture()
-  try {
-    assert.equal(f.assistant.visible, false)
-    assert.equal(f.workspaceRefreshes(), 0)
-    f.workspaceChanged()
-    await flush()
-    assert.equal(f.workspaceRefreshes(), 1)
   } finally { f.close() }
 })

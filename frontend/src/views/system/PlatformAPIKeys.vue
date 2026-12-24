@@ -6,7 +6,7 @@
           <h2>{{ t('platformApiKeys.title') }}</h2>
           <t-popup placement="bottom-left" trigger="hover" show-arrow>
             <button type="button" class="hint-trigger" :aria-label="t('platformApiKeys.title')">
-              <t-icon name="help-circle" size="16px" />
+              <AppIcon name="help-circle" size="16px" />
             </button>
             <template #content>
               <div class="security-hint" role="note">{{ t('platformApiKeys.securityNotice') }}</div>
@@ -14,7 +14,7 @@
           </t-popup>
         </div>
         <t-button size="small" variant="outline" class="header-action" @click="openCreate">
-          <template #icon><t-icon name="add" /></template>
+          <template #icon><AppIcon name="add" /></template>
           {{ t('platformApiKeys.create') }}
         </t-button>
       </div>
@@ -29,7 +29,7 @@
       <div v-else-if="keys.length === 0" class="keys-state keys-state--empty">
         <span>{{ t('platformApiKeys.empty') }}</span>
         <t-button size="small" variant="outline" @click="openCreate">
-          <template #icon><t-icon name="add" /></template>
+          <template #icon><AppIcon name="add" /></template>
           {{ t('platformApiKeys.create') }}
         </t-button>
       </div>
@@ -122,7 +122,7 @@
                       :title="t('common.delete')"
                       @click.stop
                     >
-                      <t-icon name="delete" />
+                      <AppIcon name="delete" />
                     </t-button>
                   </t-popconfirm>
                 </div>
@@ -218,38 +218,37 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { copyWithToast } from '@/utils/clipboard'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import type { TenantAPIKey, TenantAPIKeyCapability } from '@/api/tenant'
+import type { APIKey, APIKeyCapability } from '@/api/keys'
 import { createPlatformAPIKey, deletePlatformAPIKey, listPlatformAPIKeys } from '@/api/system'
 import {
   PLATFORM_API_KEY_CAPABILITY_GROUPS,
   SYSTEM_API_KEY_CAPABILITIES,
-  TENANT_API_KEY_CAPABILITIES,
 } from '@/config/apiKeyCapabilities'
 
 const { t } = useI18n()
-const allCapabilities = [...SYSTEM_API_KEY_CAPABILITIES, ...TENANT_API_KEY_CAPABILITIES]
-const keys = ref<TenantAPIKey[]>([])
+const allCapabilities = SYSTEM_API_KEY_CAPABILITIES
+const keys = ref<APIKey[]>([])
 const loading = ref(false)
 const creating = ref(false)
 const drawerVisible = ref(false)
 const tokenVisible = ref(false)
 const createdToken = ref('')
 const form = reactive({ name: '' })
-const selected = reactive<Record<TenantAPIKeyCapability, boolean>>(
+const selected = reactive<Record<APIKeyCapability, boolean>>(
   allCapabilities.reduce((result, capability) => {
     result[capability] = false
     return result
-  }, {} as Record<TenantAPIKeyCapability, boolean>),
+  }, {} as Record<APIKeyCapability, boolean>),
 )
 
 const VISIBLE_CAPABILITY_CHIP_COUNT = 4
 
 type CapabilityChipView = {
-  id: TenantAPIKeyCapability
+  id: APIKeyCapability
   label: string
 }
 
-function capabilityChipsForKey(key: TenantAPIKey): CapabilityChipView[] {
+function capabilityChipsForKey(key: APIKey): CapabilityChipView[] {
   const chips: CapabilityChipView[] = []
   for (const group of PLATFORM_API_KEY_CAPABILITY_GROUPS) {
     for (const item of group.capabilities) {
@@ -261,16 +260,16 @@ function capabilityChipsForKey(key: TenantAPIKey): CapabilityChipView[] {
   return chips
 }
 
-function visibleCapabilityChips(key: TenantAPIKey) {
+function visibleCapabilityChips(key: APIKey) {
   return capabilityChipsForKey(key).slice(0, VISIBLE_CAPABILITY_CHIP_COUNT)
 }
 
-function hiddenCapabilityCount(key: TenantAPIKey) {
+function hiddenCapabilityCount(key: APIKey) {
   const total = capabilityChipsForKey(key).length
   return Math.max(0, total - VISIBLE_CAPABILITY_CHIP_COUNT)
 }
 
-function capabilityGroupsForKey(key: TenantAPIKey) {
+function capabilityGroupsForKey(key: APIKey) {
   return PLATFORM_API_KEY_CAPABILITY_GROUPS
     .map(group => {
       const labels = group.capabilities
@@ -299,11 +298,11 @@ function openCreate() {
   drawerVisible.value = true
 }
 
-function groupSelected(capabilities: TenantAPIKeyCapability[]) {
+function groupSelected(capabilities: APIKeyCapability[]) {
   return capabilities.every(capability => selected[capability])
 }
 
-function toggleGroup(capabilities: TenantAPIKeyCapability[]) {
+function toggleGroup(capabilities: APIKeyCapability[]) {
   const next = !groupSelected(capabilities)
   capabilities.forEach(capability => { selected[capability] = next })
 }
@@ -344,7 +343,7 @@ async function createKey() {
   }
 }
 
-async function deleteKey(key: TenantAPIKey) {
+async function deleteKey(key: APIKey) {
   try {
     await deletePlatformAPIKey(key.id)
     MessagePlugin.success(t('platformApiKeys.deleteSuccess'))

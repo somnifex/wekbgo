@@ -35,19 +35,12 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 
 	ctx, ids, err := s.reparseTaskScope(ctx, types.KnowledgeListReparsePayload{
 		KnowledgeBaseID: payload.KnowledgeBaseID,
-		TenantID:        payload.TenantID,
-		KnowledgeIDs:    payload.KnowledgeIDs,
+
+		KnowledgeIDs: payload.KnowledgeIDs,
 	})
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	tenant, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
-	if err != nil {
-		logger.Errorf(ctx, "Failed to get tenant %d: %v", payload.TenantID, err)
-		return err
-	}
-	ctx = context.WithValue(ctx, types.TenantIDContextKey, payload.TenantID)
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	failures := make([]error, 0)
 	for _, id := range ids {
@@ -63,8 +56,8 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 
 // reembedKnowledge rebuilds the index entries of one knowledge.
 func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID string) error {
-	tenantID := types.MustTenantIDFromContext(ctx)
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
 	if err != nil {
 		return err
 	}
@@ -83,7 +76,7 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 
 	if kb.Type == types.KnowledgeBaseTypeFAQ {
 		chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(
-			ctx, tenantID, knowledge.ID, []types.ChunkType{types.ChunkTypeFAQ})
+			ctx, knowledge.ID, []types.ChunkType{types.ChunkTypeFAQ})
 		if err != nil {
 			return err
 		}
@@ -92,11 +85,11 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 			return err
 		}
 		engine, err := retriever.CreateRetrieveEngineForKB(
-			ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
+			ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 		if err != nil {
 			return err
 		}
-		return s.reembedWindows(ctx, tenantID, chunks, func(window []*types.Chunk) error {
+		return s.reembedWindows(ctx, chunks, func(window []*types.Chunk) error {
 			return s.reembedFAQChunks(ctx, engine, embeddingModel, kb, window)
 		})
 	}
@@ -105,11 +98,11 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 	// single index entry of their own, which re-indexing would not change.
 	// updateChunkVector writes the chunk text and its stored questions, and
 	// leaves disabled chunks without entries, as the chunk enable switch does.
-	chunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, tenantID, knowledge.ID)
+	chunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, knowledge.ID)
 	if err != nil {
 		return err
 	}
-	return s.reembedWindows(ctx, tenantID, chunks, func(window []*types.Chunk) error {
+	return s.reembedWindows(ctx, chunks, func(window []*types.Chunk) error {
 		return s.updateChunkVector(ctx, kb.ID, window)
 	})
 }
@@ -118,14 +111,14 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 // re-indexing them, so an edit or delete made while the task runs is not
 // overwritten with an earlier copy.
 func (s *knowledgeService) reembedWindows(
-	ctx context.Context, tenantID uint64, chunks []*types.Chunk, reindex func([]*types.Chunk) error,
+	ctx context.Context, chunks []*types.Chunk, reindex func([]*types.Chunk) error,
 ) error {
 	for window := range slices.Chunk(chunks, reembedWindow) {
 		ids := make([]string, 0, len(window))
 		for _, chunk := range window {
 			ids = append(ids, chunk.ID)
 		}
-		current, err := s.chunkRepo.ListChunksByID(ctx, tenantID, ids)
+		current, err := s.chunkRepo.ListChunksByID(ctx, ids)
 		if err != nil {
 			return err
 		}

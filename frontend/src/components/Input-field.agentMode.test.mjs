@@ -17,7 +17,7 @@ const modeFn = ts.transpile(modeSource.slice(fnStart, fnEnd).replace('export ', 
 
 const source = readFileSync(new URL('./Input-field.vue', import.meta.url), 'utf8')
 const start = source.indexOf('const syncSelectedAgentModeFromConfig =')
-const end = source.indexOf('// 默认选中的 builtin', start)
+const end = source.indexOf('const ensureSelectedAgentNotDisabled =', start)
 assert.ok(start > 0 && end > start, 'agent mode sync not found in Input-field.vue')
 const loaderCode = ts.transpile(`${source.slice(start, end)}\n({ loadAgents })`)
 

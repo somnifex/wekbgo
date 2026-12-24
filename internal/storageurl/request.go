@@ -13,13 +13,13 @@ import (
 // NewRequestRewriter 为一次 API 请求或响应流创建重写器。
 //
 // handle 模式不解析存储引用。public 模式必须提供授权回调，避免缺少权限
-// 判定时意外签发文件 URL。租户从 ctx 获取，因为文件可能位于租户绑定的存储实例。
+// 判定时意外签发文件 URL。
 func NewRequestRewriter(
 	ctx context.Context,
 	mode Mode,
 	storageResolver interfaces.StorageBackendResolver,
 	catalog interfaces.ResourceCatalog,
-	tenants interfaces.TenantService,
+
 	authorize func(context.Context, string) error,
 ) *Rewriter {
 	if mode != ModePublic {
@@ -28,13 +28,12 @@ func NewRequestRewriter(
 	if authorize == nil {
 		authorize = func(context.Context, string) error { return errors.New("resource URL authorization is required") }
 	}
-	tenant, _ := types.TenantInfoFromContext(ctx)
 	var resolvers []interfaces.StorageBackendResolver
 	if storageResolver != nil {
 		resolvers = append(resolvers, storageResolver)
 	}
-	resolver := NewFileServiceResolver(tenant, resolvers...).
-		WithResources(catalog, tenants).
+	resolver := NewFileServiceResolver(resolvers...).
+		WithResources(catalog).
 		WithContext(ctx).
 		WithAuthorization(authorize)
 	return NewRewriter(resolver, "API")

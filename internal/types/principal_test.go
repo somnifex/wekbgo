@@ -55,31 +55,30 @@ func TestSessionOwnerIDFromContextFallsBackToUserID(t *testing.T) {
 	}
 }
 
-func TestSessionOwnerIDFromContextIsolatesTenantAPIKeys(t *testing.T) {
-	ctx := WithPrincipal(context.Background(), Principal{Type: PrincipalAPITenant, ID: "7"})
-	ctx = context.WithValue(ctx, TenantIDContextKey, uint64(7))
+func TestSessionOwnerIDFromContextIsolatesAPIKeys(t *testing.T) {
+	ctx := WithPrincipal(context.Background(), Principal{Type: PrincipalApplication, ID: "7"})
 	ctx = context.WithValue(ctx, UserIDContextKey, "system-7")
-	ctx = WithTenantAPIKeyScope(ctx, TenantAPIKeyScope{KeyID: 99})
+	ctx = WithAPIKeyScope(ctx, APIKeyScope{KeyID: 99})
 
-	if got := SessionOwnerIDFromContext(ctx); got != "api_tenant_key:7:99" {
+	if got := SessionOwnerIDFromContext(ctx); got != "application_key:99" {
 		t.Fatalf("SessionOwnerIDFromContext() = %q, want per-key isolation", got)
 	}
 }
 
 func TestSessionOwnerIDFromContextUsesEmbedSessionPrincipal(t *testing.T) {
-	ctx := WithPrincipal(context.Background(), EmbedSessionPrincipal(10000, "ch1", "sess1"))
+	ctx := WithPrincipal(context.Background(), EmbedSessionPrincipal("ch1", "sess1"))
 	ctx = context.WithValue(ctx, UserIDContextKey, "embed-ch1")
 
-	if got := SessionOwnerIDFromContext(ctx); got != "embed_session:10000:ch1:sess1" {
+	if got := SessionOwnerIDFromContext(ctx); got != "embed_session:ch1:sess1" {
 		t.Fatalf("SessionOwnerIDFromContext() = %q", got)
 	}
 }
 
 func TestMCPOAuthPrincipalMapsEmbedSessionToVisitor(t *testing.T) {
-	sess := EmbedSessionPrincipal(10000, "ch1", "sess1")
+	sess := EmbedSessionPrincipal("ch1", "sess1")
 	ctx := WithEmbedVisitorID(context.Background(), "visitor-abc")
 	got := MCPOAuthPrincipalFromContext(WithPrincipal(ctx, sess))
-	want := "embed_visitor:10000:ch1:visitor-abc"
+	want := "embed_visitor:ch1:visitor-abc"
 	if got.StorageID() != want {
 		t.Fatalf("MCPOAuthPrincipalFromContext() = %q, want %q", got.StorageID(), want)
 	}
@@ -118,8 +117,8 @@ func TestStampSessionOwnerSource(t *testing.T) {
 }
 
 func TestAuthSourceForBoundOwnerID(t *testing.T) {
-	require.Equal(t, AuthSourceMCPEndpoint, AuthSourceForBoundOwnerID(MCPEndpointPrincipal(7, "e").StorageID()))
-	require.Equal(t, AuthSourceEmbed, AuthSourceForBoundOwnerID(EmbedSessionPrincipal(7, "c", "s").StorageID()))
+	require.Equal(t, AuthSourceMCPEndpoint, AuthSourceForBoundOwnerID(MCPEndpointPrincipal("e").StorageID()))
+	require.Equal(t, AuthSourceEmbed, AuthSourceForBoundOwnerID(EmbedSessionPrincipal("c", "s").StorageID()))
 	require.Equal(t, AuthSourceInternal, AuthSourceForBoundOwnerID("u-1"),
 		"binding never elevates an owner to a verified person")
 }

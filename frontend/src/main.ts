@@ -1,6 +1,8 @@
+import { captureClosureCallback } from './utils/accountClosure'
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import App from "./App.vue";
+import AppIcon from "@/components/AppIcon.vue";
 import router from "./router";
 import TDesign from "tdesign-vue-next";
 // 引入组件库的少量全局样式变量
@@ -36,6 +38,7 @@ async function bootstrap() {
   };
 
   app.use(TDesign);
+  app.component("AppIcon", AppIcon);
   const pinia = createPinia();
   app.use(pinia);
 
@@ -45,9 +48,20 @@ async function bootstrap() {
     console.error("[WeKBGo] Failed to load initial locale bundle:", err);
   }
 
-  // Capabilities (can_create_tenant, auto_accept_invitation) are not cached
-  // in localStorage — reconcile once before first paint when a session exists.
   const authStore = useAuthStore();
+  // 其他标签页退出或注销后立即清空当前页，避免继续展示上一账号的数据。
+  window.addEventListener('storage', (event) => {
+    if (event.storageArea !== localStorage || !authStore.token) return;
+    if (event.key === 'wekbgo_token' || event.key === null) {
+      const token = localStorage.getItem('wekbgo_token');
+      if (!token) {
+        authStore.logout();
+        window.location.replace(import.meta.env.BASE_URL + 'login');
+      } else if (token !== authStore.token) {
+        window.location.reload();
+      }
+    }
+  });
   if (localStorage.getItem("wekbgo_token")) {
     try {
       await authStore.refreshFromAuthMe();
@@ -65,4 +79,5 @@ async function bootstrap() {
   installAutofillGuard();
 }
 
+captureClosureCallback()
 bootstrap();

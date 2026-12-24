@@ -30,7 +30,7 @@
     <div class="skill-files-drawer__shell">
       <header class="skill-files-drawer__head">
         <div class="skill-files-drawer__head-icon">
-          <t-icon name="folder" />
+          <AppIcon name="folder" />
         </div>
         <div class="skill-files-drawer__head-text">
           <div class="skill-files-drawer__title">{{ skillName }}</div>
@@ -43,7 +43,7 @@
           :aria-label="$t('common.close')"
           @click="onClose"
         >
-          <t-icon name="close" size="16px" />
+          <AppIcon name="close" size="16px" />
         </button>
       </header>
       <SkillFilesPanel

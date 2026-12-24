@@ -1,7 +1,7 @@
 <template>
   <div class="tools-directory">
     <t-input v-if="tools.length > pageSize" v-model="query" clearable :placeholder="t('mcpMetadata.searchTools')">
-      <template #prefix-icon><t-icon name="search" /></template>
+      <template #prefix-icon><AppIcon name="search" /></template>
     </t-input>
     <t-alert v-if="policyError" theme="error" :message="policyError">
       <template #operation><t-button variant="text" size="small" @click="loadPolicies">{{ t('mcpMetadata.retry') }}</t-button></template>
@@ -12,7 +12,7 @@
           {{ t('mcpMetadata.columnTool') }}
           <t-tooltip v-if="serviceId" :content="t('mcpMetadata.policyHint')" placement="top"
             :overlay-inner-style="{ maxWidth: '280px', whiteSpace: 'normal' }">
-            <t-icon name="help-circle" size="14px" class="tools-list__help" />
+            <AppIcon name="help-circle" size="14px" class="tools-list__help" />
           </t-tooltip>
         </span>
         <template v-if="serviceId">

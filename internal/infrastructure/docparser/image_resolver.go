@@ -125,8 +125,6 @@ type StoredImage struct {
 // ImageResolver reads images from a DocReader ReadResult (inline bytes only)
 // and saves them via FileService, replacing markdown references with unified URLs.
 type ImageResolver struct {
-	// TenantID for storage path namespacing
-	TenantID uint64
 }
 
 // NewImageResolver creates a resolver.
@@ -141,7 +139,7 @@ func (r *ImageResolver) ResolveAndStore(
 	ctx context.Context,
 	result *types.ReadResult,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 ) (updatedMarkdown string, images []StoredImage, err error) {
 	var inlineImages []StoredImage
 	defer func() {
@@ -165,7 +163,7 @@ func (r *ImageResolver) ResolveAndStore(
 	markdown := UnwrapLinkedImages(result.MarkdownContent)
 	// When the document-wide storage cap is reached, this resolver order gives
 	// Markdown, HTML, then bare Base64 references deterministic priority.
-	md2, imgDataURIs, err := r.ResolveDataURIImages(ctx, markdown, fileSvc, tenantID)
+	md2, imgDataURIs, err := r.ResolveDataURIImages(ctx, markdown, fileSvc)
 	inlineImages = append(inlineImages, imgDataURIs...)
 	images = append(images, imgDataURIs...)
 	if err != nil {
@@ -173,7 +171,7 @@ func (r *ImageResolver) ResolveAndStore(
 	}
 	markdown = md2
 
-	md3, imgHTML, err := r.ResolveHTMLDataURIImages(ctx, markdown, fileSvc, tenantID)
+	md3, imgHTML, err := r.ResolveHTMLDataURIImages(ctx, markdown, fileSvc)
 	inlineImages = append(inlineImages, imgHTML...)
 	images = append(images, imgHTML...)
 	if err != nil {
@@ -181,7 +179,7 @@ func (r *ImageResolver) ResolveAndStore(
 	}
 	markdown = md3
 
-	md4, imgBare, err := r.ResolveBareBase64Content(ctx, markdown, fileSvc, tenantID)
+	md4, imgBare, err := r.ResolveBareBase64Content(ctx, markdown, fileSvc)
 	inlineImages = append(inlineImages, imgBare...)
 	images = append(images, imgBare...)
 	if err != nil {
@@ -218,7 +216,7 @@ func (r *ImageResolver) ResolveAndStore(
 		}
 
 		// Find inline image bytes from the result
-		stored, ok := r.saveReferencedImage(ctx, fileSvc, tenantID, refPath, refMap, savedRefs)
+		stored, ok := r.saveReferencedImage(ctx, fileSvc, refPath, refMap, savedRefs)
 		if !ok {
 			continue
 		}
@@ -230,7 +228,7 @@ func (r *ImageResolver) ResolveAndStore(
 		markdown = markdown[:absolutePathStart] + stored.ServingURL + markdown[absolutePathEnd:]
 	}
 
-	md5, imgRelativeHTML, _ := r.ResolveRelativeHTMLImages(ctx, markdown, fileSvc, tenantID, refMap, savedRefs)
+	md5, imgRelativeHTML, _ := r.ResolveRelativeHTMLImages(ctx, markdown, fileSvc, refMap, savedRefs)
 	markdown = md5
 	images = append(images, imgRelativeHTML...)
 
@@ -265,7 +263,7 @@ func appendStoredImage(images []StoredImage, stored StoredImage) []StoredImage {
 func (r *ImageResolver) saveReferencedImage(
 	ctx context.Context,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 	refPath string,
 	refMap map[string]types.ImageRef,
 	savedRefs map[string]StoredImage,
@@ -309,7 +307,7 @@ func (r *ImageResolver) saveReferencedImage(
 	}
 
 	fileName := uuid.New().String() + ext
-	servingURL, saveErr := fileSvc.SaveBytes(ctx, ref.ImageData, tenantID, fileName, false)
+	servingURL, saveErr := fileSvc.SaveBytes(ctx, ref.ImageData, fileName, false)
 	if saveErr != nil {
 		log.Printf("WARN: failed to save image %s: %v", refPath, saveErr)
 		return StoredImage{}, false
@@ -554,7 +552,7 @@ func (r *ImageResolver) ResolveHTMLDataURIImages(
 	ctx context.Context,
 	markdown string,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 ) (updatedMarkdown string, images []StoredImage, err error) {
 	matches := imgHTMLDataURI.FindAllStringSubmatchIndex(markdown, -1)
 	if len(matches) == 0 {
@@ -611,7 +609,7 @@ func (r *ImageResolver) ResolveHTMLDataURIImages(
 			ext = ".png"
 		}
 		fileName := uuid.New().String() + ext
-		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, tenantID, fileName, false)
+		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, fileName, false)
 		if saveErr != nil {
 			return markdown, images, fmt.Errorf("save HTML data URI image: %w", saveErr)
 		}
@@ -634,7 +632,7 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 	ctx context.Context,
 	markdown string,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 	refMap map[string]types.ImageRef,
 	savedRefs map[string]StoredImage,
 ) (updatedMarkdown string, images []StoredImage, err error) {
@@ -651,7 +649,7 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 			continue
 		}
 
-		stored, ok := r.saveReferencedImage(ctx, fileSvc, tenantID, src, refMap, savedRefs)
+		stored, ok := r.saveReferencedImage(ctx, fileSvc, src, refMap, savedRefs)
 		if !ok {
 			continue
 		}
@@ -1304,20 +1302,20 @@ func (r *ImageResolver) ResolveBareBase64Content(
 	ctx context.Context,
 	markdown string,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 ) (updatedMarkdown string, images []StoredImage, err error) {
 	originalMarkdown := markdown
 	if _, ok := ctx.Value(inlineQuotaKey{}).(*inlineQuota); !ok {
 		ctx = context.WithValue(ctx, inlineQuotaKey{}, &inlineQuota{})
 	}
-	md, imgs1, err := r.resolveBareDataURIs(ctx, markdown, fileSvc, tenantID, markdownCodeLiteralRanges(markdown))
+	md, imgs1, err := r.resolveBareDataURIs(ctx, markdown, fileSvc, markdownCodeLiteralRanges(markdown))
 	images = append(images, imgs1...)
 	if err != nil {
 		return originalMarkdown, images, err
 	}
 	markdown = md
 
-	md2, imgs2, err := r.resolveBareBase64Prefix(ctx, markdown, fileSvc, tenantID, markdownCodeLiteralRanges(markdown))
+	md2, imgs2, err := r.resolveBareBase64Prefix(ctx, markdown, fileSvc, markdownCodeLiteralRanges(markdown))
 	images = append(images, imgs2...)
 	if err != nil {
 		return originalMarkdown, images, err
@@ -1331,7 +1329,7 @@ func (r *ImageResolver) resolveBareDataURIs(
 	ctx context.Context,
 	markdown string,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 	codeRanges []markdownCodeLiteralRange,
 ) (string, []StoredImage, error) {
 	matches := bareDataURIPattern.FindAllStringSubmatchIndex(markdown, -1)
@@ -1415,7 +1413,7 @@ func (r *ImageResolver) resolveBareDataURIs(
 			ext = ".png"
 		}
 		fileName := uuid.New().String() + ext
-		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, tenantID, fileName, false)
+		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, fileName, false)
 		if saveErr != nil {
 			return markdown, images, fmt.Errorf("save bare data URI image: %w", saveErr)
 		}
@@ -1440,7 +1438,7 @@ func (r *ImageResolver) resolveBareBase64Prefix(
 	ctx context.Context,
 	markdown string,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 	codeRanges []markdownCodeLiteralRange,
 ) (string, []StoredImage, error) {
 	matches := bareBase64CommaPrefixed.FindAllStringSubmatchIndex(markdown, -1)
@@ -1514,7 +1512,7 @@ func (r *ImageResolver) resolveBareBase64Prefix(
 			ext = ".png"
 		}
 		fileName := uuid.New().String() + ext
-		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, tenantID, fileName, false)
+		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, fileName, false)
 		if saveErr != nil {
 			return markdown, images, fmt.Errorf("save bare base64 image: %w", saveErr)
 		}
@@ -1621,7 +1619,7 @@ func (r *ImageResolver) ResolveDataURIImages(
 	ctx context.Context,
 	markdown string,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 ) (updatedMarkdown string, images []StoredImage, err error) {
 	markdown = UnwrapLinkedImages(markdown)
 	matches := scanMarkdownImageTargets(markdown)
@@ -1695,7 +1693,7 @@ func (r *ImageResolver) ResolveDataURIImages(
 			ext = ".png"
 		}
 		fileName := uuid.New().String() + ext
-		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, tenantID, fileName, false)
+		servingURL, saveErr := fileSvc.SaveBytes(ctx, data, fileName, false)
 		if saveErr != nil {
 			return markdown, images, fmt.Errorf("save data URI image: %w", saveErr)
 		}
@@ -1740,7 +1738,7 @@ func fetchAndStoreRemoteImage(
 	ctx context.Context,
 	client *http.Client,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 	imgURL string,
 ) (*remoteImageResult, error) {
 	whitelisted := isWhitelistedImageHost(imgURL)
@@ -1771,7 +1769,7 @@ func fetchAndStoreRemoteImage(
 	if ext == "" {
 		ext = ".png" // safe default
 	}
-	servingURL, err := fileSvc.SaveBytes(ctx, data, tenantID, uuid.New().String()+ext, false)
+	servingURL, err := fileSvc.SaveBytes(ctx, data, uuid.New().String()+ext, false)
 	if err != nil {
 		return nil, fmt.Errorf("save: %w", err)
 	}
@@ -1829,7 +1827,7 @@ func resolveRemoteImagePass(
 	spec remotePassSpec,
 	client func() *http.Client,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 ) (string, []StoredImage) {
 	matches := spec.Pattern.FindAllStringSubmatchIndex(markdown, -1)
 	if len(matches) == 0 {
@@ -1862,7 +1860,7 @@ func resolveRemoteImagePass(
 			continue
 		}
 
-		res, err := fetchAndStoreRemoteImage(ctx, client(), fileSvc, tenantID, imgURL)
+		res, err := fetchAndStoreRemoteImage(ctx, client(), fileSvc, imgURL)
 		if err != nil {
 			if errors.Is(err, errRemoteImageIsIcon) {
 				stats.iconSkips++
@@ -1927,7 +1925,7 @@ func (r *ImageResolver) ResolveRemoteImages(
 	ctx context.Context,
 	markdown string,
 	fileSvc interfaces.FileService,
-	tenantID uint64,
+
 ) (updatedMarkdown string, images []StoredImage, err error) {
 	markdown = UnwrapLinkedImages(markdown)
 
@@ -1952,14 +1950,14 @@ func (r *ImageResolver) ResolveRemoteImages(
 		URLGroup: 2,
 		Syntax:   "markdown",
 		SrcOf:    markdownSrc,
-	}, client, fileSvc, tenantID)
+	}, client, fileSvc)
 
 	markdown, htmlImages := resolveRemoteImagePass(ctx, markdown, remotePassSpec{
 		Pattern:  imgHTMLSrc,
 		URLGroup: searchutil.HTMLImageSrcURLGroup,
 		Syntax:   "html",
 		SrcOf:    htmlAttrSrc,
-	}, client, fileSvc, tenantID)
+	}, client, fileSvc)
 
 	images = append(images, mdImages...)
 	images = append(images, htmlImages...)

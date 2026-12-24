@@ -8,11 +8,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
+
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +19,6 @@ import (
 
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	esv7 "github.com/elastic/go-elasticsearch/v7"
 	"github.com/elastic/go-elasticsearch/v8"
 	_ "github.com/go-sql-driver/mysql" // 给 Doris (database/sql) 注册 MySQL 协议驱动
@@ -32,7 +30,7 @@ import (
 	"go.uber.org/dig"
 	"google.golang.org/grpc"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
+
 	"gorm.io/gorm"
 
 	"github.com/somnifex/wekbgo/internal/application/repository"
@@ -70,7 +68,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/infrastructure/docparser"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/mcpserver"
-	"github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/embedding"
 	"github.com/somnifex/wekbgo/internal/models/limiter"
 	"github.com/somnifex/wekbgo/internal/models/utils/ollama"
@@ -116,10 +113,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(initNeo4jClient))
 
 	// Repositories
-	must(container.Provide(repository.NewTenantRepository))
-	must(container.Provide(repository.NewTenantAPIKeyRepository))
-	must(container.Provide(repository.NewTenantMemberRepository))
-	must(container.Provide(repository.NewTenantInvitationRepository))
+	must(container.Provide(repository.NewAPIKeyRepository))
 	must(container.Provide(repository.NewAuditLogRepository))
 	must(container.Provide(repository.NewKnowledgeBaseRepository))
 	must(container.Provide(repository.NewKnowledgeRepository))
@@ -134,8 +128,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(neo4jRepo.NewNeo4jRepository))
 	must(container.Provide(neo4jRepo.NewGraphSearchRepository))
 	must(container.Provide(repository.NewGraphSearchEvidenceRepository))
-	must(container.Provide(repository.NewOrganizationRepository))
-	must(container.Provide(repository.NewKBShareRepository))
 	must(container.Provide(repository.NewMCPEndpointRepository))
 	must(container.Provide(repository.NewUserResourceFavoriteRepository))
 	must(container.Provide(repository.NewDataSourceRepository))
@@ -144,20 +136,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewTaskPendingOpsRepository))
 	must(container.Provide(repository.NewTaskDeadLetterRepository))
 	must(container.Provide(repository.NewVectorStoreRepository))
+	must(container.Invoke(service.InitializeStorage))
 	must(container.Provide(repository.NewStorageBackendRepository))
 	must(container.Provide(repository.NewResourceRepository))
 
 	// Business services
-	must(container.Provide(service.NewTenantService))
-	must(container.Provide(service.NewTenantAPIKeyService))
-	must(container.Provide(service.NewTenantMemberService))
-	must(container.Provide(service.NewTenantInvitationService))
+	must(container.Provide(service.NewAPIKeyService))
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
 	must(container.Provide(service.NewKnowledgeBaseService))
 	must(container.Provide(service.NewGraphSearchService))
-	must(container.Provide(service.NewOrganizationService))
-	must(container.Provide(service.NewKBShareService))
 	must(container.Provide(service.NewKnowledgeService))
 	must(container.Provide(service.NewSpanTracker))
 	must(container.Provide(service.NewChunkService))
@@ -189,7 +177,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(mcpserver.NewServer))
 
 	must(container.Provide(service.NewResourceCatalogWithStorage))
-	must(container.Provide(retriever.NewVectorStoreRepoOwnership))
+	must(container.Provide(retriever.NewVectorStoreAvailability))
 	must(container.Provide(NewEngineFactory))
 	must(container.Provide(func(r interfaces.RetrieveEngineRegistry) (interfaces.StoreRegistry, error) {
 		sr, ok := r.(*retriever.RetrieveEngineRegistry)
@@ -234,9 +222,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Invoke(startHousekeepingService))
 
 	// HTTP handlers
-	must(container.Provide(handler.NewTenantHandler))
-	must(container.Provide(handler.NewTenantMemberHandler))
-	must(container.Provide(handler.NewTenantInvitationHandler))
 	must(container.Provide(handler.NewAuditLogHandler))
 	must(container.Provide(handler.NewKnowledgeBaseHandler))
 	must(container.Provide(handler.NewGraphSearchHandler))
@@ -254,12 +239,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewVectorStoreHandler))
 	must(container.Provide(handler.NewStorageBackendHandler))
 	must(container.Provide(handler.NewUserResourceFavoriteHandler))
-	must(container.Provide(handler.NewOrganizationHandler))
 	must(container.Provide(handler.NewDataSourceHandler))
 	must(container.Provide(handler.NewWikiPageHandler))
 	must(container.Provide(handler.NewMCPEndpointHandler))
-
-	must(container.Invoke(registerChatLocalImageResolver))
 
 	// Router & task server
 	must(container.Provide(router.NewRouter))
@@ -272,60 +254,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	logger.Infof(ctx, "[Container] WeKBGo container initialization completed successfully")
 	return container
-}
-
-// 模型读取已登记的图片或带实例的物理路径，禁止从租户默认存储猜测位置。
-func registerChatLocalImageResolver(
-	tenantRepo interfaces.TenantRepository,
-	storageResolver interfaces.StorageBackendResolver,
-	resourceCatalog interfaces.ResourceCatalog,
-) {
-	api.LocalImageResolver = func(storageURL string) ([]byte, bool) {
-		// The object storage clients bound connection setup but leave the
-		// transfer to this context, so give it a deadline: a chat turn must
-		// not hang on one image whose download stalls.
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		physicalPath, resource, err := resourceCatalog.ResolvePath(ctx, storageURL)
-		if err != nil {
-			return nil, false
-		}
-		tenantID := secutils.ParseTenantIDFromStoragePath(physicalPath)
-		if resource != nil {
-			if physicalPath != resource.PhysicalPath {
-				return nil, false
-			}
-			physicalPath, err = resource.StoragePath()
-			if err != nil {
-				return nil, false
-			}
-			tenantID = resource.TenantID
-		}
-		backendID, _, scoped := types.ParseStorageBackendPath(physicalPath)
-		provider := types.ParseProviderScheme(physicalPath)
-		if !scoped || tenantID == 0 || provider == "" {
-			return nil, false
-		}
-		tenant, err := tenantRepo.GetTenantByID(ctx, tenantID)
-		if err != nil || tenant == nil || tenant.ID != tenantID {
-			return nil, false
-		}
-		baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
-		fileSvc, _, err := storageResolver.ResolveFileService(ctx, tenant, backendID, provider, baseDir)
-		if err != nil || fileSvc == nil {
-			return nil, false
-		}
-		rc, err := fileSvc.GetFile(ctx, physicalPath)
-		if err != nil {
-			return nil, false
-		}
-		defer rc.Close()
-		data, err := io.ReadAll(rc)
-		if err != nil {
-			return nil, false
-		}
-		return data, true
-	}
 }
 
 // must is a helper function for error handling
@@ -424,137 +352,36 @@ func initRedisClient() (*redis.Client, error) {
 	return client, nil
 }
 
-// initDatabase initializes database connection
-// Creates and configures database connection based on environment configuration
-// Supports multiple database backends (PostgreSQL)
-// Parameters:
-//   - cfg: Application configuration
-//
-// Returns:
-//   - Configured database connection
-//   - Error if connection fails
+// initDatabase 校验部署结构后才允许应用执行写入。当前发行包只有 PostgreSQL 基线。
 func initDatabase(cfg *config.Config) (*gorm.DB, error) {
-	var dialector gorm.Dialector
-	var migrateDSN string
-	var sqliteDBPath string
-	switch os.Getenv("DB_DRIVER") {
-	case "postgres":
-		// DSN for GORM (key-value format)
-		gormDSN := fmt.Sprintf(
-			"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=UTC",
-			os.Getenv("DB_HOST"),
-			os.Getenv("DB_PORT"),
-			os.Getenv("DB_USER"),
-			os.Getenv("DB_PASSWORD"),
-			os.Getenv("DB_NAME"),
-			"disable",
-		)
-		dialector = postgres.Open(gormDSN)
-
-		// DSN for golang-migrate (URL format)
-		// URL-encode password to handle special characters like !@#
-		dbPassword := os.Getenv("DB_PASSWORD")
-		encodedPassword := url.QueryEscape(dbPassword)
-
-		// Check if postgres is in RETRIEVE_DRIVER to determine skip_embedding
-		retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
-		skipEmbedding := "true"
-		if slices.Contains(retrieveDriver, "postgres") {
-			skipEmbedding = "false"
-		}
-		logger.Infof(context.Background(), "Skip embedding: %s", skipEmbedding)
-
-		migrateDSN = fmt.Sprintf(
-			"postgres://%s:%s@%s:%s/%s?sslmode=disable&options=-c%%20app.skip_embedding=%s",
-			os.Getenv("DB_USER"),
-			encodedPassword, // Use encoded password
-			os.Getenv("DB_HOST"),
-			os.Getenv("DB_PORT"),
-			os.Getenv("DB_NAME"),
-			skipEmbedding,
-		)
-
-		// Debug log (don't log password)
-		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s",
-			os.Getenv("DB_USER"),
-			os.Getenv("DB_HOST"),
-			os.Getenv("DB_PORT"),
-			os.Getenv("DB_NAME"),
-		)
-	case "sqlite":
-		dbPath := os.Getenv("DB_PATH")
-		if dbPath == "" {
-			dbPath = "./data/wekbgo.db"
-		}
-		if dir := filepath.Dir(dbPath); dir != "." && dir != "" {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return nil, fmt.Errorf("failed to create SQLite data directory %s: %w", dir, err)
-			}
-		}
-		sqlite_vec.Auto()
-		dsn := dbPath + "?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on"
-		dialector = sqlite.Open(dsn)
-		sqliteDBPath = dbPath
-		migrateDSN = "sqlite3://" + dbPath
-		logger.Infof(context.Background(), "DB Config: driver=sqlite path=%s", dbPath)
-	default:
-		return nil, fmt.Errorf("unsupported database driver: %s", os.Getenv("DB_DRIVER"))
+	if os.Getenv("DB_DRIVER") != "postgres" {
+		return nil, fmt.Errorf("standalone deployment requires PostgreSQL, got %q", os.Getenv("DB_DRIVER"))
 	}
-	db, err := gorm.Open(dialector, &gorm.Config{
-		NowFunc: func() time.Time {
-			return time.Now().UTC()
-		},
-		Logger: newGormLogger(os.Stdout),
+	dsn := url.URL{
+		Scheme: "postgres", User: url.UserPassword(os.Getenv("DB_USER"), os.Getenv("DB_PASSWORD")),
+		Host: net.JoinHostPort(os.Getenv("DB_HOST"), os.Getenv("DB_PORT")), Path: "/" + os.Getenv("DB_NAME"),
+	}
+	options := url.Values{"sslmode": {"disable"}, "timezone": {"UTC"}}
+	dsn.RawQuery = options.Encode()
+	appDSN := dsn.String()
+	skip := !slices.Contains(strings.Split(os.Getenv("RETRIEVE_DRIVER"), ","), "postgres")
+	options.Set("options", fmt.Sprintf("-c app.skip_embedding=%t", skip))
+	dsn.RawQuery = options.Encode()
+	auto := os.Getenv("AUTO_MIGRATE") != "false"
+	prepare := database.CheckSchema
+	if auto {
+		prepare = database.RunMigrations
+	}
+	if err := prepare(dsn.String()); err != nil {
+		return nil, fmt.Errorf("database initialization stopped: %w", err)
+	}
+	db, err := gorm.Open(postgres.Open(appDSN), &gorm.Config{
+		NowFunc: func() time.Time { return time.Now().UTC() }, Logger: newGormLogger(os.Stdout),
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	// Sanity check: dialect-specific code in services (notably the
-	// vector_stores delete guard) compares Dialector.Name() to "postgres" /
-	// "sqlite" string literals. A future driver swap that produces a
-	// different name (e.g., a wrapper dialect for managed PG) would silently
-	// fall back to the SQLite path, dropping the row-level X-lock. Catching
-	// the mismatch at startup is loud and inexpensive.
-	if name := db.Dialector.Name(); name != "postgres" && name != "sqlite" {
-		return nil, fmt.Errorf(
-			"unsupported gorm dialector %q; expected postgres or sqlite "+
-				"(see vectorStoreService.isPostgres for impact)", name)
-	}
-
-	if os.Getenv("DB_DRIVER") == "sqlite" {
-		sqlDB, err := db.DB()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
-		}
-		if err := sqlDB.Ping(); err != nil {
-			return nil, fmt.Errorf("failed to ping SQLite database: %w", err)
-		}
-	}
-
-	// Run database migrations automatically (optional, can be disabled via env var)
-	// To disable auto-migration, set AUTO_MIGRATE=false
-	// To enable auto-recovery from dirty state, set AUTO_RECOVER_DIRTY=true
-	if os.Getenv("AUTO_MIGRATE") != "false" {
-		logger.Infof(context.Background(), "Running database migrations...")
-
-		autoRecover := os.Getenv("AUTO_RECOVER_DIRTY") != "false"
-		migrationOpts := database.MigrationOptions{
-			AutoRecoverDirty: autoRecover,
-			SQLiteDBPath:     sqliteDBPath,
-		}
-
-		// Run base migrations (all versioned migrations including embeddings)
-		// The embeddings migration will be conditionally executed based on skip_embedding parameter in DSN
-		if err := database.RunMigrationsWithOptions(migrateDSN, migrationOpts); err != nil {
-			// Log warning but don't fail startup - migrations might be handled externally
-			logger.Warnf(context.Background(), "Database migration failed: %v", err)
-			logger.Warnf(
-				context.Background(),
-				"Continuing with application startup. Please run migrations manually if needed.",
-			)
-		}
-
+	if auto {
 		// Recover tasks interrupted by an application restart.
 		resetPendingTasks(db)
 
@@ -575,16 +402,8 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		return nil, err
 	}
 
-	// Configure connection pool parameters
-	if os.Getenv("DB_DRIVER") == "sqlite" {
-		// SQLite only supports one concurrent writer even in WAL mode.
-		// Limiting to a single open connection serialises all DB access and
-		// prevents "database is locked" errors from concurrent goroutines.
-		sqlDB.SetMaxOpenConns(1)
-	} else {
-		sqlDB.SetMaxIdleConns(10)
-		applyDBMaxOpenConns(context.Background(), sqlDB)
-	}
+	sqlDB.SetMaxIdleConns(10)
+	applyDBMaxOpenConns(context.Background(), sqlDB)
 	sqlDB.SetConnMaxLifetime(time.Duration(10) * time.Minute)
 
 	return db, nil
@@ -791,8 +610,6 @@ func initRetrieveEngineRegistry(
 	retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
 	log := logger.GetLogger(context.Background())
 	// Audit sink for OpenSearch driver events (index created / reindex). Driver
-	// events fire under a tenant-scoped ctx at indexing time; the env-path
-	// registration ctx below has no tenant, so those emits self-skip.
 	auditSink := newAuditSinkAdapter(auditSvc)
 
 	if slices.Contains(retrieveDriver, "postgres") {

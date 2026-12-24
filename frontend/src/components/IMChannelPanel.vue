@@ -8,7 +8,7 @@
       </div>
 
       <t-loading :loading="loading" size="small" class="channels-loading-wrap">
-        <div v-if="!loading && channels.length === 0 && !authStore.hasRole('admin')" class="channels-empty">
+        <div v-if="!loading && channels.length === 0 && !authStore.isSystemAdmin" class="channels-empty">
           <t-empty :description="$t('agentEditor.im.empty')" />
         </div>
 
@@ -18,7 +18,7 @@
             <div class="channel-card__badge" :class="`channel-card__badge--${channel.platform}`">
               <img v-if="platformLogo(channel.platform)" :src="platformLogo(channel.platform)"
                 :alt="platformLabel(channel.platform)" class="channel-card__logo" />
-              <t-icon v-else name="chat-message" size="22px" />
+              <AppIcon v-else name="chat-message" size="22px" />
             </div>
             <div class="channel-card__body">
               <div class="channel-card__header">
@@ -31,12 +31,12 @@
                 {{ agentDisplayName(channel) }}
               </span>
             </div>
-            <div v-if="authStore.hasRole('admin')" class="channel-card__actions" @click.stop>
+            <div v-if="authStore.isSystemAdmin" class="channel-card__actions" @click.stop>
               <t-dropdown trigger="click" placement="bottom-right" attach="body" :options="channelMenuOptions(channel)"
                 @click="handleChannelMenuClick($event, channel)">
                 <t-button variant="text" shape="square" size="small" class="channel-card__action-btn channel-card__more"
                   @click.stop>
-                  <template #icon><t-icon name="ellipsis" /></template>
+                  <template #icon><AppIcon name="ellipsis" /></template>
                 </t-button>
               </t-dropdown>
               <t-popconfirm :content="$t('agentEditor.im.deleteConfirm')"
@@ -46,17 +46,17 @@
                 <t-tooltip :content="$t('common.delete')" placement="top">
                   <t-button theme="danger" shape="square" variant="text" size="small"
                     class="channel-card__action-btn channel-card__delete" @click.stop>
-                    <template #icon><t-icon name="delete" /></template>
+                    <template #icon><AppIcon name="delete" /></template>
                   </t-button>
                 </t-tooltip>
               </t-popconfirm>
             </div>
           </button>
 
-          <button v-if="authStore.hasRole('admin')" type="button" class="channel-card channel-card--add"
+          <button v-if="authStore.isSystemAdmin" type="button" class="channel-card channel-card--add"
             @click="openCreate">
             <span class="channel-card__badge" aria-hidden="true">
-              <t-icon name="add" />
+              <AppIcon name="add" />
             </span>
             <div class="channel-card__body">
               <div class="channel-card__header">
@@ -71,12 +71,12 @@
 
     <SettingDrawer v-model:visible="showCreateDialog" class="im-channel-drawer" :title="drawerTitle"
       :description="drawerStepDescription" storage-key="setting-drawer:im-channel" width="560px"
-      :confirm-loading="saving" :confirm-text="drawerConfirmText" :hide-footer="!authStore.hasRole('admin')"
+      :confirm-loading="saving" :confirm-text="drawerConfirmText" :hide-footer="!authStore.isSystemAdmin"
       @confirm="handleDrawerConfirm" @cancel="resetForm">
       <template #headerIcon>
         <img v-if="platformLogo(formData.platform)" :src="platformLogo(formData.platform)"
           :alt="platformLabel(formData.platform)" class="drawer-platform-icon" />
-        <t-icon v-else name="chat-message" />
+        <AppIcon v-else name="chat-message" />
       </template>
 
       <template v-if="wizardStep > 0" #footer-left>
@@ -89,7 +89,7 @@
         <div v-for="(title, i) in stepTitles" :key="i"
           :class="['im-step', { active: wizardStep === i, done: wizardStep > i }]">
           <span class="im-step-num">
-            <t-icon v-if="wizardStep > i" name="check" class="im-step-check" />
+            <AppIcon v-if="wizardStep > i" name="check" class="im-step-check" />
             <template v-else>{{ i + 1 }}</template>
           </span>
           <span class="im-step-title">{{ title }}</span>
@@ -133,7 +133,7 @@
             <p v-if="!editingChannel" class="form-desc">{{ $t('agentEditor.im.channelNameDefaultHint') }}</p>
           </div>
 
-          <div v-if="editingChannel && authStore.hasRole('admin')" class="setting-row setting-row--last">
+          <div v-if="editingChannel && authStore.isSystemAdmin" class="setting-row setting-row--last">
             <div class="setting-info">
               <label>{{ $t('agentEditor.im.enabled') }}</label>
             </div>
@@ -222,7 +222,7 @@
               <t-input :model-value="getCallbackUrl(editingChannel)" readonly
                 class="mono-text-input callback-url-input" />
               <t-button size="small" variant="text" :title="$t('common.copy')" @click="copyUrl(editingChannel)">
-                <t-icon name="file-copy" />
+                <AppIcon name="file-copy" />
               </t-button>
             </div>
           </div>
@@ -254,7 +254,7 @@
               <div class="platform-link-hint">
                 <a href="https://work.weixin.qq.com/" target="_blank" rel="noopener noreferrer" class="doc-link">
                   {{ $t('agentEditor.im.wecomConsole') }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
                 <span class="hint-text">{{ $t('agentEditor.im.consoleTip') }}</span>
               </div>
@@ -308,7 +308,7 @@
               <div class="platform-link-hint">
                 <a :href="openPlatformConsole.url" target="_blank" rel="noopener noreferrer" class="doc-link">
                   {{ $t(openPlatformConsole.labelKey) }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
                 <span class="hint-text">{{ $t('agentEditor.im.consoleTip') }}</span>
               </div>
@@ -342,7 +342,7 @@
               <div class="platform-link-hint">
                 <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer" class="doc-link">
                   {{ $t('agentEditor.im.slackConsole') }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
                 <span class="hint-text">{{ $t('agentEditor.im.consoleTip') }}</span>
               </div>
@@ -373,7 +373,7 @@
               <div class="platform-link-hint">
                 <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" class="doc-link">
                   {{ $t('agentEditor.im.telegramConsole') }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
                 <span class="hint-text">{{ $t('agentEditor.im.consoleTip') }}</span>
               </div>
@@ -395,7 +395,7 @@
               <div class="platform-link-hint">
                 <a href="https://open.dingtalk.com/" target="_blank" rel="noopener noreferrer" class="doc-link">
                   {{ $t('agentEditor.im.dingtalkConsole') }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
                 <span class="hint-text">{{ $t('agentEditor.im.consoleTip') }}</span>
               </div>
@@ -421,7 +421,7 @@
               <div class="platform-link-hint">
                 <a href="https://q.qq.com/" target="_blank" rel="noopener noreferrer" class="doc-link">
                   {{ $t('agentEditor.im.qqbotConsole') }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
                 <span class="hint-text">{{ $t('agentEditor.im.consoleTip') }}</span>
               </div>
@@ -451,7 +451,7 @@
                 <a href="https://developers.mattermost.com/integrate/webhooks/outgoing/" target="_blank"
                   rel="noopener noreferrer" class="doc-link">
                   {{ $t('agentEditor.im.mattermostConsole') }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
                 <span class="hint-text">{{ $t('agentEditor.im.consoleTip') }}</span>
               </div>
@@ -542,7 +542,7 @@
 
               <!-- Already bound state -->
               <div v-if="wechatBound" class="wechat-bound-status">
-                <t-icon name="check-circle-filled" class="bound-icon" />
+                <AppIcon name="check-circle-filled" class="bound-icon" />
                 <span>{{ $t('agentEditor.im.wechatBindSuccess') }}</span>
                 <t-button size="small" variant="outline" theme="default" @click="startWeChatBinding">
                   {{ $t('agentEditor.im.wechatRebind') }}
@@ -554,7 +554,7 @@
                 <!-- Initial state: show bind button -->
                 <div v-if="!wechatQRImgUrl" class="wechat-bind-action">
                   <t-button theme="default" variant="outline" :loading="wechatLoading" @click="startWeChatBinding">
-                    <template #icon><t-icon name="scan" /></template>
+                    <template #icon><AppIcon name="scan" /></template>
                     {{ $t('agentEditor.im.wechatScanBind') }}
                   </t-button>
                 </div>
@@ -564,7 +564,7 @@
                   <div class="qr-container">
                     <img :src="wechatQRImgUrl" alt="WeChat QR Code" class="qr-image" />
                     <div v-if="wechatQRStatus === 'expired'" class="qr-expired-overlay" @click="startWeChatBinding">
-                      <t-icon name="refresh" class="refresh-icon" />
+                      <AppIcon name="refresh" class="refresh-icon" />
                       <span>{{ $t('agentEditor.im.wechatQRExpired') }}</span>
                     </div>
                   </div>

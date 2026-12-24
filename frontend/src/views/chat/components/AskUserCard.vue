@@ -8,7 +8,7 @@
         @click="toggleOption(option)">
         <span class="prompt-option-key">{{ optionKey(index) }}</span>
         <span class="prompt-option-label">{{ option }}</span>
-        <t-icon v-if="isSelected(option)" class="prompt-option-check" name="check" />
+        <AppIcon v-if="isSelected(option)" class="prompt-option-check" name="check" />
       </button>
     </div>
 
@@ -24,7 +24,7 @@
           :class="{ 'is-selected': fieldHasOption(field.name, option), 'is-disabled': submitting }">
           <input type="checkbox" :checked="fieldHasOption(field.name, option)" :disabled="submitting"
             @change="toggleFieldOption(field.name, option)" />
-          <span class="ask-field-option-mark" aria-hidden="true"><CheckIcon size="12px" /></span>
+          <span class="ask-field-option-mark" aria-hidden="true"><CheckIcon :size="12" /></span>
           <span class="ask-field-option-text">{{ option }}</span>
         </label>
       </div>
@@ -84,7 +84,7 @@
 import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue'
 import { computed, inject, reactive, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { CheckIcon } from 'tdesign-icons-vue-next'
+import { Check as CheckIcon } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { resolveAgentPrompt } from '@/api/mcp-service'
 import { resolveEmbedAgentPrompt } from '@/api/embed'

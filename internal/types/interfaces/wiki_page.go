@@ -64,14 +64,8 @@ type WikiPageService interface {
 	// DeletePage soft-deletes a wiki page and removes its chunk sync.
 	DeletePage(ctx context.Context, kbID string, slug string) error
 
-	// GetIndex returns the index page for a knowledge base.
-	// Creates a default one if it doesn't exist.
-	//
-	// The index row now carries only the LLM-generated intro in its content
-	// column — the heavy directory listing was moved out of wiki_pages.
-	// Callers that want a renderable directory should use GetIndexView,
-	// which assembles {intro, groups} structured output on demand.
-	GetIndex(ctx context.Context, kbID string) (*types.WikiPage, error)
+	// EnsureIndex initializes the intro row during ingestion only.
+	EnsureIndex(ctx context.Context, kbID string) (*types.WikiPage, error)
 
 	// GetIndexView returns the structured index response — intro (from the
 	// index row) plus a paginated window of directory entries per requested
@@ -196,7 +190,7 @@ type WikiPageService interface {
 	GetFolder(ctx context.Context, kbID string, id string) (*types.WikiFolder, error)
 	// CreateFolder creates a new (initially empty) folder under parentID and
 	// returns it. Fails if a sibling with the same name already exists.
-	CreateFolder(ctx context.Context, kbID string, tenantID uint64, parentID string, name string) (*types.WikiFolder, error)
+	CreateFolder(ctx context.Context, kbID string, parentID string, name string) (*types.WikiFolder, error)
 	// RenameOrMoveFolder renames and/or reparents a folder, recomputing the
 	// materialized path/depth of the whole subtree and the cached paths of
 	// every page underneath. Returns the updated folder.
@@ -212,7 +206,7 @@ type WikiPageService interface {
 	// folder id, creating any missing intermediate folders. Returns the leaf
 	// folder id and the canonical (cleaned) path. An empty/blank path resolves
 	// to the root ("").
-	FindOrCreateFolderPath(ctx context.Context, kbID string, tenantID uint64, path []string) (string, []string, error)
+	FindOrCreateFolderPath(ctx context.Context, kbID string, path []string) (string, []string, error)
 	// MovePage relocates a page into folderID ("" = root), recomputing its
 	// cached category path. Returns the updated page.
 	MovePage(ctx context.Context, kbID string, slug string, folderID string) (*types.WikiPage, error)
@@ -281,10 +275,10 @@ type WikiPageRepository interface {
 	UpdateMeta(ctx context.Context, page *types.WikiPage) error
 
 	// AddInLink 在数据库当前数组上原子添加反链；已有反链、缺失或已删除目标均不产生写入。
-	AddInLink(ctx context.Context, tenantID uint64, kbID, targetSlug, sourceSlug string) error
+	AddInLink(ctx context.Context, kbID, targetSlug, sourceSlug string) error
 
 	// RemoveInLink 原子删除该来源的反链，保留其他来源；不存在的反链不更新目标页。
-	RemoveInLink(ctx context.Context, tenantID uint64, kbID, targetSlug, sourceSlug string) error
+	RemoveInLink(ctx context.Context, kbID, targetSlug, sourceSlug string) error
 
 	// UpdateLinks 仅保存链接重建结果；页面身份、旧链接、正文或版本不匹配时返回冲突。
 	UpdateLinks(ctx context.Context, previous, page *types.WikiPage) error
@@ -412,7 +406,7 @@ type WikiPageRepository interface {
 	// that do not have AI-generated document questions or recommended FAQ entries.
 	// Excludes the index page and archived pages. Returns up to `limit` rows sorted
 	// by updated_at descending.
-	ListRecentForSuggestions(ctx context.Context, tenantID uint64, kbIDs []string, limit int) ([]*types.WikiPage, error)
+	ListRecentForSuggestions(ctx context.Context, kbIDs []string, limit int) ([]*types.WikiPage, error)
 
 	// Delete soft-deletes a wiki page by knowledge base ID and slug.
 	Delete(ctx context.Context, kbID string, slug string) error
@@ -456,30 +450,13 @@ type WikiPageRepository interface {
 	// DeleteRevisionsByPage hard-deletes a page's entire snapshot history.
 	DeleteRevisionsByPage(ctx context.Context, pageID string) error
 
-	// DeleteByKnowledgeBaseID soft-deletes all wiki pages for tenantID+kbID.
-	// Used by KB delete cleanup to batch-soft-delete every page without walking
-	// the folder tree. Bypasses the per-page chunk/link reconciliation that
-	// DeletePage does — the whole KB is going away, so cross-link cleanup is
-	// the KB delete flow's responsibility. tenantID is required so a tampered
-	// delete payload cannot wipe another tenant's wiki by kbID alone.
-	DeleteByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) error
+	DeleteByKnowledgeBaseID(ctx context.Context, kbID string) error
 
-	// DeleteFoldersByKnowledgeBaseID soft-deletes all wiki folders for
-	// tenantID+kbID. Unlike DeleteFolder this does NOT enforce the emptiness
-	// guard — the KB is being deleted, so non-empty folders must go too.
-	DeleteFoldersByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) error
+	DeleteFoldersByKnowledgeBaseID(ctx context.Context, kbID string) error
 
-	// DeleteRevisionsByKnowledgeBaseID hard-deletes all wiki page revisions
-	// for tenantID+kbID. Revisions have no deleted_at column (they are
-	// immutable snapshots, not soft-deletable rows), so this is a physical
-	// DELETE — same semantics as DeleteRevisionsByPage but scoped to the
-	// whole KB.
-	DeleteRevisionsByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) error
+	DeleteRevisionsByKnowledgeBaseID(ctx context.Context, kbID string) error
 
-	// DeleteIssuesByKnowledgeBaseID soft-deletes all wiki page issues for
-	// tenantID+kbID. Issues reference the KB and must be cleaned up
-	// alongside pages to avoid orphans.
-	DeleteIssuesByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) error
+	DeleteIssuesByKnowledgeBaseID(ctx context.Context, kbID string) error
 
 	// CreateIssue inserts a new wiki page issue record.
 	CreateIssue(ctx context.Context, issue *types.WikiPageIssue) error

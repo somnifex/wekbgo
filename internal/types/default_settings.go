@@ -7,12 +7,6 @@ import (
 	"strings"
 )
 
-// DefaultSettings is the workspace's choice of default models, stored as
-// JSONB on the tenant. An empty field leaves the slot to the deployment's
-// default (the is_default flag a built-in model YAML sets).
-//
-// The default web search provider is not stored here: providers carry their
-// own is_default flag, which the provider page already edits.
 type DefaultSettings struct {
 	// ChatModelID is the default KnowledgeQA model.
 	ChatModelID string `json:"chat_model_id"`
@@ -55,10 +49,6 @@ func (c *DefaultSettings) ModelSlots() map[ModelType]string {
 	}
 }
 
-// ApplyModelDefaults projects workspace defaults onto a fresh model list.
-// IsDefault remains specific to the model's native type. DefaultFor also
-// represents cross-type vision choices and the utility purpose. Missing or
-// inactive choices leave deployment defaults in effect.
 func (c *DefaultSettings) ApplyModelDefaults(models []*Model) {
 	for modelType, id := range c.ModelSlots() {
 		if id == "" || !hasActiveModel(models, id, modelType) {
@@ -91,9 +81,6 @@ func (m *Model) SupportsType(modelType ModelType) bool {
 		m.Type == ModelTypeKnowledgeQA && m.Parameters.SupportsVision)
 }
 
-// PickUtilityModel resolves background defaults from ListModels, including
-// workers whose context carries only a tenant ID. An explicit task model is
-// handled by the caller before falling back here.
 func PickUtilityModel(models []*Model) *Model {
 	for _, m := range models {
 		if m != nil && m.Type == ModelTypeKnowledgeQA && m.Status == ModelStatusActive &&
@@ -104,8 +91,6 @@ func PickUtilityModel(models []*Model) *Model {
 	return PickDefaultModel(models, ModelTypeKnowledgeQA)
 }
 
-// PickDefaultModel prefers a workspace purpose default, then a deployment
-// default of the native type, then the first usable model.
 func PickDefaultModel(models []*Model, modelType ModelType) *Model {
 	var first, deploymentDefault *Model
 	for _, m := range models {
@@ -128,9 +113,6 @@ func PickDefaultModel(models []*Model, modelType ModelType) *Model {
 	return first
 }
 
-// PickChatModel returns the active KnowledgeQA model to use for a background
-// task: preferredID when it is usable, else the default, else the first
-// active one. Nil means the workspace has no active chat model.
 func PickChatModel(models []*Model, preferredID string) *Model {
 	if preferredID != "" && hasActiveModel(models, preferredID, ModelTypeKnowledgeQA) {
 		for _, m := range models {

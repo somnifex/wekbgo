@@ -49,10 +49,10 @@ func (d imageAssetDialect) sourcePage() string {
 		pdf = "json_extract(" + object + ", '$.type') = 'pdf'"
 	}
 	legacy := "(SELECT MIN(" + page + ") FROM chunk_images source_image JOIN chunks c " +
-		"ON c.id = source_image.chunk_id AND c.tenant_id = source_image.tenant_id " +
+		"ON c.id = source_image.chunk_id " +
 		"AND c.knowledge_base_id = source_image.knowledge_base_id AND c.knowledge_id = source_image.knowledge_id " +
 		"AND c.chunk_type = source_image.chunk_type, " + locators +
-		" WHERE source_image.tenant_id = i.tenant_id AND source_image.knowledge_base_id = i.knowledge_base_id " +
+		" WHERE source_image.knowledge_base_id = i.knowledge_base_id " +
 		"AND source_image.knowledge_id = i.knowledge_id AND source_image.image_key = i.image_key " +
 		"AND source_image.chunk_type IN ('image_ocr', 'image_caption') AND c.deleted_at IS NULL AND " + pdf + ")"
 	return "COALESCE(" + d.sourceAttrOrdinal(types.ImageSourcePageAttr, 1) + ", " + legacy + ")"

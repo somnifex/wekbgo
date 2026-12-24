@@ -12,15 +12,17 @@
         </div>
 
         <div v-else-if="!loading" class="channel-grid">
-          <button
+          <div
             v-for="ep in endpoints"
             :key="ep.id"
-            type="button"
-            class="channel-card channel-card--clickable"
+            :role="ep.knowledge_base_ids?.length ? 'button' : undefined"
+            :tabindex="ep.knowledge_base_ids?.length ? 0 : undefined"
+            @keydown.enter.self.prevent="openEdit(ep)" @keydown.space.self.prevent="openEdit(ep)"
+            class="channel-card" :class="{ 'channel-card--clickable': ep.knowledge_base_ids?.length }"
             @click="openEdit(ep)"
           >
             <div class="channel-card__badge">
-              <t-icon name="tools" size="22px" />
+              <Wrench :size="22" />
             </div>
             <div class="channel-card__body">
               <div class="channel-card__header">
@@ -34,15 +36,15 @@
               </span>
             </div>
             <div v-if="isAdmin" class="channel-card__actions" @click.stop>
-              <t-dropdown
+              <t-dropdown v-if="ep.knowledge_base_ids?.length"
                 trigger="click"
                 placement="bottom-right"
                 attach="body"
                 :options="menuOptions(ep)"
                 @click="handleMenuClick($event, ep)"
               >
-                <t-button variant="text" shape="square" size="small" class="channel-card__action-btn" @click.stop>
-                  <template #icon><t-icon name="ellipsis" /></template>
+                <t-button :aria-label="ep.name" variant="text" shape="square" size="small" class="channel-card__action-btn" @click.stop>
+                  <template #icon><Ellipsis :size="16" /></template>
                 </t-button>
               </t-dropdown>
               <t-popconfirm
@@ -53,17 +55,17 @@
                 @confirm="() => removeEndpoint(ep)"
               >
                 <t-tooltip :content="$t('common.delete')" placement="top">
-                  <t-button theme="danger" shape="square" variant="text" size="small" class="channel-card__action-btn" @click.stop>
-                    <template #icon><t-icon name="delete" /></template>
+                  <t-button :aria-label="$t('common.delete')" theme="danger" shape="square" variant="text" size="small" class="channel-card__action-btn" @click.stop>
+                    <template #icon><Trash2 :size="16" /></template>
                   </t-button>
                 </t-tooltip>
               </t-popconfirm>
             </div>
-          </button>
+          </div>
 
           <button v-if="isAdmin" type="button" class="channel-card channel-card--add" @click="openCreate">
             <span class="channel-card__badge" aria-hidden="true">
-              <t-icon name="add" />
+              <Plus :size="16" />
             </span>
             <div class="channel-card__body">
               <div class="channel-card__header">
@@ -81,7 +83,6 @@
       class="mcp-endpoint-drawer"
       :title="editing ? $t('integrations.mcpserver.editTitle') : $t('integrations.mcpserver.createTitle')"
       :description="drawerStepDescription"
-      icon="tools"
       storage-key="setting-drawer:mcp-endpoint"
       width="600px"
       :confirm-loading="saving"
@@ -91,6 +92,7 @@
       @confirm="handleDrawerConfirm"
       @cancel="closeDrawer"
     >
+      <template #headerIcon><Wrench :size="18" /></template>
       <template v-if="wizardStep > 0 && editing" #footer-left>
         <t-button variant="outline" @click="goToWizardStep(0)">
           {{ $t('common.back') }}
@@ -107,7 +109,7 @@
           @click="goToWizardStep(i)"
         >
           <span class="im-step-num">
-            <t-icon v-if="wizardStep > i" name="check" class="im-step-check" />
+            <Check v-if="wizardStep > i" class="im-step-check" :size="16" />
             <template v-else>{{ i + 1 }}</template>
           </span>
           <span class="im-step-title">{{ title }}</span>
@@ -138,6 +140,7 @@
             <label class="form-label">{{ $t('integrations.mcpserver.kbScopeLabel') }}</label>
             <t-select
               v-model="form.knowledge_base_ids"
+              :popup-props="{ zIndex: 3050 }"
               multiple
               filterable
               clearable
@@ -200,7 +203,7 @@
             <div class="code-toolbar">
               <pre class="code-toolbar__code">{{ freshToken }}</pre>
               <t-button class="code-toolbar__copy" size="small" variant="text" shape="square" :title="$t('common.copy')" @click="copyText(freshToken)">
-                <t-icon name="file-copy" size="16px" />
+                <Copy :size="16" />
               </t-button>
             </div>
           </div>
@@ -210,7 +213,7 @@
             <div class="code-toolbar">
               <pre class="code-toolbar__code">{{ endpointUrl(editing) }}</pre>
               <t-button class="code-toolbar__copy" size="small" variant="text" shape="square" :title="$t('common.copy')" @click="copyText(endpointUrl(editing))">
-                <t-icon name="file-copy" size="16px" />
+                <Copy :size="16" />
               </t-button>
             </div>
           </div>
@@ -224,7 +227,7 @@
                 <div class="code-toolbar">
                   <pre class="code-toolbar__code">{{ snippet.text }}</pre>
                   <t-button class="code-toolbar__copy" size="small" variant="text" shape="square" :title="$t('common.copy')" @click="copyText(snippet.text)">
-                    <t-icon name="file-copy" size="16px" />
+                    <Copy :size="16" />
                   </t-button>
                 </div>
               </t-tab-panel>
@@ -233,10 +236,16 @@
         </section>
       </div>
     </SettingDrawer>
+    <t-dialog :visible="!!reenable" :header="$t('integrations.mcpserver.menuEnable')" attach="body" :z-index="3100"
+      width="min(480px, calc(100vw - 32px))" :confirm-btn="$t('integrations.mcpserver.menuEnable')"
+      :cancel-btn="$t('common.cancel')" @confirm="confirmReenable" @close="reenable = null" @cancel="reenable = null">
+      <p v-if="reenable">{{ $t('integrations.mcpserver.reenable', { name: reenable.name }) }}</p>
+    </t-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Check, Copy, Ellipsis, Plus, Trash2, Wrench } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -247,7 +256,6 @@ import { resolveMcpBaseUrl } from '@/utils/mcpBaseUrl'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import type { CustomAgent } from '@/api/agent'
 import { useChatResourcesStore } from '@/stores/chatResources'
-import { useOrganizationStore } from '@/stores/organization'
 import {
   createMcpEndpoint,
   deleteMcpEndpoint,
@@ -271,10 +279,9 @@ import {
 const { t } = useI18n()
 const authStore = useAuthStore()
 const chatResources = useChatResourcesStore()
-const orgStore = useOrganizationStore()
 const { apiBaseUrlDisplay } = useApiBaseUrlDisplay()
 
-const isAdmin = computed(() => authStore.hasRole('admin'))
+const isAdmin = computed(() => authStore.isSystemAdmin)
 
 const loading = ref(false)
 const endpoints = ref<McpEndpoint[]>([])
@@ -343,7 +350,7 @@ function endpointUrl(ep: McpEndpoint): string {
 }
 
 function scopeLabel(ep: McpEndpoint): string {
-  if (!ep.knowledge_base_ids?.length) return t('integrations.mcpserver.scopeAll')
+  if (!ep.knowledge_base_ids?.length) return t('integrations.mcpserver.scopeNone')
   return t('integrations.mcpserver.scopeCount', { count: ep.knowledge_base_ids.length })
 }
 
@@ -384,28 +391,21 @@ async function load() {
   }
 }
 
+let optionsRevision = 0
 async function loadOptions() {
+  const revision = ++optionsRevision
+  knowledgeBases.value = []
   kbLoading.value = true
   try {
-    // 刷新失败时给空列表，而不是把上一次的共享快照当成本次结果展示。
-    const [kbResult, sharedKbResult] = await Promise.allSettled([
-      chatResources.ensureKnowledgeBases(),
-      orgStore.fetchSharedKnowledgeBases(),
-    ])
-    const kbRows = kbResult.status === 'fulfilled'
-      ? (chatResources.rawKnowledgeBases as Array<{ id: string | number; name?: string }>)
-      : []
-    const myKbs = kbRows.map((kb) => ({ id: String(kb.id), name: kb.name || String(kb.id) }))
-    const sharedKbs = sharedKbResult.status === 'fulfilled' && !orgStore.error
-      ? orgStore.sharedKnowledgeBases.flatMap((shared) => {
-        const kb = shared.knowledge_base
-        return kb ? [{ id: String(kb.id), name: kb.name || String(kb.id) }] : []
-      })
-      : []
-    const myKbIds = new Set(myKbs.map((kb) => kb.id))
-    knowledgeBases.value = [...myKbs, ...sharedKbs.filter((kb) => !myKbIds.has(kb.id))]
+    await chatResources.ensureKnowledgeBases(true)
+    if (revision !== optionsRevision) return
+    const rows = chatResources.rawKnowledgeBases as Array<{ id: string; name?: string; allowed_actions?: string[] }>
+    knowledgeBases.value = rows.filter(kb => kb.allowed_actions?.includes('kb.key.manage'))
+      .map(kb => ({ id: kb.id, name: kb.name || kb.id }))
+  } catch {
+    if (revision === optionsRevision) MessagePlugin.error(t('integrations.mcpserver.loadFailed'))
   } finally {
-    kbLoading.value = false
+    if (revision === optionsRevision) kbLoading.value = false
   }
 }
 
@@ -419,6 +419,7 @@ function openCreate() {
 }
 
 function openEdit(ep: McpEndpoint, step: 0 | 1 = 0, token = '') {
+  if (!ep.knowledge_base_ids?.length) return
   editing.value = ep
   freshToken.value = token
   wizardStep.value = step
@@ -460,13 +461,30 @@ function buildPayload(): McpEndpointPayload {
   }
 }
 
-async function saveForm() {
+const reenable = ref<{ name: string; action: () => Promise<void> } | null>(null)
+async function confirmReenable() {
+  const pending = reenable.value
+  reenable.value = null
+  await pending?.action()
+}
+
+async function saveForm(confirmed = false) {
+  if (saving.value || kbLoading.value) return
   if (!form.name.trim()) {
     MessagePlugin.warning(t('integrations.mcpserver.nameRequired'))
     return
   }
+  const requested = [...(editing.value?.knowledge_base_ids ?? []), ...form.knowledge_base_ids]
+  if (!form.knowledge_base_ids.length || requested.some(id => !knowledgeBases.value.some(kb => kb.id === id))) {
+    MessagePlugin.warning(t('integrations.mcpserver.scopeRequired'))
+    return
+  }
   if (selectedToolCount.value === 0) {
     MessagePlugin.warning(t('integrations.mcpserver.toolsRequired'))
+    return
+  }
+  if (editing.value && !editing.value.enabled && form.enabled && !confirmed) {
+    reenable.value = { name: form.name.trim(), action: () => saveForm(true) }
     return
   }
   saving.value = true
@@ -513,7 +531,15 @@ async function rotateToken(ep: McpEndpoint) {
   }
 }
 
-async function toggleEnabled(ep: McpEndpoint) {
+async function toggleEnabled(ep: McpEndpoint, confirmed = false) {
+  if (!ep.knowledge_base_ids?.length || (!ep.enabled && (!ep.tools?.length || !ep.name.trim()))) {
+    MessagePlugin.warning(t('integrations.mcpserver.scopeRequired'))
+    return
+  }
+  if (!ep.enabled && !confirmed) {
+    reenable.value = { name: ep.name, action: () => toggleEnabled(ep, true) }
+    return
+  }
   try {
     await updateMcpEndpoint(ep.id, { enabled: !ep.enabled })
     MessagePlugin.success(ep.enabled ? t('integrations.mcpserver.disabledToast') : t('integrations.mcpserver.enabledToast'))
@@ -532,6 +558,7 @@ function menuOptions(ep: McpEndpoint) {
 }
 
 function handleMenuClick(option: { value?: string | number }, ep: McpEndpoint) {
+  if (!ep.knowledge_base_ids?.length) return
   switch (option?.value) {
     case 'connect':
       openEdit(ep, 1)

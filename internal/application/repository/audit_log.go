@@ -36,13 +36,9 @@ func (r *auditLogRepository) Create(ctx context.Context, entry *types.AuditLog) 
 // frontend's default page size is 50 so this is comfortable headroom.
 const auditLogListLimitMax = 100
 
-// List returns audit log rows for a tenant, newest-first, applying the
-// optional cursor and filters from AuditLogQuery. Both Action and
-// Outcome are exact-match — the filter set is small enough that we
-// don't need substring matching yet.
 func (r *auditLogRepository) List(
 	ctx context.Context,
-	tenantID uint64,
+
 	q *interfaces.AuditLogQuery,
 ) ([]*types.AuditLog, error) {
 	limit := 50
@@ -53,8 +49,7 @@ func (r *auditLogRepository) List(
 		limit = auditLogListLimitMax
 	}
 
-	tx := r.db.WithContext(ctx).
-		Where("tenant_id = ?", tenantID)
+	tx := r.db.WithContext(ctx)
 	if q != nil {
 		if q.AfterID > 0 {
 			tx = tx.Where("id < ?", q.AfterID)
@@ -87,7 +82,7 @@ func (r *auditLogRepository) List(
 }
 
 // CountSinceForDedup powers AuditLogService.LogDenied's sliding-window
-// dedup. The (tenant_id, action) index makes the count cheap; the
+// dedup. The (action) index makes the count cheap; the
 // remaining filters are applied as additional WHERE clauses on the
 // indexed result set.
 //
@@ -96,7 +91,7 @@ func (r *auditLogRepository) List(
 // negligible compared to the dedup benefit.
 func (r *auditLogRepository) CountSinceForDedup(
 	ctx context.Context,
-	tenantID uint64,
+
 	actorUserID string,
 	action types.AuditAction,
 	requestPath string,
@@ -105,7 +100,6 @@ func (r *auditLogRepository) CountSinceForDedup(
 	var count int64
 	err := r.db.WithContext(ctx).
 		Model(&types.AuditLog{}).
-		Where("tenant_id = ?", tenantID).
 		Where("actor_user_id = ?", actorUserID).
 		Where("action = ?", action).
 		Where("request_path = ?", requestPath).
@@ -114,18 +108,6 @@ func (r *auditLogRepository) CountSinceForDedup(
 	return count, err
 }
 
-// DeleteOlderThan purges rows strictly older than cutoff in a single
-// DELETE. The retention sweep (driven by the audit log service) calls
-// it once a day with cutoff = now - retention_days.
-//
-// Tenant scope is intentionally not part of this signature: retention
-// is a global ops policy, not a per-tenant choice. If we ever need
-// per-tenant retention, we'd add a separate DeleteOlderThanForTenant
-// rather than overload this primitive.
-//
-// Returns the number of rows affected so the caller can log the sweep
-// outcome at INFO. Errors propagate verbatim — the caller decides
-// whether they're terminal or transient.
 func (r *auditLogRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
 	res := r.db.WithContext(ctx).
 		Where("created_at < ?", cutoff).

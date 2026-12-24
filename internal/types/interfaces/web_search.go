@@ -16,7 +16,6 @@ type WebFetcher interface {
 	Fetch(ctx context.Context, pageURL string) (*types.WebPage, error)
 }
 
-// WebClient is one stored provider bound to its registered clients and the tenant's policy.
 type WebClient interface {
 	WebSearcher
 	// Fetch uses the provider's own reader when it has one, and the local reader otherwise.
@@ -26,8 +25,6 @@ type WebClient interface {
 
 // WebSearchService resolves the web provider for a request.
 type WebSearchService interface {
-	// Resolve loads providerID for the tenant in ctx once. An empty providerID is an error;
-	// callers select the tenant's default WebSearchProviderEntity before calling Resolve.
 	Resolve(ctx context.Context, providerID string) (WebClient, error)
 }
 

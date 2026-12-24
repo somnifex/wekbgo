@@ -3,7 +3,7 @@ import { get, post, put, patch, del } from '@/utils/request'
 // WebSearchProviderEntity represents a configured web search provider instance
 export interface WebSearchProviderEntity {
   id?: string
-  tenant_id?: number
+
   name: string
   provider: 'brave' | 'bing' | 'google' | 'duckduckgo' | 'tavily' | 'ollama' | 'baidu' | 'searxng' | 'keenable' | 'zhipu' | 'metaso' | 'exa' | 'bocha' | 'serply' | 'deepseek' | 'searchapi'
   description?: string
@@ -64,7 +64,6 @@ export function createWebSearchProvider(data: Partial<WebSearchProviderEntity>) 
   return post('/api/v1/web-search-providers', data)
 }
 
-// List all web search providers for the current tenant
 export function listWebSearchProviders() {
   return get('/api/v1/web-search-providers')
 }

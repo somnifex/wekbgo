@@ -2,64 +2,26 @@ package types
 
 import "sort"
 
-// contextCloneAcrossDetach answers one question for every context key in the
-// codebase: when a request's context is detached for background work by
-// logger.CloneContext, does this key travel with it?
-//
-// It is an exhaustive decision table rather than a list of keys to keep,
-// because the two ways of getting this wrong fail in opposite directions and
-// neither default is safe. Dropping a key that carries a RESTRICTION fails
-// open: an agent's memory opt-out or a session's sandbox tenant that goes
-// missing lets background work do what the request forbade. Keeping a key that
-// carries a GRANT fails open the other way: a per-request access decision or a
-// suppressed-audit marker that outlives its request widens what the background
-// work may do. Since no default is universally right, every key states its
-// own answer here, next to where such keys are declared, and
-// TestEveryContextKeyDeclaresACloneDecision fails when a new key arrives
-// without one instead of letting it opt out by silence.
-//
-// false is a valid, meaningful answer — it means "deliberately does not
-// survive a detach" — and is not the same as being absent.
 var contextCloneAcrossDetach = map[ContextKey]bool{
-	// Caller identity and workspace scope. Background work runs as the same
-	// principal in the same workspace, so all of this has to survive; a
-	// detached goroutine that loses its tenant reads another tenant's rows or
-	// none at all.
-	TenantIDContextKey:         true,
-	CallerContextKey:           true,
-	KBGrantsContextKey:         true,
-	KBTransferContextKey:       true,
-	SharedAgentGrantContextKey: true,
-	TenantInfoContextKey:       true,
-	UserContextKey:             true,
-	UserIDContextKey:           true,
-	PrincipalContextKey:        true,
+	SessionIDContextKey:  true,
+	CallerContextKey:     true,
+	KBGrantsContextKey:   true,
+	KBTransferContextKey: true,
+	UserContextKey:       true,
+	UserIDContextKey:     true,
+	PrincipalContextKey:  true,
 	// How the principal was authenticated. Background work that creates a
 	// session (SSE clone) must stamp the same source the request had.
 	PrincipalAuthSourceContextKey: true,
+	IdentityMappingVersionKey:     true,
 	SystemAdminContextKey:         true,
-	// TenantRoleContextKey: the caller's resolved role in the active tenant
-	// (PR 2 #1303). Must survive for the same reason as TenantIDContextKey —
-	// any handler that does `ctx := logger.CloneContext(c.Request.Context())`
-	// and then reads the role via TenantRoleFromContext would otherwise see
-	// the type-zero TenantRole and fall back to Viewer, blocking even Owners.
-	TenantRoleContextKey: true,
 	// Per-API-key operation and KB scopes: a restriction, so dropping it would
 	// hand background work broader reach than the key it came from.
-	TenantAPIKeyScopeContextKey: true,
+	APIKeyScopeContextKey: true,
 	// Display identity for which API key initiated work. Not a grant; dropping
 	// it would only lose activity attribution on detached goroutines.
 	AuditAPIKeyContextKey: true,
 
-	// Session scope. SessionTenantID re-scopes session/message lookups, while
-	// SandboxTenantID keys the session→sandbox binding to the session owner
-	// even when a shared agent borrowed another tenant. Dropping the latter
-	// would silently re-key every binding onto the borrowed tenant, because
-	// setupSSEStream builds its async context through CloneContext, and
-	// abandon a paused MicroVM that keeps billing.
-	SessionIDContextKey:       true,
-	SessionTenantIDContextKey: true,
-	SandboxTenantIDContextKey: true,
 	// The request's own admission members. Not a grant: it only exempts
 	// members this turn holds itself, by unique token, from a rebuild check.
 	// Dropping it would make detached QA work wait on its own turn.

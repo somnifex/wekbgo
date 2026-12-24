@@ -31,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { BrowseIcon } from 'tdesign-icons-vue-next';
+import { Eye as BrowseIcon } from 'lucide-vue-next';
 import ContentPopup from './ContentPopup.vue';
 
 interface ChunkContent {

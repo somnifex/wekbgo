@@ -9,7 +9,7 @@
               <button type="button" class="breadcrumb-link" @click="handleNavigateToKbList">
                 {{ $t('menu.knowledgeBase') }}
               </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
+              <AppIcon name="chevron-right" class="breadcrumb-separator" />
               <KBSwitcherDropdown
                 v-if="knowledgeList.length"
                 :kb-list="knowledgeList"
@@ -22,7 +22,7 @@
                   </template>
                   <template v-else>
                     <span>{{ kbInfo.name }}</span>
-                    <t-icon name="chevron-down" />
+                    <AppIcon name="chevron-down" />
                   </template>
                 </button>
               </KBSwitcherDropdown>
@@ -35,7 +35,7 @@
                   {{ kbInfo.name }}
                 </template>
               </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
+              <AppIcon name="chevron-right" class="breadcrumb-separator" />
               <span class="breadcrumb-current">{{ $t('knowledgeEditor.faq.title') }}</span>
             </h2>
             <div class="kb-title-actions">
@@ -45,7 +45,7 @@
               />
               <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
                 <button type="button" class="kb-settings-button" @click="handleOpenKBSettings">
-                  <t-icon name="setting" size="16px" />
+                  <AppIcon name="setting" size="16px" />
                 </button>
               </t-tooltip>
               <!-- 导入结果：默认仅图标，hover / 点击展开详情 -->
@@ -54,7 +54,7 @@
                 <button type="button" class="faq-import-trigger"
                   :aria-label="$t('faqManager.import.recentResult')"
                   @click.stop="importResultExpanded = !importResultExpanded">
-                  <t-icon name="check-circle-filled" size="16px" />
+                  <AppIcon name="check-circle-filled" size="16px" />
                 </button>
                 <div class="faq-import-panel">
                   <div class="faq-import-strip faq-import-strip--result faq-import-strip--panel">
@@ -64,7 +64,7 @@
                       {{ importResult!.import_mode === 'append' ? $t('faqManager.import.appendMode') :
                         $t('faqManager.import.replaceMode') }}
                     </t-tag>
-                    <t-button v-if="importResult!.failed_entries_url && importResult!.failed_count > 0"
+                    <t-button v-if="canExport && importResult!.failed_entries_url && importResult!.failed_count > 0"
                       variant="text" theme="danger" size="small" class="faq-import-strip__link"
                       @click="downloadFailedEntries">
                       {{ $t('faqManager.import.downloadReasons') }}
@@ -72,16 +72,19 @@
                     <span class="faq-import-strip__time">{{ formatImportTime(importResult!.imported_at) }}</span>
                     <button type="button" class="faq-import-strip__close" :aria-label="$t('common.close')"
                       @click="closeImportResult">
-                      <t-icon name="close" size="14px" />
+                      <AppIcon name="close" size="14px" />
                     </button>
                   </div>
                 </div>
               </div>
+              <t-link v-if="canViewTasks && retryTaskId" theme="primary" @click="startPolling(retryTaskId)">
+                {{ $t('knowledgeBase.refreshProgress') }}
+              </t-link>
               <!-- 导入进行中 -->
               <div v-else-if="isImportInProgress && importState.taskStatus"
                 class="faq-import-strip faq-import-strip--in-title"
                 :class="`faq-import-strip--${importState.taskStatus.status}`">
-                <t-icon :name="importProgressIcon" size="16px" class="faq-import-strip__icon"
+                <AppIcon :name="importProgressIcon" size="16px" class="faq-import-strip__icon"
                   :class="{ 'is-spinning': importState.taskStatus.status === 'running' }" />
                 <span class="faq-import-strip__text">{{ importProgressText }}</span>
                 <div class="faq-import-strip__bar">
@@ -103,14 +106,14 @@
             <t-input v-model.trim="entrySearchKeyword" :placeholder="$t('knowledgeEditor.faq.searchPlaceholder')"
               clearable class="faq-search-input" @clear="loadEntries()" @enter="loadEntries()">
               <template #prefix-icon>
-                <t-icon name="search" size="16px" />
+                <AppIcon name="search" size="16px" />
               </template>
             </t-input>
             <div class="faq-filter-bar__filters">
               <KnowledgeTagFilter v-model:search="tagSearchQuery" v-model:cleared="tagFilterCleared"
                 :tags="tagList" :selected-ids="selectedTagIds" :total="tagTotal"
                 :loading="tagLoading" :loading-more="tagLoadingMore" :has-more="tagHasMore"
-                :can-manage="canEdit" variant="faq" @change="handleTagFilterChange"
+                :can-manage="canEdit || canDelete" variant="faq" @change="handleTagFilterChange"
                 @load-more="loadTags()" @manage="openTagManageDrawer" />
             </div>
             <div class="faq-filter-bar__trailing">
@@ -119,14 +122,14 @@
                   <button type="button" :class="{ active: viewMode === 'grid' }"
                     :aria-label="$t('knowledgeBase.viewModeGrid')" :aria-pressed="viewMode === 'grid'"
                     @click="viewMode = 'grid'">
-                    <t-icon name="view-module" size="16px" />
+                    <AppIcon name="view-module" size="16px" />
                   </button>
                 </t-tooltip>
                 <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
                   <button type="button" :class="{ active: viewMode === 'list' }"
                     :aria-label="$t('knowledgeBase.viewModeList')" :aria-pressed="viewMode === 'list'"
                     @click="viewMode = 'list'">
-                    <t-icon name="view-list" size="16px" />
+                    <AppIcon name="view-list" size="16px" />
                   </button>
                 </t-tooltip>
               </div>
@@ -135,7 +138,7 @@
                   size="small" :class="{ active: batchMode }" :aria-pressed="batchMode"
                   :disabled="batchActionLoading"
                   @click="toggleBatchMode">
-                  <template #icon><t-icon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" /></template>
+                  <template #icon><AppIcon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" /></template>
                   {{ $t(batchMode ? 'common.cancel' : 'menu.batchManage') }}
                 </t-button>
               </t-tooltip>
@@ -145,7 +148,7 @@
                   <t-dropdown :options="faqCreateOptions" trigger="click" placement="bottom-right"
                     @click="handleFaqAction">
                     <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small">
-                      <template #icon><t-icon name="add" size="16px" /></template>
+                      <template #icon><AppIcon name="add" size="16px" /></template>
                     </t-button>
                   </t-dropdown>
                 </t-tooltip>
@@ -156,7 +159,7 @@
                 <t-tooltip :content="$t('knowledgeEditor.faqExport.exportButton')" placement="top">
                   <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small"
                     :loading="exportLoading">
-                    <template #icon><t-icon name="download" size="16px" /></template>
+                    <template #icon><AppIcon name="download" size="16px" /></template>
                   </t-button>
                 </t-tooltip>
               </t-dropdown>
@@ -164,7 +167,7 @@
               <t-tooltip :content="$t('knowledgeEditor.faq.searchTest')" placement="top">
                 <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small"
                   @click="handleFaqAction({ value: 'search' })">
-                  <template #icon><t-icon name="search" size="16px" /></template>
+                  <template #icon><AppIcon name="search" size="16px" /></template>
                 </t-button>
               </t-tooltip>
             </div>
@@ -216,11 +219,11 @@
                           <template #content>
                             <div class="popup-menu" @click.stop>
                               <div v-if="canEdit" class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
-                                <t-icon class="menu-icon" name="edit" />
+                                <AppIcon class="menu-icon" name="edit" />
                                 <span>{{ $t('common.edit') }}</span>
                               </div>
                               <div v-if="canDelete" class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
-                                <t-icon class="menu-icon" name="delete" />
+                                <AppIcon class="menu-icon" name="delete" />
                                 <span>{{ $t('common.delete') }}</span>
                               </div>
                             </div>
@@ -240,7 +243,7 @@
                         <span class="section-count">
                           ({{ entry.similar_questions.length }})
                         </span>
-                        <t-icon :name="entry.similarCollapsed ? 'chevron-right' : 'chevron-down'"
+                        <AppIcon :name="entry.similarCollapsed ? 'chevron-right' : 'chevron-down'"
                           class="collapse-icon" />
                       </div>
                       <Transition name="slide-down">
@@ -263,7 +266,7 @@
                         <span class="section-count">
                           ({{ entry.negative_questions.length }})
                         </span>
-                        <t-icon :name="entry.negativeCollapsed ? 'chevron-right' : 'chevron-down'"
+                        <AppIcon :name="entry.negativeCollapsed ? 'chevron-right' : 'chevron-down'"
                           class="collapse-icon" />
                       </div>
                       <Transition name="slide-down">
@@ -286,7 +289,7 @@
                         <span v-if="entry.answers?.length" class="section-count">
                           ({{ entry.answers.length }})
                         </span>
-                        <t-icon :name="entry.answersCollapsed ? 'chevron-right' : 'chevron-down'"
+                        <AppIcon :name="entry.answersCollapsed ? 'chevron-right' : 'chevron-down'"
                           class="collapse-icon" />
                       </div>
                       <Transition name="slide-down">
@@ -348,7 +351,7 @@
                     <button type="button" class="faq-list-question" :aria-expanded="!!entry.expanded"
                       :aria-controls="`faq-list-details-${entry.id}`" @click.stop="entry.expanded = !entry.expanded">
                       <span>{{ entry.standard_question }}</span>
-                      <t-icon :name="entry.expanded ? 'chevron-up' : 'chevron-down'" size="14px" />
+                      <AppIcon :name="entry.expanded ? 'chevron-up' : 'chevron-down'" size="14px" />
                     </button>
                     <div class="faq-list-tag" @click.stop>
                       <t-dropdown v-if="canEdit && tagList.length" :options="tagDropdownOptions" trigger="click"
@@ -385,16 +388,16 @@
                     <t-popup v-if="canEdit || canDelete" v-model="entry.showMore" overlayClassName="card-more-popup"
                       trigger="click" destroy-on-close placement="bottom-right">
                       <button type="button" class="card-more-btn faq-list-more" :aria-label="$t('knowledgeBase.columnActions')">
-                        <t-icon name="more" size="16px" />
+                        <AppIcon name="more" size="16px" />
                       </button>
                       <template #content>
                         <div class="popup-menu" @click.stop>
                           <div v-if="canEdit" class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
-                            <t-icon class="menu-icon" name="edit" />
+                            <AppIcon class="menu-icon" name="edit" />
                             <span>{{ $t('common.edit') }}</span>
                           </div>
                           <div v-if="canDelete" class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
-                            <t-icon class="menu-icon" name="delete" />
+                            <AppIcon class="menu-icon" name="delete" />
                             <span>{{ $t('common.delete') }}</span>
                           </div>
                         </div>
@@ -419,7 +422,7 @@
             <template v-else-if="!loading">
               <div class="faq-empty-state">
                 <div class="empty-content">
-                  <t-icon :name="canEdit ? 'file-add' : 'file'" size="48px" class="empty-icon" />
+                  <AppIcon :name="canEdit ? 'file-add' : 'file'" size="48px" class="empty-icon" />
                   <div class="empty-text">{{ $t('knowledgeEditor.faq.emptyTitle') }}</div>
                   <div v-if="canEdit" class="empty-desc">{{ $t('knowledgeEditor.faq.emptyDesc') }}</div>
                 </div>
@@ -482,7 +485,7 @@
                   <t-button theme="primary" variant="outline"
                     :disabled="!similarInput.trim() || editorForm.similar_questions.length >= 10" @click="addSimilar"
                     class="add-item-btn" size="small">
-                    <t-icon name="add" size="16px" />
+                    <AppIcon name="add" size="16px" />
                   </t-button>
                 </div>
                 <div v-if="editorForm.similar_questions.length > 0" class="item-list">
@@ -490,7 +493,7 @@
                     <div class="item-content">{{ question }}</div>
                     <t-button theme="default" variant="text" size="small" @click="removeSimilar(index)"
                       class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
+                      <AppIcon name="close" size="16px" />
                     </t-button>
                   </div>
                 </div>
@@ -510,7 +513,7 @@
                   <t-button theme="primary" variant="outline"
                     :disabled="!negativeInput.trim() || editorForm.negative_questions.length >= 10" @click="addNegative"
                     class="add-item-btn" size="small">
-                    <t-icon name="add" size="16px" />
+                    <AppIcon name="add" size="16px" />
                   </t-button>
                 </div>
                 <div v-if="editorForm.negative_questions.length > 0" class="item-list">
@@ -519,7 +522,7 @@
                     <div class="item-content">{{ question }}</div>
                     <t-button theme="default" variant="text" size="small" @click="removeNegative(index)"
                       class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
+                      <AppIcon name="close" size="16px" />
                     </t-button>
                   </div>
                 </div>
@@ -546,7 +549,7 @@
                     <t-button theme="primary" variant="outline"
                       :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer"
                       class="add-item-btn" size="small">
-                      <t-icon name="add" size="16px" />
+                      <AppIcon name="add" size="16px" />
                     </t-button>
                   </div>
                   <div class="item-count">{{ editorForm.answers.length }}/5</div>
@@ -556,7 +559,7 @@
                     <div class="item-content">{{ answer }}</div>
                     <t-button theme="default" variant="text" size="small" @click="removeAnswer(index)"
                       class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
+                      <AppIcon name="close" size="16px" />
                     </t-button>
                   </div>
                 </div>
@@ -596,9 +599,7 @@
           <div class="faq-import-modal">
             <!-- 关闭按钮 -->
             <button class="close-btn" @click="importVisible = false" :aria-label="$t('general.close')">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              </svg>
+              <CloseIcon :size="20" aria-hidden="true" />
             </button>
 
             <div class="faq-import-container">
@@ -612,7 +613,7 @@
                   <label class="import-form-label required">{{ $t('knowledgeEditor.faqImport.modeLabel') }}</label>
                   <t-radio-group v-model="importState.mode" class="import-radio-group">
                     <t-radio-button value="append">{{ $t('knowledgeEditor.faqImport.appendMode') }}</t-radio-button>
-                    <t-radio-button value="replace">{{ $t('knowledgeEditor.faqImport.replaceMode') }}</t-radio-button>
+                    <t-radio-button v-if="canDelete && canEdit" value="replace">{{ $t('knowledgeEditor.faqImport.replaceMode') }}</t-radio-button>
                   </t-radio-group>
                 </div>
 
@@ -623,7 +624,7 @@
                     <t-dropdown :options="downloadExampleOptions" placement="bottom-right" trigger="click"
                       @click="handleDownloadExample" class="download-example-dropdown">
                       <t-button theme="default" variant="outline" size="small" class="download-example-btn">
-                        <t-icon name="download" size="16px" />
+                        <AppIcon name="download" size="16px" />
                         <span>{{ $t('knowledgeEditor.faqImport.downloadExample') }}</span>
                       </t-button>
                     </t-dropdown>
@@ -635,7 +636,7 @@
                       @click="fileInputRef?.click()" @dragover.prevent @dragenter.prevent
                       @drop.prevent="handleFileDrop">
                       <div class="file-upload-content">
-                        <t-icon name="upload" size="32px" class="upload-icon" />
+                        <AppIcon name="upload" size="32px" class="upload-icon" />
                         <div class="upload-text">
                           <span v-if="!importState.file" class="upload-primary-text">
                             {{ $t('knowledgeEditor.faqImport.clickToUpload') }}
@@ -656,7 +657,7 @@
                 <!-- 预览区域 -->
                 <div v-if="importState.preview.length" class="import-preview">
                   <div class="preview-header">
-                    <t-icon name="file-view" size="16px" class="preview-icon" />
+                    <AppIcon name="file-view" size="16px" class="preview-icon" />
                     <span class="preview-title">
                       {{ $t('knowledgeEditor.faqImport.previewCount', { count: importState.preview.length }) }}
                     </span>
@@ -700,9 +701,7 @@
             <!-- 关闭按钮 -->
             <button class="batch-tag-close-btn" @click="batchTagDialogVisible = false"
               :aria-label="$t('general.close')">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              </svg>
+              <CloseIcon :size="20" aria-hidden="true" />
             </button>
 
             <div class="batch-tag-container">
@@ -712,7 +711,7 @@
 
               <div class="batch-tag-content">
                 <div class="batch-tag-tip">
-                  <t-icon name="info-circle" size="16px" class="tip-icon" />
+                  <AppIcon name="info-circle" size="16px" class="tip-icon" />
                   <span>{{ $t('knowledgeEditor.faq.batchUpdateTagTip', { count: selectedRowKeys.length }) }}</span>
                 </div>
                 <t-form layout="vertical" class="batch-tag-form">
@@ -831,7 +830,7 @@
                       {{ (result.score || 0).toFixed(3) }}
                     </t-tag>
                   </div>
-                  <t-icon :name="result.expanded ? 'chevron-up' : 'chevron-down'" class="expand-icon" />
+                  <AppIcon :name="result.expanded ? 'chevron-up' : 'chevron-down'" class="expand-icon" />
                 </div>
               </div>
               <Transition name="slide-down">
@@ -868,23 +867,24 @@
     <KbTagManageDrawer
       v-model:visible="tagManageDrawerVisible"
       :kb-id="props.kbId"
-      :is-faq="true"
+      :is-faq="true" :can-edit="canEdit" :can-delete="canDelete"
       @changed="onTagManageChanged"
     />
   </div>
 </template>
 
 <script setup lang="ts">
+import { X as CloseIcon } from 'lucide-vue-next'
+import AppIcon from '@/components/AppIcon.vue'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { ref, reactive, watch, onMounted, computed, nextTick, onUnmounted, h } from 'vue'
 import KnowledgeTagFilter from './KnowledgeTagFilter.vue'
-import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import type { FormRules, FormInstanceFunctions } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useOrganizationStore } from '@/stores/organization'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import {
   listFAQEntries,
@@ -954,14 +954,13 @@ const confirmDelete = useConfirmDelete()
 const router = useRouter()
 const uiStore = useUIStore()
 const authStore = useAuthStore()
-const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 
-// FAQ 操作由当前库的具体动作和租户角色共同决定。
-const canWrite = (action: string) => authStore.hasRole('contributor') && !!kbInfo.value?.allowed_actions?.includes(action)
+const canWrite = (action: string) => !!kbInfo.value?.allowed_actions?.includes(action)
 const canEdit = computed(() => canWrite('content.edit'))
-const canManage = computed(() => canWrite('space.key.manage'))
+const canManage = computed(() => canWrite('kb.key.manage'))
 const canDelete = computed(() => canWrite('content.delete'))
+const canViewTasks = computed(() => canWrite('task.view') && !!authStore.currentUserId)
 const canExport = computed(() => !!kbInfo.value?.allowed_actions?.includes('asset.download'))
 const canSelectEntries = computed(() => canEdit.value || canDelete.value)
 
@@ -974,8 +973,8 @@ const faqExportOptions = computed(() => [
 const faqCreateOptions = computed(() => {
   if (!canEdit.value) return []
   return [
-    { content: t('knowledgeEditor.faq.editorCreate'), value: 'create', prefixIcon: () => h(TIcon, { name: 'add', size: '16px' }) },
-    { content: t('knowledgeEditor.faqImport.importButton'), value: 'import', prefixIcon: () => h(TIcon, { name: 'upload', size: '16px' }) },
+    { content: t('knowledgeEditor.faq.editorCreate'), value: 'create', prefixIcon: () => h(AppIcon, { name: 'add', size: '16px' }) },
+    { content: t('knowledgeEditor.faqImport.importButton'), value: 'import', prefixIcon: () => h(AppIcon, { name: 'upload', size: '16px' }) },
   ]
 })
 
@@ -1117,21 +1116,7 @@ const loadKnowledgeList = async () => {
       name: item.name,
       type: item.type,
     }))
-
-    // Also include shared knowledge bases from orgStore
-    const sharedKbs: typeof knowledgeList.value = (orgStore.sharedKnowledgeBases || [])
-      .filter(s => s.knowledge_base != null)
-      .map(s => ({
-        id: String(s.knowledge_base.id),
-        name: s.knowledge_base.name,
-        type: s.knowledge_base.type,
-      }))
-
-    // Merge and deduplicate by id (my KBs take precedence)
-    const myKbIds = new Set(myKbs.map(kb => kb.id))
-    const uniqueSharedKbs = sharedKbs.filter(kb => !myKbIds.has(kb.id))
-
-    knowledgeList.value = [...myKbs, ...uniqueSharedKbs]
+    knowledgeList.value = myKbs
   } catch (error) {
     console.error('Failed to load knowledge bases:', error)
   }
@@ -1180,7 +1165,7 @@ const importState = reactive({
     message?: string
     error?: string
   } | null,
-  pollingInterval: null as ReturnType<typeof setInterval> | null,
+  pollingInterval: null as ReturnType<typeof setTimeout> | null,
 })
 
 // FAQ导入结果状态（持久化的）
@@ -1212,14 +1197,14 @@ const importResult = ref<FAQImportResultView | null>(null)
 const importResultExpanded = ref(false)
 
 const showImportResultBadge = computed(() => (
-  !!importResult.value
+  canViewTasks.value && !!importResult.value
   && importResult.value.display_status === 'open'
   && !importState.taskId
 ))
 
 const isImportInProgress = computed(() => {
   const status = importState.taskStatus?.status
-  return !!importState.taskId && (status === 'running' || status === 'pending')
+  return canViewTasks.value && !!importState.taskId && (status === 'running' || status === 'pending')
 })
 
 const importResultSummary = computed(() => {
@@ -1370,6 +1355,7 @@ const loadTags = async (reset = false) => {
 }
 
 const handleEntryTagChange = async (entryId: number, value?: string) => {
+  if (!canEdit.value) return
   if (!props.kbId) return
   const targetEntry = entries.value.find((item) => item.id === entryId)
   const previousTagId = targetEntry ? targetEntry.tag_id : undefined
@@ -1413,6 +1399,7 @@ const handleKnowledgeDropdownSelect = (data: { value: string }) => {
 }
 
 const handleEntryStatusChange = async (entry: FAQEntry, value: boolean) => {
+  if (!canEdit.value) return
   if (!props.kbId) {
     return
   }
@@ -1614,6 +1601,7 @@ const resetEditorForm = () => {
 }
 
 const openEditor = (entry?: FAQEntry) => {
+  if (!canEdit.value) return
   if (entry) {
     editorMode.value = 'edit'
     currentEntryId.value = entry.id
@@ -1685,6 +1673,7 @@ const removeNegative = (index: number) => {
 }
 
 const handleSubmitEntry = async () => {
+  if (!canEdit.value) return
   if (!editorFormRef.value) return
   const result = await editorFormRef.value.validate?.()
   if (result !== true) return
@@ -1788,10 +1777,12 @@ const handleMenuEdit = (entry: FAQEntry) => {
 }
 
 const handleMenuDelete = (entry: FAQEntry) => {
+  if (!canDelete.value) return
   entry.showMore = false
   confirmDelete({
     body: t('knowledgeEditor.faq.confirmDelete'),
     onConfirm: async () => {
+      if (!canDelete.value) return
       try {
         await deleteFAQEntries(props.kbId, [entry.id])
         MessagePlugin.success(t('knowledgeEditor.faqImport.deleteSuccess'))
@@ -1804,8 +1795,8 @@ const handleMenuDelete = (entry: FAQEntry) => {
 }
 
 const openImportDialog = () => {
-  // 如果正在导入，不允许打开导入对话框
-  if (importState.taskStatus?.status === 'running') {
+  if (!canEdit.value) return
+  if (isImportInProgress.value) {
     MessagePlugin.warning(t('faqManager.import.importInProgress'))
     return
   }
@@ -1814,7 +1805,8 @@ const openImportDialog = () => {
   importState.file = null
   importState.preview = []
   importState.mode = 'append'
-  // 注意：不清除taskId和taskStatus，以便在关闭对话框后仍能看到进度
+  importState.taskId = null
+  importState.taskStatus = null
   importState.importing = false
 }
 
@@ -2004,24 +1996,36 @@ const normalizePayload = (payload: Partial<FAQEntryPayload>): FAQEntryPayload =>
   is_recommended: payload.is_recommended,
 })
 
+let pollVersion = 0
+const retryTaskId = ref('')
+const terminalProgressError = (e: any) => [401, 403, 404].includes(e?.status ?? e?.response?.status)
 const stopPolling = () => {
+  pollVersion++
+  retryTaskId.value = ''
   if (importState.pollingInterval) {
-    clearInterval(importState.pollingInterval)
+    clearTimeout(importState.pollingInterval)
     importState.pollingInterval = null
   }
 }
 
 const startPolling = (taskId: string) => {
   stopPolling()
-  // 保存taskId到localStorage，以便刷新后恢复
+  if (!canViewTasks.value) return
+  const version = pollVersion
+  let attempts = 0
+  const current = () => version === pollVersion && canViewTasks.value
+  importState.taskId = taskId
   saveTaskIdToStorage(taskId)
 
   // 记录上次已处理数量，用于判断是否需要刷新列表
   let lastProcessed = 0
 
-  importState.pollingInterval = setInterval(async () => {
+  const poll = async () => {
     try {
       const res: any = await getFAQImportProgress(taskId)
+      if (!current()) return
+      if (!res?.data) return handleCloseProgress()
+      attempts = 0
       const progressData = res?.data
       if (progressData) {
         // 从Redis进度数据中提取状态
@@ -2052,12 +2056,15 @@ const startPolling = (taskId: string) => {
         if (processed > lastProcessed) {
           lastProcessed = processed
           await loadEntries()
+          if (!current()) return
           await loadTags(true)
+          if (!current()) return
         }
 
         // 任务完成或失败，停止轮询（但不自动关闭进度条，让用户手动关闭）
-        if (status === 'success' || status === 'failed') {
+        if (['success', 'failed', 'cancelled', 'canceled'].includes(status)) {
           stopPolling()
+          clearTaskIdFromStorage()
           if (status === 'success') {
             // 保存已完成的 taskId 用于后续加载结果
             if (importState.taskId) {
@@ -2075,7 +2082,7 @@ const startPolling = (taskId: string) => {
             await loadImportResult() // 加载最新的导入结果统计
             // 任务完成后，3秒后自动关闭进度条
             setTimeout(() => {
-              if (importState.taskStatus?.status === 'success') {
+              if (importState.taskId === taskId && importState.taskStatus?.status === 'success') {
                 handleCloseProgress()
               }
             }, 3000)
@@ -2086,17 +2093,32 @@ const startPolling = (taskId: string) => {
         }
       }
     } catch (error: any) {
-      console.error('Failed to poll task status:', error)
-      // 如果任务不存在或已过期，清除存储
-      if (error?.response?.status === 404 || error?.message?.includes('not found')) {
-        clearTaskIdFromStorage()
+      if (!current()) return
+      if (terminalProgressError(error)) {
+        handleCloseProgress()
+        importResult.value = null
+        return
+      }
+      if (++attempts > 3) {
         stopPolling()
-        importState.taskId = null
         importState.taskStatus = null
+        retryTaskId.value = taskId
+        return
       }
     }
-  }, 3000) // 每3秒轮询一次
+    if (current()) importState.pollingInterval = setTimeout(poll, 3000 * (attempts + 1))
+  }
+  importState.pollingInterval = setTimeout(poll, 3000)
 }
+
+watch(canViewTasks, allowed => {
+  if (!allowed) {
+    stopPolling()
+    importState.taskId = null
+    importState.taskStatus = null
+    importResult.value = null
+  }
+})
 
 const handleCancelImport = () => {
   stopPolling()
@@ -2116,7 +2138,7 @@ const handleCloseProgress = () => {
 
 // localStorage相关函数
 const getStorageKey = () => {
-  return `faq_import_task_${props.kbId}`
+  return `faq_import_task_${authStore.currentUserId}_${props.kbId}`
 }
 
 const saveTaskIdToStorage = (taskId: string) => {
@@ -2149,7 +2171,8 @@ const clearTaskIdFromStorage = () => {
 
 // 恢复导入任务状态（用于刷新后恢复）
 const restoreImportTask = async () => {
-  if (!props.kbId) return
+  if (!props.kbId || !canViewTasks.value) return
+  const generation = infoGeneration
 
   const savedTaskId = getTaskIdFromStorage()
   if (!savedTaskId) return
@@ -2157,6 +2180,7 @@ const restoreImportTask = async () => {
   try {
     // 查询Redis中的进度状态
     const res: any = await getFAQImportProgress(savedTaskId)
+    if (generation !== infoGeneration || !canViewTasks.value) return
     const progressData = res?.data
 
     if (progressData) {
@@ -2195,9 +2219,9 @@ const restoreImportTask = async () => {
       clearTaskIdFromStorage()
     }
   } catch (error: any) {
-    console.error('Failed to restore import task:', error)
+    if (generation !== infoGeneration) return
     // 如果任务不存在或已过期，清除存储
-    if (error?.response?.status === 404 || error?.message?.includes('not found')) {
+    if (terminalProgressError(error)) {
       clearTaskIdFromStorage()
     }
   }
@@ -2205,7 +2229,7 @@ const restoreImportTask = async () => {
 
 // localStorage key for last completed task
 const getLastCompletedTaskKey = () => {
-  return `faq_import_last_completed_${props.kbId}`
+  return `faq_import_last_completed_${authStore.currentUserId}_${props.kbId}`
 }
 
 const saveLastCompletedTaskId = (taskId: string) => {
@@ -2228,7 +2252,8 @@ const getLastCompletedTaskId = (): string | null => {
 
 // 加载持久化的导入结果统计
 const loadImportResult = async () => {
-  if (!props.kbId) return
+  if (!props.kbId || !canViewTasks.value) return
+  const generation = infoGeneration
 
   const lastTaskId = getLastCompletedTaskId()
   if (!lastTaskId) {
@@ -2238,6 +2263,7 @@ const loadImportResult = async () => {
 
   try {
     const res: any = await getFAQImportProgress(lastTaskId)
+    if (generation !== infoGeneration || !canViewTasks.value) return
     const data = res?.data
     if (data && data.status === 'completed') {
       // 检查后端返回的 display_status，如果是 close 则不显示
@@ -2267,7 +2293,7 @@ const loadImportResult = async () => {
       importResult.value = null
     }
   } catch (error) {
-    console.error('Failed to load FAQ import result:', error)
+    if (generation !== infoGeneration) return
     importResult.value = null
   }
 }
@@ -2277,7 +2303,8 @@ const closeImportResult = async () => {
   importResultExpanded.value = false
   if (!props.kbId) return
   try {
-    await updateFAQImportResultDisplayStatus(props.kbId, 'close')
+    localStorage.removeItem(getLastCompletedTaskKey())
+    if (canEdit.value) await updateFAQImportResultDisplayStatus(props.kbId, 'close')
     if (importResult.value) {
       importResult.value.display_status = 'close'
     }
@@ -2288,6 +2315,7 @@ const closeImportResult = async () => {
 
 // 下载失败条目原因
 const downloadFailedEntries = () => {
+  if (!canExport.value) return
   if (!importResult.value?.failed_entries_url) {
     MessagePlugin.warning(t('faqManager.import.noFailedRecords'))
     return
@@ -2308,6 +2336,8 @@ const formatImportTime = (timeStr?: string) => {
 }
 
 const handleImport = async () => {
+  if (importState.importing || !canEdit.value || !['append', 'replace'].includes(importState.mode)) return
+  if (importState.mode === 'replace' && !canDelete.value) return
   if (!importState.file || !importState.preview.length) {
     MessagePlugin.warning(t('knowledgeEditor.faqImport.selectFile'))
     return
@@ -2326,6 +2356,8 @@ const handleImport = async () => {
     return
   }
 
+  if (importState.mode === 'replace' && !window.confirm(t('knowledgeBase.confirmReplaceFaq', { name: kbInfo.value.name }))) return
+  const generation = infoGeneration
   importState.importing = true
   try {
     const res: any = await upsertFAQEntries(props.kbId, {
@@ -2333,7 +2365,13 @@ const handleImport = async () => {
       mode: importState.mode,
     })
 
+    if (generation !== infoGeneration) return
     const taskId = res?.data?.task_id
+    if (taskId && !canViewTasks.value) {
+      MessagePlugin.info(t('knowledgeBase.importSubmitted'))
+      handleCancelImport()
+      return
+    }
     if (taskId) {
       importState.taskId = taskId
       importState.taskStatus = {
@@ -2359,6 +2397,7 @@ const handleImport = async () => {
       importState.importing = false
     }
   } catch (error: any) {
+    if (generation !== infoGeneration) return
     MessagePlugin.error(error?.message || t('common.operationFailed'))
     importState.importing = false
     stopPolling()
@@ -2367,6 +2406,7 @@ const handleImport = async () => {
 
 // 组件卸载时清理轮询
 onUnmounted(() => {
+  infoGeneration++
   stopPolling()
 })
 
@@ -2493,6 +2533,7 @@ const downloadExportBlob = (blob: Blob, ext: 'csv' | 'json') => {
   URL.revokeObjectURL(url)
 }
 const handleExportFAQ = async (format: 'csv' | 'json') => {
+  if (!canExport.value) return
   if (!props.kbId) {
     MessagePlugin.warning(t('knowledgeBase.selectKnowledgeBase'))
     return
@@ -2514,8 +2555,11 @@ const handleExportCSV = () => handleExportFAQ('csv')
 const handleExportJSON = () => handleExportFAQ('json')
 
 watch(
-  () => props.kbId,
-  async (newKbId) => {
+  [() => props.kbId, () => authStore.currentUserId],
+  async ([newKbId]) => {
+    handleCancelImport()
+    importResult.value = null
+    importResultExpanded.value = false
     currentPage = 1
     hasMore.value = true
     selectedTagIds.value = []
@@ -2544,8 +2588,10 @@ watch(
 
     loadEntries()
     loadTags(true)
-    // 恢复导入任务状态（如果存在）
-    await restoreImportTask()
+    if (canViewTasks.value) {
+      await restoreImportTask()
+      if (newKbId === props.kbId) await loadImportResult()
+    }
   },
   { immediate: true },
 )
@@ -2749,15 +2795,9 @@ useAssistantDataChange((changes) => {
 }, { areas: ['faq'] })
 
 onMounted(async () => {
-  // Ensure shared knowledge bases are loaded before loading the knowledge list
-  orgStore.fetchSharedKnowledgeBases()
   loadKnowledgeList()
   window.addEventListener('resize', handleResize)
-  // 如果已有kbId，恢复导入任务状态
-  if (props.kbId) {
-    await restoreImportTask()
-    await loadImportResult() // 加载导入结果
-  }
+
 })
 
 onUnmounted(() => {

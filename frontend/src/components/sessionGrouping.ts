@@ -8,8 +8,8 @@ export const DEFAULT_SESSION_GROUP_MODE: SessionGroupMode = 'none'
 /** Mirrors backend types.EmbedSessionMarkerPrefix */
 export const EMBED_SESSION_MARKER_PREFIX = 'embed_channel:'
 
-/** Mirrors backend types.SessionOwnerAPITenantKeyPrefix (sessions.user_id owner). */
-export const API_SESSION_OWNER_PREFIX = 'api_tenant_key:'
+/** Mirrors backend API key owner prefix (sessions.user_id owner). */
+export const API_SESSION_OWNER_PREFIX = 'api_key:'
 
 /** Mirrors backend types.SessionOwnerAPIExternalUserPrefix. */
 export const API_EXTERNAL_USER_SESSION_OWNER_PREFIX = 'api_external_user:'
@@ -53,7 +53,6 @@ export interface SourceGroupLabels {
   imPlatform: (platform: string) => string
 }
 
-// Distinct platform keys from the tenant's IM channel overview, in first-seen order.
 export function configuredPlatforms(channels: Array<{ platform: string }>): string[] {
   const seen = new Set<string>()
   const out: string[] = []

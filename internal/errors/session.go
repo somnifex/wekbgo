@@ -11,6 +11,4 @@ var (
 	ErrSessionLimitExceeded = errors.New("session limit exceeded")
 	// ErrInvalidSessionID invalid session ID error
 	ErrInvalidSessionID = errors.New("invalid session id")
-	// ErrInvalidTenantID invalid tenant ID error
-	ErrInvalidTenantID = errors.New("invalid tenant id")
 )

@@ -8,7 +8,6 @@ export type VoiceInputError =
 
 export interface VoiceInputTarget {
   agentId: string;
-  agentSourceTenantId?: string;
   locale?: string;
 }
 

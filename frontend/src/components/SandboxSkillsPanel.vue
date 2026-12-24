@@ -58,7 +58,7 @@
         >
           <div class="file-upload-content">
             <div class="file-upload-icon-wrap" aria-hidden="true">
-              <t-icon name="cloud-upload" size="32px" class="upload-icon" />
+              <AppIcon name="cloud-upload" :size="32" class="upload-icon" />
             </div>
             <div class="upload-text">
               <span v-if="uploading" class="upload-file-name">
@@ -112,7 +112,7 @@
           </t-popconfirm>
         </Teleport>
         <div v-if="uninstallDone" class="skill-manage__done">
-          <t-icon name="check-circle-filled" size="22px" />
+          <AppIcon name="check-circle-filled" :size="22" />
           <p>{{ hostCopy('settings.sandbox.skillRemoveDone', 'removeDone', { name: uninstallingName }) }}</p>
         </div>
         <template v-else-if="managedSkill && isRemoving(managedSkill)">
@@ -176,7 +176,7 @@
                   :aria-label="$t('settings.sandbox.skillRetry')"
                   @click="retrySkill(managedSkill)"
                 >
-                  <t-icon name="refresh" size="16px" />
+                  <AppIcon name="refresh" :size="16" />
                 </button>
               </t-tooltip>
             </div>
@@ -189,7 +189,7 @@
           </ul>
           <section v-if="skillHasDeclaredEnvs(managedSkill)" class="skill-manage__section">
             <h4>{{ $t('settings.sandbox.skillEnv.toggle') }}</h4>
-            <p class="skill-envs__hint">{{ hostCopy('settings.sandbox.skillEnv.workspaceHint', 'envWorkspaceHint') }}</p>
+            <p class="skill-envs__hint">{{ hostCopy('settings.sandbox.skillEnv.systemHint', 'envSystemHint') }}</p>
             <div class="skill-envs__rows">
               <div v-for="(env, envIdx) in managedSkill.envs" :key="env.name" class="skill-envs__row">
                 <div class="skill-envs__meta">
@@ -300,7 +300,7 @@
                 :stroke-width="2"
                 :label="false"
               />
-              <t-icon v-else :name="SKILL_ICON" size="18px" />
+              <AppIcon v-else :name="SKILL_ICON" :size="18" />
             </div>
             <div class="skill-card__body">
               <div
@@ -355,7 +355,7 @@
                       :aria-label="$t('settings.sandbox.skillEnv.toggle')"
                       @pointerdown="ensureEnvDrafts(skill.id)"
                     >
-                      <t-icon name="key" size="14px" />
+                      <AppIcon name="key" :size="14" />
                     </button>
                     <template #content>
                         <div class="skill-env-popup__panel">
@@ -363,7 +363,7 @@
                             <div class="skill-env-popup__head-text">
                               <div class="skill-env-popup__title">{{ skill.name || skill.id }}</div>
                               <div class="skill-env-popup__meta">
-                                {{ $t('settings.sandbox.skillEnv.workspaceTitle') }}
+                                {{ $t('settings.sandbox.skillEnv.systemTitle') }}
                               </div>
                             </div>
                             <t-button
@@ -374,11 +374,11 @@
                               :title="$t('common.close')"
                               @click.stop="onEnvVisible(skill, false)"
                             >
-                              <template #icon><t-icon name="close" size="16px" /></template>
+                              <template #icon><AppIcon name="close" :size="16" /></template>
                             </t-button>
                           </header>
                           <div class="skill-env-popup__body">
-                            <p class="skill-envs__hint">{{ hostCopy('settings.sandbox.skillEnv.workspaceHint', 'envWorkspaceHint') }}</p>
+                            <p class="skill-envs__hint">{{ hostCopy('settings.sandbox.skillEnv.systemHint', 'envSystemHint') }}</p>
                             <div class="skill-envs__rows">
                               <div v-for="(env, envIdx) in skill.envs" :key="env.name" class="skill-envs__row">
                                 <div class="skill-envs__meta">
@@ -479,7 +479,7 @@
                       :aria-label="$t('settings.sandbox.skillTranscript')"
                     >
                       <span v-if="isBusy(skill)" class="skill-card__live-dot" aria-hidden="true" />
-                      <t-icon name="chat-bubble-history" size="14px" />
+                      <AppIcon name="chat-bubble-history" :size="14" />
                     </button>
                     <template #content>
                         <div class="skill-transcript-popup__panel">
@@ -502,7 +502,7 @@
                               :title="$t('common.close')"
                               @click.stop="onTranscriptVisible(skill, false)"
                             >
-                              <template #icon><t-icon name="close" size="16px" /></template>
+                              <template #icon><AppIcon name="close" :size="16" /></template>
                             </t-button>
                           </header>
                           <div class="skill-transcript-popup__body">
@@ -532,7 +532,7 @@
                       :aria-label="$t('settings.sandbox.skillTranscript')"
                     >
                       <span class="skill-card__live-dot" aria-hidden="true" />
-                      <t-icon name="chat-bubble-history" size="14px" />
+                      <AppIcon name="chat-bubble-history" :size="14" />
                     </button>
                   </t-tooltip>
                   <t-tooltip
@@ -547,7 +547,7 @@
                       :aria-label="$t('settings.sandbox.skillStop')"
                       @click="stopSkill(skill)"
                     >
-                      <t-icon name="stop-circle" size="14px" />
+                      <AppIcon name="stop-circle" :size="14" />
                     </button>
                   </t-tooltip>
                   <t-tooltip
@@ -562,7 +562,7 @@
                       :aria-label="$t('settings.sandbox.skillRetry')"
                       @click="retrySkill(skill)"
                     >
-                      <t-icon name="refresh" size="14px" />
+                      <AppIcon name="refresh" :size="14" />
                     </button>
                   </t-tooltip>
                   <t-popconfirm
@@ -581,7 +581,7 @@
                       :disabled="deletingId === skill.id"
                       :aria-label="hostCopy('settings.skills.manageUninstall', 'manageUninstall')"
                     >
-                      <t-icon name="delete" size="14px" />
+                      <AppIcon name="delete" :size="14" />
                     </button>
                   </t-popconfirm>
                 </div>
@@ -622,7 +622,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon } from 'tdesign-icons-vue-next'
+import { Plus as AddIcon } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import ModelSelector from '@/components/ModelSelector.vue'
 import SkillInstallTimeline from '@/components/SkillInstallTimeline.vue'
@@ -668,7 +668,7 @@ const props = withDefaults(defineProps<{
   mode?: 'install' | 'list'
   hideAdd?: boolean
   focusSkillId?: string
-  // The workspace definition the focused skill was installed from. Only the
+  // The system definition the focused skill was installed from. Only the
   // catalog knows a newer version exists, so without it no upgrade is offered.
   catalogItem?: SkillCatalogItem | null
 }>(), {
@@ -717,7 +717,7 @@ const transcriptEpoch = ref(0)
 const focusedSkillId = ref('')
 const skillItemEls = new Map<string, HTMLElement>()
 let focusTimer: number | null = null
-// Workspace-wide env values. Only one skill's editor popup is open at a time,
+// System-wide env values. Only one skill's editor popup is open at a time,
 // same as the install timeline.
 const expandedEnvSkillId = ref('')
 // Drafts keyed by skill then variable name. An absent key means "the admin did

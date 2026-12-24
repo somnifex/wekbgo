@@ -134,8 +134,7 @@ type Chunk struct {
 	ID string `json:"id"                       gorm:"type:varchar(36);primaryKey" extensions:"x-agent=chunk_id"`
 	// SeqID is an auto-increment integer ID for external API usage (FAQ entries)
 	SeqID int64 `json:"seq_id"                   gorm:"type:bigint;uniqueIndex;autoIncrement"`
-	// Tenant ID, used for multi-tenant isolation
-	TenantID uint64 `json:"tenant_id"`
+
 	// ID of the parent knowledge, associated with the Knowledge model
 	KnowledgeID string `json:"knowledge_id" extensions:"x-agent"`
 	// ID of the knowledge base, for quick location
@@ -203,8 +202,8 @@ type Chunk struct {
 // ChunkRevision is an immutable snapshot of a superseded chunk revision.
 // The current content lives on Chunk; this table stores prior versions.
 type ChunkRevision struct {
-	ID              string    `json:"id" gorm:"type:varchar(36);primaryKey"`
-	TenantID        uint64    `json:"tenant_id" gorm:"index"`
+	ID string `json:"id" gorm:"type:varchar(36);primaryKey"`
+
 	KnowledgeBaseID string    `json:"knowledge_base_id" gorm:"type:varchar(36);index"`
 	KnowledgeID     string    `json:"knowledge_id" gorm:"type:varchar(36);index"`
 	ChunkID         string    `json:"chunk_id" gorm:"type:varchar(36);uniqueIndex:idx_chunk_revision" extensions:"x-agent"`

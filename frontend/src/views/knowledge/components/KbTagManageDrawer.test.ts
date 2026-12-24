@@ -36,7 +36,7 @@ async function drawerFixture(t: TestContext, initial: Partial<{ visible: boolean
   const writes = { create: [] as WriteRequest[], edit: [] as WriteRequest[], remove: [] as WriteRequest[] }
   const changes: { kb: string; payload: unknown }[] = []
   const messages: { kind: string; message: unknown }[] = []
-  const props = vue.reactive({ visible: false, kbId: 'kb-a', isFaq: true, ...initial })
+  const props = vue.reactive({ visible: false, kbId: 'kb-a', isFaq: true, canEdit: true, canDelete: true, ...initial })
   const captureWrite = (queue: WriteRequest[]) => (...args: unknown[]) => new Promise((resolve, reject) => {
     queue.push({ args: plain(args), resolve, reject })
   })
@@ -601,3 +601,15 @@ for (const kind of ['create', 'edit'] as const) {
     assert.equal(selected, 1)
   })
 }
+
+test('编辑标签时无删除授权不能删除，撤销编辑后不能再提交', async t => {
+  const f = await ready(t)
+  await f.update({ canDelete: false })
+  await f.vm.deleteTag(tag('seed'))
+  assert.equal(f.writes.remove.length, 0)
+  await f.update({ canEdit: false })
+  edit(f)
+  create(f)
+  assert.equal(f.writes.edit.length, 0)
+  assert.equal(f.writes.create.length, 0)
+})

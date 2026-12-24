@@ -52,7 +52,7 @@
             :placeholder="$t('knowledgeEditor.models.embeddingPlaceholder')"
           />
           <p v-if="ragEnabled && hasFiles" class="locked-hint">
-            <t-icon name="lock-on" class="locked-hint-icon" />
+            <LockKeyhole :size="14" aria-hidden="true" class="locked-hint-icon" />
             <span>{{ $t('knowledgeEditor.models.embeddingLocked') }}</span>
           </p>
         </div>
@@ -71,7 +71,7 @@
             :all-models="allModels"
             clearable
             @update:selected-model-id="handleWikiModelChange"
-            @add-model="handleAddModel('knowledgeqa')"
+            @add-model="handleAddModel('chat')"
             :placeholder="$t('knowledgeEditor.wiki.synthesisModelPlaceholder')"
           />
         </div>
@@ -82,7 +82,9 @@
 </template>
 
 <script setup lang="ts">
+import { LockKeyhole } from 'lucide-vue-next'
 import { ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import ModelSelector from '@/components/ModelSelector.vue'
 import { useI18n } from 'vue-i18n'
@@ -109,6 +111,7 @@ const emit = defineEmits<{
 }>()
 
 const uiStore = useUIStore()
+const authStore = useAuthStore()
 const { t } = useI18n()
 
 const llmSelectorRef = ref<InstanceType<typeof ModelSelector>>()
@@ -136,7 +139,7 @@ const handleWikiModelChange = (modelId: string) => {
 }
 
 const handleAddModel = (subSection: string) => {
-  uiStore.openSettings('models', subSection)
+  if (authStore.isSystemAdmin) uiStore.openSettings('models', subSection)
 }
 </script>
 

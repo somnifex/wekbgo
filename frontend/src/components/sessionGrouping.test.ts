@@ -34,7 +34,7 @@ test('resolveSessionOrigin distinguishes web, IM, and embed sessions', () => {
     { kind: 'embed', channelId: 'ch-1' },
   )
   assert.deepEqual(
-    resolveSessionOrigin({ id: '4', user_id: 'api_tenant_key:1:10' }),
+    resolveSessionOrigin({ id: '4', user_id: 'api_key:1:10' }),
     { kind: 'api' },
   )
   assert.deepEqual(

@@ -12,12 +12,12 @@ const end = source.indexOf('const isAgentEnabled =', start)
 assert.ok(start >= 0 && end > start, 'voice context watcher exists')
 const watcher = source.slice(start, end)
 
-for (const field of ['session', 'agent', 'sourceTenant', 'user', 'workspace', 'tenant', 'availability']) {
+for (const field of ['session', 'agent', 'user', 'availability']) {
   test(`changing ${field} cancels voice input before another completion can edit the draft`, () => {
     const props = reactive({ sessionId: 'session-a' })
     const selectedAgentId = ref('agent-a')
-    const settingsStore = reactive({ selectedAgentSourceTenantId: 'owner-a' })
-    const mentionAuth = reactive({ user: { id: 'user-a' }, selectedTenantId: 'workspace-a', tenant: { id: 'tenant-a' } })
+    const settingsStore = reactive({})
+    const mentionAuth = reactive({ user: { id: 'user-a' } })
     const showVoiceButton = ref(true)
     const events: string[] = []
     const scope = effectScope()
@@ -33,10 +33,7 @@ for (const field of ['session', 'agent', 'sourceTenant', 'user', 'workspace', 't
       switch (field) {
         case 'session': props.sessionId = 'session-b'; break
         case 'agent': selectedAgentId.value = 'agent-b'; break
-        case 'sourceTenant': settingsStore.selectedAgentSourceTenantId = 'owner-b'; break
         case 'user': mentionAuth.user.id = 'user-b'; break
-        case 'workspace': mentionAuth.selectedTenantId = 'workspace-b'; break
-        case 'tenant': mentionAuth.tenant.id = 'tenant-b'; break
         case 'availability': showVoiceButton.value = false; break
       }
       assert.deepEqual(events, ['cancel', 'release'], 'cancellation is synchronous and precedes key release')

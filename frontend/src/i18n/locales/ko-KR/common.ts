@@ -15,7 +15,6 @@ export default {
     awaitingReply: '답변 대기 중',
     title: '알림',
     markAllRead: '모두 읽음',
-    pendingInvitations: '대기 중인 초대 {count}개',
     empty: '알림 없음',
     kinds: {
       automation_succeeded: '자동화 완료',
@@ -27,7 +26,7 @@ export default {
   toolbox: {
     title: '도구함',
     description: '에이전트의 스킬, 외부 도구 및 브라우저 연결을 관리합니다.',
-    unavailable: '현재 워크스페이스에서 사용할 수 있는 도구가 없습니다.'
+    unavailable: '현재 시스템에서 사용할 수 있는 도구가 없습니다.'
   },
   resourceSort: {
     title: '정렬',
@@ -71,34 +70,29 @@ export default {
     askUser: '사용자에게 질문'
   },
   commandPalette: {
-    placeholder: '지식베이스, 파일, 대화 검색…',
+    placeholder: '지식 베이스 및 파일 검색…',
     clearRecent: '지우기',
     retrieval: '검색 설정',
-    untitledSession: '제목 없는 대화',
     errors: {
+      retrieval: '검색 설정을 불러오지 못했습니다. 다시 시도하세요.',
       knowledge: '지식 베이스를 검색하지 못했습니다. 다시 시도해 주세요.',
-      messages: '대화 내용을 검색하지 못했습니다. 다시 시도해 주세요.'
     },
     hotkey: {
       select: '이동',
       enter: '열기',
       cmdNumber: '바로 이동',
-      cmdEnter: '대화 시작',
       esc: '닫기'
     },
     empty: {
+      tryKeyword: '다른 키워드를 입력해 보세요.',
+      tryScope: '키워드 또는 검색 범위를 변경해 보세요.',
       noResults: '일치하는 결과 없음',
-      askAi: 'AI에게 직접 질문하기',
       adjustRetrieval: '검색 설정 조정'
     },
     quick: {
-      newChat: '새 대화',
       knowledgeBases: '지식베이스 열기',
-      agents: '에이전트 열기',
-      organizations: '공유 공간 열기',
       settings: '설정 열기',
       productTour: '사용 가이드',
-      assistant: '{name} 열기'
     },
     match: {
       vector: '벡터',
@@ -106,17 +100,24 @@ export default {
     },
     group: {
       chunks: '지식베이스 파일',
-      messages: '대화 메시지',
       kbs: '지식베이스',
-      agents: '에이전트',
-      sessionsByTitle: '대화（제목별）',
       commands: '명령',
       recent: '최근 검색',
       quickActions: '빠른 작업'
     },
     scope: {
+      label: '검색 범위',
+      count: '{total}개 중 {count}개 선택',
+      filter: '지식 베이스 이름으로 필터링',
+      group: '모델 그룹 {id}',
+      choose: '지식 베이스를 1~{limit}개 선택하세요.',
+      limit: '한 번에 최대 {limit}개까지 검색할 수 있습니다. 검색 범위를 선택하세요.',
+      incompatible: '임베딩 모델이 호환되지 않습니다. 같은 모델 그룹에서 선택하세요.',
+      changed: '검색 범위가 변경되었습니다. 다시 확인하세요.',
+      empty: '검색할 수 있는 지식 베이스가 없습니다. 새로 만들거나 소유자에게 권한을 요청하세요.',
+      unavailable: '이 지식 베이스를 검색할 수 없습니다. 소유자에게 문의하세요.',
+      failed: '검색 범위를 불러오지 못했습니다. 다시 시도하세요.',
       placeholder: '이 지식베이스에서 검색…',
-      remove: '범위 해제 (Backspace)'
     }
   },
   preview: {
@@ -164,7 +165,6 @@ export default {
     multimodalParsing: '멀티모달 문서 파싱',
     hybridSearchEngine: '하이브리드 검색 + 지식 그래프',
     ragQandA: 'ReAct 에이전트 Q&A',
-    independentTenant: '독립 워크스페이스',
     fullApiAccess: '전체 API 접근',
     knowledgeBaseManagement: '지식베이스 관리',
     carousel: {
@@ -260,15 +260,6 @@ export default {
       checkFailed: '검사 실패',
       testFailed: '테스트 실패'
     },
-    tenant: {
-      listFailed: '워크스페이스 목록 조회 실패',
-      searchFailed: '워크스페이스 검색 실패',
-      getApiPrincipalConfigFailed: 'API principal config 조회 실패',
-      updateApiPrincipalConfigFailed: 'API principal config 업데이트 실패',
-      createApiPrincipalTestTokenFailed: 'API 테스트 토큰 생성 실패',
-      updateFailed: '워크스페이스 정보 업데이트 실패',
-      deleteFailed: 'Failed to delete workspace'
-    },
     model: {
       createFailed: '모델 생성 실패',
       getFailed: '모델 조회 실패',
@@ -279,7 +270,6 @@ export default {
       loginFailed: '로그인 실패',
       registerFailed: '회원가입 실패',
       getUserFailed: '사용자 정보 조회 실패',
-      getTenantFailed: '워크스페이스 정보 조회 실패',
       updatePreferencesFailed: '개인 설정 업데이트 실패',
       refreshTokenFailed: '토큰 갱신 실패',
       logoutFailed: '로그아웃 실패',
@@ -290,6 +280,7 @@ export default {
     upload: '파일 업로드'
   },
   common: {
+    search: '검색',
     add: '추가',
     me: '나',
     confirm: '확인',
@@ -355,22 +346,13 @@ export default {
     expand: '펼치기',
     collapse: '접기'
   },
-  resourceOrigin: {
-    mine: '내 생성',
-    mineTooltip: '현재 사용자가 생성',
-    tenant: '워크스페이스',
-    tenantTooltip: '워크스페이스의 다른 멤버가 생성',
-    tenantTooltipWithCreator: '{creator}님이 생성',
-    space: '스페이스',
-    spaceTooltip: '공유 공간 「{space}」에서 가져옴',
-    spaceTooltipWithTenant: '공유 공간 「{space}」 · 출처 {tenant}',
-    shared: '외부 공유',
-    sharedTooltip: '공유 공간를 통해 외부 워크스페이스에서 접근'
-  },
-  listSpaceSidebar: {
+  resourceFilter: {
+    mine: "내가 만든 항목",
+    direct: "직접 권한을 받은 항목",
+    allUsers: "모든 사용자",
+    pinned: "고정됨",
+    access: "접근 권한",
     all: '모두',
-    workspace: '워크스페이스',
-    spaces: '나와 공유됨',
     favorites: '즐겨찾기',
     recents: '최근'
   },
@@ -511,7 +493,7 @@ export default {
         },
         storage: {
           title: '스토리지(선택)',
-          desc: '원본 파일 저장 위치(로컬 또는 객체 스토리지)입니다. 워크스페이스 기본값을 따르면 됩니다.'
+          desc: '원본 파일 저장 위치(로컬 또는 객체 스토리지)입니다. 시스템 기본값을 따르면 됩니다.'
         },
         chunking: {
           title: '청킹(선택)',
@@ -547,7 +529,7 @@ export default {
         }
       }
     },
-    tenantModels: {
+    modelSetup: {
       needChatModelFirst: '에이전트를 만들기 전에 대화 모델(KnowledgeQA)을 추가하세요.',
       stepsAgent: {
         done: {
@@ -600,37 +582,25 @@ export default {
     done: '완료',
     reopen: '사용 가이드',
     steps: {
-      assistant: {
-        title: 'WeKBGo 어시스턴트를 만나보세요',
-        desc: 'WeKBGo의 버전, 기능, 설정에 대해 질문할 수 있습니다. 현재 페이지를 바탕으로 사용자의 권한 내에서 에이전트를 만들고, 작업을 예약하고, 지식을 정리할 수도 있습니다.'
-      },
       done: {
         title: '준비 완료',
-        desc: '핵심 기능을 모두 익혔습니다. 이제 나만의 지식 어시스턴트를 만들어 보세요! 메뉴 상단 닉네임 옆 도움말 버튼에서 언제든 가이드를 다시 볼 수 있습니다.'
+        desc: '이제 지식 베이스에 문서를 업로드하고 검색할 수 있습니다.',
       },
       models: {
         title: '모델 구성하기',
-        desc: '핵심 단계입니다. 모델 관리에서 대화·임베딩 등 모델을 추가해야 지식 베이스와 대화 기능이 정상 작동합니다. \'모델 추가\'를 클릭해 시작하세요.'
+        desc: '언어 모델과 임베딩 모델을 추가하고 연결을 테스트한 후 저장하세요.',
       },
       settings: {
         title: '계정 및 설정 입구',
-        desc: '여기를 열면 계정, 멤버, 시스템 설정을 관리할 수 있습니다. 이 가이드는 메뉴 상단 닉네임 옆 도움말 버튼에서 다시 열 수 있습니다.'
-      },
-      agents: {
-        title: '전용 에이전트 구축',
-        desc: '지식 베이스, 프롬프트, 도구를 결합해 재사용 가능한 에이전트로 전문성을 축적하세요.'
-      },
-      chat: {
-        title: 'AI 대화 시작하기',
-        desc: '지식 베이스 내용을 기반으로 질문하고 출처가 포함된 정확한 답변을 받아보세요. 여기를 클릭해 새 대화를 시작하세요.'
+        desc: '프로필, 로그인 방법 및 개인 설정을 관리합니다. 권한이 있는 사용자는 각 지식 베이스에서 구성원을 관리합니다.',
       },
       knowledge: {
         title: '지식 베이스 만들기',
-        desc: '모든 것의 시작점입니다. 문서, 웹페이지, FAQ를 업로드하면 WeKBGo가 자동으로 분석하고 색인합니다. 여기를 클릭해 지식 베이스로 이동하세요.'
+        desc: '지식 베이스를 열거나 생성하여 문서를 업로드하고 색인을 만드세요. 사용 가능한 모델이 없다면 시스템 관리자에게 문의하세요.',
       },
       welcome: {
         title: 'WeKBGo에 오신 것을 환영합니다',
-        desc: '몇 단계만으로 지식 베이스, 대화, 에이전트의 핵심 사용법을 안내합니다. \'다음\'을 눌러 시작하세요.'
+        desc: "지식 베이스를 만들고 문서를 검색하고 접근 권한을 관리하세요.",
       }
     }
   },
@@ -641,7 +611,6 @@ export default {
     agents: '에이전트',
     automations: '자동화',
     artifacts: '산출물',
-    organizations: '공유 공간',
     newChat: '새 대화',
     settings: '시스템 설정',
     logout: '로그아웃',

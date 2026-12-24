@@ -9,7 +9,7 @@ import (
 func TestSandboxConfigValueEncryptsInjectedHeaderSecrets(t *testing.T) {
 	t.Setenv("SYSTEM_AES_KEY", "0123456789abcdef0123456789abcdef")
 
-	cfg := &TenantSandboxConfig{
+	cfg := &SandboxConfig{
 		SandboxType: "cube",
 		Network: &SandboxNetworkPolicy{
 			CubeRules: []CubeEgressRule{{
@@ -33,14 +33,14 @@ func TestSandboxConfigValueEncryptsInjectedHeaderSecrets(t *testing.T) {
 	require.Contains(t, encoded, "Authorization")
 	require.Contains(t, encoded, "X-Key")
 
-	var loaded TenantSandboxConfig
+	var loaded SandboxConfig
 	require.NoError(t, loaded.Scan(raw.([]byte)))
 	require.Equal(t, "cube-secret", loaded.Network.CubeRules[0].Inject[0].Secret)
 	require.Equal(t, "e2b-secret", loaded.Network.E2BHostRules[0].Headers["X-Key"])
 }
 
 func TestSandboxConfigForResponseMasksSecrets(t *testing.T) {
-	cfg := &TenantSandboxConfig{
+	cfg := &SandboxConfig{
 		SandboxType: "e2b",
 		E2B:         &E2BSandboxConfig{APIKey: "e2b-secret", APIURL: "https://api.e2b.dev"},
 		Cube:        &CubeSandboxConfig{APIKey: "cube-secret", APIURL: "http://cube"},
@@ -61,7 +61,7 @@ func TestSandboxConfigForResponseMasksSecrets(t *testing.T) {
 }
 
 func TestSandboxConfigForResponseMasksInjectedHeaderSecrets(t *testing.T) {
-	cfg := &TenantSandboxConfig{
+	cfg := &SandboxConfig{
 		Network: &SandboxNetworkPolicy{
 			CubeRules: []CubeEgressRule{{
 				Name:   "allow-api",
@@ -86,7 +86,7 @@ func TestSandboxConfigForResponseMasksInjectedHeaderSecrets(t *testing.T) {
 }
 
 func TestSandboxConfigForResponseSkipsMaskingWhenDisabled(t *testing.T) {
-	cfg := &TenantSandboxConfig{E2B: &E2BSandboxConfig{APIKey: "e2b-secret"}}
+	cfg := &SandboxConfig{E2B: &E2BSandboxConfig{APIKey: "e2b-secret"}}
 
 	out := SandboxConfigForResponse(cfg, false)
 
@@ -94,7 +94,7 @@ func TestSandboxConfigForResponseSkipsMaskingWhenDisabled(t *testing.T) {
 }
 
 func TestSandboxConfigForResponseEmptySecretStaysEmpty(t *testing.T) {
-	cfg := &TenantSandboxConfig{E2B: &E2BSandboxConfig{APIKey: ""}}
+	cfg := &SandboxConfig{E2B: &E2BSandboxConfig{APIKey: ""}}
 
 	out := SandboxConfigForResponse(cfg, true)
 
@@ -106,12 +106,12 @@ func TestSandboxConfigForResponseNil(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdatePreservesRedactedSecrets(t *testing.T) {
-	existing := &TenantSandboxConfig{
+	existing := &SandboxConfig{
 		E2B:     &E2BSandboxConfig{APIKey: "old-e2b"},
 		Cube:    &CubeSandboxConfig{APIKey: "old-cube"},
 		EnvVars: map[string]string{"HF_TOKEN": "old-hf", "GONE": "old-gone"},
 	}
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		E2B:     &E2BSandboxConfig{APIKey: RedactedSecretPlaceholder}, // untouched by user
 		Cube:    &CubeSandboxConfig{APIKey: "new-cube"},               // user typed a new key
 		EnvVars: map[string]string{"HF_TOKEN": RedactedSecretPlaceholder},
@@ -126,7 +126,7 @@ func TestMergeSandboxConfigForUpdatePreservesRedactedSecrets(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdatePreservesInjectedHeaderSecrets(t *testing.T) {
-	existing := &TenantSandboxConfig{
+	existing := &SandboxConfig{
 		Network: &SandboxNetworkPolicy{
 			CubeRules: []CubeEgressRule{{
 				Name: "allow-api",
@@ -141,7 +141,7 @@ func TestMergeSandboxConfigForUpdatePreservesInjectedHeaderSecrets(t *testing.T)
 			}},
 		},
 	}
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		Network: &SandboxNetworkPolicy{
 			CubeRules: []CubeEgressRule{{
 				Name: "allow-api",
@@ -167,7 +167,7 @@ func TestMergeSandboxConfigForUpdatePreservesInjectedHeaderSecrets(t *testing.T)
 }
 
 func TestMergeSandboxConfigForUpdateMatchesInjectedHeadersCaseInsensitively(t *testing.T) {
-	existing := &TenantSandboxConfig{
+	existing := &SandboxConfig{
 		Network: &SandboxNetworkPolicy{
 			CubeRules: []CubeEgressRule{{
 				Name:   "Allow-API",
@@ -179,7 +179,7 @@ func TestMergeSandboxConfigForUpdateMatchesInjectedHeadersCaseInsensitively(t *t
 			}},
 		},
 	}
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		Network: &SandboxNetworkPolicy{
 			CubeRules: []CubeEgressRule{{
 				Name:   "allow-api",
@@ -201,7 +201,7 @@ func TestMergeSandboxConfigForUpdateMatchesInjectedHeadersCaseInsensitively(t *t
 }
 
 func TestMergeSandboxConfigForUpdateClearsPublicInbound(t *testing.T) {
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		Network: &SandboxNetworkPolicy{AllowPublicInbound: true, AllowOut: []string{"1.1.1.1"}},
 	}
 
@@ -214,18 +214,18 @@ func TestMergeSandboxConfigForUpdateClearsPublicInbound(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdateDropsNetworkWhenIncomingOmitsIt(t *testing.T) {
-	existing := &TenantSandboxConfig{
+	existing := &SandboxConfig{
 		Network: &SandboxNetworkPolicy{DenyEgressByDefault: true},
 	}
 
-	out := MergeSandboxConfigForUpdate(&TenantSandboxConfig{}, existing)
+	out := MergeSandboxConfigForUpdate(&SandboxConfig{}, existing)
 
 	require.Nil(t, out.Network,
 		"network is an editor-owned field: omitting it must clear it, unlike SkillImage")
 }
 
 func TestMergeSandboxConfigForUpdateHandlesNilExisting(t *testing.T) {
-	incoming := &TenantSandboxConfig{E2B: &E2BSandboxConfig{APIKey: RedactedSecretPlaceholder}}
+	incoming := &SandboxConfig{E2B: &E2BSandboxConfig{APIKey: RedactedSecretPlaceholder}}
 
 	out := MergeSandboxConfigForUpdate(incoming, nil)
 
@@ -233,30 +233,30 @@ func TestMergeSandboxConfigForUpdateHandlesNilExisting(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdateNilIncoming(t *testing.T) {
-	require.Nil(t, MergeSandboxConfigForUpdate(nil, &TenantSandboxConfig{}))
+	require.Nil(t, MergeSandboxConfigForUpdate(nil, &SandboxConfig{}))
 }
 
 func TestMergeSandboxConfigForUpdatePreservesDesktopEnabled(t *testing.T) {
-	incoming := &TenantSandboxConfig{SandboxType: "cube", DesktopEnabled: true}
-	existing := &TenantSandboxConfig{SandboxType: "cube"}
+	incoming := &SandboxConfig{SandboxType: "cube", DesktopEnabled: true}
+	existing := &SandboxConfig{SandboxType: "cube"}
 	merged := MergeSandboxConfigForUpdate(incoming, existing)
 	require.True(t, merged.DesktopEnabled)
 }
 
 func TestMergeSandboxConfigForUpdateClearsDesktopEnabled(t *testing.T) {
-	incoming := &TenantSandboxConfig{SandboxType: "cube", DesktopEnabled: false}
-	existing := &TenantSandboxConfig{SandboxType: "cube", DesktopEnabled: true}
+	incoming := &SandboxConfig{SandboxType: "cube", DesktopEnabled: false}
+	existing := &SandboxConfig{SandboxType: "cube", DesktopEnabled: true}
 	merged := MergeSandboxConfigForUpdate(incoming, existing)
 	require.False(t, merged.DesktopEnabled,
 		"selecting the CLI template must persist desktop_enabled=false, not keep a stale true")
 }
 
 func TestMergeSandboxConfigForUpdatePreservesSkillImage(t *testing.T) {
-	existing := &TenantSandboxConfig{
+	existing := &SandboxConfig{
 		E2B:        &E2BSandboxConfig{APIKey: "old-e2b"},
 		SkillImage: &SkillImageConfig{SnapshotID: "snap-1", OwnerFingerprint: "fp-1", Generation: 3},
 	}
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		E2B:        &E2BSandboxConfig{APIKey: RedactedSecretPlaceholder},
 		SkillImage: &SkillImageConfig{SnapshotID: "forged-snap", OwnerFingerprint: "forged-fp"},
 	}
@@ -273,7 +273,7 @@ func TestMergeSandboxConfigForUpdatePreservesSkillImage(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdateIgnoresIncomingSkillImageOnCreate(t *testing.T) {
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		E2B:        &E2BSandboxConfig{APIKey: "new-e2b"},
 		SkillImage: &SkillImageConfig{SnapshotID: "forged-snap"},
 	}
@@ -289,7 +289,7 @@ func TestMergeSandboxConfigForUpdateIgnoresIncomingSkillImageOnCreate(t *testing
 // rows in place while every session fell back to the base template. VolumeMount
 // is covered here too because the editor omits it for the same reason.
 func TestMergeSandboxConfigForUpdateKeepsSkillImageWhenEditorOmitsIt(t *testing.T) {
-	existing := &TenantSandboxConfig{
+	existing := &SandboxConfig{
 		SandboxType: "cube",
 		SkillImage: &SkillImageConfig{
 			SnapshotID:       "snap-2",
@@ -299,7 +299,7 @@ func TestMergeSandboxConfigForUpdateKeepsSkillImageWhenEditorOmitsIt(t *testing.
 		},
 		VolumeMount: &VolumeMountConfig{Enabled: true, VolumeID: "vol-1"},
 	}
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		SandboxType: "cube",
 		Cube:        &CubeSandboxConfig{APIURL: "https://cube.example.com"},
 	}
@@ -320,11 +320,11 @@ func TestMergeSandboxConfigForUpdateKeepsSkillImageWhenEditorOmitsIt(t *testing.
 }
 
 func TestMergeSandboxConfigForUpdateKeepsSkillRolloutWhenEditorOmitsIt(t *testing.T) {
-	existing := &TenantSandboxConfig{
+	existing := &SandboxConfig{
 		SandboxType:  "cube",
 		SkillRollout: SkillRolloutNewSession,
 	}
-	incoming := &TenantSandboxConfig{
+	incoming := &SandboxConfig{
 		SandboxType: "cube",
 		Cube:        &CubeSandboxConfig{APIURL: "https://cube.example.com"},
 	}
@@ -336,8 +336,8 @@ func TestMergeSandboxConfigForUpdateKeepsSkillRolloutWhenEditorOmitsIt(t *testin
 }
 
 func TestMergeSandboxConfigForUpdateHonoursExplicitSkillRollout(t *testing.T) {
-	existing := &TenantSandboxConfig{SkillRollout: SkillRolloutNewSession}
-	incoming := &TenantSandboxConfig{SkillRollout: SkillRolloutNextTurn}
+	existing := &SandboxConfig{SkillRollout: SkillRolloutNewSession}
+	incoming := &SandboxConfig{SkillRollout: SkillRolloutNextTurn}
 
 	out := MergeSandboxConfigForUpdate(incoming, existing)
 
@@ -345,8 +345,8 @@ func TestMergeSandboxConfigForUpdateHonoursExplicitSkillRollout(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdateDoesNotMutateInputs(t *testing.T) {
-	existing := &TenantSandboxConfig{E2B: &E2BSandboxConfig{APIKey: "old-e2b"}}
-	incoming := &TenantSandboxConfig{
+	existing := &SandboxConfig{E2B: &E2BSandboxConfig{APIKey: "old-e2b"}}
+	incoming := &SandboxConfig{
 		E2B:     &E2BSandboxConfig{APIKey: RedactedSecretPlaceholder},
 		EnvVars: map[string]string{"HF_TOKEN": RedactedSecretPlaceholder},
 	}
@@ -360,14 +360,14 @@ func TestMergeSandboxConfigForUpdateDoesNotMutateInputs(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdateKeepsAllocationPolicyWhenOmitted(t *testing.T) {
-	existing := &TenantSandboxConfig{AllocationMode: SandboxAllocationUser, UserSandboxEmptyRetentionDays: 30}
-	out := MergeSandboxConfigForUpdate(&TenantSandboxConfig{}, existing)
+	existing := &SandboxConfig{AllocationMode: SandboxAllocationUser, UserSandboxEmptyRetentionDays: 30}
+	out := MergeSandboxConfigForUpdate(&SandboxConfig{}, existing)
 	require.Equal(t, SandboxAllocationUser, out.AllocationMode)
 	require.Equal(t, 30, out.UserSandboxEmptyRetentionDays)
 }
 
 func TestMergeSandboxConfigForUpdateHonoursExplicitSessionMode(t *testing.T) {
-	existing := &TenantSandboxConfig{AllocationMode: SandboxAllocationUser}
-	out := MergeSandboxConfigForUpdate(&TenantSandboxConfig{AllocationMode: SandboxAllocationSession}, existing)
+	existing := &SandboxConfig{AllocationMode: SandboxAllocationUser}
+	out := MergeSandboxConfigForUpdate(&SandboxConfig{AllocationMode: SandboxAllocationSession}, existing)
 	require.Equal(t, SandboxAllocationSession, out.AllocationMode)
 }

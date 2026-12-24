@@ -19,9 +19,7 @@ var ErrDataSourceSettingsConflict = errors.New("data source configuration change
 const (
 	// Connector types
 	ConnectorTypeFeishu = "feishu"
-	// ConnectorTypeLark is Feishu's international edition (open.larksuite.com).
-	// It shares the Feishu connector; only the API host and tenant differ.
-	ConnectorTypeLark = "lark"
+	ConnectorTypeLark   = "lark"
 	// ConnectorTypeFeishuDrive is the Feishu Drive (云盘) mode: syncs documents
 	// under a user-supplied Drive folder_token, as opposed to a Wiki space.
 	// Shares the feishu connector package; only resource enumeration + fetch differ.
@@ -71,9 +69,6 @@ const (
 type DataSource struct {
 	// Unique identifier
 	ID string `json:"id" gorm:"type:varchar(36);primaryKey"`
-
-	// Workspace ID for multi-workspace isolation
-	TenantID uint64 `json:"tenant_id" gorm:"index"`
 
 	// Target knowledge base ID
 	KnowledgeBaseID string `json:"knowledge_base_id" gorm:"index"`
@@ -154,9 +149,6 @@ type SyncLog struct {
 
 	// Reference to the data source
 	DataSourceID string `json:"data_source_id" gorm:"index" extensions:"x-agent"`
-
-	// Workspace ID
-	TenantID uint64 `json:"tenant_id" gorm:"index"`
 
 	// Sync status: running, success, partial, failed, canceled
 	Status string `json:"status" gorm:"type:varchar(32);index" extensions:"x-agent"`
@@ -522,9 +514,6 @@ type DataSourceSyncPayload struct {
 
 	// Data source ID to sync
 	DataSourceID string `json:"data_source_id"`
-
-	// Workspace ID
-	TenantID uint64 `json:"tenant_id"`
 
 	// Sync log ID (for tracking)
 	SyncLogID string `json:"sync_log_id"`

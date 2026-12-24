@@ -23,42 +23,31 @@ func TestResourceState(t *testing.T) {
 	}
 }
 
-func TestTenantBoundaries(t *testing.T) {
-	q, g := fixture(User, Viewer)
-	q.Resource.TenantID = 2
-	check(t, q, "no_matching_grant", g)
-	g.ResourceTenantID = 2
-	check(t, q, "no_matching_grant", g)
-	g.Source = RoleBinding
-	check(t, q, "no_matching_grant", g)
-	g.Source = OrganizationShare
-	check(t, q, "granted", g)
-	q.Action = ContentEdit
-	check(t, q, "no_matching_grant", g)
-	q.Action = SearchExecute
-	q.Resource.Published = false
-	check(t, q, "not_published", g)
-	q.Resource.Published = true
-	g.Scope = Scope{Mode: All}
-	check(t, q, "no_matching_grant", g)
-	q.Resource.TenantID = 1
-	g.ResourceTenantID = 1
-	g.Source = DirectMember
-	check(t, q, "no_matching_grant", g)
-	g.Source = RoleBinding
-	check(t, q, "granted", g)
-	q.Actor.TenantID = 2
-	check(t, q, "no_matching_grant", g)
+func TestKnowledgeBaseBoundaries(t *testing.T) {
+	for _, kind := range []SubjectKind{User, APIKey, Application} {
+		q, g := fixture(kind, Retrieve)
+		if kind == User {
+			g.Preset = Owner
+		}
+		check(t, q, "granted", g)
+		q.Resource.ID = "B"
+		check(t, q, "no_matching_grant", g)
+		g.Scope = Scope{Mode: "all"}
+		check(t, q, "no_matching_grant", g)
+		g.Scope = Scope{Selected, []string{"B"}}
+		g.Subject.ID = "other"
+		check(t, q, "no_matching_grant", g)
+	}
 }
 
 func TestPlatformBoundary(t *testing.T) {
-	for _, action := range []Action{PlatformAuditView, PlatformTenantManage} {
+	for _, action := range []Action{PlatformAuditView} {
 		q, g := fixture(User, Owner)
 		q.Action = action
 		g.Actions = []Action{action}
 		check(t, q, "invalid_action", g)
 		q.Resource = Resource{Kind: Platform, ID: "system", State: Active}
-		g.ResourceKind, g.ResourceTenantID, g.Scope = Platform, 0, Scope{Selected, []string{"system"}}
+		g.ResourceKind, g.Scope = Platform, Scope{Selected, []string{"system"}}
 		check(t, q, "no_matching_grant", g)
 		g.Source = PlatformGrant
 		check(t, q, "granted", g)
@@ -66,7 +55,7 @@ func TestPlatformBoundary(t *testing.T) {
 		check(t, q, "no_matching_grant", g)
 		q.Action = SearchExecute
 		check(t, q, "invalid_action", g)
-		q.Resource = Resource{Kind: KnowledgeBase, ID: "A", TenantID: 1, State: Active}
+		q.Resource = Resource{Kind: KnowledgeBase, ID: "A", State: Active}
 		g.Actions = []Action{SearchExecute}
 		check(t, q, "no_matching_grant", g)
 	}
@@ -80,10 +69,8 @@ func TestInvalidRequests(t *testing.T) {
 	}{
 		{func(r *Request) { r.Actor.Kind = "unknown" }, "invalid_subject"},
 		{func(r *Request) { r.Actor.ID = " " }, "invalid_subject"},
-		{func(r *Request) { r.Actor.TenantID = 0 }, "invalid_subject"},
 		{func(r *Request) { r.OnBehalfOf = &q.Actor }, "invalid_delegation"},
 		{func(r *Request) { r.Resource.ID = "" }, "invalid_resource"},
-		{func(r *Request) { r.Resource.TenantID = 0 }, "invalid_resource"},
 		{func(r *Request) { r.Action = "unsupported" }, "invalid_action"},
 	} {
 		invalid := q

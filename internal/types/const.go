@@ -4,18 +4,12 @@ package types
 type ContextKey string
 
 const (
-	// TenantIDContextKey scopes execution (repository/model queries).
-	TenantIDContextKey ContextKey = "TenantID"
 	// CallerContextKey captures the authenticated resource caller.
 	CallerContextKey ContextKey = "ResourceCaller"
 	// KBGrantsContextKey carries immutable operation grants.
 	KBGrantsContextKey ContextKey = "ResourceKBGrants"
 	// KBTransferContextKey carries one admitted resource pair.
 	KBTransferContextKey ContextKey = "ResourceKBTransfer"
-	// SharedAgentGrantContextKey carries an authorized agent read scope.
-	SharedAgentGrantContextKey ContextKey = "ResourceSharedAgentGrant"
-	// TenantInfoContextKey is the context key for tenant information
-	TenantInfoContextKey ContextKey = "TenantInfo"
 	// RequestIDContextKey is the context key for request ID
 	RequestIDContextKey ContextKey = "RequestID"
 	// LoggerContextKey is the context key for logger
@@ -29,35 +23,15 @@ const (
 	// PrincipalAuthSourceContextKey records how the auth middleware verified
 	// the principal (web session, API key mode, embed, IM, MCP endpoint).
 	PrincipalAuthSourceContextKey ContextKey = "PrincipalAuthSource"
-	// TenantAPIKeyScopeContextKey carries per-API-key operation and KB scopes.
-	TenantAPIKeyScopeContextKey ContextKey = "TenantAPIKeyScope"
+	// APIKeyScopeContextKey carries per-API-key operation and KB scopes.
+	APIKeyScopeContextKey ContextKey = "APIKeyScope"
 	// AuditAPIKeyContextKey carries the API key id/name for activity
 	// attribution only. It is not an authorization grant.
 	AuditAPIKeyContextKey ContextKey = "AuditAPIKey"
-	// TenantRoleContextKey is the context key for the caller's TenantRole
-	// in the currently active tenant (loaded by the auth middleware from
-	// the tenant_members table). See TenantRoleFromContext.
-	TenantRoleContextKey ContextKey = "TenantRole"
-	// SessionTenantIDContextKey is the context key for session owner's tenant ID.
-	// When set (e.g. in pipeline with shared agent), session/message lookups use this instead of TenantIDContextKey.
-	SessionTenantIDContextKey ContextKey = "SessionTenantID"
 	// SessionIDContextKey carries the current session ID through the chat pipeline
 	// so that stateful sandbox backends (notably CubeSandbox) can route script
 	// execution to the persistent, per-session MicroVM instance.
 	SessionIDContextKey ContextKey = "SessionID"
-	// SandboxTenantIDContextKey carries the tenant that owns the session whose
-	// sandbox is being addressed, which is NOT always the tenant in
-	// TenantIDContextKey: a shared agent runs under the agent owner's tenant so
-	// that models/KBs/named sandbox configs resolve in the sharing workspace.
-	//
-	// The session→sandbox binding must stay keyed by the session owner instead,
-	// because session deletion tears the sandbox down from a plain HTTP request
-	// that only ever knows the session's own tenant. Keying the binding on the
-	// borrowed tenant would leave that teardown looking up a key nobody wrote,
-	// abandoning a paused MicroVM that keeps billing. It is deliberately a
-	// distinct key from SessionTenantIDContextKey, which also re-scopes
-	// session/message repository lookups. See SandboxTenantIDFromContext.
-	SandboxTenantIDContextKey ContextKey = "SandboxTenantID"
 	// SandboxAdmissionExemptContextKey carries the shared-machine admission
 	// members of the current request and its chat turn ([]string).
 	SandboxAdmissionExemptContextKey ContextKey = "sandbox_admission_exempt"
@@ -88,10 +62,7 @@ const (
 	// every context key, and middleware imports this package, so a key
 	// declared there could only be referred to by its raw string value.
 	EmbedChannelContextKey ContextKey = "EmbedChannel"
-	// MCPEndpointContextKey stores the authenticated *MCPEndpoint on the
-	// request context of a call arriving on the workspace MCP server surface.
-	// Declared here for the same reason as EmbedChannelContextKey.
-	MCPEndpointContextKey ContextKey = "MCPEndpoint"
+	MCPEndpointContextKey  ContextKey = "MCPEndpoint"
 	// LangfuseTraceContextKey carries the active Langfuse *Trace across the
 	// request lifecycle. Defined here (not inside the langfuse package) so
 	// that logger.CloneContext can preserve it without importing langfuse.
@@ -134,3 +105,6 @@ const (
 func (c ContextKey) String() string {
 	return string(c)
 }
+
+// IdentityMappingVersionKey 标记签名代理授权的配置版本，供入队时记录。
+const IdentityMappingVersionKey ContextKey = "identity_mapping_version"

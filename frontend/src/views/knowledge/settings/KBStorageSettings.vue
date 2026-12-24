@@ -22,11 +22,12 @@
             </t-option>
           </t-select>
           <p v-if="props.hasFiles" class="option-hint locked-hint">
-            <t-icon name="lock-on" class="locked-hint-icon" />
+            <LockKeyhole :size="14" aria-hidden="true" class="locked-hint-icon" />
             <span>{{ $t('kbSettings.storage.migrateHint') }}</span>
           </p>
-          <p v-else-if="selected" class="option-hint">{{ selected.config.endpoint || selected.config.bucket_name || selected.config.path_prefix || $t('kbSettings.storage.localStorage') }}</p>
-          <a href="javascript:void(0)" class="go-settings" @click.prevent="goToSettings">{{ $t('kbSettings.storage.manageInstances') }}</a>
+          <p v-else-if="localID && !selected" role="alert" class="option-hint">{{ $t('knowledgeBase.resourceUnavailable') }}</p>
+          <t-link v-if="authStore.isSystemAdmin" theme="primary" @click="uiStore.openSettings('storage')">{{ $t('kbSettings.storage.manageInstances') }}</t-link>
+          <p v-else-if="!backends.length" class="option-hint">{{ $t('knowledgeBase.contactAdmin') }}</p>
         </div>
       </div>
     </div>
@@ -34,16 +35,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { listStorageBackends, type StorageBackend } from '@/api/storage-backend'
+import { LockKeyhole } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { listStorageBackendOptions, type StorageBackendOption } from '@/api/storage-backend'
+import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 
 const props = defineProps<{ storageBackendId?: string; hasFiles?: boolean }>()
 const emit = defineEmits<{
   'update:storageBackendId': [value: string]
 }>()
+const authStore = useAuthStore()
 const uiStore = useUIStore()
-const loading = ref(false), backends = ref<StorageBackend[]>([]), defaultID = ref('')
+const loading = ref(false), backends = ref<StorageBackendOption[]>([]), defaultID = ref('')
 const localID = computed(() => props.storageBackendId || defaultID.value)
 const selected = computed(() => backends.value.find(item => item.id === localID.value))
 
@@ -55,12 +59,12 @@ function handleChange(value: unknown) {
 async function load() {
   loading.value = true
   try {
-    const response = await listStorageBackends()
+    const response = await listStorageBackendOptions()
     backends.value = (response.data || []).filter(item => item.status === 'active')
     defaultID.value = backends.value.find(item => item.id === response.default_storage_backend_id)?.id || ''
   } finally { loading.value = false }
 }
-function goToSettings() { uiStore.closeKBEditor?.(); uiStore.openSettings?.('storage') }
+watch(() => uiStore.showSettingsModal, open => { if (!open) void load() })
 onMounted(load)
 </script>
 

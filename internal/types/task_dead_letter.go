@@ -27,9 +27,7 @@ import (
 type TaskDeadLetter struct {
 	// Auto-increment row id.
 	ID int64 `json:"id" gorm:"primaryKey;autoIncrement"`
-	// Tenant scope mirrored from the original task payload (best-effort:
-	// if the middleware can't decode the payload, this falls back to 0).
-	TenantID uint64 `json:"tenant_id" gorm:"index"`
+
 	// Task identifier (e.g. "wiki:ingest", "summary:generation").
 	TaskType string `json:"task_type" gorm:"type:varchar(64)"`
 	// Logical scope, mirrors task_pending_ops.scope. Falls back to
@@ -65,6 +63,5 @@ func (TaskDeadLetter) TableName() string {
 const (
 	TaskScopeKnowledgeBase = "knowledge_base"
 	TaskScopeKnowledge     = "knowledge"
-	TaskScopeTenant        = "tenant"
 	TaskScopeUnknown       = "unknown"
 )

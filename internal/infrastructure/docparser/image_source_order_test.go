@@ -42,9 +42,9 @@ func TestSortImagesByPosition_远程和本地图按最终文档顺序合并(t *t
 			}
 			resolver := NewImageResolver()
 			fileSvc := &mockFileService{}
-			markdown, local, err := resolver.ResolveAndStore(context.Background(), result, fileSvc, 1)
+			markdown, local, err := resolver.ResolveAndStore(context.Background(), result, fileSvc)
 			require.NoError(t, err, "本地图解析应成功")
-			markdown, remote, err := resolver.ResolveRemoteImages(context.Background(), markdown, fileSvc, 1)
+			markdown, remote, err := resolver.ResolveRemoteImages(context.Background(), markdown, fileSvc)
 			require.NoError(t, err, "远程图解析应成功")
 			images := append(local, remote...)
 			require.Len(t, images, len(tc.wantRefs), "合并不得丢失图片")

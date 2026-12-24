@@ -24,11 +24,11 @@
             class="tag-manage-search"
           >
             <template #prefix-icon>
-              <t-icon name="search" size="14px" />
+              <AppIcon name="search" size="14px" />
             </template>
           </t-input>
         </div>
-        <t-tooltip :content="$t('knowledgeBase.tagCreateAction')" placement="top">
+        <t-tooltip v-if="canEdit" :content="$t('knowledgeBase.tagCreateAction')" placement="top">
           <t-button
             size="small"
             variant="text"
@@ -37,7 +37,7 @@
             :aria-label="$t('knowledgeBase.tagCreateAction')"
             @click="startCreateTag"
           >
-            <template #icon><t-icon name="add" size="16px" /></template>
+            <template #icon><AppIcon name="add" size="16px" /></template>
           </t-button>
         </t-tooltip>
       </div>
@@ -55,10 +55,10 @@
           </template>
 
           <template v-else>
-            <li v-if="creatingTag" class="tag-tile tag-tile--editing" @click.stop>
+            <li v-if="canEdit && creatingTag" class="tag-tile tag-tile--editing" @click.stop>
               <div class="tag-tile__main tag-tile__main--editing">
                 <span class="tag-tile__badge" aria-hidden="true">
-                  <t-icon name="discount" size="15px" />
+                  <AppIcon name="discount" size="15px" />
                 </span>
                 <t-input
                   ref="newTagInputRef"
@@ -81,7 +81,7 @@
                   :title="$t('common.create')"
                   @click.stop="submitCreateTag"
                 >
-                  <template #icon><t-icon name="check" size="14px" /></template>
+                  <template #icon><AppIcon name="check" size="14px" /></template>
                 </t-button>
                 <t-button
                   variant="text"
@@ -91,7 +91,7 @@
                   :title="$t('common.cancel')"
                   @click.stop="cancelCreateTag"
                 >
-                  <template #icon><t-icon name="close" size="14px" /></template>
+                  <template #icon><AppIcon name="close" size="14px" /></template>
                 </t-button>
               </div>
             </li>
@@ -103,10 +103,10 @@
               :class="{ 'tag-tile--editing': editingTagId === tag.id }"
               @click.stop
             >
-              <template v-if="editingTagId === tag.id">
+              <template v-if="canEdit && editingTagId === tag.id">
                 <div class="tag-tile__main tag-tile__main--editing">
                   <span class="tag-tile__badge" aria-hidden="true">
-                    <t-icon name="discount" size="15px" />
+                    <AppIcon name="discount" size="15px" />
                   </span>
                   <t-input
                     :ref="(el: any) => setEditingTagInputRef(el, tag.id)"
@@ -120,7 +120,7 @@
                   />
                 </div>
                 <div class="tag-tile__actions">
-                  <t-button
+                  <t-button v-if="canEdit"
                     variant="text"
                     shape="square"
                     size="small"
@@ -129,9 +129,9 @@
                     :title="$t('common.save')"
                     @click.stop="submitEditTag"
                   >
-                    <template #icon><t-icon name="check" size="14px" /></template>
+                    <template #icon><AppIcon name="check" size="14px" /></template>
                   </t-button>
-                  <t-button
+                  <t-button v-if="canEdit"
                     variant="text"
                     shape="square"
                     size="small"
@@ -139,14 +139,14 @@
                     :title="$t('common.cancel')"
                     @click.stop="cancelEditTag"
                   >
-                    <template #icon><t-icon name="close" size="14px" /></template>
+                    <template #icon><AppIcon name="close" size="14px" /></template>
                   </t-button>
                 </div>
               </template>
               <template v-else>
                 <div class="tag-tile__main">
                   <span class="tag-tile__badge" aria-hidden="true">
-                    <t-icon name="discount" size="15px" />
+                    <AppIcon name="discount" size="15px" />
                   </span>
                   <span class="tag-tile__text">
                     <span class="tag-tile__name" :title="tag.name">{{ tag.name }}</span>
@@ -160,7 +160,7 @@
                   </span>
                 </div>
                 <div class="tag-tile__actions" @click.stop>
-                  <t-button
+                  <t-button v-if="canEdit"
                     variant="text"
                     shape="square"
                     size="small"
@@ -168,9 +168,9 @@
                     :title="$t('knowledgeBase.tagEditAction')"
                     @click="startEditTag(tag)"
                   >
-                    <template #icon><t-icon name="edit" size="14px" /></template>
+                    <template #icon><AppIcon name="edit" size="14px" /></template>
                   </t-button>
-                  <t-popconfirm
+                  <t-popconfirm v-if="canDelete"
                     :content="getDeleteConfirmContent(tag)"
                     :confirm-btn="{ content: $t('common.delete'), theme: 'danger' }"
                     :cancel-btn="{ content: $t('common.cancel') }"
@@ -186,7 +186,7 @@
                       :title="$t('knowledgeBase.tagDeleteAction')"
                       @click.stop
                     >
-                      <template #icon><t-icon name="delete" size="14px" /></template>
+                      <template #icon><AppIcon name="delete" size="14px" /></template>
                     </t-button>
                   </t-popconfirm>
                 </div>
@@ -197,7 +197,7 @@
 
         <div v-if="hasMore && tags.length" class="tag-load-more">
           <t-button variant="text" size="small" :loading="loadingMore" @click="loadTags(false)">
-            {{ $t('tenant.loadMore') }}
+            {{ $t('common.loadMore') }}
           </t-button>
         </div>
       </t-loading>
@@ -235,6 +235,8 @@ const props = defineProps<{
   visible: boolean;
   kbId: string;
   isFaq?: boolean;
+  canDelete: boolean;
+  canEdit: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -414,6 +416,7 @@ const startCreateTag = () => {
 };
 
 const submitCreateTag = async () => {
+  if (!props.canEdit) return;
   if (!isCurrentDrawer(drawerEpoch) || !creatingTag.value || creatingTagLoading.value) return;
   const name = newTagName.value.trim();
   if (!name) {
@@ -457,6 +460,7 @@ const startEditTag = (tag: TagRow) => {
 };
 
 const submitEditTag = async () => {
+  if (!props.canEdit) return;
   if (!isCurrentDrawer(drawerEpoch) || !editingTagId.value || editingTagSubmitting.value) return;
   const name = editingTagName.value.trim();
   if (!name) {
@@ -491,6 +495,7 @@ const submitEditTag = async () => {
 };
 
 const deleteTag = async (tag: TagRow) => {
+  if (!props.canDelete) return;
   if (!isCurrentDrawer(drawerEpoch)) return;
   const kbId = props.kbId;
   const context = contextEpoch;

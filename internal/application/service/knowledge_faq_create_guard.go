@@ -30,9 +30,9 @@ var faqCreateInflight sync.Map // guard key -> struct{}
 // faqCreateGuardKey derives the guard key from the standard question. The
 // question is hashed rather than embedded verbatim so arbitrary user text
 // cannot inject separators into the Redis key namespace.
-func faqCreateGuardKey(tenantID uint64, kbID string, standardQuestion string) string {
+func faqCreateGuardKey(kbID string, standardQuestion string) string {
 	sum := sha256.Sum256([]byte(standardQuestion))
-	return fmt.Sprintf("faq:create:%d:%s:%s", tenantID, kbID, hex.EncodeToString(sum[:16]))
+	return fmt.Sprintf("faq:create:%s:%s", kbID, hex.EncodeToString(sum[:16]))
 }
 
 // acquireFAQCreateGuard serializes concurrent creates of the same standard
@@ -50,11 +50,11 @@ func faqCreateGuardKey(tenantID uint64, kbID string, standardQuestion string) st
 // cross-instance protection is simply lost for the duration.
 func (s *knowledgeService) acquireFAQCreateGuard(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	standardQuestion string,
 ) (func(), error) {
-	key := faqCreateGuardKey(tenantID, kbID, standardQuestion)
+	key := faqCreateGuardKey(kbID, standardQuestion)
 
 	if s.redisClient != nil {
 		acquired, err := s.redisClient.SetNX(ctx, key, "1", faqCreateGuardTTL).Result()

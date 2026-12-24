@@ -34,17 +34,8 @@ func (a auditSinkAdapter) EmitReindexExecuted(ctx context.Context, srcAlias, dst
 		map[string]any{"src_alias": srcAlias, "dst_alias": dstAlias, "docs": docs})
 }
 
-// emit writes one audit entry. It skips (with a warning) when the context
-// carries no tenant — driver events can fire from background task contexts
-// (e.g. lazy index creation under an async copy task), and writing tenant_id=0
-// would collide with the system-scope sentinel and corrupt the audit trail.
 func (a auditSinkAdapter) emit(ctx context.Context, action types.AuditAction, target string, detail map[string]any) {
 	if a.svc == nil {
-		return
-	}
-	tid, ok := types.TenantIDFromContext(ctx)
-	if !ok {
-		logger.GetLogger(ctx).Warnf("[audit] %s: no tenant in context, skipping audit (target=%s)", action, target)
 		return
 	}
 	// Details is a typed JSON blob — only bounded, non-secret fields. Never
@@ -55,8 +46,8 @@ func (a auditSinkAdapter) emit(ctx context.Context, action types.AuditAction, ta
 		b = []byte("{}")
 	}
 	if err := a.svc.Log(ctx, &types.AuditLog{
-		TenantID:   tid,
-		Action:     action,
+
+		ActorUserID: types.CallerFromContext(ctx).UserID, ScopeType: "system", Outcome: types.AuditOutcomeSuccess, Action: action,
 		TargetType: "opensearch_index",
 		TargetID:   target,
 		Details:    types.JSON(b),

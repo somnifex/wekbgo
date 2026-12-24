@@ -40,8 +40,8 @@ const (
 // Request and Response; the row is the source of truth for the answer and
 // process memory only holds a wake-up hook.
 type AgentPrompt struct {
-	ID                 string `json:"id"                    gorm:"type:varchar(36);primaryKey"`
-	TenantID           uint64 `json:"tenant_id"             gorm:"not null"`
+	ID string `json:"id"                    gorm:"type:varchar(36);primaryKey"`
+
 	UserID             string `json:"user_id"               gorm:"type:varchar(512);not null;default:''"`
 	SessionID          string `json:"session_id"            gorm:"type:varchar(36);not null"`
 	AssistantMessageID string `json:"assistant_message_id"  gorm:"type:varchar(36);not null;default:''"`
@@ -107,14 +107,14 @@ type AgentPromptTransition struct {
 // any replica can resume it once the prompt is answered. Snapshot is opaque
 // outside the agent engine and versioned by SnapshotVersion.
 type AgentRunSuspension struct {
-	AssistantMessageID string    `json:"assistant_message_id" gorm:"type:varchar(36);primaryKey"`
-	TenantID           uint64    `json:"tenant_id"            gorm:"not null"`
-	SessionID          string    `json:"session_id"           gorm:"type:varchar(36);not null"`
-	PromptID           string    `json:"prompt_id"            gorm:"type:varchar(36);not null"`
-	SnapshotVersion    int       `json:"snapshot_version"     gorm:"not null"`
-	Snapshot           JSON      `json:"snapshot"             gorm:"not null"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	AssistantMessageID string `json:"assistant_message_id" gorm:"type:varchar(36);primaryKey"`
+
+	SessionID       string    `json:"session_id"           gorm:"type:varchar(36);not null"`
+	PromptID        string    `json:"prompt_id"            gorm:"type:varchar(36);not null"`
+	SnapshotVersion int       `json:"snapshot_version"     gorm:"not null"`
+	Snapshot        JSON      `json:"snapshot"             gorm:"not null"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // TableName pins the table name.
@@ -172,20 +172,17 @@ type ResumableAgentRequest struct {
 	ActingVia string `json:"acting_via,omitempty"`
 	AgentID   string `json:"agent_id"`
 	Query     string `json:"query,omitempty"`
-	// AgentTenantID is the agent owner's workspace; it differs from the
-	// session's when the agent is shared.
-	AgentTenantID       uint64          `json:"agent_tenant_id,omitempty"`
-	SummaryModelID      string          `json:"summary_model_id,omitempty"`
-	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
-	SharedAgentReadOnly bool            `json:"shared_agent_read_only,omitempty"`
-	KnowledgeBaseIDs    []string        `json:"knowledge_base_ids,omitempty"`
-	KnowledgeIDs        []string        `json:"knowledge_ids,omitempty"`
-	TagScopes           []TagScope      `json:"tag_scopes,omitempty"`
-	MCPServiceIDs       []string        `json:"mcp_service_ids,omitempty"`
-	SkillNames          []string        `json:"skill_names,omitempty"`
-	WebSearchEnabled    bool            `json:"web_search_enabled,omitempty"`
-	QuestionOrigin      *QuestionOrigin `json:"question_origin,omitempty"`
-	PageContext         *PageContext    `json:"page_context,omitempty"`
+
+	SummaryModelID   string          `json:"summary_model_id,omitempty"`
+	ReasoningEffort  string          `json:"reasoning_effort,omitempty"`
+	KnowledgeBaseIDs []string        `json:"knowledge_base_ids,omitempty"`
+	KnowledgeIDs     []string        `json:"knowledge_ids,omitempty"`
+	TagScopes        []TagScope      `json:"tag_scopes,omitempty"`
+	MCPServiceIDs    []string        `json:"mcp_service_ids,omitempty"`
+	SkillNames       []string        `json:"skill_names,omitempty"`
+	WebSearchEnabled bool            `json:"web_search_enabled,omitempty"`
+	QuestionOrigin   *QuestionOrigin `json:"question_origin,omitempty"`
+	PageContext      *PageContext    `json:"page_context,omitempty"`
 	// AssistantAccess is the level the user asked for; the ceiling is
 	// applied again on resume, so lowering it in between takes effect.
 	AssistantAccess AssistantAccessLevel `json:"assistant_access,omitempty"`

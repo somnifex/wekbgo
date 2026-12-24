@@ -219,19 +219,12 @@ func (t *ReadDocumentTool) resolveTarget(ctx context.Context, id string) (*types
 	if err != nil || knowledge == nil {
 		// The chunk is authorized; a missing parent row only costs the header.
 		knowledge = &types.Knowledge{
-			ID:              authorizedChunk.KnowledgeID,
-			TenantID:        authorizedChunk.TenantID,
+			ID: authorizedChunk.KnowledgeID,
+
 			KnowledgeBaseID: authorizedChunk.KnowledgeBaseID,
 		}
 	}
 	return knowledge, authorizedChunk, nil
-}
-
-func (t *ReadDocumentTool) tenantFor(knowledge *types.Knowledge) uint64 {
-	if knowledge.TenantID != 0 {
-		return knowledge.TenantID
-	}
-	return t.searchTargets.GetTenantIDForKB(knowledge.KnowledgeBaseID)
 }
 
 // listChunks fetches one page of text/FAQ chunks in document order.
@@ -240,7 +233,7 @@ func (t *ReadDocumentTool) listChunks(
 ) ([]*types.Chunk, int64, error) {
 	enabled := true
 	chunks, total, err := t.chunkService.GetRepository().ListPagedChunksByKnowledgeID(
-		ctx, t.tenantFor(knowledge), knowledge.ID,
+		ctx, knowledge.ID,
 		&types.Pagination{Page: page, PageSize: pageSize},
 		[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeFAQ},
 		nil, "", "", "", "", &enabled,
@@ -324,7 +317,7 @@ func (t *ReadDocumentTool) readPage(
 			},
 		}, nil
 	}
-	enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), t.tenantFor(knowledge), chunks)
+	enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), chunks)
 	chunks = fitChunksToBudget(chunks, OutputBudget(ctx)*4/5)
 
 	rows := make([]readChunkRow, 0, len(chunks))
@@ -356,7 +349,7 @@ func (t *ReadDocumentTool) readAroundChunk(
 		// parent, summary and image chunks share the index sequence, so a
 		// position computed from ChunkIndex would drift away from the focus.
 		neighbours, err := t.chunkService.GetRepository().ListChunkNeighbors(
-			ctx, t.tenantFor(knowledge), knowledge.ID, focus.ChunkIndex, contextChunks, contextChunks,
+			ctx, knowledge.ID, focus.ChunkIndex, contextChunks, contextChunks,
 			[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeFAQ},
 		)
 		if err != nil {
@@ -385,7 +378,7 @@ func (t *ReadDocumentTool) readAroundChunk(
 	for _, r := range rows {
 		chunks = append(chunks, r.chunk)
 	}
-	enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), t.tenantFor(knowledge), chunks)
+	enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), chunks)
 
 	data := t.buildData(knowledge, total, rows)
 	data["single_chunk"] = len(rows) == 1
@@ -421,7 +414,7 @@ func (t *ReadDocumentTool) readByQuery(
 	// preceding context, also when offset is the first chunk of a page.
 	page := max(offset-1, 0)/readDocumentScanPageSize + 1
 	nextOffset := -1
-	tenantID := t.tenantFor(knowledge)
+
 	// Stop collecting before the registry's head/tail truncation would cut
 	// rows in the middle; the header and tags take the remaining share.
 	budget := OutputBudget(ctx) * 4 / 5
@@ -447,7 +440,7 @@ scan:
 		if len(chunks) == 0 {
 			break
 		}
-		enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), tenantID, chunks)
+		enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), chunks)
 		for i, c := range chunks {
 			position := (page-1)*readDocumentScanPageSize + i
 			if position < offset {

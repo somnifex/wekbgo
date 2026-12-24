@@ -21,11 +21,11 @@ type kbDeleteKnowledgeRepository struct {
 	events    *[]string
 }
 
-func (r *kbDeleteKnowledgeRepository) ListKnowledgeByKnowledgeBaseID(context.Context, uint64, string) ([]*types.Knowledge, error) {
+func (r *kbDeleteKnowledgeRepository) ListKnowledgeByKnowledgeBaseID(context.Context, string) ([]*types.Knowledge, error) {
 	return r.rows, nil
 }
 
-func (r *kbDeleteKnowledgeRepository) DeleteKnowledgeListWithStorageAccounting(context.Context, uint64, string, []string) error {
+func (r *kbDeleteKnowledgeRepository) DeleteKnowledgeListWithStorageAccounting(context.Context, string, []string) error {
 	*r.events = append(*r.events, "database")
 	if r.deleteErr != nil {
 		return r.deleteErr
@@ -42,11 +42,11 @@ type kbDeleteChunkRepository struct {
 	events    *[]string
 }
 
-func (r *kbDeleteChunkRepository) ListImageInfoByKnowledgeIDs(context.Context, uint64, []string) ([]interfaces.ChunkImageInfo, error) {
+func (r *kbDeleteChunkRepository) ListImageInfoByKnowledgeIDs(context.Context, []string) ([]interfaces.ChunkImageInfo, error) {
 	return nil, r.listErr
 }
 
-func (r *kbDeleteChunkRepository) DeleteChunksByKnowledgeID(context.Context, uint64, string) error {
+func (r *kbDeleteChunkRepository) DeleteChunksByKnowledgeID(context.Context, string) error {
 	*r.events = append(*r.events, "chunks")
 	return r.deleteErr
 }
@@ -84,13 +84,13 @@ type kbDeleteRetrieveRegistry struct {
 	engine *kbDeleteRetrieveEngine
 }
 
-func (r *kbDeleteRetrieveRegistry) GetOrLoadByStoreID(context.Context, uint64, string) (interfaces.RetrieveEngineService, error) {
+func (r *kbDeleteRetrieveRegistry) GetOrLoadByStoreID(context.Context, string) (interfaces.RetrieveEngineService, error) {
 	return r.engine, nil
 }
 
 type kbDeleteStoreOwnership struct{}
 
-func (kbDeleteStoreOwnership) StoreOwnedBy(context.Context, string, uint64) (bool, error) {
+func (kbDeleteStoreOwnership) StoreAvailable(context.Context, string) (bool, error) {
 	return true, nil
 }
 
@@ -129,21 +129,21 @@ func kbDeleteWorker(t *testing.T) (*knowledgeBaseService, *asynq.Task, *[]string
 	t.Helper()
 	events := &[]string{}
 	repository := &kbDeleteKnowledgeRepository{rows: []*types.Knowledge{
-		{ID: "k1", KnowledgeBaseID: "kb", TenantID: 7, EmbeddingModelID: "model", FilePath: "local://7/kb/source.pdf", StorageSize: 30},
+		{ID: "k1", KnowledgeBaseID: "kb", EmbeddingModelID: "model", FilePath: "local://7/kb/source.pdf", StorageSize: 30},
 	}, events: events}
 	engine := &kbDeleteRetrieveEngine{events: events}
 	worker := &knowledgeBaseService{
-		kgRepo:          repository,
-		chunkRepo:       &kbDeleteChunkRepository{events: events},
-		modelService:    &kbDeleteModelService{},
-		retrieveEngine:  &kbDeleteRetrieveRegistry{engine: engine},
-		ownership:       kbDeleteStoreOwnership{},
-		tenantRepo:      &knowledgeStorageTenantRepository{knowledgeStorageTenantLookup: knowledgeStorageTenantLookup{tenant: &types.Tenant{ID: 7}}},
+		kgRepo:         repository,
+		chunkRepo:      &kbDeleteChunkRepository{events: events},
+		modelService:   &kbDeleteModelService{},
+		retrieveEngine: &kbDeleteRetrieveRegistry{engine: engine},
+		ownership:      kbDeleteStoreOwnership{},
+
 		storageResolver: &knowledgeStorageResolver{services: map[string]interfaces.FileService{"storage-1": &kbDeleteFileService{events: events}}},
 		graphEngine:     &kbDeleteGraph{events: events},
 	}
 	vector := "vector-1"
-	payload, err := json.Marshal(types.KBDeletePayload{TenantID: 7, KnowledgeBaseID: "kb", StorageBackendID: "storage-1", StorageProvider: "local", VectorStoreID: &vector})
+	payload, err := json.Marshal(types.KBDeletePayload{KnowledgeBaseID: "kb", StorageBackendID: "storage-1", StorageProvider: "local", VectorStoreID: &vector})
 	require.NoError(t, err)
 	return worker, asynq.NewTask(types.TypeKBDelete, payload), events
 }
@@ -234,17 +234,15 @@ func (q *kbDeleteQueue) Enqueue(task *asynq.Task, _ ...asynq.Option) (*asynq.Tas
 
 func TestKBDeleteEnqueuesIndependentStorageSnapshot(t *testing.T) {
 	vector, storage := "original-vector", "original-storage"
-	kb := &types.KnowledgeBase{ID: "kb", TenantID: 7, VectorStoreID: &vector, StorageBackendID: &storage}
+	kb := &types.KnowledgeBase{ID: "kb", VectorStoreID: &vector, StorageBackendID: &storage}
 	kb.SetStorageProvider("local")
 	queue := &kbDeleteQueue{}
 	service := &knowledgeBaseService{repo: &kbDeleteBaseRepository{kb: kb}, asynqClient: queue}
-	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{ID: 7})
+	ctx := context.Background()
 	require.NoError(t, service.DeleteKnowledgeBase(ctx, "kb"))
 	require.NotNil(t, queue.task)
 	var payload types.KBDeletePayload
 	require.NoError(t, json.Unmarshal(queue.task.Payload(), &payload))
-	require.Equal(t, uint64(7), payload.TenantID)
 	require.Equal(t, "kb", payload.KnowledgeBaseID)
 	require.Equal(t, "original-vector", *payload.VectorStoreID)
 	require.Equal(t, "original-storage", payload.StorageBackendID)

@@ -14,14 +14,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elastic/go-elasticsearch/v7"
+	"github.com/elastic/go-elasticsearch/v7/esapi"
+	"github.com/google/uuid"
 	elasticsearchRetriever "github.com/somnifex/wekbgo/internal/application/repository/retriever/elasticsearch"
 	"github.com/somnifex/wekbgo/internal/config"
 	"github.com/somnifex/wekbgo/internal/logger"
 	typesLocal "github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/elastic/go-elasticsearch/v7"
-	"github.com/elastic/go-elasticsearch/v7/esapi"
-	"github.com/google/uuid"
 )
 
 type elasticsearchRepository struct {

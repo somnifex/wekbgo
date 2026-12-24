@@ -204,8 +204,6 @@ func (r *RetrieveEngineRegistry) bumpGenerationLocked(storeID string) {
 	r.storeGen[storeID]++
 }
 
-// GetByStoreID retrieves an engine service by VectorStore ID.
-// Callers must verify tenant ownership before using the returned service.
 func (r *RetrieveEngineRegistry) GetByStoreID(storeID string) (interfaces.RetrieveEngineService, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -223,7 +221,7 @@ func (r *RetrieveEngineRegistry) GetByStoreID(storeID string) (interfaces.Retrie
 // When either repo or factory is nil the registry cannot rebuild anything and
 // a miss is reported exactly as GetByStoreID reports it.
 func (r *RetrieveEngineRegistry) GetOrLoadByStoreID(
-	ctx context.Context, tenantID uint64, storeID string,
+	ctx context.Context, storeID string,
 ) (interfaces.RetrieveEngineService, error) {
 	if svc, err := r.GetByStoreID(storeID); err == nil {
 		return svc, nil
@@ -239,9 +237,7 @@ func (r *RetrieveEngineRegistry) GetOrLoadByStoreID(
 	// point must prevent the finished engine from being published.
 	gen := r.storeGeneration(storeID)
 
-	// Key by tenant as well as store so that a caller reaching this method
-	// without an ownership check cannot join another tenant's flight.
-	key := fmt.Sprintf("%d:%s", tenantID, storeID)
+	key := storeID
 
 	results := r.doChanJoin(key, func() (res interface{}, err error) {
 		// singleflight re-raises a panic from this function on a goroutine of
@@ -267,7 +263,7 @@ func (r *RetrieveEngineRegistry) GetOrLoadByStoreID(
 		if svc, lookupErr := r.GetByStoreID(storeID); lookupErr == nil {
 			return svc, nil
 		}
-		store, err := r.repo.GetByID(buildCtx, tenantID, storeID)
+		store, err := r.repo.GetByID(buildCtx, storeID)
 		if err != nil {
 			// The store may well exist; the metadata database just could not
 			// answer. Saying "not found" here would make async workers discard

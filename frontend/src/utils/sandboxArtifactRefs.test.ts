@@ -48,7 +48,7 @@ test('isArtifactRefHref matches handle and sandbox forms only', () => {
   assert.equal(isArtifactRefHref('sandbox://trend.png'), true)
   assert.equal(isArtifactRefHref('https://example.com/trend.png'), false)
   // 长度不对的不是句柄。
-  assert.equal(isArtifactRefHref('resource://tenant/1/trend.png'), false)
+  assert.equal(isArtifactRefHref('resource://invalid/trend.png'), false)
   assert.equal(isArtifactRefHref('trend.png'), false)
   assert.equal(isArtifactRefHref(''), false)
 })
@@ -79,7 +79,7 @@ test('renderArtifactReference leaves ordinary images to the default renderer', (
     null,
   )
   assert.equal(
-    renderArtifactReference({ href: 'resource://tenant/1/a.png', artifacts, labels }),
+    renderArtifactReference({ href: 'resource://invalid/a.png', artifacts, labels }),
     null,
   )
 })
@@ -184,7 +184,7 @@ test('file names with spaces and parentheses resolve end to end', () => {
 test('normalizeSandboxArtifactRefs leaves everything else alone', () => {
   const untouched = [
     '![远程](https://example.com/a(b).png)',
-    '![资源](resource://tenant/1/a.png)',
+    '![资源](resource://invalid/a.png)',
     '腾讯控股(00700) 的成交量见下图。',
     '写成 `![图](sandbox:a b.html)` 即可',
     '```\n![图](sandbox:a b.html)\n```',

@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
+import { Folder } from 'lucide-vue-next'
 import { get, put } from '@/utils/request'
 
-type Candidate = { id: string; name: string; kind: 'user' | 'api_key' | 'application' }
+type Candidate = {
+  id: string
+  name: string
+  kind: 'user' | 'api_key' | 'application'
+  status?: 'active' | 'disabled' | 'expired' | 'revoked' | 'removed'
+}
 type Member = { user_id: string; role: string; roles: string[]; expires_at?: string }
 type Settings = {
   revision: number
@@ -14,53 +20,98 @@ type Settings = {
   roles: { name: string; actions: string[] }[]
   integrations: { id: string; kind: string; level: string }[]
 }
-type Response = { data: { settings: Settings; candidates: Candidate[] } }
+type Response = { data: { settings: Settings; allow_all_users: boolean; candidates: Candidate[] } }
 const props = defineProps<{ id: string; name: string }>()
 const emit = defineEmits(['close', 'saved'])
-const { locale } = useI18n()
-const tr = (zh: string, en: string) => (locale.value.startsWith('zh') ? zh : en)
+const { t } = useI18n()
 const url = '/api/v1/knowledge-bases/' + encodeURIComponent(props.id) + '/permissions'
 const settings = ref<Settings>()
 const original = ref<Settings>()
+const allowAllUsers = ref(false)
 const choices = ref<Candidate[]>([])
 const tab = ref(0)
 const saving = ref(false)
 const error = ref('')
 const conflict = ref(false)
+const latest = ref<Settings>()
+const loading = ref(false)
 const newRole = ref('')
 const selected = ref('')
 const machine = ref('')
 const actions = [
-  ['asset.preview', '预览原件', 'Preview files'],
-  ['asset.download', '下载原件', 'Download files'],
-  ['search.citation.view', '查看引用详情', 'View citations'],
-  ['asset.upload', '上传文件', 'Upload files'],
-  ['asset.metadata', '编辑元数据', 'Edit metadata'],
-  ['asset.convert', '重新解析', 'Reparse files'],
-  ['content.edit', '编辑内容', 'Edit content'],
-  ['content.delete', '删除内容', 'Delete content'],
-  ['index.rebuild', '重建索引', 'Rebuild index'],
-  ['task.view', '查看任务', 'View tasks'],
-  ['task.cancel', '取消任务', 'Cancel tasks'],
+  ['asset.preview', 'kbPermissions.preview'],
+  ['asset.download', 'kbPermissions.download'],
+  ['search.citation.view', 'kbPermissions.citations'],
+  ['asset.upload', 'kbPermissions.upload'],
+  ['asset.metadata', 'kbPermissions.metadata'],
+  ['asset.convert', 'kbPermissions.convert'],
+  ['content.edit', 'kbPermissions.edit'],
+  ['content.delete', 'kbPermissions.delete'],
+  ['index.rebuild', 'kbPermissions.rebuild'],
+  ['task.view', 'kbPermissions.tasks'],
+  ['task.cancel', 'kbPermissions.cancelTasks'],
 ]
 const key = (c: { kind: string; id: string }) => c.kind + ':' + c.id
+const query = ref('')
+const matches = ref<Candidate[]>([])
+watch(query, (value, _, cleanup) => {
+  matches.value = []
+  selected.value = ''
+  if (!value.trim()) return
+  let active = true
+  const timer = setTimeout(async () => {
+    try {
+      const { data } = await get<{data: Candidate[]}>(url + '/users?q=' + encodeURIComponent(value.trim()))
+      if (active) matches.value = data || []
+    } catch {
+      if (active) MessagePlugin.error(t('kbPermissions.loadFailed'))
+    }
+  }, 250)
+  cleanup(() => {active = false; clearTimeout(timer)})
+})
 const users = computed(() =>
-  choices.value.filter((c) => c.kind === 'user' && !settings.value?.members.some((m) => m.user_id === c.id)),
+  matches.value.filter((c) => c.kind === 'user' && !settings.value?.members.some((m) => m.user_id === c.id)),
 )
+const isActive = (c: Candidate) => !c.status || c.status === 'active'
+const canChangeLevel = (m: Settings['integrations'][number]) =>
+  choices.value.some((c) => key(c) === key(m) && isActive(c))
 const integrations = computed(() =>
   choices.value.filter(
-    (c) => c.kind !== 'user' && !settings.value?.integrations.some((m) => key(m) === key(c)),
+    (c) => c.kind !== 'user' && isActive(c) && !settings.value?.integrations.some((m) => key(m) === key(c)),
   ),
 )
 const owners = computed(() => settings.value?.members.filter((m) => m.role === 'owner').length || 0)
-const label = (id: string, kind = 'user') =>
-  choices.value.find((c) => c.id === id && c.kind === kind)?.name ||
-  tr('已失效', 'Inactive') + ' · ' + id.slice(0, 8)
+const statusLabels = {
+  disabled: 'knowledgeBase.credentialDisabled',
+  expired: 'knowledgeBase.credentialExpired',
+  revoked: 'knowledgeBase.credentialRevoked',
+  removed: 'knowledgeBase.credentialRemoved',
+}
+function label(id: string, kind = 'user') {
+  const c = choices.value.find((c) => c.id === id && c.kind === kind)
+  if (!c) return t('kbPermissions.inactive') + ' · ' + id.slice(0, 8)
+  const name = c.name || id.slice(0, 8)
+  if (!c.status || c.status === 'active') return name
+  return name + ' · ' + t(statusLabels[c.status] || 'kbPermissions.inactive')
+}
+function changedSections(snapshot?: Settings) {
+  const before = original.value
+  if (!before || !snapshot) return ''
+  const fields = { visibility: 'scope', members: 'members', roles: 'roles', published: 'publish', integrations: 'external' } as const
+  return (Object.keys(fields) as (keyof typeof fields)[])
+    .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(snapshot[field] ?? []))
+    .map((field) => t('kbPermissions.' + fields[field]))
+    .join(' · ')
+}
 async function load() {
+  if (loading.value || saving.value) return
+  loading.value = true
   error.value = ''
-  conflict.value = false
   try {
     const { data } = await get<Response>(url)
+    conflict.value = false
+    latest.value = undefined
+    allowAllUsers.value = data.allow_all_users
     const s = data.settings
     s.members = (s.members || []).map((m) => ({ ...m, roles: m.roles || [] }))
     s.roles ||= []
@@ -68,15 +119,21 @@ async function load() {
     original.value = JSON.parse(JSON.stringify(s))
     settings.value = s
     choices.value = data.candidates || []
+    query.value = ''
     selected.value = ''
     machine.value = ''
   } catch (e: any) {
-    error.value = e.error || e.message || tr('无法读取配置', 'Could not load settings')
+    error.value = e.error || e.message || t('kbPermissions.loadFailed')
+  } finally {
+    loading.value = false
   }
 }
 onMounted(load)
 function addMember() {
   if (!selected.value || !users.value.some((user) => user.id === selected.value)) return
+  const account = users.value.find(user => user.id === selected.value)!
+  if (!choices.value.some(c => key(c) === key(account))) choices.value.push(account)
+  query.value = ''
   settings.value?.members.push({ user_id: selected.value, role: 'viewer', roles: [] })
   selected.value = ''
 }
@@ -99,19 +156,21 @@ function addIntegration() {
 }
 async function save() {
   const s = settings.value
-  if (!s || saving.value) return
+  if (!s || saving.value || conflict.value || loading.value) return
   if (s.roles.some((r) => !r.actions.length)) {
-    error.value = tr('请为每个自定义角色选择动作', 'Select actions for each custom role')
+    error.value = t('kbPermissions.chooseActions')
     tab.value = 1
     return
   }
   const before = original.value
+  if (s.visibility === 'all_users' && before?.visibility !== 'all_users' &&
+      (!allowAllUsers.value || !window.confirm(t('knowledgeBase.confirmAllUsers')))) return
   if (
     before?.members.some(
       (m) => m.role === 'owner' && !s.members.some((n) => n.user_id === m.user_id && n.role === 'owner'),
     ) &&
     !window.confirm(
-      tr('部分所有者将失去管理权限。继续保存？', 'Some owners will lose management access. Continue?'),
+      t('kbPermissions.confirmOwners'),
     )
   )
     return
@@ -119,13 +178,20 @@ async function save() {
   saving.value = true
   try {
     await put<Response>(url, s)
-    MessagePlugin.success(tr('权限配置已保存', 'Permissions saved'))
+    MessagePlugin.success(t('kbPermissions.saved'))
     emit('saved')
   } catch (e: any) {
     conflict.value = e.status === 409
     error.value = conflict.value
-      ? tr('权限已更新。重新加载会放弃本次未保存的修改。', 'Permissions changed. Reloading will discard unsaved edits.')
-      : e.error || e.message || tr('保存失败', 'Save failed')
+      ? t('kbPermissions.changed')
+      : e.error || e.message || t('kbPermissions.saveFailed')
+    if (conflict.value) {
+      try {
+        latest.value = (await get<Response>(url)).data.settings
+      } catch {
+        MessagePlugin.error(t('kbPermissions.loadFailed'))
+      }
+    }
   } finally {
     saving.value = false
   }
@@ -137,7 +203,7 @@ async function save() {
     :visible="true"
     attach="body"
     placement="center"
-    :header="tr('访问权限', 'Access permissions')"
+    :header="t('kbPermissions.title')"
     width="min(700px, 96vw)"
     :close-on-overlay-click="false"
     :footer="false"
@@ -145,17 +211,17 @@ async function save() {
   >
     <div class="permissions">
       <div class="subtitle">
-        <t-icon name="folder" /> {{ name }}
-        <small v-if="settings">{{ tr('版本', 'Revision') }} {{ settings.revision }}</small>
+        <Folder :size="16" /> {{ name }}
+        <small v-if="settings">{{ t('kbPermissions.revision') }} {{ settings.revision }}</small>
       </div>
       <fieldset v-if="settings" :disabled="saving">
-        <p>{{ tr('权限始终生效。保存后立即应用成员、角色和外部访问授权。', 'Permissions always apply. Saving immediately updates member, role and external access grants.') }}</p>
+        <p>{{ t('kbPermissions.intro') }}</p>
         <nav>
           <button
             v-for="(title, i) in [
-              tr('成员', 'Members'),
-              tr('自定义角色', 'Custom roles'),
-              tr('外部访问', 'External access'),
+              t('kbPermissions.members'),
+              t('kbPermissions.roles'),
+              t('kbPermissions.external'),
             ]"
             :key="i"
             :aria-pressed="tab === i"
@@ -167,21 +233,23 @@ async function save() {
         </nav>
         <div class="pane" v-if="tab === 0">
           <div class="line">
-            <strong>{{ tr('库内可见范围', 'Visibility') }}</strong>
-            <select v-model="settings.visibility" :aria-label="tr('可见范围', 'Visibility')">
-              <option value="restricted">{{ tr('仅指定成员', 'Selected members') }}</option>
-              <option value="tenant">{{ tr('租户内所有成员可查看', 'All tenant members can view') }}</option>
+            <strong>{{ t('kbPermissions.scope') }}</strong>
+            <select v-model="settings.visibility" :aria-label="t('kbPermissions.visibility')">
+              <option value="restricted">{{ t('kbPermissions.selected') }}</option>
+              <option value="all_users" :disabled="!allowAllUsers">{{ t('kbPermissions.allUsers') }}</option>
             </select>
           </div>
+          <p v-if="settings.visibility === 'all_users' && !allowAllUsers" role="status">{{ t('knowledgeBase.allUsersPaused') }}</p>
           <div class="line picker">
-            <select v-model="selected" :aria-label="tr('选择成员', 'Select member')">
-              <option value="">{{ tr('选择租户成员', 'Select a tenant member') }}</option>
+            <input v-model="query" type="search" maxlength="50" :placeholder="t('menu.search') + ' · ' + t('userProfile.usernameLabel')" :aria-label="t('menu.search')" />
+            <select v-model="selected" :aria-label="t('kbPermissions.selectMember')">
+              <option value="">{{ t('kbPermissions.selectAccount') }}</option>
               <option v-for="c in users" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
             <t-button
               :disabled="!selected"
               @click="addMember"
-              >{{ tr('添加成员', 'Add member') }}</t-button
+              >{{ t('kbPermissions.addMember') }}</t-button
             >
           </div>
           <div v-for="(m, i) in settings.members" :key="m.user_id" class="row">
@@ -194,16 +262,16 @@ async function save() {
                 :disabled="m.role === 'owner' && owners === 1"
                 @change="m.role === 'owner' && delete m.expires_at"
               >
-                <option value="viewer">{{ tr('查看者', 'Viewer') }}</option>
-                <option value="editor">{{ tr('编辑者', 'Editor') }}</option>
-                <option value="owner">{{ tr('所有者', 'Owner') }}</option>
+                <option value="viewer">{{ t('kbPermissions.viewer') }}</option>
+                <option value="editor">{{ t('kbPermissions.editor') }}</option>
+                <option value="owner">{{ t('kbPermissions.owner') }}</option>
               </select>
               <button
                 class="remove"
                 :disabled="m.role === 'owner' && owners === 1"
                 @click="settings.members.splice(i, 1)"
               >
-                {{ tr('移除', 'Remove') }}
+                {{ t('kbPermissions.remove') }}
               </button>
             </div>
             <div class="checks" v-if="m.role !== 'owner'">
@@ -211,7 +279,7 @@ async function save() {
                 ><input type="checkbox" v-model="m.roles" :value="r.name" />{{ r.name }}</label
               >
               <label
-                >{{ tr('有效至', 'Expires') }}
+                >{{ t('kbPermissions.expires') }}
                 <input
                   type="date"
                   :value="m.expires_at?.slice(0, 10)"
@@ -227,107 +295,101 @@ async function save() {
           </div>
           <p>
             {{
-              tr(
-                '至少保留一位所有者。编辑和下载仍受租户角色限制。',
-                'Keep at least one owner. Tenant role limits still apply to edits and downloads.',
-              )
+              t('kbPermissions.ownerRule')
             }}
           </p>
         </div>
         <div class="pane" v-else-if="tab === 1">
           <p>
             {{
-              tr(
-                '为基础角色补充动作，再到成员页分配。每个角色仅在当前库生效。',
-                'Add permissions to a base role, then assign it on the Members tab. Roles apply to this library only.',
-              )
+              t('kbPermissions.roleHint')
             }}
           </p>
           <div class="line picker">
             <input
               v-model="newRole"
               maxlength="48"
-              :placeholder="tr('角色名称，例如：资料审核员', 'Role name, e.g. Reviewer')"
+              :placeholder="t('kbPermissions.roleName')"
               @keyup.enter="addRole"
             /><t-button
               :disabled="!newRole.trim() || settings.roles.some((r) => r.name === newRole.trim())"
               @click="addRole"
-              >{{ tr('新建角色', 'Create role') }}</t-button
+              >{{ t('kbPermissions.createRole') }}</t-button
             >
           </div>
           <div class="row" v-for="r in settings.roles" :key="r.name">
             <div class="line">
               <b>{{ r.name }}</b
-              ><button class="remove" @click="removeRole(r.name)">{{ tr('删除角色', 'Delete role') }}</button>
+              ><button class="remove" @click="removeRole(r.name)">{{ t('kbPermissions.deleteRole') }}</button>
             </div>
             <div class="checks grid">
               <label v-for="a in actions" :key="a[0]"
-                ><input v-model="r.actions" type="checkbox" :value="a[0]" />{{ tr(a[1], a[2]) }}</label
+                ><input v-model="r.actions" type="checkbox" :value="a[0]" />{{ t(a[1]) }}</label
               >
             </div>
           </div>
         </div>
         <div class="pane" v-else>
           <div class="line">
-            <strong>{{ tr('允许对外发布', 'Publish externally') }}</strong
+            <strong>{{ t('kbPermissions.publish') }}</strong
             ><t-switch v-model="settings.published" />
           </div>
           <p>
             {{
-              tr(
-                '关闭时仅本租户授权成员可以访问。发布后仍须分别授权 API Key、MCP 端点或组织共享。',
-                'Only authorized local members can access an unpublished library. Publishing still requires explicit key, MCP or organization grants.',
-              )
+              t('kbPermissions.publishHint')
             }}
           </p>
           <p v-if="!integrations.length">
-            {{ tr('没有可添加的有效凭据或端点。', 'No more active keys or endpoints available.') }}
+            {{ t('kbPermissions.empty') }}
           </p>
           <div v-else class="line picker">
-            <select v-model="machine" :aria-label="tr('选择应用', 'Select integration')">
+            <select v-model="machine" :aria-label="t('kbPermissions.selectApp')">
               <option value="">
-                {{ tr('选择 API Key 或 MCP 端点', 'Choose an API key or MCP endpoint') }}
+                {{ t('kbPermissions.credential') }}
               </option>
               <option v-for="c in integrations" :key="key(c)" :value="key(c)">
                 {{ c.name }} · {{ c.kind === 'application' ? 'MCP' : 'API Key' }}
               </option></select
             ><t-button :disabled="!machine" @click="addIntegration">{{
-              tr('添加授权', 'Add grant')
+              t('kbPermissions.grant')
             }}</t-button>
           </div>
           <div class="line row" v-for="(m, i) in settings.integrations" :key="key(m)">
             <b>{{ label(m.id, m.kind) }}</b
-            ><select v-model="m.level" :aria-label="label(m.id, m.kind)">
-              <option value="retrieve">{{ tr('仅检索', 'Retrieve') }}</option>
-              <option value="read">{{ tr('检索与读取', 'Read') }}</option>
-              <option value="maintain">{{ tr('读取与维护', 'Maintain') }}</option></select
+            ><select :disabled="!canChangeLevel(m)" v-model="m.level" :aria-label="label(m.id, m.kind)">
+              <option value="retrieve">{{ t('kbPermissions.retrieve') }}</option>
+              <option value="read">{{ t('kbPermissions.read') }}</option>
+              <option value="maintain">{{ t('kbPermissions.maintain') }}</option></select
             ><button class="remove" @click="settings.integrations.splice(i, 1)">
-              {{ tr('移除', 'Remove') }}
+              {{ t('kbPermissions.remove') }}
             </button>
           </div>
           <p>
             {{
-              tr(
-                '读取包含原件预览和下载。已有凭据的能力和知识库限制仍然有效。',
-                'Read includes preview and download. Existing credential restrictions still apply.',
-              )
+              t('kbPermissions.readHint')
             }}
           </p>
         </div>
       </fieldset>
-      <p v-else-if="!error">{{ tr('正在读取权限…', 'Loading permissions…') }}</p>
+      <p v-else-if="!error">{{ t('kbPermissions.loading') }}</p>
       <div v-if="error" role="alert">
-        <span>{{ error }}</span>
-        <t-button v-if="!settings || conflict" variant="outline" theme="default" size="small" @click="load">
-          {{ tr('重新加载', 'Reload') }}
+        <div>
+          <span>{{ error }}</span>
+          <template v-if="conflict">
+            <p v-if="changedSections(settings)">{{ t('knowledgeBase.localChanges') }} · {{ changedSections(settings) }}</p>
+            <p v-if="changedSections(latest)">{{ t('knowledgeBase.savedChanges') }} · {{ changedSections(latest) }}</p>
+          </template>
+        </div>
+        <t-button v-if="!settings || conflict" variant="outline" theme="default" size="small" :loading="loading" :disabled="saving" @click="load">
+          {{ t('kbPermissions.reload') }}
         </t-button>
       </div>
       <footer>
         <t-button variant="outline" theme="default" :disabled="saving" @click="emit('close')">{{
-          tr('取消', 'Cancel')
+          t('kbPermissions.cancel')
         }}</t-button
-        ><t-button :loading="saving" :disabled="!settings || conflict" @click="save">{{
-          tr('保存权限', 'Save permissions')
+        ><t-button :loading="saving" :disabled="!settings || conflict || loading" @click="save">{{
+          t('kbPermissions.save')
         }}</t-button>
       </footer>
     </div>

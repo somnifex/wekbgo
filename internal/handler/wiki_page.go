@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/errors"
@@ -16,7 +17,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
-	"github.com/gin-gonic/gin"
 )
 
 // WikiPageHandler handles HTTP requests for wiki page operations
@@ -43,26 +43,25 @@ func NewWikiPageHandler(
 }
 
 // validateWikiKB validates that the KB exists and is a wiki type
-func (h *WikiPageHandler) validateWikiKB(c *gin.Context) (string, uint64, error) {
+func (h *WikiPageHandler) validateWikiKB(c *gin.Context) (string, error) {
 	ctx := c.Request.Context()
 	kbID := secutils.SanitizeForLog(c.Param("kb_id"))
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 
 	if kbID == "" {
-		return "", 0, errors.NewBadRequestError("Knowledge base ID is required")
+		return "", errors.NewBadRequestError("Knowledge base ID is required")
 	}
 
 	kb, err := h.kbService.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
-		return "", 0, errors.NewNotFoundError("Knowledge base not found")
+		return "", errors.NewNotFoundError("Knowledge base not found")
 	}
 
 	if !kb.IsWikiEnabled() {
-		return "", 0, errors.NewBadRequestError("Wiki feature is not enabled for this knowledge base")
+		return "", errors.NewBadRequestError("Wiki feature is not enabled for this knowledge base")
 	}
 
-	return kbID, tenantID, nil
+	return kbID, nil
 }
 
 // getSlugParam extracts and cleans the slug from gin's wildcard path param
@@ -99,7 +98,7 @@ const wikiListMaxPageSize = 200
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/pages [get]
 func (h *WikiPageHandler) ListPages(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -165,7 +164,7 @@ func (h *WikiPageHandler) ListPages(c *gin.Context) {
 // @x-agent-hint "Direct child folders of parent_id (omit it for the top level), up to 200, with page counts; has_children tells whether to look deeper."
 // @Router       /knowledgebase/{kb_id}/wiki/folders [get]
 func (h *WikiPageHandler) ListFolders(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -206,7 +205,7 @@ func (h *WikiPageHandler) ListFolders(c *gin.Context) {
 // @x-agent-hint "Creates an empty Wiki folder under parent_id (omit it for the top level)."
 // @Router       /knowledgebase/{kb_id}/wiki/folders [post]
 func (h *WikiPageHandler) CreateFolder(c *gin.Context) {
-	kbID, tenantID, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -216,7 +215,7 @@ func (h *WikiPageHandler) CreateFolder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body: " + err.Error()})
 		return
 	}
-	folder, err := h.wikiService.CreateFolder(c.Request.Context(), kbID, tenantID, strings.TrimSpace(req.ParentID), req.Name)
+	folder, err := h.wikiService.CreateFolder(c.Request.Context(), kbID, strings.TrimSpace(req.ParentID), req.Name)
 	if err != nil {
 		writeWikiFolderError(c, err)
 		return
@@ -240,7 +239,7 @@ func (h *WikiPageHandler) CreateFolder(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/folders/{folder_id} [put]
 func (h *WikiPageHandler) UpdateFolder(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -276,7 +275,7 @@ func (h *WikiPageHandler) UpdateFolder(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/folders/{folder_id} [delete]
 func (h *WikiPageHandler) DeleteFolder(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -308,7 +307,7 @@ func (h *WikiPageHandler) DeleteFolder(c *gin.Context) {
 // @x-agent-hint "Files a Wiki page under a folder from wiki.list_folders; an empty folder_id moves it to the top level. Content is unchanged."
 // @Router       /knowledgebase/{kb_id}/wiki/move-page [put]
 func (h *WikiPageHandler) MovePage(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -371,7 +370,7 @@ func parseWikiCategoryPath(raw string) []string {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/pages [post]
 func (h *WikiPageHandler) CreatePage(c *gin.Context) {
-	kbID, tenantID, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -384,7 +383,7 @@ func (h *WikiPageHandler) CreatePage(c *gin.Context) {
 	}
 
 	page.KnowledgeBaseID = kbID
-	page.TenantID = tenantID
+
 	page.PageType = strings.TrimSpace(page.PageType)
 	page.Status = strings.TrimSpace(page.Status)
 	if page.PageType != "" && !types.IsValidWikiPageType(page.PageType) {
@@ -416,7 +415,7 @@ func (h *WikiPageHandler) recordManualWikiActivity(
 	if page == nil {
 		return
 	}
-	service.RecordWikiContentActivity(ctx, h.auditService, page.TenantID,
+	service.RecordWikiContentActivity(ctx, h.auditService,
 		page.KnowledgeBaseID, map[string]int{action: 1})
 }
 
@@ -434,7 +433,7 @@ func (h *WikiPageHandler) recordManualWikiActivity(
 // @x-agent-hint "A Wiki page's title, type, status, folder and version. Read its content with the document tools instead."
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [get]
 func (h *WikiPageHandler) GetPage(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -496,7 +495,7 @@ func (h *WikiPageHandler) GetPage(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [put]
 func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -605,7 +604,7 @@ func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
 // @x-agent-hint "Earlier versions of a Wiki page, newest first. Pass content_version to read one stored revision's content before wiki.revert. The current page is not in this list."
 // @Router       /knowledgebase/{kb_id}/wiki/revisions/{slug} [get]
 func (h *WikiPageHandler) ListRevisions(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -716,7 +715,7 @@ func (h *WikiPageHandler) ListRevisions(c *gin.Context) {
 // @x-agent-hint "Restores a Wiki page to a version from wiki.list_revisions. Read that version with content_version first. The restore is saved as a new version, so it can be undone the same way."
 // @Router       /knowledgebase/{kb_id}/wiki/revert [post]
 func (h *WikiPageHandler) RevertPage(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -768,7 +767,7 @@ func (h *WikiPageHandler) RevertPage(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [delete]
 func (h *WikiPageHandler) DeletePage(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -814,7 +813,7 @@ func (h *WikiPageHandler) DeletePage(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/index [get]
 func (h *WikiPageHandler) GetIndex(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -877,7 +876,7 @@ const (
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/graph [get]
 func (h *WikiPageHandler) GetGraph(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -976,7 +975,7 @@ type WikiErrorResponse struct {
 // @x-agent      {"id":"wiki.get_stats","risk":"read"}
 // @Router       /knowledgebase/{kb_id}/wiki/stats [get]
 func (h *WikiPageHandler) GetStats(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -1007,7 +1006,7 @@ func (h *WikiPageHandler) GetStats(c *gin.Context) {
 // @x-agent-hint "Descriptions come from users or ingest and may be wrong; check them against the page and its sources."
 // @Router       /knowledgebase/{kb_id}/wiki/issues [get]
 func (h *WikiPageHandler) ListIssues(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -1039,7 +1038,7 @@ func (h *WikiPageHandler) ListIssues(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/issues/{issue_id}/status [put]
 func (h *WikiPageHandler) UpdateIssueStatus(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -1089,7 +1088,7 @@ func (h *WikiPageHandler) UpdateIssueStatus(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/search [get]
 func (h *WikiPageHandler) SearchPages(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -1164,7 +1163,7 @@ func (h *WikiPageHandler) SearchPagesAcross(c *gin.Context) {
 			"at least one knowledge_base_id or knowledge_base_ids must be provided"))
 		return
 	}
-	if err := types.AuthorizeTenantAPIKeyKnowledgeTargets(ctx, kbIDs, nil); err != nil {
+	if err := types.AuthorizeAPIKeyKnowledgeTargets(ctx, kbIDs, nil); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -1238,7 +1237,7 @@ func mergeWikiSearchKBIDs(ids []string, single string) []string {
 // @x-agent-hint "Use when wiki.lint reports link problems that do not match the page content."
 // @Router       /knowledgebase/{kb_id}/wiki/rebuild-links [post]
 func (h *WikiPageHandler) RebuildLinks(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -1266,7 +1265,7 @@ func (h *WikiPageHandler) RebuildLinks(c *gin.Context) {
 // @x-agent-hint "health_score is 0-100. auto_fixable issues are structural; fix content problems with the Wiki tools."
 // @Router       /knowledgebase/{kb_id}/wiki/lint [get]
 func (h *WikiPageHandler) Lint(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -1291,7 +1290,7 @@ func (h *WikiPageHandler) Lint(c *gin.Context) {
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/auto-fix [post]
 func (h *WikiPageHandler) AutoFix(c *gin.Context) {
-	kbID, _, err := h.validateWikiKB(c)
+	kbID, err := h.validateWikiKB(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

@@ -37,7 +37,6 @@ export default {
       chat: '이번 대화에서 무엇을 물었고 무엇을 얻었는지 요약하고, 마지막 답변을 확인한 뒤 다음에 무엇을 물을지 제안할 수 있습니다.',
       message: '이 답변의 출처와 주요 정보를 확인하고, 재사용하기 좋은 내용으로 정리하도록 도와드립니다.',
       artifacts: '이 파일들을 시간과 유형별로 정리하고, 어느 대화에서 왔는지 찾으며, 에이전트가 결과를 파일로 저장하게 하는 방법을 설명할 수 있습니다.',
-      organizations: '각 공유 공간에 어떤 지식 베이스와 에이전트가 있는지, 그리고 만들고 참여하거나 멤버를 초대하는 방법을 안내할 수 있습니다.'
     },
     settingsPages: {
       fallback: {
@@ -71,22 +70,10 @@ export default {
         q3: 'Which conversations use these memories?'
       },
       envvars: {
-        description: 'I can explain where these environment variables are used, and how personal values differ from workspace ones.',
+        description: 'I can explain where these environment variables are used, and how personal values differ from system ones.',
         q1: 'Which skills or agents use these environment variables?',
         q2: 'How do I fill in my own secrets safely?',
-        q3: 'What is the difference between workspace and personal variables?'
-      },
-      tenant: {
-        description: 'I can show this workspace’s name, quota and basic info, and what you can edit.',
-        q1: 'What is this workspace’s name and storage quota?',
-        q2: 'How do I change the workspace name or description?',
-        q3: 'What happens when storage is almost full?'
-      },
-      members: {
-        description: 'I can list members and roles, explain invites, and what each role can do.',
-        q1: 'Who is in this workspace, and what are their roles?',
-        q2: 'How do I invite a new member?',
-        q3: 'What can an admin do that a regular member cannot?'
+        q3: 'What is the difference between system and personal variables?'
       },
       chathistory: {
         description: 'I can tell you whether chat-history search is on, what it can find, and how to build the index.',
@@ -95,15 +82,15 @@ export default {
         q3: 'How do I index past conversations?'
       },
       memory: {
-        description: 'I can tell workspace memory apart from personal memory, and how to keep workspace conventions.',
-        q1: 'How is workspace memory different from my personal memory?',
+        description: 'I can tell system memory apart from personal memory, and how to keep team conventions.',
+        q1: 'How is system memory different from my personal memory?',
         q2: 'Which memory rules are enabled now?',
-        q3: 'How do I make agents remember this workspace’s conventions?'
+        q3: 'How do I make agents remember my team’s conventions?'
       },
       ollama: {
-        description: 'I can walk you through connecting local Ollama and adding its models to this workspace.',
+        description: 'I can walk you through connecting local Ollama and adding its models to this deployment.',
         q1: 'How do I connect a local Ollama instance?',
-        q2: 'How do I add its models to this workspace after connecting?',
+        q2: 'How do I add its models to this deployment after connecting?',
         q3: 'What should I check if Ollama will not connect?'
       },
       vectorstore: {
@@ -143,9 +130,9 @@ export default {
         q3: 'What should I review or back up before upgrading?'
       },
       'system-global': {
-        description: 'I can walk through this deployment’s global settings, users and workspaces, and security switches.',
+        description: 'I can walk through this deployment’s global settings, users, and security switches.',
         q1: 'Which global settings does this deployment have?',
-        q2: 'How do I manage users and workspaces on the platform?',
+        q2: 'How do I manage users on the platform?',
         q3: 'What do the security switches control?'
       },
       'system-global-access': {
@@ -159,12 +146,6 @@ export default {
         q1: 'Which users are on this platform?',
         q2: 'How do I disable a user or change their permissions?',
         q3: 'How is a system admin different from a regular user?'
-      },
-      'system-global-tenant': {
-        description: 'I can explain workspace policy, default quotas, and what a new workspace inherits.',
-        q1: 'What defaults apply when someone creates a workspace?',
-        q2: 'How do I limit how many workspaces one person can create?',
-        q3: 'What is the default storage quota for a workspace?'
       },
       'system-global-runtime': {
         description: 'I can explain how runtime, task and resource options affect background work.',
@@ -185,9 +166,9 @@ export default {
         q3: 'Which of these should I avoid changing in production?'
       },
       'model-catalog': {
-        description: 'I can browse the model catalog and explain how to add a vendor model to this workspace.',
+        description: 'I can browse the model catalog and explain how to add a vendor model to this deployment.',
         q1: 'Which vendors and models can I connect from the catalog?',
-        q2: 'How do I add a catalog model to this workspace?',
+        q2: 'How do I add a catalog model to this deployment?',
         q3: 'What is still missing before I can use a vendor?'
       },
       'runtime-queues': {
@@ -197,20 +178,20 @@ export default {
         q3: 'How do I see the jobs running in a queue?'
       },
       'platform-api-keys': {
-        description: 'I can tell platform keys from workspace keys, and how to create or revoke them.',
-        q1: 'What is the difference between a platform API key and a workspace key?',
-        q2: 'How do I create a key that can only access one workspace?',
+        description: 'I can tell platform keys from application keys, and how to create or revoke them.',
+        q1: 'What is the difference between a platform API key and an application key?',
+        q2: 'How do I create a key that can only access one knowledge base?',
         q3: 'How do I revoke a leaked key immediately?'
       },
       'system-audit-log': {
         description: 'I can filter audit events, find risky actions, and say how long logs are kept.',
         q1: 'What high-risk actions happened recently?',
-        q2: 'How do I filter audit records by person or workspace?',
+        q2: 'How do I filter audit records by user or action?',
         q3: 'How long are these logs kept?'
       },
       'integration-im': {
         description: 'I can walk you through connecting Feishu or WeCom, and what to check when the bot is silent.',
-        q1: 'How do I connect Feishu or WeCom to this workspace?',
+        q1: 'How do I connect Feishu or WeCom to this deployment?',
         q2: 'How do people use an agent from the IM chat?',
         q3: 'What should I check if the bot is not receiving messages?'
       },
@@ -335,7 +316,7 @@ export default {
     },
     access: {
       title: '권한 수준',
-      capped: '워크스페이스 관리자가 허용하지 않았습니다',
+      capped: '시스템 관리자가 허용하지 않았습니다',
       page: {
         label: '현재 페이지 보기 및 입력',
         desc: '왼쪽 페이지를 읽고 양식을 대신 입력할 수 있습니다. 버튼을 누르거나 저장하지 않습니다.'
@@ -433,9 +414,6 @@ export default {
       artifactRecent: '최근에 생성된 파일은 무엇인가요?',
       artifactSources: '이 파일들은 각각 어느 대화에서 왔나요?',
       artifactCreate: '에이전트가 결과를 파일로 저장하게 하려면 어떻게 하나요?',
-      organizationShared: '이 공유 공간들에는 각각 어떤 지식 베이스와 에이전트가 있나요?',
-      organizationJoin: '이미 있는 공유 공간에 어떻게 참여하나요?',
-      organizationCreate: '공유 공간을 만들고 멤버를 초대하려면 어떻게 하나요?'
     }
   },
   agentSettings: {
@@ -629,7 +607,7 @@ export default {
       durationMinutes: '{n}분'
     },
     grants: {
-      intro: '여기 있는 작업은 이후 실행에서 다시 승인하지 않아도 됩니다. 특정 리소스에만 적용되며 에이전트나 워크스페이스 역할이 바뀌면 효력을 잃습니다. 매번 승인이 필요한 도구는 표시되지 않습니다.',
+      intro: '여기 있는 작업은 이후 실행에서 다시 승인하지 않아도 됩니다. 특정 리소스에만 적용되며 에이전트나 시스템 역할이 바뀌면 효력을 잃습니다. 매번 승인이 필요한 도구는 표시되지 않습니다.',
       active: '허용됨',
       none: '상시 승인 없음',
       lapsed: '설정이 바뀌어 현재 적용되지 않습니다',
@@ -1353,7 +1331,6 @@ export default {
           create_tag: '지식 베이스 태그 생성',
           update_tag: '지식 베이스 태그 수정',
           delete_tag: '지식 베이스 태그 삭제',
-          list_shared: '공유 지식 베이스 목록 조회'
         },
         faq: {
           batch_update: 'FAQ 상태 및 태그 일괄 수정',
@@ -1403,11 +1380,6 @@ export default {
           get_queues: '작업 큐 실행 상태 조회',
           list_tasks: '큐 작업 조회'
         },
-        workspace: {
-          get: '현재 워크스페이스 정보 조회',
-          update: '현재 워크스페이스 기본 정보 수정',
-          list_members: '현재 워크스페이스 구성원 조회'
-        },
         system: {
           get_info: '버전 및 시스템 정보 조회'
         },
@@ -1451,8 +1423,8 @@ export default {
           uninstall: '스킬 제거',
           set_enabled: '스킬 활성화 상태 설정',
           list: '실행 가능한 스킬 목록 조회',
-          list_catalog: '워크스페이스 스킬 목록 조회',
-          get_catalog: '워크스페이스 스킬 상세 조회',
+          list_catalog: '시스템 스킬 목록 조회',
+          get_catalog: '시스템 스킬 상세 조회',
           install_catalog: '카탈로그 스킬을 샌드박스에 설치'
         },
         automation: {
@@ -1701,11 +1673,11 @@ export default {
     title: '어시스턴트',
     description: '{name}의 진입점, 열기 방식, 권한 수준을 설정합니다.',
     introTitle: '어시스턴트는 내가 할 수 있는 일만 합니다',
-    introDescription: '어시스턴트는 내 계정으로 동작하므로, 볼 수 있고 변경할 수 있는 범위가 워크스페이스 역할과 같습니다. 권한 수준은 이 범위를 더 좁힐 뿐 넓히지 않습니다.',
+    introDescription: '어시스턴트는 내 계정으로 동작하므로, 볼 수 있고 변경할 수 있는 범위가 시스템 역할과 같습니다. 권한 수준은 이 범위를 더 좁힐 뿐 넓히지 않습니다.',
     personalGroup: '개인 설정',
     accessLabel: '권한 수준',
     accessDescription: '어시스턴트가 무언가를 변경하기 전에 확인을 요청할지 정합니다. 어시스턴트 입력창 아래에서도 언제든 바꿀 수 있습니다.',
-    accessCeilingHint: '워크스페이스 관리자가 최고 수준을 "{level}"(으)로 제한했습니다.',
+    accessCeilingHint: '시스템 관리자가 최고 수준을 "{level}"(으)로 제한했습니다.',
     entryLabel: '진입점',
     entryDescription: '어느 것을 선택해도 명령 팔레트({shortcut})에서 어시스턴트를 열 수 있습니다.',
     entries: {
@@ -1719,12 +1691,12 @@ export default {
       docked: '오른쪽에 고정',
       floating: '플로팅'
     },
-    workspaceGroup: '워크스페이스',
+    systemGroup: '시스템',
     adminOnly: '관리자만 변경할 수 있습니다',
     nameLabel: '어시스턴트 이름',
-    nameDescription: '워크스페이스의 모든 멤버에게 보이는 이름입니다. 비워 두면 기본 이름을 사용합니다.',
+    nameDescription: '시스템의 모든 멤버에게 보이는 이름입니다. 비워 두면 기본 이름을 사용합니다.',
     ceilingLabel: '최고 권한 수준',
-    ceilingDescription: '멤버가 선택할 수 있는 최고 수준입니다. "읽기 전용"으로 설정하면 이 워크스페이스에서 어시스턴트는 아무것도 변경하지 않습니다.',
+    ceilingDescription: '멤버가 선택할 수 있는 최고 수준입니다. "읽기 전용"으로 설정하면 이 시스템에서 어시스턴트는 아무것도 변경하지 않습니다.',
     saved: '저장했습니다',
     saveFailed: '저장하지 못했습니다: {message}'
   },
@@ -1781,11 +1753,9 @@ export default {
       title: '에이전트 선택',
       current: '현재 선택',
       goToSettings: '설정',
-      sharedLabel: '공유',
       notReadyHint: '아직 구성 필요: {items}',
       notReadyStatus: '구성 필요',
       configureAction: '구성',
-      sharedNotReadyContact: '공유한 조직 관리자에게 구성을 요청하세요',
       capabilitiesSection: '능력',
       webSearchCapability: '웹 검색',
       imageUploadCapability: '이미지 업로드',
@@ -1808,7 +1778,7 @@ export default {
       },
       postCreateHint: {
         title: '생성 완료',
-        footer: '설정을 계속 조정하고 공유·배포 채널을 구성한 뒤 "저장 후 닫기"를 클릭하세요.',
+        footer: "설정을 계속하거나 저장 후 닫으세요.",
         integrationDesc: '통합 센터에서 IM, 웹 임베드 등 배포 채널을 설정하세요'
       },
       basicInfo: '기본정보',
@@ -1859,13 +1829,12 @@ export default {
       selectKnowledgeBases: '지식베이스 선택',
       selectKnowledgeBasesDesc: '연결할 지식베이스 선택(협업 지식베이스 포함)',
       myKnowledgeBases: '내 지식베이스',
-      sharedKnowledgeBases: '협업 지식베이스',
       retrieveKBOnlyWhenMentioned: '언급된 경우에만 검색',
       retrieveKBOnlyWhenMentionedDesc: '꺼짐: 구성된 지식베이스를 자동으로 검색합니다. 켜짐: 사용자 {\'@\'}이 언급한 경우에만 검색합니다.',
       rerankModel: '리랭크 모델',
       rerankModelDesc: '지식베이스 검색 결과를 재정렬하여 답변 정확도를 높입니다',
       rerankModelPlaceholder: 'ReRank 모델을 선택하세요.',
-      rerankModelOptionalHint: '현재 범위에 RAG 유형의 지식베이스가 없으므로 선택 사항입니다. 이후 RAG 지식베이스가 추가되면 워크스페이스 기본 ReRank 모델로 자동 폴백되지만, 명시적으로 설정하는 것을 권장합니다.',
+      rerankModelOptionalHint: '현재 범위에 RAG 유형의 지식베이스가 없으므로 선택 사항입니다. 이후 RAG 지식베이스가 추가되면 시스템 기본 ReRank 모델로 자동 폴백되지만, 명시적으로 설정하는 것을 권장합니다.',
       maxIterations: '최대 반복 횟수',
       maxIterationsLimit: '제한',
       maxIterationsUnlimited: '제한 없음',
@@ -1902,14 +1871,14 @@ export default {
       skillsConfig: '스킬',
       skillsConfigDesc: '먼저 실행 샌드박스를 선택한 뒤 아래 목록에서 스킬을 고르세요. 해당 샌드박스에 없는 스킬은 「설치」가 보이며, 설치한 뒤에만 선택할 수 있습니다.',
       hostSkillsConfigDesc: '이 컴퓨터에 설치된 스킬을 고르세요. 설치되지 않은 스킬은 「설치」가 보이며, 설치한 뒤에만 선택할 수 있습니다.',
-      hostSkillsSelectionDesc: '워크스페이스 카탈로그의 스킬이 표시됩니다. 이 컴퓨터에 설치된 것은 바로 쓸 수 있고, 나머지는 먼저 설치해야 합니다.',
+      hostSkillsSelectionDesc: '시스템 카탈로그의 스킬이 표시됩니다. 이 컴퓨터에 설치된 것은 바로 쓸 수 있고, 나머지는 먼저 설치해야 합니다.',
       hostSelectSkillsDesc: '이 에이전트에서 쓸 스킬을 선택하세요. 이 컴퓨터에 없는 스킬은 선택할 수 없으며, 먼저 「설치」를 누르세요.',
       hostSkillsAllListHint: '「전체」에는 이 컴퓨터에 이미 설치된 스킬만 포함됩니다. 설치되지 않은 스킬은 설치한 뒤에야 포함됩니다.',
       hostInstallToThisComputer: '이 컴퓨터에 설치',
       hostUpgradeOnThisComputer: '이 컴퓨터의 스킬을 카탈로그 버전으로 업그레이드',
       hostSkillDisabled: '이 컴퓨터에서 비활성화됨',
       skillsSelection: '스킬 목록',
-      skillsSelectionDesc: '워크스페이스 카탈로그의 스킬이 모두 표시됩니다. 이 샌드박스에 설치된 것은 바로 쓸 수 있고, 나머지는 먼저 「설치」해야 합니다.',
+      skillsSelectionDesc: '시스템 카탈로그의 스킬이 모두 표시됩니다. 이 샌드박스에 설치된 것은 바로 쓸 수 있고, 나머지는 먼저 「설치」해야 합니다.',
       skillsAll: '전체',
       skillsSelected: '지정',
       skillsNone: '비활성화',
@@ -1918,7 +1887,7 @@ export default {
       skillsAllListHint: '「전체」에는 이 샌드박스에 이미 설치된 스킬만 포함됩니다. 설치되지 않은 스킬은 「설치」한 뒤에야 포함됩니다.',
       skillsGroupAvailable: '사용 가능',
       skillsGroupUnavailable: '사용 불가',
-      noSkillsAvailable: '워크스페이스 카탈로그에 스킬이 없습니다.',
+      noSkillsAvailable: '시스템 카탈로그에 스킬이 없습니다.',
       skillsNeedSandbox: '먼저 실행 샌드박스를 선택하세요.',
       goSandboxSettings: '샌드박스 관리',
       goSkillSettings: '스킬 관리',
@@ -1933,7 +1902,7 @@ export default {
       sandboxBackendDefault: '사용 안 함',
       sandboxBackendHint: '선택하지 않으면 스킬 스크립트가 실행되지 않습니다.',
       sandboxBackendMissing: '설정이 삭제됨',
-      sandboxNoConfigs: '이 워크스페이스에 샌드박스가 없어 스킬 스크립트가 실행되지 않습니다.',
+      sandboxNoConfigs: '이 시스템에 샌드박스가 없어 스킬 스크립트가 실행되지 않습니다.',
       skillsInfoTitle: '스킬과 샌드박스는 어떻게 연동되나요?',
       skillsInfoContent: '스킬은 사전 설치된 전문 지식 모듈이며, 스크립트는 선택한 샌드박스에서 격리 실행됩니다. 목록은 해당 샌드박스에 설치된 스킬에서 가져옵니다. 세션 샌드박스가 한 번 만들어지면 첨부 파일, 산출물, 회수는 그 설정에 고정되며, 여기서 바꾸면 이후에 새로 만들어지는 세션에만 영향을 줍니다.'
     },
@@ -1953,25 +1922,9 @@ export default {
       confirmMessage: '"{name}" 에이전트를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.',
       confirmButton: '삭제 확인'
     },
-    shareScope: {
-      title: '공유 범위 설명',
-      desc: '스페이스 구성원은 읽기 전용 모드로 에이전트를 사용하며 현재 구성된 기능과 리소스를 따릅니다. 에이전트에 대한 수정 사항은 공유 공간에 동기화됩니다. 스페이스 구성원이 지식베이스 콘텐츠를 편집할 수 있도록 허용하려면 지식베이스를 스페이스에 공유하세요.',
-      skillSecretsWarning: '이 에이전트는 스킬을 사용합니다. 스페이스 구성원이 사용하면 스킬이 이 워크스페이스의 샌드박스에서 관리자가 설정한 환경 변수(API 키 등)와 함께 실행되며, 구성원은 에이전트가 그 값을 출력하게 할 수 있습니다. 이를 허용할 수 있는 경우에만 공유하세요.',
-      knowledgeBase: '지식베이스',
-      chatModel: '대화 모델',
-      rerankModel: '모델을 재배열하다',
-      webSearch: '웹 검색',
-      mcp: 'MCP 서비스',
-      kbAll: '모든 지식베이스',
-      kbSelected: '{count} 지식베이스 지정',
-      kbNone: '사용되지 않음',
-      modelConfigured: '구성된',
-      modelNotSet: '구성되지 않음',
-      enabled: '켜다',
-      disabled: '비활성화',
+    serviceScope: {
       mcpAll: '모든 서비스',
       mcpSelected: '{count} 서비스 지정',
-      mcpNone: '사용되지 않음'
     },
     detail: {
       title: '에이전트 세부정보',
@@ -1980,8 +1933,6 @@ export default {
     empty: {
       title: '아직 맞춤 에이전트가 없습니다.',
       description: '첫 번째 에이전트를 생성하려면 오른쪽 상단에 있는 버튼을 클릭하세요.',
-      sharedTitle: '아직 공유 에이전트가 없습니다.',
-      sharedDescription: '스페이스에 참여하거나 다른 사람에게 에이전트를 공유하도록 요청할 수 있습니다.',
       favoritesTitle: '즐겨찾기 없음',
       favoritesDescription: '카드의 별표 아이콘을 눌러 즐겨찾기에 추가하세요',
       recentsTitle: '최근 항목 없음',
@@ -1990,14 +1941,8 @@ export default {
     sections: {
       builtin: '내장',
       mine: '내가 만듦',
-      tenantOthers: '워크스페이스 · 다른 멤버',
-      tenantReadonly: '워크스페이스 · 읽기 전용',
-      sharedByMe: '내가 공유한',
-      sharedEditable: '공유받음 · 편집 가능',
-      sharedReadonly: '공유받음 · 읽기 전용'
     },
     tabs: {
-      sharedToMe: '나와 공유됨'
     },
     features: {
       webSearch: '웹 검색 지원',

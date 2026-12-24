@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -50,8 +52,8 @@ type DocumentStageProgress struct {
 
 // DocumentProgress separates document ingestion, Wiki work, and historical failures.
 type DocumentProgress struct {
-	ID                string                  `json:"id"`
-	TenantID          uint64                  `json:"tenant_id"`
+	ID string `json:"id"`
+
 	KnowledgeBaseID   string                  `json:"knowledge_base_id"`
 	KnowledgeBaseName string                  `json:"knowledge_base_name"`
 	Title             string                  `json:"title"`
@@ -70,6 +72,8 @@ type DocumentProgress struct {
 
 // DocumentProgressResponse is one page of durable document metadata.
 type DocumentProgressResponse struct {
+	CanView   bool               `json:"can_view"`
+	CanStart  bool               `json:"can_start"`
 	Documents []DocumentProgress `json:"documents"`
 	Total     int64              `json:"total"`
 	Page      int                `json:"page"`
@@ -105,14 +109,14 @@ func (s *DocumentProgressService) jsonText(column, key string) string {
 func (s *DocumentProgressService) pendingSQL() string {
 	attempt := s.jsonText("p.payload", "attempt")
 	return `p.task_type='wiki:ingest' AND p.scope='knowledge_base' AND p.op='ingest'
-		AND p.tenant_id=k.tenant_id AND p.scope_id=k.knowledge_base_id AND p.dedup_key=k.id
+		AND p.scope_id=k.knowledge_base_id AND p.dedup_key=k.id
 		AND ` + s.jsonText("p.payload", "knowledge_id") + `=k.id
 		AND ` + s.jsonText("p.payload", "op") + `='ingest'
 		AND (COALESCE(CAST(` + attempt + ` AS TEXT),'0') IN ('0',CAST(` + documentAttemptSQL + ` AS TEXT)))`
 }
 
 func documentFailureSQL() string {
-	return `d.tenant_id=k.tenant_id AND
+	return `
 		((d.scope='knowledge_base' AND d.scope_id=k.knowledge_base_id AND d.related_id=k.id)
 		OR (d.scope='knowledge' AND d.scope_id=k.id))`
 }
@@ -162,9 +166,8 @@ func (s *DocumentProgressService) query(ctx context.Context, f DocumentProgressF
 	failed := `EXISTS(SELECT 1 FROM knowledge_processing_spans s WHERE ` + wikiSpan + ` AND s.status='failed') OR
 		EXISTS(SELECT 1 FROM task_dead_letters d WHERE ` + s.currentWikiFailureSQL() + `)`
 	q := s.db.WithContext(ctx).Table("knowledges k").
-		Joins("JOIN knowledge_bases kb ON kb.id=k.knowledge_base_id AND kb.tenant_id=k.tenant_id").
-		Joins("JOIN tenants t ON t.id=k.tenant_id").
-		Where("k.deleted_at IS NULL AND kb.deleted_at IS NULL AND t.deleted_at IS NULL").
+		Joins("JOIN knowledge_bases kb ON kb.id=k.knowledge_base_id").
+		Where("k.deleted_at IS NULL AND kb.deleted_at IS NULL").
 		Where("k.type IN ?", []string{"file", "url", "file_url", "manual", "passage"})
 	if f.KnowledgeBaseID != "" {
 		q = q.Where("kb.id=?", f.KnowledgeBaseID)
@@ -220,14 +223,23 @@ func (s *DocumentProgressService) list(
 	ctx context.Context, f DocumentProgressFilter, id string,
 ) (*DocumentProgressResponse, error) {
 	result := &DocumentProgressResponse{Documents: []DocumentProgress{}, Page: f.Page, PageSize: f.PageSize}
-	q := s.query(ctx, f)
+	view, rebuild, err := (access.PermissionStore{DB: s.db}).DocumentTaskScope(ctx, f.KnowledgeBaseID)
+	if err != nil {
+		return nil, err
+	}
+	result.CanView = len(view) > 0
+	result.CanStart = s.task != nil && len(rebuild) > 0
+	if len(view) == 0 {
+		return result, nil
+	}
+	q := s.query(ctx, f).Where("k.knowledge_base_id IN ?", view)
 	if id != "" {
 		q = q.Where("k.id=?", id)
 	}
 	if err := q.Count(&result.Total).Error; err != nil {
 		return nil, err
 	}
-	selectSQL := `k.id,k.tenant_id,k.knowledge_base_id,kb.name AS knowledge_base_name,
+	selectSQL := `k.id,k.knowledge_base_id,kb.name AS knowledge_base_name,
 		COALESCE(NULLIF(k.title,''),k.file_name) AS title,k.parse_status,k.updated_at,
  ` + documentAttemptSQL + ` AS attempt,
 		(SELECT COUNT(*) FROM task_dead_letters d WHERE ` + documentFailureSQL() + `) AS failure_count`
@@ -347,7 +359,7 @@ func (s *DocumentProgressService) list(
 		if row.Claimed > 0 {
 			d.WikiStatus = "processing"
 		}
-		d.CanStart = s.task != nil && row.Claimed == 0 &&
+		d.CanStart = s.task != nil && slices.Contains(rebuild, d.KnowledgeBaseID) && row.Claimed == 0 &&
 			(d.ParseStatus == types.ParseStatusCompleted || d.ParseStatus == types.ParseStatusFinalizing)
 	}
 	return result, nil

@@ -58,25 +58,15 @@ type KnowledgeService interface {
 		payload *types.ManualKnowledgePayload,
 		channel string,
 	) (*types.Knowledge, error)
-	// GetKnowledgeByID retrieves knowledge by ID (uses tenant from context).
 	GetKnowledgeByID(ctx context.Context, id string) (*types.Knowledge, error)
-	// GetKnowledgeByIDOnly retrieves knowledge by ID without tenant filter (for permission resolution).
 	GetKnowledgeByIDOnly(ctx context.Context, id string) (*types.Knowledge, error)
-	// GetOwningKBCreatorID resolves a knowledge ID to the CreatorID of its
-	// owning KnowledgeBase, scoped to the caller's tenant. Used by the
-	// per-KB ownership lookups in handler/rbac_lookups.go (PR 5, #1303) so
-	// chunk and knowledge sub-resource routes can inherit the same
-	// "creator-of-the-KB OR Admin+" gate that KB-level routes already use.
-	// Returns the underlying repository sentinel errors unchanged so
-	// callers can map them to middleware.ErrResourceNotFound.
 	GetOwningKBCreatorID(ctx context.Context, knowledgeID string) (string, error)
 	// GetKnowledgeBatch retrieves a batch of knowledge by IDs.
-	GetKnowledgeBatch(ctx context.Context, tenantID uint64, ids []string) ([]*types.Knowledge, error)
-	// GetKnowledgeBatchWithSharedAccess retrieves knowledge by IDs including items from shared KBs the user has access to.
-	GetKnowledgeBatchWithSharedAccess(ctx context.Context, tenantID uint64, ids []string) ([]*types.Knowledge, error)
+	GetKnowledgeBatch(ctx context.Context, ids []string) ([]*types.Knowledge, error)
+	GetAuthorizedKnowledgeBatch(ctx context.Context, ids []string) ([]*types.Knowledge, error)
 	// ListKnowledgeIDsByTagIDs returns document knowledge IDs carrying any of
 	// the specified KB-local tags.
-	ListKnowledgeIDsByTagIDs(ctx context.Context, tenantID uint64, kbID string, tagIDs []string) ([]string, error)
+	ListKnowledgeIDsByTagIDs(ctx context.Context, kbID string, tagIDs []string) ([]string, error)
 	// ListKnowledgeByKnowledgeBaseID lists all knowledge under a knowledge base.
 	ListKnowledgeByKnowledgeBaseID(ctx context.Context, kbID string) ([]*types.Knowledge, error)
 	// ListPagedKnowledgeByKnowledgeBaseID lists all knowledge under a knowledge base
@@ -240,10 +230,7 @@ type KnowledgeService interface {
 	GetFAQImportProgress(ctx context.Context, taskID string) (*types.FAQImportProgress, error)
 	// UpdateLastFAQImportResultDisplayStatus updates the display status of FAQ import result
 	UpdateLastFAQImportResultDisplayStatus(ctx context.Context, kbID string, displayStatus string) error
-	// SearchKnowledge searches knowledge items by keyword across the tenant.
-	// fileTypes: optional list of file extensions to filter by (e.g., ["csv", "xlsx"])
 	SearchKnowledge(ctx context.Context, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error)
-	// SearchKnowledgeForScopes searches knowledge within the given (tenant_id, kb_id) scopes (e.g. for shared agent context).
 	SearchKnowledgeForScopes(ctx context.Context, scopes []types.KnowledgeSearchScope, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error)
 }
 
@@ -255,16 +242,15 @@ type KnowledgeRepository interface {
 	ReplaceKnowledge(ctx context.Context, before, after *types.Knowledge, tagIDs []string) error
 
 	CreateKnowledge(ctx context.Context, knowledge *types.Knowledge) error
-	GetKnowledgeByID(ctx context.Context, tenantID uint64, id string) (*types.Knowledge, error)
-	// GetKnowledgeByIDOnly returns knowledge by ID without tenant filter (for permission resolution).
+	GetKnowledgeByID(ctx context.Context, id string) (*types.Knowledge, error)
 	GetKnowledgeByIDOnly(ctx context.Context, id string) (*types.Knowledge, error)
-	ListKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) ([]*types.Knowledge, error)
+	ListKnowledgeByKnowledgeBaseID(ctx context.Context, kbID string) ([]*types.Knowledge, error)
 	// ListPagedKnowledgeByKnowledgeBaseID lists all knowledge in a knowledge base
 	// with pagination. The filter struct controls optional dimensions (tag, keyword,
 	// file type, parse status, source channel, updated time range); pass a zero
 	// struct to disable all filters.
 	ListPagedKnowledgeByKnowledgeBaseID(ctx context.Context,
-		tenantID uint64, kbID string, page *types.Pagination, filter types.KnowledgeListFilter,
+		kbID string, page *types.Pagination, filter types.KnowledgeListFilter,
 	) ([]*types.Knowledge, int64, error)
 	UpdateKnowledge(ctx context.Context, knowledge *types.Knowledge) error
 	// UpdateKnowledgeForTransfer conditionally persists a transfer checkpoint
@@ -273,13 +259,11 @@ type KnowledgeRepository interface {
 
 	// UpdateKnowledgeBatch updates knowledge items in batch
 	UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error
-	DeleteKnowledge(ctx context.Context, tenantID uint64, id string) error
-	DeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error
+	DeleteKnowledge(ctx context.Context, id string) error
+	DeleteKnowledgeList(ctx context.Context, ids []string) error
 	// DeleteKnowledgeListWithStorageAccounting 将整库清理的知识删除与用量扣减一并提交，重复执行不重复扣减。
-	DeleteKnowledgeListWithStorageAccounting(ctx context.Context, tenantID uint64, kbID string, ids []string) error
-	GetKnowledgeBatch(ctx context.Context, tenantID uint64, ids []string) ([]*types.Knowledge, error)
-	// GetKnowledgeBatchByIDOnly returns knowledge by IDs without tenant filter
-	// (for shared-KB resolution; callers check permissions on every row).
+	DeleteKnowledgeListWithStorageAccounting(ctx context.Context, kbID string, ids []string) error
+	GetKnowledgeBatch(ctx context.Context, ids []string) ([]*types.Knowledge, error)
 	GetKnowledgeBatchByIDOnly(ctx context.Context, ids []string) ([]*types.Knowledge, error)
 	// CheckKnowledgeExists checks if knowledge already exists.
 	// For file types, check by fileHash or (fileName+fileSize).
@@ -287,7 +271,7 @@ type KnowledgeRepository interface {
 	// Returns whether it exists, the existing knowledge object (if any), and possible error.
 	CheckKnowledgeExists(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID string,
 		params *types.KnowledgeCheckParams,
 	) (bool, *types.Knowledge, error)
@@ -295,13 +279,13 @@ type KnowledgeRepository interface {
 	// stored directly in each folder_path of a knowledge base.
 	ListKnowledgeFolderCounts(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID string,
 	) ([]*types.KnowledgeFolderCount, error)
 	// UpdateKnowledgeFolderPath files the given entries under folderPath.
 	UpdateKnowledgeFolderPath(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID string,
 		ids []string,
 		folderPath string,
@@ -310,7 +294,7 @@ type KnowledgeRepository interface {
 	// descendants. Renaming onto an existing path merges the folders.
 	RenameKnowledgeFolderPath(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID string,
 		from string,
 		to string,
@@ -318,7 +302,7 @@ type KnowledgeRepository interface {
 	// AminusB returns the IDs of knowledge in A that have no counterpart in B,
 	// comparing file_hash as a multiset (so duplicate-count differences and
 	// NULL/empty hashes are handled correctly, letting a clone converge).
-	AminusB(ctx context.Context, Atenant uint64, A string, Btenant uint64, B string) ([]string, error)
+	AminusB(ctx context.Context, A string, B string) ([]string, error)
 	UpdateKnowledgeColumn(ctx context.Context, id string, column string, value interface{}) error
 	// UpdateKnowledgeColumns updates multiple columns of a knowledge row in a single
 	// statement so callers that flip several related fields (e.g. parse_status +
@@ -328,7 +312,7 @@ type KnowledgeRepository interface {
 	// only when it is still in the transient deleting state.
 	UpdateActiveDeletingKnowledgeColumns(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID, id string,
 		values map[string]interface{},
 	) (bool, error)
@@ -348,44 +332,39 @@ type KnowledgeRepository interface {
 	// document that has no enrichment tasks, without overriding cancel/delete.
 	CompleteProcessingWithoutSubtasks(ctx context.Context, id string) (bool, error)
 	// CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base.
-	CountKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) (int64, error)
+	CountKnowledgeByKnowledgeBaseID(ctx context.Context, kbID string) (int64, error)
 	// CountAllKnowledgeByKnowledgeBaseID includes entries still marked deleting.
 	// Use for cleanup/model-change gates, not document-list display counts.
-	CountAllKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) (int64, error)
+	CountAllKnowledgeByKnowledgeBaseID(ctx context.Context, kbID string) (int64, error)
 	// CountKnowledgeByStatus counts the number of knowledge items with the specified parse status.
-	CountKnowledgeByStatus(ctx context.Context, tenantID uint64, kbID string, parseStatuses []string) (int64, error)
-	// SearchKnowledge searches knowledge items by keyword across the tenant.
-	// fileTypes: optional list of file extensions to filter by (e.g., ["csv", "xlsx"])
-	SearchKnowledge(ctx context.Context, tenantID uint64, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, error)
+	CountKnowledgeByStatus(ctx context.Context, kbID string, parseStatuses []string) (int64, error)
+	SearchKnowledge(ctx context.Context, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, error)
 
 	// FindByMetadataKey finds a knowledge item by a key-value pair in the metadata JSON column.
 	// Used by data source sync to locate existing items by external_id.
-	FindByMetadataKey(ctx context.Context, tenantID uint64, kbID string, key string, value string) (*types.Knowledge, error)
+	FindByMetadataKey(ctx context.Context, kbID string, key string, value string) (*types.Knowledge, error)
 	// FindByMetadataKeyPrefix finds knowledge items whose metadata[key] starts
 	// with the given prefix. Used to sweep an external node's attachment sub-items.
-	FindByMetadataKeyPrefix(ctx context.Context, tenantID uint64, kbID string, key string, prefix string) ([]*types.Knowledge, error)
+	FindByMetadataKeyPrefix(ctx context.Context, kbID string, key string, prefix string) ([]*types.Knowledge, error)
 	// FindByDataSourceExternalID finds a knowledge item owned by one data source
 	// and identified by the source's external item ID.
 	FindByDataSourceExternalID(
-		ctx context.Context, tenantID uint64, kbID, dataSourceID, externalID string,
+		ctx context.Context, kbID, dataSourceID, externalID string,
 	) (*types.Knowledge, error)
 	// HardDeleteKnowledge physically removes a row after DeleteKnowledge's soft-delete
 	// cascade. Sync-internal deletions use this so rows never become tombstones.
-	HardDeleteKnowledge(ctx context.Context, tenantID uint64, id string) error
+	HardDeleteKnowledge(ctx context.Context, id string) error
 	// HardDeleteKnowledgeList is the batch counterpart of HardDeleteKnowledge.
-	HardDeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error
-	// SearchKnowledgeInScopes searches knowledge items by keyword within the given (tenant_id, kb_id) scopes (own + shared).
+	HardDeleteKnowledgeList(ctx context.Context, ids []string) error
+	// SearchKnowledgeInScopes searches knowledge items by keyword within the given (kb_id) scopes (own + shared).
 	SearchKnowledgeInScopes(ctx context.Context, scopes []types.KnowledgeSearchScope, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error)
 	// ListIDsByTagIDs returns all knowledge IDs that have any of the specified tag IDs (OR semantics).
-	ListIDsByTagIDs(ctx context.Context, tenantID uint64, kbID string, tagIDs []string) ([]string, error)
+	ListIDsByTagIDs(ctx context.Context, kbID string, tagIDs []string) ([]string, error)
 	// SetKnowledgeTags replaces all tags for a single knowledge entry (deletes old, inserts new).
 	SetKnowledgeTags(ctx context.Context, knowledgeID string, tagIDs []string) error
-	// AddKnowledgeTagRelations attaches tags without removing existing ones,
-	// after validating that the knowledge and every tag belong to the given
-	// tenant and knowledge base. Duplicate deliveries are idempotent.
 	AddKnowledgeTagRelations(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID, knowledgeID string,
 		tagIDs []string,
 	) error
@@ -396,5 +375,5 @@ type KnowledgeRepository interface {
 	// ListKnowledgeProfileRows returns the lightweight projection used to
 	// aggregate a knowledge-base description: every enabled document that has
 	// finished parsing (completed or finalizing), without content columns.
-	ListKnowledgeProfileRows(ctx context.Context, tenantID uint64, kbID string) ([]*types.KnowledgeProfileRow, error)
+	ListKnowledgeProfileRows(ctx context.Context, kbID string) ([]*types.KnowledgeProfileRow, error)
 }

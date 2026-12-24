@@ -55,13 +55,14 @@ var (
 // knowledgeService implements the knowledge service interface
 // service 实现知识服务接口
 type knowledgeService struct {
-	config          *config.Config
-	retrieveEngine  interfaces.RetrieveEngineRegistry
-	ownership       retriever.TenantStoreOwnership
-	repo            interfaces.KnowledgeRepository
-	kbService       interfaces.KnowledgeBaseService
-	tenantRepo      interfaces.TenantRepository
-	tenantService   interfaces.TenantService
+	db             *gorm.DB
+	settings       interfaces.SystemSettingRepository
+	config         *config.Config
+	retrieveEngine interfaces.RetrieveEngineRegistry
+	ownership      retriever.StoreAvailability
+	repo           interfaces.KnowledgeRepository
+	kbService      interfaces.KnowledgeBaseService
+
 	documentReader  interfaces.DocumentReader
 	chunkService    interfaces.ChunkService
 	chunkRepo       interfaces.ChunkRepository
@@ -75,7 +76,7 @@ type knowledgeService struct {
 	taskInspector   interfaces.TaskInspector
 	graphEngine     interfaces.RetrieveGraphRepository
 	redisClient     *redis.Client
-	kbShareService  interfaces.KBShareService
+
 	imageResolver   *docparser.ImageResolver
 	taskPendingRepo interfaces.TaskPendingOpsRepository
 
@@ -104,13 +105,13 @@ const (
 )
 
 // NewKnowledgeService creates a new knowledge service instance
-func NewKnowledgeService(
+func NewKnowledgeService(db *gorm.DB, settings interfaces.SystemSettingRepository,
+
 	config *config.Config,
 	repo interfaces.KnowledgeRepository,
 	documentReader interfaces.DocumentReader,
 	kbService interfaces.KnowledgeBaseService,
-	tenantRepo interfaces.TenantRepository,
-	tenantService interfaces.TenantService,
+
 	chunkService interfaces.ChunkService,
 	chunkRepo interfaces.ChunkRepository,
 	tagRepo interfaces.KnowledgeTagRepository,
@@ -123,9 +124,9 @@ func NewKnowledgeService(
 	taskInspector interfaces.TaskInspector,
 	graphEngine interfaces.RetrieveGraphRepository,
 	retrieveEngine interfaces.RetrieveEngineRegistry,
-	ownership retriever.TenantStoreOwnership,
+	ownership retriever.StoreAvailability,
 	redisClient *redis.Client,
-	kbShareService interfaces.KBShareService,
+
 	imageResolver *docparser.ImageResolver,
 	wikiRepo interfaces.WikiPageRepository,
 	wikiService interfaces.WikiPageService,
@@ -133,12 +134,12 @@ func NewKnowledgeService(
 	spanTracker SpanTracker,
 	audit interfaces.AuditLogService,
 ) (interfaces.KnowledgeService, error) {
-	return &knowledgeService{
-		config:          config,
-		repo:            repo,
-		kbService:       kbService,
-		tenantRepo:      tenantRepo,
-		tenantService:   tenantService,
+	return &knowledgeService{db: db,
+		settings:  settings,
+		config:    config,
+		repo:      repo,
+		kbService: kbService,
+
 		documentReader:  documentReader,
 		chunkService:    chunkService,
 		chunkRepo:       chunkRepo,
@@ -154,7 +155,7 @@ func NewKnowledgeService(
 		retrieveEngine:  retrieveEngine,
 		ownership:       ownership,
 		redisClient:     redisClient,
-		kbShareService:  kbShareService,
+
 		imageResolver:   imageResolver,
 		wikiRepo:        wikiRepo,
 		wikiService:     wikiService,
@@ -450,15 +451,8 @@ func (s *knowledgeService) failPostprocessSubspan(
 	s.tracker().FailSpan(ctx, span, code, msg, err)
 }
 
-// getParserEngineOverridesFromContext returns parser engine overrides from tenant in context (e.g. MinerU endpoint, API key).
-// Used when building document ReadRequest so UI-configured values take precedence over env.
 func (s *knowledgeService) getParserEngineOverridesFromContext(ctx context.Context) map[string]string {
-	if v := ctx.Value(types.TenantInfoContextKey); v != nil {
-		if tenant, ok := v.(*types.Tenant); ok && tenant != nil {
-			return tenant.ParserEngineConfig.ToOverridesMap()
-		}
-	}
-	return nil
+	return readSetting[types.ParserEngineConfig](ctx, s.settings, ParserConfigKey).ToOverridesMap()
 }
 
 // GetRepository gets the knowledge repository
@@ -473,8 +467,8 @@ func (s *knowledgeService) GetRepository() interfaces.KnowledgeRepository {
 
 // isKnowledgeDeleting checks if a knowledge entry is being deleted.
 // This is used to prevent async tasks from conflicting with deletion operations.
-func (s *knowledgeService) isKnowledgeDeleting(ctx context.Context, tenantID uint64, knowledgeID string) bool {
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+func (s *knowledgeService) isKnowledgeDeleting(ctx context.Context, knowledgeID string) bool {
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
 	if err != nil {
 		// If we can't find the knowledge, assume it's deleted
 		logger.Warnf(ctx, "Failed to check knowledge deletion status (assuming deleted): %v", err)
@@ -519,9 +513,9 @@ func abortRetryErr(ctx context.Context, knowledgeID, status string) error {
 // it read as "not aborted", or the caller's later full-row Save could
 // overwrite a cancel it failed to see. It reports abortStatusUnreadable.
 func (s *knowledgeService) isKnowledgeAborted(
-	ctx context.Context, tenantID uint64, knowledgeID string,
+	ctx context.Context, knowledgeID string,
 ) (bool, string) {
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
 	switch {
 	case err == nil && knowledge == nil, errors.Is(err, repository.ErrKnowledgeNotFound):
 		return true, types.ParseStatusDeleting
@@ -546,7 +540,7 @@ func (s *knowledgeService) isKnowledgeSourceReplaced(ctx context.Context, knowle
 	if knowledge == nil || knowledge.ID == "" || knowledge.FilePath == "" {
 		return false
 	}
-	current, err := s.repo.GetKnowledgeByID(ctx, knowledge.TenantID, knowledge.ID)
+	current, err := s.repo.GetKnowledgeByID(ctx, knowledge.ID)
 	if err != nil || current == nil {
 		return false
 	}
@@ -579,13 +573,11 @@ func defaultChannel(ch string) string {
 
 // GetKnowledgeByID retrieves a knowledge entry by its ID
 func (s *knowledgeService) GetKnowledgeByID(ctx context.Context, id string) (*types.Knowledge, error) {
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, id)
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": id,
-			"tenant_id":    tenantID,
 		})
 		return nil, err
 	}
@@ -602,29 +594,12 @@ func (s *knowledgeService) GetKnowledgeByID(ctx context.Context, id string) (*ty
 	return knowledge, nil
 }
 
-// GetKnowledgeByIDOnly retrieves knowledge by ID without tenant filter (for permission resolution).
 func (s *knowledgeService) GetKnowledgeByIDOnly(ctx context.Context, id string) (*types.Knowledge, error) {
 	return s.repo.GetKnowledgeByIDOnly(ctx, id)
 }
 
-// GetOwningKBCreatorID walks knowledge_id -> kb_id -> KB.CreatorID for
-// the per-KB ownership lookups in handler/rbac_lookups.go (PR 5, #1303).
-// Both fetches are tenant-scoped (GetKnowledgeByID reads tenant from
-// ctx; GetKnowledgeBaseByID is then constrained to the same tenant by
-// the KB service), so a cross-tenant id surfaces as the underlying
-// "not found" error and the caller maps it to ErrResourceNotFound. The
-// KB row itself is not returned so callers can't accidentally widen
-// their scope past "needed the creator id".
 func (s *knowledgeService) GetOwningKBCreatorID(ctx context.Context, knowledgeID string) (string, error) {
-	// Resolve via the repository directly: ownership only needs the
-	// knowledge -> kb_id link, so we deliberately skip the service-level
-	// GetKnowledgeByID (which also eagerly loads tags) to keep this lookup
-	// minimal and tenant-scoped.
-	tenantID, ok := ctx.Value(types.TenantIDContextKey).(uint64)
-	if !ok {
-		return "", werrors.NewUnauthorizedError("Workspace ID not found in context")
-	}
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
 	if err != nil {
 		return "", err
 	}
@@ -642,7 +617,7 @@ func (s *knowledgeService) GetOwningKBCreatorID(ctx context.Context, knowledgeID
 func (s *knowledgeService) ListKnowledgeByKnowledgeBaseID(ctx context.Context,
 	kbID string,
 ) ([]*types.Knowledge, error) {
-	return s.repo.ListKnowledgeByKnowledgeBaseID(ctx, ctx.Value(types.TenantIDContextKey).(uint64), kbID)
+	return s.repo.ListKnowledgeByKnowledgeBaseID(ctx, kbID)
 }
 
 // ListPagedKnowledgeByKnowledgeBaseID returns paginated knowledge entries in a knowledge base
@@ -650,7 +625,7 @@ func (s *knowledgeService) ListPagedKnowledgeByKnowledgeBaseID(ctx context.Conte
 	kbID string, page *types.Pagination, filter types.KnowledgeListFilter,
 ) (*types.PageResult, error) {
 	knowledges, total, err := s.repo.ListPagedKnowledgeByKnowledgeBaseID(ctx,
-		ctx.Value(types.TenantIDContextKey).(uint64), kbID, page, filter)
+		kbID, page, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -684,7 +659,7 @@ func (s *knowledgeService) ListKnowledgeFolderTree(ctx context.Context,
 	kbID string,
 ) (*types.KnowledgeFolderTree, error) {
 	counts, err := s.repo.ListKnowledgeFolderCounts(ctx,
-		ctx.Value(types.TenantIDContextKey).(uint64), kbID)
+		kbID)
 	if err != nil {
 		return nil, err
 	}
@@ -715,8 +690,8 @@ func (s *knowledgeService) MoveKnowledgeToFolder(ctx context.Context,
 		}
 		ids = append(ids, row.ID)
 	}
-	tenantID := rows[0].TenantID
-	affected, err := s.repo.UpdateKnowledgeFolderPath(ctx, tenantID, kbID, ids, normalized)
+
+	affected, err := s.repo.UpdateKnowledgeFolderPath(ctx, kbID, ids, normalized)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to move knowledge to folder %q: %v", normalized, err)
 		return 0, err
@@ -761,8 +736,8 @@ func (s *knowledgeService) RenameKnowledgeFolder(ctx context.Context,
 	if err != nil {
 		return 0, err
 	}
-	tenantID := kb.TenantID
-	affected, err := s.repo.RenameKnowledgeFolderPath(ctx, tenantID, kbID, source, target)
+
+	affected, err := s.repo.RenameKnowledgeFolderPath(ctx, kbID, source, target)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to rename folder %q to %q: %v", source, target, err)
 		return 0, err
@@ -791,8 +766,8 @@ func normalizeTargetFolderPath(ctx context.Context, folderPath string) (string, 
 // GetKnowledgeFile retrieves the physical file associated with a knowledge entry
 func (s *knowledgeService) GetKnowledgeFile(ctx context.Context, id string) (io.ReadCloser, string, error) {
 	// Get knowledge record
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, id)
+
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, id)
 	if err != nil {
 		return nil, "", err
 	}
@@ -897,24 +872,22 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 
 // GetKnowledgeBatch retrieves multiple knowledge entries by their IDs
 func (s *knowledgeService) GetKnowledgeBatch(ctx context.Context,
-	tenantID uint64, ids []string,
+	ids []string,
 ) ([]*types.Knowledge, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	return s.repo.GetKnowledgeBatch(ctx, tenantID, ids)
+	return s.repo.GetKnowledgeBatch(ctx, ids)
 }
 
-// GetKnowledgeBatchWithSharedAccess retrieves knowledge by IDs, including items from shared KBs the user has access to.
-// Used when building search targets so that @mentioned files from shared KBs are included.
-func (s *knowledgeService) GetKnowledgeBatchWithSharedAccess(ctx context.Context,
-	tenantID uint64, ids []string,
+func (s *knowledgeService) GetAuthorizedKnowledgeBatch(ctx context.Context,
+	ids []string,
 ) ([]*types.Knowledge, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	permissions := kbReadPermissions(ctx, s.kbShareService)
-	rows, err := s.repo.GetKnowledgeBatch(ctx, tenantID, ids)
+	permissions := kbReadPermissions(ctx)
+	rows, err := s.repo.GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -924,7 +897,7 @@ func (s *knowledgeService) GetKnowledgeBatchWithSharedAccess(ctx context.Context
 		if k == nil || foundSet[k.ID] {
 			return
 		}
-		allowed, err := permissions.Check(k.KnowledgeBaseID, k.TenantID, types.OrgRoleViewer)
+		allowed, err := permissions.Check(k.KnowledgeBaseID, types.KBRead)
 		if err == nil && allowed {
 			ownList = append(ownList, k)
 			foundSet[k.ID] = true
@@ -961,17 +934,17 @@ func (s *knowledgeService) SetKnowledgeTags(ctx context.Context, knowledgeID str
 // specified KB-local tags.
 func (s *knowledgeService) ListKnowledgeIDsByTagIDs(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	tagIDs []string,
 ) ([]string, error) {
-	return s.repo.ListIDsByTagIDs(ctx, tenantID, kbID, tagIDs)
+	return s.repo.ListIDsByTagIDs(ctx, kbID, tagIDs)
 }
 
 // validateKnowledgeTagIDs ensures every tag exists and belongs to the given knowledge base.
 func (s *knowledgeService) validateKnowledgeTagIDs(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	tagIDs []string,
 ) error {
@@ -991,7 +964,7 @@ func (s *knowledgeService) validateKnowledgeTagIDs(
 		return nil
 	}
 
-	tags, err := s.tagRepo.GetByIDs(ctx, tenantID, unique)
+	tags, err := s.tagRepo.GetByIDs(ctx, unique)
 	if err != nil {
 		return err
 	}
@@ -1029,12 +1002,12 @@ func (s *knowledgeService) attachTagsToKnowledge(ctx context.Context, knowledge 
 // setAndAttachKnowledgeTags validates, persists, and populates tags on a knowledge entry.
 func (s *knowledgeService) setAndAttachKnowledgeTags(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	knowledge *types.Knowledge,
 	tagIDs []string,
 ) error {
-	if err := s.validateKnowledgeTagIDs(ctx, tenantID, kbID, tagIDs); err != nil {
+	if err := s.validateKnowledgeTagIDs(ctx, kbID, tagIDs); err != nil {
 		return err
 	}
 	if len(tagIDs) > 0 {
@@ -1057,10 +1030,9 @@ func (s *knowledgeService) UpdateKnowledgeTag(ctx context.Context, knowledgeID s
 	if err != nil {
 		return err
 	}
-	tenantID := knowledge.TenantID
 
 	// Validate all tag IDs
-	if err := s.validateKnowledgeTagIDs(ctx, tenantID, knowledge.KnowledgeBaseID, tagIDs); err != nil {
+	if err := s.validateKnowledgeTagIDs(ctx, knowledge.KnowledgeBaseID, tagIDs); err != nil {
 		return err
 	}
 
@@ -1087,7 +1059,6 @@ func (s *knowledgeService) UpdateKnowledgeTagBatch(
 	if err != nil {
 		return err
 	}
-	tenantID := knowledgeList[0].TenantID
 
 	// Validate all requested IDs were found and belong to the authorized KB
 	if authorizedKBID != "" {
@@ -1119,7 +1090,7 @@ func (s *knowledgeService) UpdateKnowledgeTagBatch(
 		for tagID := range tagIDSet {
 			tagIDList = append(tagIDList, tagID)
 		}
-		tags, err := s.tagRepo.GetByIDs(ctx, tenantID, tagIDList)
+		tags, err := s.tagRepo.GetByIDs(ctx, tagIDList)
 		if err != nil {
 			return err
 		}
@@ -1142,7 +1113,7 @@ func (s *knowledgeService) UpdateKnowledgeTagBatch(
 			if !ok {
 				return werrors.NewBadRequestError(fmt.Sprintf("标签 %s 不存在", tagID))
 			}
-			if tag.TenantID != tenantID || tag.KnowledgeBaseID != knowledge.KnowledgeBaseID {
+			if tag.KnowledgeBaseID != knowledge.KnowledgeBaseID {
 				return werrors.NewBadRequestError(fmt.Sprintf("标签 %s 不属于知识库 %s", tagID, knowledge.KnowledgeBaseID))
 			}
 		}
@@ -1158,59 +1129,29 @@ func (s *knowledgeService) UpdateKnowledgeTagBatch(
 	return nil
 }
 
-// SearchKnowledge searches knowledge items by keyword across the tenant and shared knowledge bases.
-// fileTypes: optional list of file extensions to filter by (e.g., ["csv", "xlsx"])
 func (s *knowledgeService) SearchKnowledge(ctx context.Context, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error) {
-	caller := types.CallerFromContext(ctx)
-	tenantID := caller.TenantID
-	if tenantID == 0 {
-		return nil, false, 0, werrors.NewUnauthorizedError("Workspace ID not found in context")
-	}
-	ctx = types.WithExecutionTenant(ctx, tenantID)
-
 	scopes := make([]types.KnowledgeSearchScope, 0)
-
-	// Own tenant: document-type knowledge bases
-	ownKBs, err := s.kbService.ListKnowledgeBases(ctx)
+	visibleKBs, err := s.kbService.ListKnowledgeBases(ctx)
+	if err != nil {
+		return nil, false, 0, err
+	}
 	if err == nil {
-		for _, kb := range ownKBs {
+		for _, kb := range visibleKBs {
 			if kb != nil && kb.Type == types.KnowledgeBaseTypeDocument {
-				scopes = append(scopes, types.KnowledgeSearchScope{TenantID: tenantID, KBID: kb.ID})
+				scopes = append(scopes, types.KnowledgeSearchScope{KBID: kb.ID})
 			}
 		}
 	}
-
-	// Shared knowledge bases (document type only). Plan 3 of #1303 keys
-	// the share lookup on (tenantID, callerTenantRole); userID is no
-	// longer load-bearing for org-share access.
-	if s.kbShareService != nil {
-		if caller.UserID != "" {
-			callerTenantRole := caller.Role
-			sharedList, err := s.kbShareService.ListSharedKnowledgeBases(ctx, tenantID, callerTenantRole)
-			if err == nil {
-				for _, info := range sharedList {
-					if info != nil && info.KnowledgeBase != nil && info.KnowledgeBase.Type == types.KnowledgeBaseTypeDocument {
-						scopes = append(scopes, types.KnowledgeSearchScope{
-							TenantID: info.SourceTenantID,
-							KBID:     info.KnowledgeBase.ID,
-						})
-					}
-				}
-			}
-		}
-	}
-
 	if len(scopes) == 0 {
 		return nil, false, 0, nil
 	}
 	return s.repo.SearchKnowledgeInScopes(ctx, scopes, keyword, offset, limit, fileTypes)
 }
 
-// SearchKnowledgeForScopes searches knowledge within the given scopes (e.g. for shared agent context).
 func (s *knowledgeService) SearchKnowledgeForScopes(ctx context.Context, scopes []types.KnowledgeSearchScope, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error) {
 	filtered := make([]types.KnowledgeSearchScope, 0, len(scopes))
 	for _, scope := range scopes {
-		ok, err := access.CheckPolicy(ctx, scope.KBID, scope.TenantID, "", types.OrgRoleViewer)
+		ok, err := access.CheckPolicy(ctx, scope.KBID, "")
 		if err != nil {
 			return nil, false, 0, err
 		}

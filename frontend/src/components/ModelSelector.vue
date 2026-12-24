@@ -21,6 +21,12 @@
           >{{ formatContextWindow(selectedModel.parameters?.context_window) }}</span>
         </span>
       </template>
+      <t-option
+        v-if="selectedModelId && !selectedModel && !loading"
+        :value="selectedModelId"
+        :label="t('knowledgeBase.modelUnavailable')"
+        disabled
+      />
       <!-- 已有的模型选项 -->
       <t-option
         v-for="model in models"
@@ -29,7 +35,7 @@
         :label="modelDisplayName(model)"
       >
         <div class="model-option">
-          <t-icon name="check-circle-filled" class="model-icon" />
+          <CircleCheck :size="16" aria-hidden="true" class="model-icon" />
           <span class="model-name">{{ modelDisplayName(model) }}</span>
           <span v-if="model.display_name" class="model-raw-name">{{ model.name }}</span>
           <t-tag v-if="model.is_builtin" size="small" theme="primary">{{ $t('model.builtinTag') }}</t-tag>
@@ -45,12 +51,12 @@
       
       <!-- 添加模型选项（在底部） -->
       <t-option
-        v-if="!disabled"
+        v-if="canAdd"
         value="__add_model__"
         class="add-model-option"
       >
         <div class="model-option add">
-          <t-icon name="add" class="add-icon" />
+          <Plus :size="16" aria-hidden="true" class="add-icon" />
           <span class="model-name">{{ $t('model.addModelInSettings') }}</span>
         </div>
       </t-option>
@@ -61,6 +67,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { type ModelConfig } from '@/api/model'
+import { CircleCheck, Plus } from 'lucide-vue-next'
+import { useAuthStore } from '@/stores/auth'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -76,6 +84,7 @@ import {
 interface Props {
   modelType: 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR'
   selectedModelId?: string
+  onAddModel?: () => void
   disabled?: boolean
   placeholder?: string
   status?: 'default' | 'success' | 'warning' | 'error'
@@ -93,15 +102,17 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'update:selectedModelId': [value: string]
-  'add-model': []
 }>()
 
+const auth = useAuthStore()
+const canAdd = computed(() => auth.isSystemAdmin && !props.disabled && !!props.onAddModel)
 const models = ref<ModelConfig[]>([])
 const loading = ref(false)
 const { t } = useI18n()
 const chatResources = useChatResourcesStore()
 
 const placeholderText = computed(() => {
+  if (!auth.isSystemAdmin && !loading.value && !models.value.length) return t('knowledgeBase.contactAdmin')
   return props.placeholder || t('model.selectModelPlaceholder')
 })
 
@@ -119,7 +130,6 @@ const contextWindowTitle = (tokens?: number) => {
   return t('model.editor.contextWindowTokens', { count: effectiveContextWindow(tokens) })
 }
 
-// 外部传入 allModels 时跟着 prop 走；否则用空间级缓存，设置页改完窗口立刻能看见。
 watch(
   () => [props.allModels, props.modelType, chatResources.allModels] as const,
   ([newModels]) => {
@@ -155,11 +165,13 @@ const loadModels = async () => {
 
 // 处理模型选择变化
 const handleModelChange = (value?: string) => {
+  if (props.disabled) return
   // 如果选择的是添加模型选项，触发添加事件而不更新选中值
   if (value === '__add_model__') {
-    emit('add-model')
+    if (canAdd.value) props.onAddModel?.()
     return
   }
+  if (value && !models.value.some(model => model.id === value)) return
   emit('update:selectedModelId', value || '')
 }
 

@@ -27,49 +27,36 @@ async function setup(t: TestContext, options: {
   scoped?: string[]
   enabled?: boolean
   pendingKbs?: boolean
-  pendingAgents?: boolean
 } = {}) {
   const f = fixture(t)
   const scope = vue.ref(options.scoped ?? [])
   const enabled = vue.ref(options.enabled ?? true)
   const kbs = deferred<void>()
-  const agentList = deferred<void>()
   if (!options.pendingKbs) kbs.resolve()
-  if (!options.pendingAgents) agentList.resolve()
   const knowledgeRequests: Request[] = []
-  const messageRequests: Request[] = []
   const errors = t.mock.method(console, 'error', () => {})
   const resources = {
     ensureKnowledgeBases: t.mock.fn(() => kbs.promise),
     rawKnowledgeBases: [{ id: 'kb-a', name: 'Library A' }, { id: 'kb-b', name: 'Library B' }],
-    ensureAgents: t.mock.fn(() => agentList.promise),
-    agents: [{ id: 'agent-a', name: 'Assistant', is_builtin: false }],
   }
   const mod = f.evaluate(source, {
     vue,
     '@/api/knowledge-base': {
+      async listKnowledgeBases() {
+        await resources.ensureKnowledgeBases()
+        return { success: true, data: resources.rawKnowledgeBases }
+      },
       knowledgeSemanticSearch(params: { query: string; knowledge_base_ids: string[] }) {
         const request = { ...deferred<Reply>(), query: params.query, kbIds: params.knowledge_base_ids }
         knowledgeRequests.push(request)
         return request.promise
       },
     },
-    '@/api/chat-history': {
-      searchMessages(params: { query: string }) {
-        const request = { ...deferred<Reply>(), query: params.query }
-        messageRequests.push(request)
-        return request.promise
-      },
-    },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], sharedAgents: [] }) },
-    '@/stores/chatResources': { useChatResourcesStore: () => resources },
-    '@/stores/menu': { useMenuStore: () => ({ menuArr: [] }) },
   })
   const mounted = f.mount({
     setup: () => mod.useCmdkSearch({
       lockedKbIds: () => scope.value,
       enabled: () => enabled.value,
-      agentsEnabled: () => !!options.pendingAgents,
     }),
   })
   await flush()
@@ -83,16 +70,14 @@ async function setup(t: TestContext, options: {
   const titles = () => Array.from(mounted.vm.fileGroups, (group: { title: string }) => group.title)
   const assertCleared = () => {
     assert.deepEqual(titles(), [])
-    assert.equal(mounted.vm.messageGroups.length, 0)
     assert.equal(mounted.vm.totalChunks, 0)
-    assert.equal(mounted.vm.totalMessages, 0)
     assert.deepEqual(Array.from(mounted.vm.searchFailures), [])
     assert.equal(mounted.vm.hasSearched, false)
     assert.equal(mounted.vm.loading, false)
   }
   return {
-    ...mounted, scope, enabled, kbs, agentList, resources, errors,
-    knowledgeRequests, messageRequests, input, advance, start, complete, titles, assertCleared,
+    ...mounted, scope, enabled, kbs, resources, errors,
+    knowledgeRequests, input, advance, start, complete, titles, assertCleared,
   }
 }
 
@@ -120,7 +105,6 @@ test('same-tick scope A to B to A invalidates the first scope request', async t 
   assert.deepEqual(Array.from(f.knowledgeRequests[1].kbIds!), ['kb-a'])
   await f.complete(1, 'new')
   assert.deepEqual(f.titles(), ['new'])
-  assert.equal(f.messageRequests.length, 0)
 })
 
 for (const change of ['query', 'scope'] as const) {
@@ -129,7 +113,6 @@ for (const change of ['query', 'scope'] as const) {
     await f.start()
     await f.complete(0, 'old')
     assert.equal(f.vm.totalChunks, 1)
-    assert.equal(f.vm.totalMessages, 0)
     if (change === 'query') f.vm.query = 'beta'
     else f.scope.value = ['kb-b']
     f.assertCleared()
@@ -142,7 +125,6 @@ test('input changes synchronously clear knowledge search failure feedback', asyn
   f.knowledgeRequests[0].reject(new Error('knowledge unavailable'))
   await flush()
   assert.deepEqual(Array.from(f.vm.searchFailures), ['knowledge'])
-  assert.equal(f.vm.messageGroups.length, 0)
   f.vm.query = 'beta'
   f.assertCleared()
 })
@@ -204,7 +186,6 @@ test('a disabled palette waits until opening before searching its current input'
   const f = await setup(t, { enabled: false })
   await f.start()
   assert.equal(f.knowledgeRequests.length, 0)
-  assert.equal(f.messageRequests.length, 0)
   f.assertCleared()
   f.enabled.value = true
   await flush()
@@ -225,21 +206,19 @@ test('closing cancels an unsent debounce and immediately clears completed result
   f.enabled.value = false
   await f.advance()
   assert.equal(f.knowledgeRequests.length, 1)
-  assert.equal(f.messageRequests.length, 0)
 })
 
 for (const action of ['close', 'unmount'] as const) {
   test(`KB preload completion cannot dispatch after ${action}`, async t => {
     const f = await setup(t, { pendingKbs: true })
     await f.start()
-    assert.equal(f.vm.loading, true)
+    assert.equal(f.vm.scopeLoading, true)
     if (action === 'close') f.enabled.value = false
     else f.close()
     f.assertCleared()
     f.kbs.resolve()
     await flush()
     assert.equal(f.knowledgeRequests.length, 0)
-    assert.equal(f.messageRequests.length, 0)
     f.assertCleared()
   })
 }
@@ -252,39 +231,30 @@ test('unmount cancels a pending debounce and ignores late endpoint rejections', 
   f.knowledgeRequests[0].reject(new Error('late knowledge failure'))
   await f.advance()
   assert.equal(f.knowledgeRequests.length, 1)
-  assert.equal(f.messageRequests.length, 0)
   assert.equal(f.errors.mock.callCount(), 0)
   f.assertCleared()
 })
 
-test('KB and agent preload completions do not write state or reload after unmount', async t => {
-  const f = await setup(t, { pendingKbs: true, pendingAgents: true })
+test('KB preload completions do not write state or reload after unmount', async t => {
+  const f = await setup(t, { pendingKbs: true })
   f.close()
   f.kbs.resolve()
-  f.agentList.resolve()
   await flush()
   assert.equal(f.vm.knowledgeBases.length, 0)
-  assert.equal(f.vm.agents.length, 0)
   const kbCalls = f.resources.ensureKnowledgeBases.mock.callCount()
-  const agentCalls = f.resources.ensureAgents.mock.callCount()
-  await f.vm.ensureKbs()
-  await f.vm.ensureAgents()
+  await f.vm.reloadScope()
   assert.equal(f.resources.ensureKnowledgeBases.mock.callCount(), kbCalls)
-  assert.equal(f.resources.ensureAgents.mock.callCount(), agentCalls)
 })
 
-test('KB and agent preload rejections after unmount do not report obsolete errors', async t => {
-  const f = await setup(t, { pendingKbs: true, pendingAgents: true })
+test('KB preload rejections after unmount do not report obsolete errors', async t => {
+  const f = await setup(t, { pendingKbs: true })
   await f.start()
   f.close()
   f.kbs.reject(new Error('late KB failure'))
-  f.agentList.reject(new Error('late agent failure'))
   await flush()
   assert.equal(f.errors.mock.callCount(), 0)
   assert.equal(f.knowledgeRequests.length, 0)
-  assert.equal(f.messageRequests.length, 0)
   assert.equal(f.vm.knowledgeBases.length, 0)
-  assert.equal(f.vm.agents.length, 0)
   f.assertCleared()
 })
 
@@ -300,7 +270,6 @@ for (const state of ['closed', 'disposed'] as const) {
     f.vm.retrySearch()
     await f.advance()
     assert.equal(f.knowledgeRequests.length, 1)
-    assert.equal(f.messageRequests.length, 0)
     f.assertCleared()
   })
 }

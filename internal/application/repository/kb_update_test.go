@@ -26,12 +26,12 @@ func TestEditorUpdateOnly(t *testing.T) {
 	db, err := gorm.Open(postgres.New(postgres.Config{Conn: conn}), &gorm.Config{})
 	require.NoError(t, err)
 	repo := NewKnowledgeBaseRepository(db)
-	kb := &types.KnowledgeBase{TenantID: 7}
+	kb := &types.KnowledgeBase{}
 	require.ErrorIs(t, repo.UpdateKnowledgeBase(context.Background(), kb), ErrKnowledgeBaseNotFound)
 	kb.ID = "example"
 	for _, rows := range []int64{0, 1} {
 		mock.ExpectBegin()
-		mock.ExpectExec(`UPDATE "knowledge_bases" SET .*"chunking_config"=.* WHERE tenant_id = .* AND .*"id" = `).WillReturnResult(sqlmock.NewResult(0, rows))
+		mock.ExpectExec(`UPDATE "knowledge_bases" SET .*"chunking_config"=.* WHERE .*"id" = `).WillReturnResult(sqlmock.NewResult(0, rows))
 		mock.ExpectCommit()
 		err = repo.UpdateKnowledgeBase(context.Background(), kb)
 		if rows == 0 {
@@ -47,7 +47,7 @@ func TestEditorUpdateOnly(t *testing.T) {
 		for _, column := range []string{"id", "tenant_id", "created_at", "creator_id", "deleted_at", "generated_profile", "vector_store_id"} {
 			require.NotContains(t, setClause, `"`+column+`"=`, column)
 		}
-		require.Contains(t, whereClause, "tenant_id = ")
+		require.NotContains(t, whereClause, "tenant_id")
 		require.Contains(t, whereClause, `"id" = `)
 		require.Contains(t, whereClause, `"knowledge_bases"."deleted_at" IS NULL`)
 	}

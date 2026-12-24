@@ -15,7 +15,7 @@ import (
 // listing therefore reads the page off the listing index and stops; filters
 // narrow the candidates before the probe.
 func (r *chunkRepository) ListImageAssets(
-	ctx context.Context, tenantID uint64, kbID string, q *types.ImageAssetQuery,
+	ctx context.Context, kbID string, q *types.ImageAssetQuery,
 ) ([]types.ImageAssetRow, int64, error) {
 	if q == nil {
 		q = &types.ImageAssetQuery{}
@@ -27,16 +27,16 @@ func (r *chunkRepository) ListImageAssets(
 	offset := max(q.Offset, 0)
 
 	d := imageAssetDialect{postgres: r.db.Name() == "postgres"}
-	where, args, filtered := d.where(tenantID, kbID, q)
+	where, args, filtered := d.where(kbID, q)
 	// Unfiltered, the total is the number of distinct images, which the
 	// copies index answers without probing every row.
 	count, countArgs := "SELECT COUNT(*) FROM chunk_images i WHERE "+where, args
 	if !filtered {
-		countArgs = args[:2]
+		countArgs = args[:1]
 		// DISTINCT in a subquery, not COUNT(DISTINCT): postgres always sorts
 		// for the latter, while the former walks the copies index in order.
 		count = "SELECT COUNT(*) FROM (SELECT DISTINCT i.image_key FROM chunk_images i " +
-			"WHERE i.knowledge_base_id = ? AND i.tenant_id = ?) d"
+			"WHERE i.knowledge_base_id = ?) d"
 	}
 	dir := " ASC"
 	if q.SortDesc {
@@ -75,7 +75,7 @@ func (r *chunkRepository) ListImageAssets(
 // chunk, ties broken by chunk id and then array position. The copies index
 // serves the probe.
 const winnerClause = "NOT EXISTS (SELECT 1 FROM chunk_images o " +
-	"WHERE o.knowledge_base_id = i.knowledge_base_id AND o.tenant_id = i.tenant_id " +
+	"WHERE o.knowledge_base_id = i.knowledge_base_id " +
 	"AND o.image_key = i.image_key AND (o.updated_at > i.updated_at " +
 	"OR (o.updated_at = i.updated_at AND (o.chunk_id < i.chunk_id " +
 	"OR (o.chunk_id = i.chunk_id AND o.image_index < i.image_index)))))"
@@ -84,7 +84,7 @@ const winnerClause = "NOT EXISTS (SELECT 1 FROM chunk_images o " +
 // documents: a copy outside them must not hide the image from a document that
 // carries it too.
 const scopedWinnerClause = "NOT EXISTS (SELECT 1 FROM chunk_images o " +
-	"WHERE o.knowledge_base_id = i.knowledge_base_id AND o.tenant_id = i.tenant_id " +
+	"WHERE o.knowledge_base_id = i.knowledge_base_id " +
 	"AND o.image_key = i.image_key AND o.knowledge_id IN ? AND (o.updated_at > i.updated_at " +
 	"OR (o.updated_at = i.updated_at AND (o.chunk_id < i.chunk_id " +
 	"OR (o.chunk_id = i.chunk_id AND o.image_index < i.image_index)))))"
@@ -102,10 +102,10 @@ type imageAssetDialect struct {
 // image into a hidden one. filtered reports whether anything beyond the
 // knowledge base scope constrains the result.
 func (d imageAssetDialect) where(
-	tenantID uint64, kbID string, q *types.ImageAssetQuery,
+	kbID string, q *types.ImageAssetQuery,
 ) (sql string, args []any, filtered bool) {
-	clauses := []string{"i.knowledge_base_id = ?", "i.tenant_id = ?"}
-	args = []any{kbID, tenantID}
+	clauses := []string{"i.knowledge_base_id = ?"}
+	args = []any{kbID}
 	if q.IsEnabled != nil {
 		clauses = append(clauses, "i.is_enabled = ?")
 		args = append(args, *q.IsEnabled)
@@ -158,7 +158,7 @@ func (d imageAssetDialect) where(
 		clauses = append(clauses, "(("+on+") OR NOT ("+off+"))")
 		args = append(append(args, onArgs...), offArgs...)
 	}
-	filtered = len(clauses) > 2
+	filtered = len(clauses) > 1
 	winner := winnerClause
 	if len(q.KnowledgeIDs) > 0 {
 		winner = scopedWinnerClause

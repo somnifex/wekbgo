@@ -22,7 +22,7 @@ export const useSessionActivityStore = defineStore('sessionActivity', () => {
 
   const storageKey = () => {
     const userId = auth.user?.id
-    return userId ? `${STORAGE_PREFIX}:${userId}:${auth.effectiveTenantId ?? ''}` : ''
+    return userId ? `${STORAGE_PREFIX}:${userId}` : ''
   }
 
   // clear() only resets memory (unmount, account switch); writes happen after
@@ -54,7 +54,7 @@ export const useSessionActivityStore = defineStore('sessionActivity', () => {
     return result
   }
 
-  watch(() => [auth.user?.id, auth.effectiveTenantId], () => {
+  watch(() => [auth.user?.id], () => {
     activity.clear()
     restore()
   }, { flush: 'sync' })

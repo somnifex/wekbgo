@@ -10,7 +10,7 @@
       <div class="mention-search__box" :class="{ 'is-readonly': !searchable }">
         <span class="mention-search__icon">
           <t-loading v-if="loading" size="12px" />
-          <t-icon v-else name="search" />
+          <AppIcon v-else name="search" />
         </span>
         <button
           v-if="currentGroup"
@@ -20,7 +20,7 @@
           @mousedown.prevent
           @click.stop="leaveGroup"
         >
-          <t-icon name="chevron-left" />
+          <AppIcon name="chevron-left" />
           <span>{{ currentGroup.label }}</span>
         </button>
         <input
@@ -45,10 +45,10 @@
     <div v-if="currentGroupType === 'file' && browserKnowledgeBases?.length" class="mention-browse-bar">
       <button type="button" class="mention-row mention-browse-entry" @click="openFileBrowser">
         <span class="mention-row__icon mention-browse-entry__icon">
-          <t-icon name="folder-open" />
+          <AppIcon name="folder-open" />
         </span>
         <span class="mention-row__name">{{ $t('mentionBrowser.browse') }}</span>
-        <t-icon class="mention-row__arrow" name="chevron-right" />
+        <AppIcon class="mention-row__arrow" name="chevron-right" />
       </button>
     </div>
     <div class="mention-list" ref="listRef" @scroll="onScroll">
@@ -64,11 +64,11 @@
           @mouseenter="groupActiveIndex = index"
         >
           <span class="mention-row__icon">
-            <t-icon :name="group.icon" />
+            <AppIcon :name="group.icon" />
           </span>
           <span class="mention-row__name">{{ group.label }}</span>
           <span class="mention-row__meta">{{ formatGroupCount(group) }}</span>
-          <t-icon class="mention-row__arrow" name="chevron-right" />
+          <AppIcon class="mention-row__arrow" name="chevron-right" />
         </button>
         <div v-if="groupRows.length === 0 && !loading" class="empty">
           {{ emptyHint || $t('common.noResult') }}
@@ -89,7 +89,7 @@
               @click.stop="enterGroup(group.type)"
             >
               {{ $t('mentionDetail.viewAll') }}
-              <t-icon name="chevron-right" />
+              <AppIcon name="chevron-right" />
             </button>
           </div>
           <div class="mention-group" :data-group-type="group.type">
@@ -112,7 +112,7 @@
                 @mouseenter="$emit('update:activeIndex', group.offset + index)"
               >
                 <span class="mention-row__icon" :class="item.type === 'kb' && item.kbType === 'faq' ? 'faq-icon' : `${item.type}-icon`">
-                  <t-icon :name="itemIcon(item)" />
+                  <AppIcon :name="itemIcon(item)" />
                 </span>
                 <span class="mention-row__name">
                   <template v-for="(part, pi) in highlightParts(item.name)" :key="pi">
@@ -159,19 +159,6 @@
                         <span v-else>
                           {{ $t('mentionDetail.kbCount', { count: detailCache[item.id].data.knowledge_count ?? detailCache[item.id].data.count ?? 0 }) }}
                         </span>
-                        <span v-if="detailCache[item.id].data.org_name || item.orgName" class="detail-org">
-                          <img src="@/assets/img/organization-green.svg" class="detail-icon-img" alt="" aria-hidden="true" />
-                          <span class="detail-label">{{ $t('mentionDetail.belongsToOrg') }}</span>
-                          <span
-                            class="detail-value clickable"
-                            @click.stop="handleOrgClick(detailCache[item.id].data.org_name || item.orgName)"
-                          >
-                            {{ detailCache[item.id].data.org_name || item.orgName }}
-                          </span>
-                        </span>
-                        <span v-if="agentIdForDetail && (detailCache[item.id].data.org_name || item.orgName)" class="detail-readonly-hint">
-                          {{ $t('mentionDetail.readOnlyFromAgent') }}
-                        </span>
                       </div>
                     </template>
                   </template>
@@ -191,23 +178,13 @@
                       <p v-if="detailCache[item.id].data.description" class="detail-desc">{{ detailCache[item.id].data.description }}</p>
                       <div class="detail-meta">
                         <span v-if="detailCache[item.id].data.knowledge_base_name || item.kbName" class="detail-kb">
-                          <t-icon name="folder" class="detail-icon" />
+                          <AppIcon name="folder" class="detail-icon" />
                           <span class="detail-label">{{ $t('mentionDetail.belongsToKb') }}</span>
                           <span
                             class="detail-value clickable"
                             @click.stop="handleKbClick(detailCache[item.id].data.knowledge_base_id || item.kbId)"
                           >
                             {{ detailCache[item.id].data.knowledge_base_name || item.kbName }}
-                          </span>
-                        </span>
-                        <span v-if="item.orgName" class="detail-org">
-                          <img src="@/assets/img/organization-green.svg" class="detail-icon-img" alt="" aria-hidden="true" />
-                          <span class="detail-label">{{ $t('mentionDetail.belongsToOrg') }}</span>
-                          <span
-                            class="detail-value clickable"
-                            @click.stop="handleOrgClick(item.orgName)"
-                          >
-                            {{ item.orgName }}
                           </span>
                         </span>
                       </div>
@@ -222,7 +199,7 @@
                     <p v-if="item.description" class="detail-desc">{{ item.description }}</p>
                     <div v-if="item.type === 'mcp'" class="detail-meta">
                       <span class="detail-kb">
-                        <t-icon name="tools" class="detail-icon" />
+                        <AppIcon name="tools" class="detail-icon" />
                         <span v-if="item.catalogSynced" class="detail-value">
                           {{ $t('mentionDetail.mcpToolCount', { count: item.toolCount ?? 0 }) }}
                         </span>
@@ -234,7 +211,7 @@
                     </div>
                     <div v-else-if="item.kbName || item.serviceName" class="detail-meta">
                       <span v-if="item.kbName" class="detail-kb">
-                        <t-icon name="folder" class="detail-icon" />
+                        <AppIcon name="folder" class="detail-icon" />
                         <span class="detail-label">{{ $t('mentionDetail.belongsToKb') }}</span>
                         <span
                           class="detail-value clickable"
@@ -244,7 +221,7 @@
                         </span>
                       </span>
                       <span v-if="item.serviceName" class="detail-kb">
-                        <t-icon name="tools" class="detail-icon" />
+                        <AppIcon name="tools" class="detail-icon" />
                         <span class="detail-label">MCP：</span>
                         <span class="detail-value">{{ item.serviceName }}</span>
                       </span>
@@ -371,13 +348,10 @@ onBeforeUnmount(() => {
   if (scrollTimer) clearTimeout(scrollTimer);
 });
 
-// 共享智能体上下文：用于请求知识库/知识详情时带 agent_id，后端据此校验权限
 const agentIdForDetail = computed(() => {
-  const sourceTenantId = settingsStore.selectedAgentSourceTenantId;
   const agentId = settingsStore.selectedAgentId;
-  return sourceTenantId && agentId ? agentId : undefined;
+  return agentId || undefined;
 });
-const agentSourceTenantIdForDetail = computed(() => settingsStore.selectedAgentSourceTenantId ?? undefined);
 
 const mentionGroupDefs = computed<Array<{ type: MentionItemType; label: string; icon: string }>>(() => [
   { type: 'kb', label: t('common.knowledgeBase'), icon: 'folder' },
@@ -618,7 +592,6 @@ async function fetchKbDetail(item: { id: string }) {
   try {
     const opts = agentIdForDetail.value ? {
       agent_id: agentIdForDetail.value,
-      agent_source_tenant_id: agentSourceTenantIdForDetail.value,
     } : undefined;
     const res: any = await getKnowledgeBaseById(item.id, opts);
     detailCache.value = { ...detailCache.value, [item.id]: { loading: false, data: res?.data ?? res } };
@@ -633,7 +606,6 @@ async function fetchFileDetail(item: { id: string }) {
   try {
     const opts = agentIdForDetail.value ? {
       agent_id: agentIdForDetail.value,
-      agent_source_tenant_id: agentSourceTenantIdForDetail.value,
     } : undefined;
     const res: any = await getKnowledgeDetails(item.id, opts);
     detailCache.value = { ...detailCache.value, [item.id]: { loading: false, data: res?.data ?? res } };
@@ -647,11 +619,6 @@ function handleKbClick(kbId: string | undefined) {
   router.push(`/platform/knowledge-bases/${kbId}`);
 }
 
-function handleOrgClick(orgName: string | undefined) {
-  if (!orgName) return;
-  // 目前组织详情页可能不存在，统一跳转到组织列表页
-  router.push('/platform/organizations');
-}
 
 const onScroll = (e: Event) => {
   isScrolling.value = true;

@@ -1,7 +1,7 @@
 <template>
   <div class="page-edit-card" @click.stop @keydown.stop>
     <div class="page-edit-card__header">
-      <span class="page-edit-card__icon" aria-hidden="true"><t-icon name="edit-1" size="18px" /></span>
+      <span class="page-edit-card__icon" aria-hidden="true"><AppIcon name="edit-1" size="18px" /></span>
       <div class="page-edit-card__heading">
         <div v-if="fill.location" class="page-edit-card__eyebrow">{{ fill.location }}</div>
         <div class="page-edit-card__title">
@@ -10,7 +10,7 @@
       </div>
       <t-button v-if="undoable" class="page-edit-card__action" size="small" variant="outline" :loading="undoing"
         @click="undo">
-        <template #icon><t-icon name="rollback" /></template>
+        <template #icon><AppIcon name="rollback" /></template>
         {{ t('agentStream.pageEdit.undo') }}
       </t-button>
     </div>
@@ -21,7 +21,7 @@
       </li>
     </ul>
     <div v-if="!undone" class="page-edit-card__footer">
-      <t-icon name="info-circle" />{{ t('agentStream.pageEdit.unsaved') }}
+      <AppIcon name="info-circle" />{{ t('agentStream.pageEdit.unsaved') }}
     </div>
   </div>
 </template>

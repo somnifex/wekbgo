@@ -1,10 +1,10 @@
-// useResourcePins – per-(user, tenant) favorites + per-user recents for
+
 // KBs and custom agents.
 //
 // Favorites are DB-backed (see migration 000047) so they sync across
-// devices and survive a logout. They are scoped per (user, tenant) on
-// the server, which means switching tenants automatically re-points the
-// reads — see `refresh()` and the tenant-change watcher inside the
+
+
+
 // composable.
 //
 // Recents stay in localStorage. They're a personal navigation aid, not a
@@ -36,30 +36,14 @@ export interface PinEntry {
 const RECENTS_SUFFIX = 'resource_recents'
 const RECENTS_CAP = 30
 
-// Recents are scoped by (user, tenant) — same rationale as favorites. The
 // hydration step in the list views joins recent entries against the
-// current tenant's KB/Agent index, so a recent from tenant A would
+
 // silently drop out of the rendered list but still count in the sidebar
-// badge ("最近 (2)" but empty body). Keying the storage by tenant
+
 // prevents that mismatch entirely.
-//
-// `tenantSegmentForKey` returns "" when no tenant is resolvable (e.g.
-// during the very first render before auth state hydrates); the resulting
-// key is still per-user, so we never accidentally read another user's
-// recents. Once the tenant id resolves, the tenant watcher below bumps
-// the revision so views pick up the right namespace.
-function tenantSegmentForKey(): string {
-  try {
-    const authStore = useAuthStore()
-    const tid = authStore.effectiveTenantId
-    return tid ? `t${tid}_` : ''
-  } catch {
-    return ''
-  }
-}
 
 function recentsKey(): string {
-  return `WeKBGo_${readUserId()}_${tenantSegmentForKey()}${RECENTS_SUFFIX}`
+  return `WeKBGo_${readUserId()}_${RECENTS_SUFFIX}`
 }
 
 function readRecents(): PinEntry[] {
@@ -138,15 +122,14 @@ async function fetchFavorites(type: ResourceType): Promise<void> {
   return inFlight[type]!
 }
 
-// Match the server's (user, tenant) scope. The state is module-wide, so its
 // watcher must outlive the first list component that calls this composable.
-let tenantWatcherInstalled = false
-function installTenantWatcher(): void {
-  if (tenantWatcherInstalled) return
+let accountWatcherInstalled = false
+function installAccountWatcher(): void {
+  if (accountWatcherInstalled) return
   const authStore = useAuthStore()
-  tenantWatcherInstalled = true
+  accountWatcherInstalled = true
   effectScope(true).run(() => watch(
-    () => [authStore.user?.id, authStore.effectiveTenantId],
+    () => authStore.user?.id,
     () => {
       ++scopeGeneration
       inFlight.kb = null
@@ -158,7 +141,7 @@ function installTenantWatcher(): void {
       // Eagerly refetch knowledge bases so any already-mounted list view sees
       // fresh data without a manual refresh.
       void fetchFavorites('kb')
-      // Recents are keyed on the tenant id (see `recentsKey`); bump the
+
       // revision so any active computed re-reads against the new key.
       bumpRecents()
     },
@@ -178,7 +161,7 @@ export interface UseResourcePinsResult {
 }
 
 export function useResourcePins(): UseResourcePinsResult {
-  installTenantWatcher()
+  installAccountWatcher()
 
   // Lazy first load. Calling the composable always kicks off (or reuses)
   // the in-flight fetch for both types; the templates render with empty

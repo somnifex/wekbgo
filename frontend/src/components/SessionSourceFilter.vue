@@ -8,12 +8,12 @@
       <span class="session-source-filter__leading">
         <img v-if="currentOption?.logo" :src="currentOption.logo" :alt="currentOption.label"
           class="session-source-filter__logo" />
-        <t-icon v-else :name="iconFor(currentOption)" class="session-source-filter__icon" size="14px" />
+        <AppIcon v-else :name="iconFor(currentOption)" class="session-source-filter__icon" size="14px" />
         <span class="session-source-filter__label" :title="currentOption?.label">{{ currentOption?.label }}</span>
       </span>
-      <t-icon v-if="inline" name="chevron-down" class="session-source-filter__chevron"
+      <AppIcon v-if="inline" name="chevron-down" class="session-source-filter__chevron"
         :class="{ 'session-source-filter__chevron--open': open }" size="10px" />
-      <t-icon v-else name="chevron-down" class="session-source-filter__chevron"
+      <AppIcon v-else name="chevron-down" class="session-source-filter__chevron"
         :class="{ 'session-source-filter__chevron--open': open }" size="12px" />
     </button>
     <Teleport to="body">
@@ -23,10 +23,10 @@
           :aria-selected="item.value === current" @click="handleSelect(item.value)">
           <span class="session-source-filter__option-leading">
             <img v-if="item.logo" :src="item.logo" :alt="item.label" class="session-source-filter__logo" />
-            <t-icon v-else :name="iconFor(item)" class="session-source-filter__icon" size="14px" />
+            <AppIcon v-else :name="iconFor(item)" class="session-source-filter__icon" size="14px" />
             <span class="session-source-filter__option-label" :title="item.label">{{ item.label }}</span>
           </span>
-          <t-icon
+          <AppIcon
             name="check"
             class="session-source-filter__check"
             :class="{ 'session-source-filter__check--visible': item.value === current }"

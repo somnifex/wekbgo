@@ -10,16 +10,18 @@ body{font:17px/1.8 system-ui,sans-serif;color:#213443;max-width:46rem;margin:aut
 </head>
 <body>
 <h1>WeKBGo 使用指南</h1>
-<nav><a href="#start">首次检索</a><a href="#access">权限</a><a href="#models">模型</a><a href="#graph">图谱</a><a href="#api">API 与 MCP</a><a href="#migrations">升级</a><a href="#scope">服务范围</a></nav>
+<nav><a href="#start">首次检索</a><a href="#access">权限</a><a href="#models">模型</a><a href="#graph">图谱</a><a href="#api">API 与 MCP</a><a href="#migrations">初始化</a><a href="#scope">服务范围</a></nav>
 <h2 id="start">完成第一次检索</h2>
 <ol>
-<li>确认当前空间，在设置中添加问答和嵌入模型。测试连接后创建文档库「工程手册」，选择这两个模型，启用向量索引。</li>
+<li>首次部署时，运维应限制访问并配置 <code>WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL</code>，保留指定邮箱的注册通道。用该邮箱注册首位系统管理员，注意大小写必须一致。已有账号且尚无管理员时，运维核实账号后重启引导。确认权限后移除变量，重新加载环境并复核实际注册策略，再开放访问。</li>
+<li>由系统管理员在设置中添加问答和嵌入模型并测试连接。普通账号创建文档库「工程手册」，选择获准的模型，启用向量索引。若缺少模型请联系系统管理员。</li>
 <li>新建 <code>maintenance.md</code>，写入「北辰项目每周三 20:00 至 20:30 进行例行维护。」上传文件，等待解析和索引完成。</li>
 <li>在知识搜索中选择「工程手册」，查询「北辰项目什么时候维护」。核对命中片段的时间和来源文件。若没有正文，先检查处理记录和分块。</li>
 </ol>
-<h2 id="access">空间与知识库权限</h2>
+<h2 id="access">账号与知识库权限</h2>
 <p>新库默认仅指定成员可见。直接所有者可从知识库卡片的「⋯ → 访问权限」添加成员。查看者能检索正文，编辑者还能上传和编辑。引用详情、预览原件和下载原件分别授权。</p>
-<p>例如，需要同事核对原件时，可为查看者附加「预览原件」权限。若仍可下载，请核对其他角色和共享来源。撤权影响后续请求，已下载的文件无法追回。</p>
+<p>例如，需要同事核对原件时，可为查看者附加「预览原件」权限。若仍可下载，请核对该账号在此库的角色和附加权限。撤权影响后续请求，已下载的文件无法追回。</p>
+<p>在个人设置的「用户信息」中可以重新验证身份并注销本人账号。注销会撤销登录和授权，保留知识库、文档及审计记录。若仍是唯一所有者、最后一名系统管理员或建库密钥的责任人，请先完成交接。</p>
 <p>转交权限时先添加新所有者，再移除原所有者。保存遇到 409 表示配置版本已变化，请记下改动、重新加载并核对差异。</p>
 <h2 id="models">模型与检索</h2>
 <p>在设置中添加模型，填写服务地址、模型名称和服务商要求的凭据，测试连接后保存。文档向量索引需要嵌入模型。库中已有文件时，若要更换嵌入模型，请先建立新库并重新导入，核对检索结果后再切换。</p>
@@ -29,10 +31,10 @@ body{font:17px/1.8 system-ui,sans-serif;color:#213443;max-width:46rem;margin:aut
 <p>部署并配置 Neo4j 后，选择可用的提取模型，设置实体及关系类型。导入少量样本文档，在处理记录中确认抽取完成后查看图谱。</p>
 <h2 id="api">API 与 MCP</h2>
 <p>对外接入需要同时开启知识库对外发布并为指定密钥或 MCP 端点授权。发布后仍需认证。仅检索时选 <code>retrieve</code>，读取文档和原件需 <code>read</code>。上传需要 <code>maintain</code>，API Key 还需具备 <code>ingest</code> 能力。</p>
-<p>在设置的 API 集成页创建密钥，服务端通过 <code>X-API-Key</code> 传递。复制示例前设置 <code>WEKBGO_API_KEY</code>，按需设置文档库 ID、FAQ 库 ID、Wiki 库 ID 和文件路径变量。直传或签名身份模式还需要对应的外部用户标头。</p>
-<p>用 <code>GET /api/v1/knowledge-bases</code> 查看可访问的库，再用 <code>POST /api/v1/knowledge-search</code> 提交 query 和 knowledge_base_ids。MCP 客户端使用 MCP 服务页生成的地址及端点令牌，通过 <code>Authorization: Bearer</code> 认证。列表为空或操作被拒绝时，检查空间、身份模式、发布状态、授权范围和已启用的操作。</p>
-<h2 id="migrations">数据库迁移</h2>
-<p>升级前备份数据库、文件、索引和原环境配置。若启动后提示缺表，请检查目标数据库、迁移版本与应用日志。先排除连接到新数据库或空数据卷的情况，再处理失败的迁移。</p>
+<p>在设置的 API 集成页创建密钥，服务端通过 <code>X-API-Key</code> 传递。复制示例前设置 <code>WEKBGO_API_KEY</code>，按需设置文档库 ID、FAQ 库 ID、Wiki 库 ID 和文件路径变量。代用户访问时还需设置身份映射并传入签名的 <code>X-External-User-Token</code>。</p>
+<p>用 <code>GET /api/v1/knowledge-bases?search_scope=true</code> 查看可检索的库，每次可选择 1 至 32 个兼容的库，最多指定 20 个文档，再用 <code>POST /api/v1/knowledge-search</code> 提交 query 和 knowledge_base_ids。MCP 客户端使用 MCP 服务页生成的地址及端点令牌，通过 <code>Authorization: Bearer</code> 认证。列表为空或操作被拒绝时，检查身份映射、发布状态、授权范围和已启用的操作。</p>
+<h2 id="migrations">数据库初始化</h2>
+<p>首次部署请使用独立的 PostgreSQL 空库。若启动检查失败，请核对连接地址、库名和应用日志。请勿连接旧库或重置已有数据卷。</p>
 <h2 id="scope">服务范围</h2>
 <p>当前版本提供知识库管理、检索、REST API 和 MCP 服务。未提供对话、Agent 或沙箱运行环境。</p>
 </body>

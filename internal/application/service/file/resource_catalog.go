@@ -28,7 +28,7 @@ type resourceCatalogFileService struct {
 }
 
 // NewGlobalResourceCatalogFileService pins writes to the process-wide driver's
-// concrete instance, independently of workspace defaults and legacy aliases.
+// concrete instance, independently of default settings.
 func NewGlobalResourceCatalogFileService(
 	inner interfaces.FileService,
 	catalog interfaces.ResourceCatalog,
@@ -77,7 +77,7 @@ func resourceKind(name string) (string, string) {
 func (s *resourceCatalogFileService) register(
 	ctx context.Context,
 	physical string,
-	tenantID uint64,
+
 	name string,
 	size int64,
 	temporary bool,
@@ -93,7 +93,7 @@ func (s *resourceCatalogFileService) register(
 		}
 		register = registrar.RegisterGlobal
 	}
-	ref, err := register(ctx, tenantID, physical, interfaces.ResourceRegistration{
+	ref, err := register(ctx, physical, interfaces.ResourceRegistration{
 		Kind:         kind,
 		MimeType:     mimeType,
 		OriginalName: filepath.Base(name),
@@ -111,14 +111,17 @@ func (s *resourceCatalogFileService) register(
 func (s *resourceCatalogFileService) SaveFile(
 	ctx context.Context,
 	file *multipart.FileHeader,
-	tenantID uint64,
+
 	knowledgeID string,
 ) (string, error) {
-	physical, err := s.inner.SaveFile(ctx, file, tenantID, knowledgeID)
+	if err := s.checkCapacity(ctx, file.Size); err != nil {
+		return "", err
+	}
+	physical, err := s.inner.SaveFile(ctx, file, knowledgeID)
 	if err != nil {
 		return "", err
 	}
-	ref, err := s.register(ctx, physical, tenantID, file.Filename, file.Size, false, "")
+	ref, err := s.register(ctx, physical, file.Filename, file.Size, false, "")
 	if err != nil {
 		return "", err
 	}
@@ -151,7 +154,7 @@ func isImagePayload(name string, data []byte) bool {
 func (s *resourceCatalogFileService) SaveBytes(
 	ctx context.Context,
 	data []byte,
-	tenantID uint64,
+
 	fileName string,
 	temp bool,
 ) (string, error) {
@@ -175,7 +178,7 @@ func (s *resourceCatalogFileService) SaveBytes(
 		if scoped, ok := s.inner.(*backendScopedFileService); ok {
 			backendID = scoped.backendID
 		}
-		ref, ok, err := s.catalog.ReuseByContentHash(ctx, tenantID, backendID, contentHash)
+		ref, ok, err := s.catalog.ReuseByContentHash(ctx, backendID, contentHash)
 		if err == nil && ok {
 			return ref, nil
 		}
@@ -183,29 +186,32 @@ func (s *resourceCatalogFileService) SaveBytes(
 		// being stored, so fall through to the normal write-and-register path.
 	}
 
-	physical, err := s.inner.SaveBytes(ctx, data, tenantID, fileName, temp)
+	if err := s.checkCapacity(ctx, int64(len(data))); err != nil {
+		return "", err
+	}
+	physical, err := s.inner.SaveBytes(ctx, data, fileName, temp)
 	if err != nil {
 		return "", err
 	}
-	return s.register(ctx, physical, tenantID, fileName, int64(len(data)), temp, contentHash)
+	return s.register(ctx, physical, fileName, int64(len(data)), temp, contentHash)
 }
 
-func (s *resourceCatalogFileService) resolve(ctx context.Context, value string) (string, bool, error) {
+func (s *resourceCatalogFileService) resolve(ctx context.Context, value string) (string, *types.StoredResource, error) {
 	physical, resource, err := s.catalog.ResolvePath(ctx, value)
 	if err != nil || resource == nil {
-		return physical, false, err
+		return physical, nil, err
 	}
 	path, err := resource.StoragePath()
 	if err != nil || resource.PhysicalPath != physical {
-		return "", false, types.ErrStoredResourceNotFound
+		return "", nil, types.ErrStoredResourceNotFound
 	}
 	if scoped, ok := s.inner.(*backendScopedFileService); ok {
 		if resource.StorageBackendID != scoped.backendID {
-			return "", false, types.ErrStoredResourceNotFound
+			return "", nil, types.ErrStoredResourceNotFound
 		}
-		return path, true, nil
+		return path, resource, nil
 	}
-	return physical, true, nil
+	return physical, resource, nil
 }
 
 func (s *resourceCatalogFileService) GetFile(ctx context.Context, filePath string) (io.ReadCloser, error) {
@@ -217,11 +223,11 @@ func (s *resourceCatalogFileService) GetFile(ctx context.Context, filePath strin
 }
 
 func (s *resourceCatalogFileService) GetFileURL(ctx context.Context, filePath string) (string, error) {
-	physical, isResource, err := s.resolve(ctx, filePath)
+	physical, resource, err := s.resolve(ctx, filePath)
 	if err != nil {
 		return "", err
 	}
-	if isResource && s.externalURL != "" {
+	if resource != nil && s.externalURL != "" {
 		token, grantErr := s.catalog.CreateAccessGrant(ctx, filePath, 2*time.Hour)
 		if grantErr != nil {
 			return "", grantErr
@@ -232,14 +238,14 @@ func (s *resourceCatalogFileService) GetFileURL(ctx context.Context, filePath st
 }
 
 func (s *resourceCatalogFileService) DeleteFile(ctx context.Context, filePath string) error {
-	physical, isResource, err := s.resolve(ctx, filePath)
+	physical, resource, err := s.resolve(ctx, filePath)
 	if err != nil {
 		return err
 	}
 	if err := s.inner.DeleteFile(ctx, physical); err != nil {
 		return err
 	}
-	if isResource {
+	if resource != nil {
 		return s.catalog.MarkDeleted(ctx, filePath)
 	}
 	return nil
@@ -248,18 +254,24 @@ func (s *resourceCatalogFileService) DeleteFile(ctx context.Context, filePath st
 func (s *resourceCatalogFileService) CopyFile(
 	ctx context.Context,
 	filePath string,
-	tenantID uint64,
+
 	knowledgeID string,
 ) (string, error) {
-	physical, _, err := s.resolve(ctx, filePath)
+	physical, resource, err := s.resolve(ctx, filePath)
 	if err != nil {
 		return "", err
 	}
-	copied, err := s.inner.CopyFile(ctx, physical, tenantID, knowledgeID)
+	if resource == nil {
+		return "", types.ErrStoredResourceNotFound
+	}
+	if err := s.checkCapacity(ctx, resource.Size); err != nil {
+		return "", err
+	}
+	copied, err := s.inner.CopyFile(ctx, physical, knowledgeID)
 	if err != nil {
 		return "", err
 	}
-	ref, err := s.register(ctx, copied, tenantID, filepath.Base(physical), 0, false, "")
+	ref, err := s.register(ctx, copied, filepath.Base(physical), resource.Size, false, resource.ContentHash)
 	if err != nil {
 		return "", err
 	}
@@ -273,3 +285,10 @@ func (s *resourceCatalogFileService) CopyFile(
 }
 
 var _ interfaces.FileService = (*resourceCatalogFileService)(nil)
+
+func (s *resourceCatalogFileService) checkCapacity(ctx context.Context, n int64) error {
+	if checker, ok := s.catalog.(interfaces.StorageCapacityChecker); ok {
+		return checker.CheckCapacity(ctx, n)
+	}
+	return nil
+}

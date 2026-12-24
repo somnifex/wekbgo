@@ -1,7 +1,7 @@
 // Package mcpserver hosts WeKBGo's own MCP server surface: the Streamable
 // HTTP endpoint that external MCP clients (Claude Desktop, Cursor, VS Code
 // Copilot, ...) connect to. Every request is authenticated by
-// middleware.MCPEndpointAuth against a workspace MCPEndpoint row, and the
+// middleware.MCPEndpointAuth against an MCPEndpoint row, and the
 // endpoint's tool allowlist and knowledge-base scope decide what the client
 // can see and call.
 //
@@ -18,14 +18,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
+	"github.com/redis/go-redis/v9"
 	"github.com/somnifex/wekbgo/internal/config"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/ratelimit"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
-	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
@@ -46,14 +46,13 @@ type Server struct {
 	knowledgeService interfaces.KnowledgeService
 	chunkService     interfaces.ChunkService
 	wikiService      interfaces.WikiPageService
-	kbShareService   interfaces.KBShareService
-	tenantService    interfaces.TenantService
-	resourceCatalog  interfaces.ResourceCatalog
-	fileService      interfaces.FileService
-	storageResolver  interfaces.StorageBackendResolver
-	endpointRepo     interfaces.MCPEndpointRepository
-	db               *gorm.DB
-	cfg              *config.Config
+
+	resourceCatalog interfaces.ResourceCatalog
+	fileService     interfaces.FileService
+	storageResolver interfaces.StorageBackendResolver
+	endpointRepo    interfaces.MCPEndpointRepository
+	db              *gorm.DB
+	cfg             *config.Config
 
 	limiter   *ratelimit.Limiter
 	lastTouch sync.Map // endpoint id -> time.Time of the last last_used_at write
@@ -68,8 +67,7 @@ func NewServer(
 	knowledgeService interfaces.KnowledgeService,
 	chunkService interfaces.ChunkService,
 	wikiService interfaces.WikiPageService,
-	kbShareService interfaces.KBShareService,
-	tenantService interfaces.TenantService,
+
 	endpointRepo interfaces.MCPEndpointRepository,
 	db *gorm.DB,
 	cfg *config.Config,
@@ -83,15 +81,14 @@ func NewServer(
 		knowledgeService: knowledgeService,
 		chunkService:     chunkService,
 		wikiService:      wikiService,
-		kbShareService:   kbShareService,
-		tenantService:    tenantService,
-		endpointRepo:     endpointRepo,
-		db:               db,
-		cfg:              cfg,
-		resourceCatalog:  resourceCatalog,
-		fileService:      fileService,
-		storageResolver:  storageResolver,
-		limiter:          ratelimit.New(redisClient, rateLimitKeyPrefix, time.Minute, ""),
+
+		endpointRepo:    endpointRepo,
+		db:              db,
+		cfg:             cfg,
+		resourceCatalog: resourceCatalog,
+		fileService:     fileService,
+		storageResolver: storageResolver,
+		limiter:         ratelimit.New(redisClient, rateLimitKeyPrefix, time.Minute, ""),
 	}
 	// The local fallback map only grows without periodic eviction; the server
 	// lives for the whole process so the cleanup goroutine never stops.
@@ -119,7 +116,7 @@ func (s *Server) Handler() http.Handler {
 	return s.handler
 }
 
-const serverInstructions = "WeKBGo knowledge workspace. Start with list_knowledge_bases to see what is in scope, " +
+const serverInstructions = "WeKBGo knowledge bases. Start with list_knowledge_bases to see what is in scope, " +
 	"then use search_knowledge for semantic questions, grep_chunks for exact keywords, read_document to read " +
 	"a whole document, and ask to get a synthesized answer with citations. Wiki tools browse the generated " +
 	"wiki when a knowledge base has one. Write tools (add/update/delete_document) exist only on endpoints " +

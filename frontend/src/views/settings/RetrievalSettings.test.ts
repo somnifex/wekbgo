@@ -47,12 +47,13 @@ async function editConfig(
     // 这组序列化测试直接执行 setup；卸载行为由真实挂载的自动保存测试覆盖。
     vue: { ...vue, onMounted: (callback: () => Promise<void>) => { mounted = callback }, onUnmounted() {} },
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {} } },
+    'lucide-vue-next': { CircleHelp: {} },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     '@/components/ModelSelector.vue': {},
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => canEdit }) },
+    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: canEdit }) },
     '@/api/retrieval': {
-      getTenantRetrievalConfig: async () => ({ data: config }),
-      updateTenantRetrievalConfig: async (body: Record<string, unknown>) => {
+      getRetrievalConfig: async () => ({ data: config }),
+      updateRetrievalConfig: async (body: Record<string, unknown>) => {
         // Exercise the JSON serialization used for the PUT request.
         writes.push(JSON.parse(JSON.stringify(body)))
         return { data: body }

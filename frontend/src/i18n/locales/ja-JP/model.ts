@@ -42,13 +42,13 @@ export default {
   },
   modelCatalog: {
     title: 'モデルカタログ',
-    description: 'モデルカタログは、モデル追加時に選べるモデル一覧と、コンテキスト長や思考対応などの既定値を定義します。ここでの変更はすべてのワークスペースに即時反映されます。',
+    description: 'モデルカタログは、モデル追加時に選べるモデル一覧と、コンテキスト長や思考対応などの既定値を定義します。ここでの変更はすべてのユーザーに即時反映されます。',
     howItWorks: '設定の適用順序',
     layers: {
       builtin: '組み込みカタログ：リリースに同梱される既定のモデル一覧。',
       deployment: 'デプロイファイル：サーバー上の models.json。組み込みカタログを上書きします。',
       console: '管理者による変更：このページでの変更。上記の両方より優先されます。',
-      explicit: '各ワークスペースのモデル設定で指定した値が常に優先され、保存済みモデルは書き換えられません。'
+      explicit: '各システムのモデル設定で指定した値が常に優先され、保存済みモデルは書き換えられません。'
     },
     add: 'モデルを追加',
     more: 'その他',
@@ -101,7 +101,7 @@ export default {
     noLevels: 'なし',
     sourceLink: 'プロバイダーのドキュメント',
     customHint: 'このモデルは管理者がこのページで追加したもので、すべての値はここでの設定です。',
-    fieldsHint: '各ワークスペースのモデル設定で指定した値が引き続き優先されます。入力を空にすると既定値に戻ります。',
+    fieldsHint: '各システムのモデル設定で指定した値が引き続き優先されます。入力を空にすると既定値に戻ります。',
     context: 'コンテキストウィンドウ',
     contextDesc: 'モデルが一度に処理できる最大トークン数。',
     output: '最大出力',
@@ -160,7 +160,7 @@ export default {
     historyVersion: 'バージョン {version}',
     historyCurrent: '現在',
     historyRestore: '復元',
-    historyRestoreConfirm: 'バージョン {version} の設定に戻し、すべてのワークスペースに即時適用しますか？',
+    historyRestoreConfirm: 'バージョン {version} の設定に戻し、すべてのユーザーに即時適用しますか？',
     historyEmpty: '過去のバージョンはありません',
     historyModels: '{count} 件のモデルを変更',
     historyNoOverrides: '管理者の変更なし'
@@ -254,7 +254,7 @@ export default {
       sourceLocal: 'Ollama',
       sourceRemote: 'API',
       description: {
-        chat: '会話用の大規模言語モデルを設定します',
+        chat: '大規模言語モデルを設定',
         embedding: 'テキストのベクトル化に使う埋め込みモデルを設定します',
         rerank: '検索結果のリランクに使うモデルを設定します',
         vllm: 'マルチモーダル理解に使う視覚言語モデルを設定します',
@@ -301,12 +301,12 @@ export default {
       embeddingImageInputDesc: 'モデルが画像をテキストと同じベクトル空間に埋め込めるかどうか。カタログ内のモデルは自動判定され、カスタムモデルは手動で宣言します',
       contextWindowLabel: 'コンテキストウィンドウ',
       contextWindowPlaceholder: 'デフォルト値{value}',
-      contextWindowDesc: '1回のリクエストでこのモデルが受け付けられるトークン数です。エージェントの履歴圧縮はこの上限を基準にします。空欄の場合はデフォルト値の200000（200K）が使われます。プロバイダの実際のウィンドウサイズを指定してください。大きすぎる値を指定すると圧縮が働かず、プロバイダにリクエストを拒否されます。',
+      contextWindowDesc: '1 回のリクエストのトークン上限です。既定値は 200000 です。',
       contextWindowDefaultHint: '未設定のためデフォルト値{value}を使用',
       contextWindowTokens: '{count}トークン',
       maxConcurrencyLabel: 'バックグラウンドの並列実行上限',
       maxConcurrencyPlaceholder: '0 = グローバルのデフォルト値を使用',
-      maxConcurrencyDesc: 'このモデルへのバックグラウンド（取り込み・エンリッチメント）呼び出しの並列数を制限します。モデルごとにすべてのレプリカで共有されます。0または空欄の場合はグローバルのデフォルト値が使われます。対話型のチャットには影響しません。',
+      maxConcurrencyDesc: '全レプリカで共有するバックグラウンド処理の同時実行数です。0 または空欄で既定値を使用します。',
       dimensionHint: 'モデルを選択しました。「次元数を検出」をクリックするとベクトル次元数を自動取得できます。',
       loadModelListFailed: 'モデル一覧の読み込みに失敗しました',
       listRefreshed: '一覧を更新しました',
@@ -363,7 +363,7 @@ export default {
     },
     chat: {
       title: 'チャットモデル',
-      desc: '会話に使用する大規模言語モデルを設定します',
+      desc: '大規模言語モデルを設定',
       empty: 'チャットモデルがありません'
     },
     embedding: {
@@ -408,8 +408,8 @@ export default {
     copySuffix: ' のコピー',
     builtinModels: {
       title: '組み込みモデル',
-      description: '組み込みモデルはすべてのワークスペースに表示されます。機密情報は非表示で、編集や削除はできません。',
-      descriptionAdmin: '組み込みモデルはすべてのワークスペースに表示されます。システム管理者は設定と認証情報を編集できますが、削除はデプロイ側で管理されます。',
+      description: '組み込みモデルはすべてのユーザーに表示されます。機密情報は非表示で、編集や削除はできません。',
+      descriptionAdmin: '組み込みモデルはすべてのユーザーに表示されます。システム管理者は設定と認証情報を編集できますが、削除はデプロイ側で管理されます。',
       viewGuide: '組み込みモデルのガイドを見る'
     },
     builtinTag: '組み込み',
@@ -499,7 +499,6 @@ export default {
   },
   vectorStoreBadge: {
     systemDefault: 'システムデフォルト',
-    sharedFromOrg: '他の共有スペースから共有',
     unknownStore: '不明なストア',
     unavailable: '利用不可'
   },

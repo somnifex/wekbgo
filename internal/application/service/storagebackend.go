@@ -49,7 +49,21 @@ func NewStorageBackendServiceWithResources(
 	return NewStorageBackendService(repo, db, catalog)
 }
 
+func requireStorageManager(ctx context.Context) error {
+	if scope, ok := types.APIKeyScopeFromContext(ctx); ok {
+		if scope.IsPlatform() && scope.HasCapability(types.APIKeyCapabilityManageStorageBackends) {
+			return nil
+		}
+	} else if types.IsSystemAdminFromContext(ctx) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb {
+		return nil
+	}
+	return apperrors.NewForbiddenError("storage management permission required")
+}
+
 func (s *StorageBackendService) Create(ctx context.Context, backend *types.StorageBackend) error {
+	if err := requireStorageManager(ctx); err != nil {
+		return err
+	}
 	if err := backend.Validate(); err != nil {
 		return err
 	}
@@ -59,6 +73,7 @@ func (s *StorageBackendService) Create(ctx context.Context, backend *types.Stora
 	if err := s.Test(ctx, backend); err != nil {
 		return apperrors.NewBadRequestError("storage connection test failed").WithDetails(secutils.SanitizeStorageConnectivityError(err))
 	}
+	backend.Source, backend.IsDefault = types.StorageBackendSourceUser, false
 	backend.CreatedAt, backend.UpdatedAt = time.Now(), time.Now()
 	if err := s.repo.Create(ctx, backend); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
@@ -70,7 +85,10 @@ func (s *StorageBackendService) Create(ctx context.Context, backend *types.Stora
 }
 
 func (s *StorageBackendService) Update(ctx context.Context, incoming *types.StorageBackend) error {
-	existing, err := s.repo.GetByID(ctx, incoming.TenantID, incoming.ID)
+	if err := requireStorageManager(ctx); err != nil {
+		return err
+	}
+	existing, err := s.repo.GetByID(ctx, incoming.ID)
 	if err != nil {
 		return err
 	}
@@ -90,19 +108,19 @@ func (s *StorageBackendService) Update(ctx context.Context, incoming *types.Stor
 	}
 	if incoming.Status == types.StorageBackendStatusDisabled && existing.Status != types.StorageBackendStatusDisabled {
 		var references int64
-		if err := s.db.WithContext(ctx).Model(&types.Tenant{}).Where("id = ? AND default_storage_backend_id = ?", incoming.TenantID, incoming.ID).Count(&references).Error; err != nil {
-			return err
+		if existing.IsDefault {
+			references++
 		}
 		if references == 0 {
-			if err := s.db.WithContext(ctx).Model(&types.KnowledgeBase{}).Where("tenant_id = ? AND storage_backend_id = ?", incoming.TenantID, incoming.ID).Count(&references).Error; err != nil {
+			if err := s.db.WithContext(ctx).Model(&types.KnowledgeBase{}).Where("storage_backend_id = ?", incoming.ID).Count(&references).Error; err != nil {
 				return err
 			}
 		}
 		if references == 0 {
 			if err := s.db.WithContext(ctx).Model(&types.StoredResource{}).
 				Where(
-					"tenant_id = ? AND storage_backend_id = ? AND state = ?",
-					incoming.TenantID,
+					"storage_backend_id = ? AND state = ?",
+
 					incoming.ID,
 					types.ResourceStateActive,
 				).
@@ -127,10 +145,13 @@ func (s *StorageBackendService) Update(ctx context.Context, incoming *types.Stor
 	return s.repo.Update(ctx, incoming)
 }
 
-func (s *StorageBackendService) Delete(ctx context.Context, tenantID uint64, id string) error {
+func (s *StorageBackendService) Delete(ctx context.Context, id string) error {
+	if err := requireStorageManager(ctx); err != nil {
+		return err
+	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var backend types.StorageBackend
-		query := tx.Where("tenant_id = ? AND id = ?", tenantID, id)
+		query := tx.Where("id = ?", id)
 		if tx.Dialector.Name() == "postgres" {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
@@ -143,15 +164,11 @@ func (s *StorageBackendService) Delete(ctx context.Context, tenantID uint64, id 
 		if backend.Source == types.StorageBackendSourceEnv {
 			return apperrors.NewBadRequestError("environment storage backend is read-only")
 		}
-		var defaultCount int64
-		if err := tx.Model(&types.Tenant{}).Where("id = ? AND default_storage_backend_id = ?", tenantID, id).Count(&defaultCount).Error; err != nil {
-			return err
-		}
-		if defaultCount > 0 {
+		if backend.IsDefault {
 			return apperrors.NewBadRequestError("default storage backend cannot be deleted")
 		}
 		var kbCount int64
-		if err := tx.Model(&types.KnowledgeBase{}).Where("tenant_id = ? AND storage_backend_id = ?", tenantID, id).Count(&kbCount).Error; err != nil {
+		if err := tx.Model(&types.KnowledgeBase{}).Where("storage_backend_id = ?", id).Count(&kbCount).Error; err != nil {
 			return err
 		}
 		if kbCount > 0 {
@@ -159,7 +176,7 @@ func (s *StorageBackendService) Delete(ctx context.Context, tenantID uint64, id 
 		}
 		var resourceCount int64
 		if err := tx.Model(&types.StoredResource{}).
-			Where("tenant_id = ? AND storage_backend_id = ? AND state = ?", tenantID, id, types.ResourceStateActive).
+			Where("storage_backend_id = ? AND state = ?", id, types.ResourceStateActive).
 			Count(&resourceCount).Error; err != nil {
 			return err
 		}
@@ -170,10 +187,13 @@ func (s *StorageBackendService) Delete(ctx context.Context, tenantID uint64, id 
 	})
 }
 
-func (s *StorageBackendService) SetDefault(ctx context.Context, tenantID uint64, id string) error {
+func (s *StorageBackendService) SetDefault(ctx context.Context, id string) error {
+	if err := requireStorageManager(ctx); err != nil {
+		return err
+	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var backend types.StorageBackend
-		query := tx.Where("tenant_id = ? AND id = ?", tenantID, id)
+		query := tx.Where("id = ?", id)
 		if tx.Dialector.Name() == "postgres" {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
@@ -186,11 +206,20 @@ func (s *StorageBackendService) SetDefault(ctx context.Context, tenantID uint64,
 		if backend.Status != types.StorageBackendStatusActive {
 			return apperrors.NewBadRequestError("only an active storage backend can be the default")
 		}
-		return tx.Model(&types.Tenant{}).Where("id = ?", tenantID).Update("default_storage_backend_id", id).Error
+		if backend.IsDefault {
+			return nil
+		}
+		if err := tx.Model(&types.StorageBackend{}).Where("is_default = ?", true).Update("is_default", false).Error; err != nil {
+			return err
+		}
+		return tx.Model(&backend).Update("is_default", true).Error
 	})
 }
 
 func (s *StorageBackendService) Test(ctx context.Context, backend *types.StorageBackend) error {
+	if err := requireStorageManager(ctx); err != nil {
+		return err
+	}
 	if err := backend.Validate(); err != nil {
 		return err
 	}
@@ -244,47 +273,22 @@ func storageBackendID(id *string) string {
 	return strings.TrimSpace(*id)
 }
 
-// hydrateTenantStorage fills DefaultStorageBackendID from
-// the workspace row when the caller only passed a stub Tenant{ID: ...}. Skill
-// install and bundle cleanup do that, and without the default the factory
-// returns "empty provider".
-func (s *StorageBackendService) hydrateTenantStorage(ctx context.Context, tenant *types.Tenant) *types.Tenant {
-	if tenant == nil || tenant.ID == 0 || s.db == nil {
-		return tenant
-	}
-	if storageBackendID(tenant.DefaultStorageBackendID) != "" {
-		return tenant
-	}
-	var stored types.Tenant
-	if err := s.db.WithContext(ctx).
-		Select("id", "default_storage_backend_id").
-		Where("id = ?", tenant.ID).
-		Take(&stored).Error; err != nil {
-		return tenant
-	}
-	out := *tenant
-	if storageBackendID(out.DefaultStorageBackendID) == "" {
-		out.DefaultStorageBackendID = stored.DefaultStorageBackendID
-	}
-	return &out
-}
-
-func (s *StorageBackendService) ResolveBackend(ctx context.Context, tenant *types.Tenant, backendID, provider string) (*types.StorageBackend, error) {
-	if tenant == nil {
-		return nil, fmt.Errorf("workspace context missing")
-	}
+func (s *StorageBackendService) ResolveBackend(ctx context.Context, backendID, provider string) (*types.StorageBackend, error) {
 	backendID = strings.TrimSpace(backendID)
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	if backendID == "" {
-		tenant = s.hydrateTenantStorage(ctx, tenant)
-		backendID = storageBackendID(tenant.DefaultStorageBackendID)
+		var backend types.StorageBackend
+		if err := s.db.WithContext(ctx).Select("id").Where("is_default = ?", true).First(&backend).Error; err != nil {
+			return nil, fmt.Errorf("default storage: %w", err)
+		}
+		backendID = backend.ID
 	}
 	if backendID != "" {
-		backend, err := s.repo.GetByID(ctx, tenant.ID, backendID)
+		backend, err := s.repo.GetByID(ctx, backendID)
 		if err != nil {
 			return nil, err
 		}
-		if backend == nil || backend.ID != backendID || backend.TenantID != tenant.ID {
+		if backend == nil || backend.ID != backendID {
 			return nil, fmt.Errorf("storage backend not found")
 		}
 		if backend.Status != types.StorageBackendStatusActive {
@@ -295,8 +299,11 @@ func (s *StorageBackendService) ResolveBackend(ctx context.Context, tenant *type
 		}
 		// Keep the stored destination stable while accepting credential rotation.
 		if backend.Source == types.StorageBackendSourceEnv {
-			current := types.StorageBackendFromEnvironment(tenant.ID)
-			if current != nil && backend.Config.LocationKey(backend.Provider) == current.Config.LocationKey(current.Provider) {
+			current := types.StorageBackendFromEnvironment()
+			if current == nil || current.Provider != backend.Provider || backend.Config.LocationKey(backend.Provider) != current.Config.LocationKey(current.Provider) {
+				return nil, fmt.Errorf("environment storage location changed")
+			}
+			{
 				copy := *backend
 				copy.Config.AccessKeyID = current.Config.AccessKeyID
 				copy.Config.SecretAccessKey = current.Config.SecretAccessKey
@@ -308,17 +315,14 @@ func (s *StorageBackendService) ResolveBackend(ctx context.Context, tenant *type
 		}
 		return backend, nil
 	}
-	return nil, fmt.Errorf("workspace default storage backend is not configured")
+	return nil, fmt.Errorf("default storage backend is not configured")
 }
 
-func (s *StorageBackendService) ResolveFileService(ctx context.Context, tenant *types.Tenant, backendID, provider, localBaseDir string) (interfaces.FileService, string, error) {
-	if tenant == nil {
-		return nil, "", fmt.Errorf("workspace context missing")
-	}
+func (s *StorageBackendService) ResolveFileService(ctx context.Context, backendID, provider, localBaseDir string) (interfaces.FileService, string, error) {
 	if strings.TrimSpace(backendID) == "" {
 		return nil, "", fmt.Errorf("file access requires a storage backend ID")
 	}
-	backend, err := s.ResolveBackend(ctx, tenant, backendID, provider)
+	backend, err := s.ResolveBackend(ctx, backendID, provider)
 	if err != nil {
 		return nil, "", err
 	}
@@ -358,3 +362,29 @@ var (
 	_ interfaces.StorageBackendService  = (*StorageBackendService)(nil)
 	_ interfaces.StorageBackendResolver = (*StorageBackendService)(nil)
 )
+
+// InitializeStorage records the initial location once. Credentials stay in the environment.
+func InitializeStorage(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if tx.Dialector.Name() == "postgres" {
+			if err := tx.Exec("LOCK TABLE storage_backends IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
+				return err
+			}
+		}
+		var n int64
+		if err := tx.Model(&types.StorageBackend{}).Where("is_default = ?", true).Count(&n).Error; err != nil || n > 0 {
+			return err
+		}
+		b := types.StorageBackendFromEnvironment()
+		if b == nil {
+			return errors.New("unsupported storage provider")
+		}
+		if err := b.Validate(); err != nil {
+			return err
+		}
+		b.IsDefault = true
+		b.Config.AccessKeyID = ""
+		b.Config.SecretAccessKey = ""
+		return tx.Create(b).Error
+	})
+}

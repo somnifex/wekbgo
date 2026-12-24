@@ -29,7 +29,7 @@ function setup(proxyImages = false, sortIDs: string[] = []) {
   const created: string[] = []
   const revoked: string[] = []
   const unmountHooks: Array<() => void> = []
-  const props = vue.reactive({ knowledgeBaseId: 'kb-1' })
+  const props = vue.reactive({ knowledgeBaseId: 'kb-1', canPreview: true, canDownload: true })
   const modules: Record<string, unknown> = {
     vue: { ...vue, onMounted() {}, onBeforeUnmount: (hook: () => void) => unmountHooks.push(hook), watch() {} },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key, te: () => false }) },
@@ -352,4 +352,15 @@ test('图片详情不展示内部图序号并使用页码名称', () => {
   assert.equal(rows[0].label, 'knowledgeEditor.wikiBrowser.gallery.attr.builtin_page')
   assert.equal(rows[0].value, '2')
   assert.equal(state.attrRows({ attrs: { 'source.page': 'invalid' } }).length, 0, '非法页码不应出现在详情中')
+})
+
+test('没有预览授权时不请求缩略图或大图', async () => {
+  const { state, props, calls, imageCalls } = setup(true)
+  props.canPreview = false
+  const initial = state.reload()
+  const url = 'local://images/first.png'
+  calls[0].resolve({ items: [{ id: 'img', url } as ImageAsset], total: 1, page: 1, pageSize: 24 })
+  await initial
+  assert.equal(await state.resolveImageSrc(url), '')
+  assert.equal(imageCalls.length, 0)
 })

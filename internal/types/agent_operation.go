@@ -5,14 +5,8 @@ import (
 	"strings"
 )
 
-// InternalDispatch is the identity an in-process API dispatch runs as. It is
-// carried only on the Go context of a request constructed by the server
-// itself, so no inbound HTTP request can present it. Auth rebuilds the full
-// session (user, tenant membership, role) from the database instead of
-// trusting anything else on the request.
 type InternalDispatch struct {
-	UserID   string
-	TenantID uint64
+	UserID string
 }
 
 type internalDispatchContextKey struct{}
@@ -21,7 +15,7 @@ type internalDispatchContextKey struct{}
 // incomplete identity leaves ctx unmarked.
 func WithInternalDispatch(ctx context.Context, d InternalDispatch) context.Context {
 	d.UserID = strings.TrimSpace(d.UserID)
-	if d.UserID == "" || d.TenantID == 0 {
+	if d.UserID == "" {
 		return ctx
 	}
 	return context.WithValue(ctx, internalDispatchContextKey{}, d)
@@ -33,7 +27,7 @@ func InternalDispatchFromContext(ctx context.Context) (InternalDispatch, bool) {
 		return InternalDispatch{}, false
 	}
 	d, ok := ctx.Value(internalDispatchContextKey{}).(InternalDispatch)
-	if !ok || d.UserID == "" || d.TenantID == 0 {
+	if !ok || d.UserID == "" {
 		return InternalDispatch{}, false
 	}
 	return d, true

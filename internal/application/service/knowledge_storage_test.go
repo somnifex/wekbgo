@@ -16,12 +16,11 @@ import (
 type knowledgeStorageResolver struct {
 	services    map[string]interfaces.FileService
 	err         error
-	seenTenant  uint64
 	seenBackend string
 }
 
-func (r *knowledgeStorageResolver) ResolveFileService(_ context.Context, tenant *types.Tenant, id, _, _ string) (interfaces.FileService, string, error) {
-	r.seenTenant, r.seenBackend = tenant.ID, id
+func (r *knowledgeStorageResolver) ResolveFileService(_ context.Context, id, _, _ string) (interfaces.FileService, string, error) {
+	r.seenBackend = id
 	if r.err != nil {
 		return nil, "", r.err
 	}
@@ -31,19 +30,8 @@ func (r *knowledgeStorageResolver) ResolveFileService(_ context.Context, tenant 
 	}
 	return svc, id, nil
 }
-func (r *knowledgeStorageResolver) ResolveBackend(context.Context, *types.Tenant, string, string) (*types.StorageBackend, error) {
+func (r *knowledgeStorageResolver) ResolveBackend(context.Context, string, string) (*types.StorageBackend, error) {
 	return nil, nil
-}
-
-type knowledgeStorageTenantLookup struct {
-	tenant *types.Tenant
-	err    error
-	calls  int
-}
-
-func (l *knowledgeStorageTenantLookup) GetTenantByID(context.Context, uint64) (*types.Tenant, error) {
-	l.calls++
-	return l.tenant, l.err
 }
 
 type knowledgeStorageCatalog struct {
@@ -60,34 +48,31 @@ func (c *knowledgeStorageCatalog) Resolve(context.Context, string) (*types.Store
 
 func TestKnowledgeStorageUsesKnowledgeBaseInstance(t *testing.T) {
 	ctx := context.Background()
-	lookup := &knowledgeStorageTenantLookup{tenant: &types.Tenant{ID: 7}}
 	svc := filesvc.NewBackendScopedFileService("kb-instance", filesvc.NewLocalFileService(t.TempDir(), ""))
 	resolver := &knowledgeStorageResolver{services: map[string]interfaces.FileService{"kb-instance": svc}}
-	kb := &types.KnowledgeBase{TenantID: 7, StorageBackendID: ptrStorageBackendID("kb-instance")}
-	got, err := (knowledgeStorage{tenantRepo: lookup, resolver: resolver}).forKB(ctx, kb)
+	kb := &types.KnowledgeBase{StorageBackendID: ptrStorageBackendID("kb-instance")}
+	got, err := (knowledgeStorage{resolver: resolver}).forKB(ctx, kb)
 	require.NoError(t, err)
-	_, err = got.SaveBytes(ctx, []byte("from-kb"), 7, "source.txt", false)
+	_, err = got.SaveBytes(ctx, []byte("from-kb"), "source.txt", false)
 	require.NoError(t, err)
 	require.Equal(t, "kb-instance", resolver.seenBackend)
-	require.Equal(t, uint64(7), resolver.seenTenant)
 }
 
 func TestKnowledgeStorageRejectsImplicitDefaultAndConflictingBinding(t *testing.T) {
-	ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{ID: 7})
+	ctx := context.Background()
 	defaultSvc := filesvc.NewLocalFileService(t.TempDir(), "")
 	resolver := &knowledgeStorageResolver{services: map[string]interfaces.FileService{"": defaultSvc, "bound": defaultSvc}}
 	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{
-		TenantID: 7, StorageBackendID: "bound", Provider: "local", PhysicalPath: "storage://other/local://7/kb/example.png",
+		StorageBackendID: "bound", Provider: "local", PhysicalPath: "storage://other/local://7/kb/example.png",
 	}}
 	storage := knowledgeStorage{resolver: resolver, catalog: catalog}
-	kb := &types.KnowledgeBase{TenantID: 7}
+	kb := &types.KnowledgeBase{}
 	_, err := storage.forKB(ctx, kb)
 	require.ErrorContains(t, err, "未绑定存储实例")
 	_, err = storage.forPath(ctx, kb, "local://7/kb/example.png")
 	require.ErrorContains(t, err, "未绑定存储实例")
 	_, err = storage.forPath(ctx, kb, "resource://abcdefghijklmnopqrstuv")
 	require.ErrorContains(t, err, "登记实例不一致")
-	require.Zero(t, resolver.seenTenant)
 	kb.StorageBackendID = ptrStorageBackendID("bound")
 	_, err = storage.forPath(ctx, kb, "local://7/kb/example.png")
 	require.NoError(t, err)
@@ -95,32 +80,29 @@ func TestKnowledgeStorageRejectsImplicitDefaultAndConflictingBinding(t *testing.
 }
 
 func TestKnowledgeStorageResourceUsesRegisteredOwnerAndInstance(t *testing.T) {
-	ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{ID: 99})
-	lookup := &knowledgeStorageTenantLookup{tenant: &types.Tenant{ID: 7}}
+	ctx := context.Background()
 	svc := filesvc.NewBackendScopedFileService("resource-instance", filesvc.NewLocalFileService(t.TempDir(), ""))
 	resolver := &knowledgeStorageResolver{services: map[string]interfaces.FileService{"resource-instance": svc}}
-	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{TenantID: 7, StorageBackendID: "resource-instance", Provider: "local", PhysicalPath: "local://7/kb/example.png"}}
-	kb := &types.KnowledgeBase{TenantID: 99, StorageBackendID: ptrStorageBackendID("other-instance")}
-	got, err := (knowledgeStorage{tenantRepo: lookup, resolver: resolver, catalog: catalog}).forPath(ctx, kb, "resource://abcdefghijklmnopqrstuv")
+	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{StorageBackendID: "resource-instance", Provider: "local", PhysicalPath: "local://7/kb/example.png"}}
+	kb := &types.KnowledgeBase{StorageBackendID: ptrStorageBackendID("other-instance")}
+	got, err := (knowledgeStorage{resolver: resolver, catalog: catalog}).forPath(ctx, kb, "resource://abcdefghijklmnopqrstuv")
 	require.NoError(t, err)
-	_, err = got.SaveBytes(ctx, []byte("resource-owner"), 7, "image.bin", false)
+	_, err = got.SaveBytes(ctx, []byte("resource-owner"), "image.bin", false)
 	require.NoError(t, err)
-	require.Equal(t, uint64(7), resolver.seenTenant)
 	require.Equal(t, "resource-instance", resolver.seenBackend)
-	require.Equal(t, 1, lookup.calls)
 	require.Equal(t, 1, catalog.calls)
 }
 func TestKnowledgeStorageFailsClosedForMissingBindingAndResolverFailure(t *testing.T) {
 	ctx := context.Background()
-	kb := &types.KnowledgeBase{TenantID: 7, StorageBackendID: ptrStorageBackendID("bound")}
-	_, err := (knowledgeStorage{tenantRepo: &knowledgeStorageTenantLookup{tenant: &types.Tenant{ID: 7}}, resolver: &knowledgeStorageResolver{err: errors.New("offline")}}).forKB(ctx, kb)
+	kb := &types.KnowledgeBase{StorageBackendID: ptrStorageBackendID("bound")}
+	_, err := (knowledgeStorage{resolver: &knowledgeStorageResolver{err: errors.New("offline")}}).forKB(ctx, kb)
 	require.ErrorContains(t, err, "offline")
 	resolver := &knowledgeStorageResolver{services: map[string]interfaces.FileService{}}
-	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{TenantID: 7, Provider: "local"}}
-	_, err = (knowledgeStorage{tenantRepo: &knowledgeStorageTenantLookup{tenant: &types.Tenant{ID: 7}}, resolver: resolver, catalog: catalog}).forPath(ctx, kb, "resource://abcdefghijklmnopqrstuv")
+	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{Provider: "local"}}
+	_, err = (knowledgeStorage{resolver: resolver, catalog: catalog}).forPath(ctx, kb, "resource://abcdefghijklmnopqrstuv")
 	require.ErrorContains(t, err, "未绑定存储实例")
 	require.Empty(t, resolver.seenBackend)
-	_, err = (knowledgeStorage{resolver: resolver}).forKB(ctx, &types.KnowledgeBase{TenantID: 0})
+	_, err = (knowledgeStorage{resolver: resolver}).forKB(ctx, &types.KnowledgeBase{})
 	require.Error(t, err)
 }
 
@@ -136,29 +118,20 @@ func TestKBDeleteFilesUseSnapshottedInstance(t *testing.T) {
 	svcA := filesvc.NewBackendScopedFileService("instance-a", filesvc.NewLocalFileService(rootA, ""))
 	svcB := filesvc.NewBackendScopedFileService("instance-b", filesvc.NewLocalFileService(rootB, ""))
 	s := &knowledgeBaseService{
-		tenantRepo:      &knowledgeStorageTenantRepository{knowledgeStorageTenantLookup: knowledgeStorageTenantLookup{tenant: &types.Tenant{ID: 7}}},
+
 		storageResolver: &knowledgeStorageResolver{services: map[string]interfaces.FileService{"instance-a": svcA, "instance-b": svcB}},
 	}
-	files, err := s.resolveKBDeleteFiles(ctx, types.KBDeletePayload{TenantID: 7, KnowledgeBaseID: "kb", StorageBackendID: "instance-a", StorageProvider: "local"}, []*types.Knowledge{{ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", FilePath: path}}, nil)
+	files, err := s.resolveKBDeleteFiles(ctx, types.KBDeletePayload{KnowledgeBaseID: "kb", StorageBackendID: "instance-a", StorageProvider: "local"}, []*types.Knowledge{{ID: "k1", KnowledgeBaseID: "kb", FilePath: path}}, nil)
 	require.NoError(t, err)
-	require.NoError(t, s.deleteKBDeleteFiles(ctx, 7, []string{"k1"}, files))
+	require.NoError(t, s.deleteKBDeleteFiles(ctx, []string{"k1"}, files))
 	_, err = os.Stat(filepath.Join(rootA, "7", "kb", "source.pdf"))
 	require.True(t, os.IsNotExist(err))
 	_, err = os.Stat(filepath.Join(rootB, "7", "kb", "source.pdf"))
 	require.NoError(t, err)
 }
 
-type knowledgeStorageTenantRepository struct {
-	interfaces.TenantRepository
-	knowledgeStorageTenantLookup
-}
-
-func (r *knowledgeStorageTenantRepository) GetTenantByID(ctx context.Context, id uint64) (*types.Tenant, error) {
-	return r.knowledgeStorageTenantLookup.GetTenantByID(ctx, id)
-}
-
 func TestKBDeleteFilesFailBeforeCleanupWhenSnapshotMissing(t *testing.T) {
-	_, err := (&knowledgeBaseService{}).resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{TenantID: 7, KnowledgeBaseID: "kb"}, []*types.Knowledge{{ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", FilePath: "local://7/kb/source.pdf"}}, nil)
+	_, err := (&knowledgeBaseService{}).resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{{ID: "k1", KnowledgeBaseID: "kb", FilePath: "local://7/kb/source.pdf"}}, nil)
 	require.ErrorContains(t, err, "缺少知识库存储实例快照")
 }
 
@@ -173,7 +146,7 @@ func (c *sharedResourceReleaseCatalog) Release(context.Context, string, string, 
 	return c.remaining, nil
 }
 
-func (c *sharedResourceReleaseCatalog) DeleteForOwners(_ context.Context, _ uint64, _, _ string, _ []string, deleteFile func(string) error) error {
+func (c *sharedResourceReleaseCatalog) DeleteForOwners(_ context.Context, _, _ string, _ []string, deleteFile func(string) error) error {
 	c.releases++
 	if c.remaining > 0 {
 		return nil
@@ -196,7 +169,7 @@ func TestKBDeleteKeepsResourceClaimedByAnotherOwner(t *testing.T) {
 	catalog := &sharedResourceReleaseCatalog{remaining: 1}
 	fileService := &deleteTrackingFileService{}
 	service := &knowledgeBaseService{resourceCatalog: catalog}
-	require.NoError(t, service.deleteKBDeleteFiles(context.Background(), 7, []string{"knowledge-being-deleted"}, map[string]interfaces.FileService{
+	require.NoError(t, service.deleteKBDeleteFiles(context.Background(), []string{"knowledge-being-deleted"}, map[string]interfaces.FileService{
 		"resource://abcdefghijklmnopqrstuv": fileService,
 	}))
 	require.Equal(t, 1, catalog.releases)
@@ -207,7 +180,7 @@ func TestKBDeleteFileFailureIsRetryable(t *testing.T) {
 	wantErr := errors.New("object store unavailable")
 	fileService := &deleteTrackingFileService{err: wantErr}
 	service := &knowledgeBaseService{}
-	err := service.deleteKBDeleteFiles(context.Background(), 7, []string{"knowledge-1"}, map[string]interfaces.FileService{
+	err := service.deleteKBDeleteFiles(context.Background(), []string{"knowledge-1"}, map[string]interfaces.FileService{
 		"local://7/kb/source.pdf": fileService,
 	})
 	require.ErrorIs(t, err, wantErr)
@@ -217,33 +190,33 @@ func TestKBDeleteFilesCanRetryAfterResourceWasDeleted(t *testing.T) {
 	catalog := &knowledgeStorageCatalog{err: types.ErrStoredResourceNotFound}
 	service := &knowledgeBaseService{resourceCatalog: catalog}
 	const ref = "resource://abcdefghijklmnopqrstuv"
-	files, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{TenantID: 7, KnowledgeBaseID: "kb"}, []*types.Knowledge{
-		{ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", FilePath: ref},
+	files, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{
+		{ID: "k1", KnowledgeBaseID: "kb", FilePath: ref},
 	}, nil)
 	require.NoError(t, err)
 	require.Contains(t, files, ref)
 	require.Nil(t, files[ref])
-	require.NoError(t, service.deleteKBDeleteFiles(context.Background(), 7, []string{"k1"}, files))
+	require.NoError(t, service.deleteKBDeleteFiles(context.Background(), []string{"k1"}, files))
 }
 
-func TestKBDeleteFilesRejectCrossTenantResourceBeforeStorage(t *testing.T) {
-	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{TenantID: 99, StorageBackendID: "other", Provider: "local"}}
+func TestKBDeleteFilesRejectIncompleteResourceBeforeStorage(t *testing.T) {
+	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{StorageBackendID: "other"}}
 	resolver := &knowledgeStorageResolver{}
 	service := &knowledgeBaseService{resourceCatalog: catalog, storageResolver: resolver}
-	_, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{TenantID: 7, KnowledgeBaseID: "kb"}, []*types.Knowledge{
-		{ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", FilePath: "resource://abcdefghijklmnopqrstuv"},
+	_, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{
+		{ID: "k1", KnowledgeBaseID: "kb", FilePath: "resource://abcdefghijklmnopqrstuv"},
 	}, nil)
-	require.ErrorContains(t, err, "所属租户")
+	require.ErrorContains(t, err, "存储绑定不完整")
 	require.Empty(t, resolver.seenBackend)
 }
 
-func TestKBDeleteFilesRejectCrossTenantPathBeforeStorage(t *testing.T) {
+func TestKBDeleteFilesRejectMismatchedKBBeforeStorage(t *testing.T) {
 	resolver := &knowledgeStorageResolver{}
 	service := &knowledgeBaseService{storageResolver: resolver}
-	_, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{TenantID: 7, KnowledgeBaseID: "kb", StorageBackendID: "storage-7"}, []*types.Knowledge{
-		{ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", FilePath: "local://99/other/source.pdf"},
+	_, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb", StorageBackendID: "storage-7"}, []*types.Knowledge{
+		{ID: "k1", KnowledgeBaseID: "different", FilePath: "local://99/other/source.pdf"},
 	}, nil)
-	require.ErrorContains(t, err, "所属租户")
+	require.ErrorContains(t, err, "所属范围不一致")
 	require.Empty(t, resolver.seenBackend)
 }
 

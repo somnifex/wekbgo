@@ -11,7 +11,7 @@
     </span>
     <span class="ext-cta__label">{{ label }}</span>
     <span class="ext-cta__arrow-wrap" aria-hidden="true">
-      <t-icon name="jump" class="ext-cta__arrow" />
+      <AppIcon name="jump" class="ext-cta__arrow" />
     </span>
   </button>
 </template>

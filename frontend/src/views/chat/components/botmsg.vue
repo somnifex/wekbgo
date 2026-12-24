@@ -7,9 +7,9 @@
                     mentionTagClass(item)
                 ]">
                     <span class="tag_icon">
-                        <t-icon v-if="item.type === 'kb'"
+                        <AppIcon v-if="item.type === 'kb'"
                             :name="item.kb_type === 'faq' ? 'chat-bubble-help' : 'folder'" />
-                        <t-icon v-else :name="mentionTagIcon(item)" />
+                        <AppIcon v-else :name="mentionTagIcon(item)" />
                     </span>
                     <span class="tag_name">{{ item.name }}</span>
                 </span>
@@ -101,7 +101,7 @@
                         :disabled="artifactButtonCollecting"
                         :title="hasArtifacts ? $t('agent.artifactDrawer.buttonTitle') : $t('agent.artifactDrawer.collecting')"
                         @click.stop="openArtifactDrawer()">
-                        <t-icon v-if="artifactButtonCollecting" name="loading" class="answer-toolbar__artifact-spinner" />
+                        <AppIcon v-if="artifactButtonCollecting" name="loading" class="answer-toolbar__artifact-spinner" />
                         <ChatActionIcon v-else name="folder" />
                     </t-button>
                     <span v-if="hasArtifacts" class="answer-toolbar__artifact-count" aria-hidden="true">{{ artifactCount }}</span>
@@ -122,7 +122,7 @@
                 <transition name="follow-up-toolbar-loading">
                     <span v-if="followUpLoading" class="answer-toolbar__follow-up-loading" role="status"
                         aria-live="polite">
-                        <t-icon name="lightbulb" />
+                        <AppIcon name="lightbulb" />
                         <span class="answer-toolbar__follow-up-label">{{ t('chat.followUpQuestionsLoading') }}</span>
                     </span>
                 </transition>

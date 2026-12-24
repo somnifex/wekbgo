@@ -10,18 +10,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 )
 
-// Sentinel errors returned by factory functions. Callers may use errors.Is to
-// classify. User-facing responses MUST wrap or replace these with generic
-// messages — the sentinels intentionally omit store UUIDs to avoid enumeration
-// leaks. Structured logs inside the factory record the tenant/store IDs.
 var (
-	// ErrTenantInfoMissing is returned when the factory needs a tenant from
-	// context (synchronous, unbound KB path) and none is present.
-	ErrTenantInfoMissing = errors.New("tenant info not found in context")
-
-	// ErrVectorStoreNotFound is returned when the store does not exist for the
-	// tenant. Async workers should treat this as non-retryable: no amount of
-	// waiting brings back a store that is not in the database.
 	ErrVectorStoreNotFound = errors.New("vector store not available")
 
 	// ErrVectorStoreUnavailable is returned when the store exists but its
@@ -34,66 +23,28 @@ var (
 	// the cause is logged where it happens.
 	ErrVectorStoreUnavailable = errors.New("vector store engine unavailable")
 
-	// ErrVectorStoreForbidden is returned when the resolved store is not
-	// owned by the given tenant. This guards against cross-tenant access
-	// in case the upstream validation layer has a gap. Async workers should
-	// treat this as non-retryable.
 	ErrVectorStoreForbidden = errors.New("vector store access denied")
 )
 
-// TenantStoreOwnership abstracts the lookup used by factory functions to
-// verify that a given vector store ID is owned by the given tenant ID.
-//
-// Production implementations wrap the VectorStoreRepository; tests inject
-// in-memory fakes so they can cover the ownership branches without touching
-// a database.
-type TenantStoreOwnership interface {
-	// StoreOwnedBy reports whether the store with the given ID is owned
-	// by the given tenant. When the store does not exist, it returns
-	// (false, nil). Errors are reserved for infrastructure failures such as
-	// database connectivity issues.
-	StoreOwnedBy(ctx context.Context, storeID string, tenantID uint64) (bool, error)
+type StoreAvailability interface {
+	StoreAvailable(ctx context.Context, storeID string) (bool, error)
 }
 
-// VerifyBinding asserts that a non-empty storeID is owned by tenantID and
-// registered in the in-memory engine registry. It encapsulates the two
-// checks that gate every store-bound resolution so that callers outside
-// the retriever package (notably the KB create-validation path) can reuse
-// the same sentinel hierarchy instead of duplicating the logic.
-//
-// Resolution rules:
-//
-//   - ownership.StoreOwnedBy returns an infrastructure error → that error
-//     is returned verbatim so callers can decide retry/abort.
-//   - ownership returns (false, nil) → ErrVectorStoreForbidden.
-//   - ownership returns (true, nil) + registry.GetByStoreID fails →
-//     ErrVectorStoreNotFound.
-//   - all checks succeed → nil.
-//
-// VerifyBinding itself never echoes the store UUID; callers MUST wrap the
-// sentinels into user-facing errors at the boundary (and log the
-// tenant/store pair via structured fields when appropriate).
-//
-// resolveBoundEngine (below) intentionally does NOT delegate to VerifyBinding
-// because it also needs the resolved engine service; sharing would require
-// either a second registry lookup or returning the service from VerifyBinding,
-// both of which dilute the helper's single purpose. The two paths are kept
-// in lockstep by the factory_test.go matrix.
 func VerifyBinding(
 	ctx context.Context,
 	registry interfaces.RetrieveEngineRegistry,
-	ownership TenantStoreOwnership,
-	tenantID uint64,
+	ownership StoreAvailability,
+
 	storeID string,
 ) error {
-	owned, err := ownership.StoreOwnedBy(ctx, storeID, tenantID)
+	owned, err := ownership.StoreAvailable(ctx, storeID)
 	if err != nil {
 		return err
 	}
 	if !owned {
 		return ErrVectorStoreForbidden
 	}
-	if _, err := registry.GetOrLoadByStoreID(ctx, tenantID, storeID); err != nil {
+	if _, err := registry.GetOrLoadByStoreID(ctx, storeID); err != nil {
 		return classifyLookupError(err)
 	}
 	return nil
@@ -124,59 +75,27 @@ func isContextError(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// CreateRetrieveEngineForKB returns a CompositeRetrieveEngine resolved from
-// a KB's VectorStore binding.
-//
-// Resolution rules:
-//
-//   - vectorStoreID == nil || *vectorStoreID == "" →
-//     falls back to the tenant's effective engines (env-store flow driven
-//     by RETRIEVE_DRIVER). TenantInfo is read from ctx.
-//   - otherwise →
-//     1) ownership.StoreOwnedBy(*storeID, tenantID) must return true;
-//     cross-tenant attempts yield ErrVectorStoreForbidden.
-//     2) registry.GetByStoreID(*storeID) must succeed;
-//     unregistered stores yield ErrVectorStoreNotFound.
-//     3) the single engine is wrapped by NewCompositeRetrieveEngine so
-//     that its Support()-based retriever-type matching is preserved.
-//
-// Use this for 23 synchronous call sites across the application services.
-// Async task handlers that cannot rely on ctx-based TenantInfo (currently:
-// ProcessKBDeleteTask, ProcessIndexDelete) must use
-// CreateRetrieveEngineFromPayload instead.
 func CreateRetrieveEngineForKB(
 	ctx context.Context,
 	registry interfaces.RetrieveEngineRegistry,
-	ownership TenantStoreOwnership,
-	tenantID uint64,
+	ownership StoreAvailability,
+
 	vectorStoreID *string,
 ) (*CompositeRetrieveEngine, error) {
 	// Normalize nil and empty-string pointer to "unbound" so that callers
 	// cannot accidentally route an empty UUID into GetByStoreID.
 	if vectorStoreID == nil || *vectorStoreID == "" {
-		tenantInfo, ok := types.TenantInfoFromContext(ctx)
-		if !ok {
-			return nil, ErrTenantInfoMissing
-		}
-		return NewCompositeRetrieveEngine(registry, tenantInfo.GetEffectiveEngines())
+		return NewCompositeRetrieveEngine(registry, types.GetDefaultRetrieverEngines())
 	}
 
-	return resolveBoundEngine(ctx, registry, ownership, tenantID, *vectorStoreID)
+	return resolveBoundEngine(ctx, registry, ownership, *vectorStoreID)
 }
 
-// CreateRetrieveEngineFromPayload is the async-task variant. It does not
-// read TenantInfo from ctx because async handlers do not populate it.
-// Instead, tenantID is passed explicitly from the deserialized payload and
-// is verified against the store's tenant when vectorStoreID is non-empty.
-//
-// Tasks enqueued before vectorStoreID was added to the payload decode it as
-// nil and transparently fall back to the pre-serialized effectiveEngines
-// path — no in-flight task is lost across upgrades.
 func CreateRetrieveEngineFromPayload(
 	ctx context.Context,
 	registry interfaces.RetrieveEngineRegistry,
-	ownership TenantStoreOwnership,
-	tenantID uint64,
+	ownership StoreAvailability,
+
 	effectiveEngines []types.RetrieverEngineParams,
 	vectorStoreID *string,
 ) (*CompositeRetrieveEngine, error) {
@@ -184,7 +103,7 @@ func CreateRetrieveEngineFromPayload(
 		return NewCompositeRetrieveEngine(registry, effectiveEngines)
 	}
 
-	return resolveBoundEngine(ctx, registry, ownership, tenantID, *vectorStoreID)
+	return resolveBoundEngine(ctx, registry, ownership, *vectorStoreID)
 }
 
 // resolveBoundEngine is the shared ownership-verified lookup path used by
@@ -194,11 +113,11 @@ func CreateRetrieveEngineFromPayload(
 func resolveBoundEngine(
 	ctx context.Context,
 	registry interfaces.RetrieveEngineRegistry,
-	ownership TenantStoreOwnership,
-	tenantID uint64,
+	ownership StoreAvailability,
+
 	storeID string,
 ) (*CompositeRetrieveEngine, error) {
-	owned, err := ownership.StoreOwnedBy(ctx, storeID, tenantID)
+	owned, err := ownership.StoreAvailable(ctx, storeID)
 	if err != nil {
 		// This lookup queries the database with the caller's context, so it is
 		// where a shutdown or a disconnect is usually noticed first. Reporting
@@ -211,46 +130,32 @@ func resolveBoundEngine(
 		// do not leak internals to the caller. The store itself may be fine,
 		// so this is retryable rather than not-found.
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"tenant_id": tenantID,
-			"store_id":  storeID,
-			"reason":    "ownership lookup failed",
+
+			"store_id": storeID,
+			"reason":   "ownership lookup failed",
 		})
 		return nil, ErrVectorStoreUnavailable
 	}
 	if !owned {
-		// Cross-tenant attempt (or the store has been deleted in the
-		// meantime). Log with WARN so that audits can surface probing.
 		logger.Warnf(ctx,
-			"[retriever.factory] cross-tenant store access attempted: tenant=%d store=%s",
-			tenantID, storeID)
+			"[retriever.factory] configured vector store unavailable: %s",
+			storeID)
 		return nil, ErrVectorStoreForbidden
 	}
 
-	svc, err := registry.GetOrLoadByStoreID(ctx, tenantID, storeID)
+	svc, err := registry.GetOrLoadByStoreID(ctx, storeID)
 	if err != nil {
 		if isContextError(err) {
 			return nil, err
 		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"tenant_id": tenantID,
-			"store_id":  storeID,
-			"reason":    "store engine could not be resolved",
+
+			"store_id": storeID,
+			"reason":   "store engine could not be resolved",
 		})
 		return nil, classifyLookupError(err)
 	}
 
-	// Build the composite directly from the resolved service.
-	//
-	// We cannot delegate to NewCompositeRetrieveEngine here because that
-	// function resolves engines through registry.GetRetrieveEngineService,
-	// which reads from the byEngineType map (env stores). DB stores live
-	// in the byStoreID map and are not reachable via engine type alone —
-	// multiple stores can share the same engine type.
-	//
-	// Semantics: a KB bound to a DB store uses every retriever type that
-	// store supports. This intentionally overrides the tenant-level
-	// effective-engines filter, because binding a KB to a specific store
-	// is an explicit opt-out of tenant-default routing.
 	return &CompositeRetrieveEngine{
 		engineInfos: []*engineInfo{{
 			retrieveEngine: svc,

@@ -12,15 +12,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 )
 
 var (
-	// ErrMCPEndpointNotFound is returned when an endpoint does not exist or
-	// belongs to another workspace; the two cases are deliberately
-	// indistinguishable to callers.
 	ErrMCPEndpointNotFound = errors.New("mcp endpoint not found")
 	// ErrMCPEndpointDisabled is returned when an otherwise valid token targets
 	// an endpoint that has been switched off.
@@ -38,21 +36,18 @@ const (
 )
 
 type mcpEndpointService struct {
-	repo           interfaces.MCPEndpointRepository
-	kbService      interfaces.KnowledgeBaseService
-	kbShareService interfaces.KBShareService
+	repo      interfaces.MCPEndpointRepository
+	kbService interfaces.KnowledgeBaseService
 }
 
-// NewMCPEndpointService creates the workspace MCP endpoint service.
 func NewMCPEndpointService(
 	repo interfaces.MCPEndpointRepository,
 	kbService interfaces.KnowledgeBaseService,
-	kbShareService interfaces.KBShareService,
+
 ) interfaces.MCPEndpointService {
 	return &mcpEndpointService{
-		repo:           repo,
-		kbService:      kbService,
-		kbShareService: kbShareService,
+		repo:      repo,
+		kbService: kbService,
 	}
 }
 
@@ -86,8 +81,11 @@ func mcpEndpointTokenHint(token string) string {
 }
 
 func (s *mcpEndpointService) Create(
-	ctx context.Context, tenantID uint64, ep *types.MCPEndpoint,
+	ctx context.Context, ep *types.MCPEndpoint,
 ) (*types.MCPEndpoint, string, error) {
+	if !isEndpointAdmin(ctx) {
+		return nil, "", access.ErrForbidden
+	}
 	if ep == nil {
 		return nil, "", apperrors.NewBadRequestError("endpoint is required")
 	}
@@ -102,11 +100,11 @@ func (s *mcpEndpointService) Create(
 	if len(tools) == 0 {
 		return nil, "", apperrors.NewBadRequestError("at least one tool must be enabled")
 	}
-	kbIDs, err := s.validateKnowledgeBases(ctx, tenantID, ep.KnowledgeBaseIDs)
+	kbIDs, err := s.validateKnowledgeBases(ctx, ep.KnowledgeBaseIDs)
 	if err != nil {
 		return nil, "", err
 	}
-	agentID, err := s.validateAgent(ctx, tenantID, ep.DefaultAgentID)
+	agentID, err := s.validateAgent(ctx, ep.DefaultAgentID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -119,7 +117,7 @@ func (s *mcpEndpointService) Create(
 		return nil, "", err
 	}
 	row := &types.MCPEndpoint{
-		TenantID:           tenantID,
+
 		Name:               name,
 		Description:        strings.TrimSpace(ep.Description),
 		Enabled:            ep.Enabled,
@@ -130,29 +128,46 @@ func (s *mcpEndpointService) Create(
 		DefaultAgentID:     agentID,
 		RateLimitPerMinute: rate,
 	}
-	if err := requireKeyCoversEndpoint(ctx, row); err != nil {
-		return nil, "", err
-	}
 	if err := s.repo.Create(ctx, row); err != nil {
 		return nil, "", err
 	}
 	return row, token, nil
 }
 
-func (s *mcpEndpointService) Get(ctx context.Context, tenantID uint64, id string) (*types.MCPEndpoint, error) {
-	return s.getOwned(ctx, tenantID, id)
+func (s *mcpEndpointService) Get(ctx context.Context, id string) (*types.MCPEndpoint, error) {
+	return s.getOwned(ctx, id)
 }
 
-func (s *mcpEndpointService) List(ctx context.Context, tenantID uint64) ([]*types.MCPEndpoint, error) {
-	return s.repo.ListByTenant(ctx, tenantID)
+func (s *mcpEndpointService) List(ctx context.Context) ([]*types.MCPEndpoint, error) {
+	if !isEndpointAdmin(ctx) {
+		return nil, access.ErrForbidden
+	}
+	rows, err := s.repo.ListAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]*types.MCPEndpoint, 0, len(rows))
+	for _, ep := range rows {
+		allowed, err := canManageEndpoint(ctx, ep)
+		if err != nil {
+			return nil, err
+		}
+		if allowed {
+			visible = append(visible, ep)
+		}
+	}
+	return visible, nil
 }
 
 func (s *mcpEndpointService) Update(
-	ctx context.Context, tenantID uint64, id string, upd interfaces.MCPEndpointUpdate,
+	ctx context.Context, id string, upd interfaces.MCPEndpointUpdate,
 ) (*types.MCPEndpoint, error) {
-	ep, err := s.getOwned(ctx, tenantID, id)
+	ep, err := s.getOwned(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if len(ep.KnowledgeBaseIDs) == 0 {
+		return nil, apperrors.NewBadRequestError("remove the inactive endpoint and create a new one")
 	}
 	if upd.Name != nil {
 		name := strings.TrimSpace(*upd.Name)
@@ -178,14 +193,14 @@ func (s *mcpEndpointService) Update(
 		ep.Tools = types.StringArray(tools)
 	}
 	if upd.KnowledgeBaseIDs != nil {
-		kbIDs, err := s.validateKnowledgeBases(ctx, tenantID, *upd.KnowledgeBaseIDs)
+		kbIDs, err := s.validateKnowledgeBases(ctx, *upd.KnowledgeBaseIDs)
 		if err != nil {
 			return nil, err
 		}
 		ep.KnowledgeBaseIDs = types.StringArray(kbIDs)
 	}
 	if upd.DefaultAgentID != nil {
-		agentID, err := s.validateAgent(ctx, tenantID, *upd.DefaultAgentID)
+		agentID, err := s.validateAgent(ctx, *upd.DefaultAgentID)
 		if err != nil {
 			return nil, err
 		}
@@ -198,8 +213,8 @@ func (s *mcpEndpointService) Update(
 		}
 		ep.RateLimitPerMinute = rate
 	}
-	if err := requireKeyCoversEndpoint(ctx, ep); err != nil {
-		return nil, err
+	if ep.Enabled && len(types.NormalizeMCPEndpointTools(ep.Tools)) == 0 {
+		return nil, apperrors.NewBadRequestError("at least one tool must be enabled")
 	}
 	if err := s.repo.Update(ctx, ep); err != nil {
 		return nil, err
@@ -207,22 +222,23 @@ func (s *mcpEndpointService) Update(
 	return ep, nil
 }
 
-func (s *mcpEndpointService) Delete(ctx context.Context, tenantID uint64, id string) error {
-	if _, err := s.getOwned(ctx, tenantID, id); err != nil {
+func (s *mcpEndpointService) Delete(ctx context.Context, id string) error {
+	ep, err := s.getOwned(ctx, id)
+	if err != nil {
 		return err
 	}
-	return s.repo.Delete(ctx, tenantID, id)
+	return s.repo.Delete(ctx, ep)
 }
 
 func (s *mcpEndpointService) RotateToken(
-	ctx context.Context, tenantID uint64, id string,
+	ctx context.Context, id string,
 ) (*types.MCPEndpoint, string, error) {
-	ep, err := s.getOwned(ctx, tenantID, id)
+	ep, err := s.getOwned(ctx, id)
 	if err != nil {
 		return nil, "", err
 	}
-	if err := requireKeyCoversEndpoint(ctx, ep); err != nil {
-		return nil, "", err
+	if len(ep.KnowledgeBaseIDs) == 0 {
+		return nil, "", apperrors.NewBadRequestError("no knowledge bases selected")
 	}
 	token, err := generateMCPEndpointToken()
 	if err != nil {
@@ -236,38 +252,22 @@ func (s *mcpEndpointService) RotateToken(
 	return ep, token, nil
 }
 
-// requireKeyCoversEndpoint keeps a scoped API key from minting an endpoint
-// token with more authority than the key holds. The token is a new credential
-// whose scope comes from the endpoint, so the endpoint's KBs must lie inside
-// the key's allow-list (an empty list means the whole workspace) and its tools
-// may need only capabilities the key has. Rotating counts too: it hands out
-// the existing endpoint's authority.
-func requireKeyCoversEndpoint(ctx context.Context, ep *types.MCPEndpoint) error {
-	scope, ok := types.TenantAPIKeyScopeFromContext(ctx)
-	if !ok || scope.FullAccess {
-		return nil
+func isEndpointAdmin(ctx context.Context) bool {
+	_, machine := types.APIKeyScopeFromContext(ctx)
+	return !machine && types.IsSystemAdminFromContext(ctx) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
+}
+
+// An empty scope can only be inspected and removed after its last target disappears.
+func canManageEndpoint(ctx context.Context, ep *types.MCPEndpoint) (bool, error) {
+	if ep == nil || !isEndpointAdmin(ctx) {
+		return false, nil
 	}
-	if len(scope.KnowledgeBaseIDs) > 0 {
-		if len(ep.KnowledgeBaseIDs) == 0 {
-			return apperrors.NewForbiddenError("this API key may only create endpoints limited to its knowledge bases")
-		}
-		allowed := make(map[string]bool, len(scope.KnowledgeBaseIDs))
-		for _, id := range scope.KnowledgeBaseIDs {
-			allowed[id] = true
-		}
-		for _, id := range ep.KnowledgeBaseIDs {
-			if !allowed[id] {
-				return apperrors.NewForbiddenError("knowledge base is outside this API key's scope: " + id)
-			}
+	for _, id := range ep.KnowledgeBaseIDs {
+		if ok, err := access.CheckPolicy(ctx, id, policy.KBKeyManage); err != nil || !ok {
+			return false, err
 		}
 	}
-	for _, capability := range types.MCPEndpointCapabilitiesForTools(ep.Tools) {
-		if !scope.HasCapability(types.APIKeyCapability(capability)) {
-			return apperrors.NewForbiddenError(
-				"this API key lacks the " + capability + " capability the endpoint's tools need")
-		}
-	}
-	return nil
+	return len(ep.KnowledgeBaseIDs) > 0 || !ep.Enabled, nil
 }
 
 func (s *mcpEndpointService) Authenticate(
@@ -287,38 +287,30 @@ func (s *mcpEndpointService) Authenticate(
 	if ep == nil || subtle.ConstantTimeCompare([]byte(ep.ID), []byte(endpointID)) != 1 {
 		return nil, ErrMCPEndpointTokenInvalid
 	}
-	if !ep.Enabled {
+	if !ep.Enabled || len(ep.KnowledgeBaseIDs) == 0 {
 		return nil, ErrMCPEndpointDisabled
 	}
 	return ep, nil
 }
 
-func (s *mcpEndpointService) getOwned(ctx context.Context, tenantID uint64, id string) (*types.MCPEndpoint, error) {
+func (s *mcpEndpointService) getOwned(ctx context.Context, id string) (*types.MCPEndpoint, error) {
 	ep, err := s.repo.GetByID(ctx, strings.TrimSpace(id))
 	if err != nil {
 		return nil, err
 	}
-	if ep == nil || ep.TenantID != tenantID {
+	allowed, err := canManageEndpoint(ctx, ep)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
 		return nil, ErrMCPEndpointNotFound
 	}
 	return ep, nil
 }
 
-// validateKnowledgeBases confirms every ID names a knowledge base the
-// workspace owns or has been granted through an organization share, and
-// returns the deduplicated list. The lookup is tenant-agnostic on purpose so
-// that shared knowledge bases resolve; authorization is then decided by
-// access.ResolveKB for the calling principal, never inferred from the ID.
 func (s *mcpEndpointService) validateKnowledgeBases(
-	ctx context.Context, tenantID uint64, ids []string,
+	ctx context.Context, ids []string,
 ) ([]string, error) {
-	caller := types.CallerFromContext(ctx)
-	if caller.TenantID == 0 {
-		caller.TenantID = tenantID
-	}
-	if caller.TenantID != tenantID {
-		return nil, apperrors.NewForbiddenError("caller does not belong to this workspace")
-	}
 	out := make([]string, 0, len(ids))
 	seen := map[string]struct{}{}
 	for _, raw := range ids {
@@ -333,18 +325,20 @@ func (s *mcpEndpointService) validateKnowledgeBases(
 		if err != nil || kb == nil {
 			return nil, apperrors.NewNotFoundError("knowledge base not found: " + id)
 		}
-		if _, err := access.ResolveKB(ctx, access.KBRequest{Caller: caller}, kb,
-			types.OrgRoleViewer, s.kbShareService, nil); err != nil {
+		if ok, err := access.CheckPolicy(ctx, kb.ID, policy.KBKeyManage); err != nil || !ok {
 			return nil, apperrors.NewNotFoundError("knowledge base not found: " + id)
 		}
 		seen[id] = struct{}{}
 		out = append(out, id)
 	}
+	if len(out) == 0 {
+		return nil, apperrors.NewBadRequestError("select at least one knowledge base")
+	}
 	return out, nil
 }
 
 // validateAgent is a no-op in KB-only mode where CustomAgent is stripped.
-func (s *mcpEndpointService) validateAgent(ctx context.Context, tenantID uint64, agentID string) (string, error) {
+func (s *mcpEndpointService) validateAgent(ctx context.Context, agentID string) (string, error) {
 	return "", nil
 }
 

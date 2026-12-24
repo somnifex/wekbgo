@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   resolveAgentWebSearchProviderId,
   isAgentWebSearchReady,
-  isTenantWebSearchReady,
+  isWebSearchReady,
 } from './agentWebSearch.ts';
 
 const providers = [
@@ -18,7 +18,7 @@ test('resolveAgentWebSearchProviderId uses explicit agent provider', () => {
   );
 });
 
-test('resolveAgentWebSearchProviderId falls back to tenant default', () => {
+test('resolveAgentWebSearchProviderId falls back to system default', () => {
   assert.equal(
     resolveAgentWebSearchProviderId({ web_search_provider_id: '' }, providers),
     'p2',
@@ -50,25 +50,10 @@ test('isAgentWebSearchReady requires enabled flag and resolvable provider', () =
   );
 });
 
-test('isAgentWebSearchReady trusts source workspace readiness for a shared agent', () => {
+test('isWebSearchReady checks default provider only', () => {
+  assert.equal(isWebSearchReady(providers), true);
   assert.equal(
-    isAgentWebSearchReady(
-      { web_search_enabled: true, web_search_provider_id: 'source-provider' },
-      [],
-      true,
-    ),
-    true,
-  );
-  assert.equal(
-    isAgentWebSearchReady({ web_search_enabled: true }, providers, false),
-    false,
-  );
-});
-
-test('isTenantWebSearchReady checks default provider only', () => {
-  assert.equal(isTenantWebSearchReady(providers), true);
-  assert.equal(
-    isTenantWebSearchReady([{ id: 'p1', name: 'Keenable', is_default: false }]),
+    isWebSearchReady([{ id: 'p1', name: 'Keenable', is_default: false }]),
     false,
   );
 });

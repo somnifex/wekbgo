@@ -172,11 +172,11 @@ func parseTOSFilePath(filePath string) (bucketName string, objectKey string, err
 	return parts[0], parts[1], nil
 }
 
-func (s *tosFileService) SaveFile(ctx context.Context, file *multipart.FileHeader, tenantID uint64, knowledgeID string) (string, error) {
+func (s *tosFileService) SaveFile(ctx context.Context, file *multipart.FileHeader, knowledgeID string) (string, error) {
 	ext := filepath.Ext(file.Filename)
 	objectName := joinTOSObjectKey(
 		s.pathPrefix,
-		fmt.Sprintf("%d", tenantID),
+		"objects",
 		knowledgeID,
 		uuid.New().String()+ext,
 	)
@@ -206,7 +206,7 @@ func (s *tosFileService) SaveFile(ctx context.Context, file *multipart.FileHeade
 	return fmt.Sprintf("tos://%s/%s", s.bucketName, objectName), nil
 }
 
-func (s *tosFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
+func (s *tosFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
 	safeName, err := utils.SafeFileName(fileName)
 	if err != nil {
 		return "", fmt.Errorf("invalid file name: %w", err)
@@ -217,7 +217,7 @@ func (s *tosFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 	targetBucket := s.bucketName
 	objectName := joinTOSObjectKey(
 		s.pathPrefix,
-		fmt.Sprintf("%d", tenantID),
+		"objects",
 		"exports",
 		uuid.New().String()+ext,
 	)
@@ -226,7 +226,7 @@ func (s *tosFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 		targetBucket = s.tempBucketName
 		objectName = joinTOSObjectKey(
 			"exports",
-			fmt.Sprintf("%d", tenantID),
+			"objects",
 			uuid.New().String()+ext,
 		)
 	}
@@ -250,7 +250,7 @@ func (s *tosFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 // server-side CopyObject (no data leaves TOS). The destination uses the same
 // layout as SaveFile. Returns ErrCrossBackendCopy when srcPath is not a tos:// path.
 func (s *tosFileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	srcBucket, srcKey, err := parseTOSFilePath(srcPath)
 	if err != nil {
@@ -263,7 +263,7 @@ func (s *tosFileService) CopyFile(ctx context.Context,
 	ext := filepath.Ext(srcPath)
 	destKey := joinTOSObjectKey(
 		s.pathPrefix,
-		fmt.Sprintf("%d", tenantID),
+		"objects",
 		knowledgeID,
 		uuid.New().String()+ext,
 	)

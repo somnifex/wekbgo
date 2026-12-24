@@ -41,26 +41,16 @@ func (c *resolverResourceCatalog) CreateAccessGrant(context.Context, string, tim
 	return "resource-grant", nil
 }
 
-type resolverTenantService struct {
-	interfaces.TenantService
-	get func(uint64) (*types.Tenant, error)
-}
-
-func (s *resolverTenantService) GetTenantByID(_ context.Context, id uint64) (*types.Tenant, error) {
-	return s.get(id)
-}
-
 type resolverStorageService struct {
 	interfaces.StorageBackendResolver
-	resolve func(context.Context, *types.Tenant, string, string) (interfaces.FileService, string, error)
+	resolve func(context.Context, string, string) (interfaces.FileService, string, error)
 }
 
 func (s *resolverStorageService) ResolveFileService(
 	ctx context.Context,
-	tenant *types.Tenant,
 	backendID, provider, _ string,
 ) (interfaces.FileService, string, error) {
-	return s.resolve(ctx, tenant, backendID, provider)
+	return s.resolve(ctx, backendID, provider)
 }
 
 func TestResourceURLsUseBoundStorageDespiteGlobalDefault(t *testing.T) {
@@ -72,17 +62,15 @@ func TestResourceURLsUseBoundStorageDespiteGlobalDefault(t *testing.T) {
 			for i, backendID := range []string{"oss-a", "oss-b", "oss-a"} {
 				ref := types.BuildResourcePath(fmt.Sprintf("Handle%016d", i))
 				catalog.resources[ref] = &types.StoredResource{
-					TenantID: 7, StorageBackendID: backendID, Provider: "oss",
+					StorageBackendID: backendID, Provider: "oss",
 					PhysicalPath: fmt.Sprintf("storage://%s/oss://bucket-%s/7/exports/%d.png", backendID, backendID, i),
 				}
 			}
 			lookups := map[string]int{}
 			storage := &resolverStorageService{resolve: func(
 				_ context.Context,
-				tenant *types.Tenant,
 				backendID, provider string,
 			) (interfaces.FileService, string, error) {
-				require.Equal(t, uint64(7), tenant.ID)
 				require.Equal(t, "oss", provider)
 				lookups[backendID]++
 				driver := &stubFileService{getFileURL: func(_ context.Context, path string) (string, error) {
@@ -92,7 +80,7 @@ func TestResourceURLsUseBoundStorageDespiteGlobalDefault(t *testing.T) {
 				scoped := filesvc.NewBackendScopedFileService(backendID, driver)
 				return filesvc.NewResourceCatalogFileService(scoped, catalog), provider, nil
 			}}
-			resolver := NewFileServiceResolver(&types.Tenant{ID: 7}, storage).WithResources(catalog, nil)
+			resolver := NewFileServiceResolver(storage).WithResources(catalog)
 			w := NewRewriter(resolver, "TEST")
 			for i, backendID := range []string{"oss-a", "oss-b", "oss-a"} {
 				ref := types.BuildResourcePath(fmt.Sprintf("Handle%016d", i))
@@ -105,28 +93,21 @@ func TestResourceURLsUseBoundStorageDespiteGlobalDefault(t *testing.T) {
 	}
 }
 
-func TestResourceURLsUseOwnerTenantAndPreserveShortLinks(t *testing.T) {
+func TestResourceURLsUseBoundBackendAndPreserveShortLinks(t *testing.T) {
 	for _, externalURL := range []string{"", "https://weknora.example"} {
 		t.Run(externalURL, func(t *testing.T) {
 			t.Setenv("APP_EXTERNAL_URL", externalURL)
 			const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
 			catalog := &resolverResourceCatalog{resources: map[string]*types.StoredResource{
 				ref: {
-					TenantID: 9, StorageBackendID: "owner-oss", Provider: "oss",
+					StorageBackendID: "owner-oss", Provider: "oss",
 					PhysicalPath: "storage://owner-oss/oss://bucket/9/image.png",
 				},
 			}}
-			owner := &types.Tenant{ID: 9}
-			tenants := &resolverTenantService{get: func(id uint64) (*types.Tenant, error) {
-				require.Equal(t, owner.ID, id)
-				return owner, nil
-			}}
 			storage := &resolverStorageService{resolve: func(
 				_ context.Context,
-				tenant *types.Tenant,
 				backendID, provider string,
 			) (interfaces.FileService, string, error) {
-				require.Same(t, owner, tenant)
 				require.Equal(t, "owner-oss", backendID)
 				require.Equal(t, "oss", provider)
 				driver := &stubFileService{getFileURL: func(context.Context, string) (string, error) {
@@ -134,7 +115,7 @@ func TestResourceURLsUseOwnerTenantAndPreserveShortLinks(t *testing.T) {
 				}}
 				return filesvc.NewResourceCatalogFileService(driver, catalog), provider, nil
 			}}
-			resolver := NewFileServiceResolver(&types.Tenant{ID: 7}, storage).WithResources(catalog, tenants)
+			resolver := NewFileServiceResolver(storage).WithResources(catalog)
 			want := "https://owner-oss.example/image.png"
 			if externalURL != "" {
 				want = externalURL + "/r/resource-grant"
@@ -146,25 +127,19 @@ func TestResourceURLsUseOwnerTenantAndPreserveShortLinks(t *testing.T) {
 
 func TestResourceURLResolutionFailureDoesNotFallBackToGlobal(t *testing.T) {
 	const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
-	failures := []string{"resource missing", "owner missing", "backend missing", "backend disabled", "resolver missing"}
+	failures := []string{"resource missing", "backend missing", "backend disabled", "resolver missing"}
 	for _, failure := range failures {
 		t.Run(failure, func(t *testing.T) {
 			t.Setenv("APP_EXTERNAL_URL", "")
 			catalog := &resolverResourceCatalog{resources: map[string]*types.StoredResource{}}
 			if failure != "resource missing" {
 				catalog.resources[ref] = &types.StoredResource{
-					TenantID: 9, StorageBackendID: "bound-oss", Provider: "oss",
+					StorageBackendID: "bound-oss", Provider: "oss",
 					PhysicalPath: "storage://bound-oss/oss://bucket/9/image.png",
 				}
 			}
-			tenants := &resolverTenantService{get: func(id uint64) (*types.Tenant, error) {
-				if failure == "owner missing" {
-					return nil, errors.New(failure)
-				}
-				return &types.Tenant{ID: id}, nil
-			}}
 			storage := &resolverStorageService{resolve: func(
-				context.Context, *types.Tenant, string, string,
+				context.Context, string, string,
 			) (interfaces.FileService, string, error) {
 				return nil, "", errors.New(failure)
 			}}
@@ -172,7 +147,7 @@ func TestResourceURLResolutionFailureDoesNotFallBackToGlobal(t *testing.T) {
 			if failure == "resolver missing" {
 				backends = nil
 			}
-			resolver := NewFileServiceResolver(&types.Tenant{ID: 7}, backends).WithResources(catalog, tenants)
+			resolver := NewFileServiceResolver(backends).WithResources(catalog)
 			require.Equal(t, ref, NewRewriter(resolver, "TEST").Ref(context.Background(), ref))
 		})
 	}
@@ -180,21 +155,21 @@ func TestResourceURLResolutionFailureDoesNotFallBackToGlobal(t *testing.T) {
 
 func TestExplicitStorageBackendFailureDoesNotFallBackToGlobal(t *testing.T) {
 	storage := &resolverStorageService{resolve: func(
-		context.Context, *types.Tenant, string, string,
+		context.Context, string, string,
 	) (interfaces.FileService, string, error) {
 		return nil, "", errors.New("backend unavailable")
 	}}
-	resolver := NewFileServiceResolver(&types.Tenant{ID: 7}, storage)
+	resolver := NewFileServiceResolver(storage)
 	const ref = "storage://bound-oss/oss://bucket/7/image.png"
 	require.Equal(t, ref, NewRewriter(resolver, "TEST").Ref(context.Background(), ref))
 }
 
-func TestUnscopedStorageReferenceDoesNotUseTenantDefault(t *testing.T) {
-	storage := &resolverStorageService{resolve: func(context.Context, *types.Tenant, string, string) (interfaces.FileService, string, error) {
+func TestUnscopedStorageReferenceDoesNotUseGlobalDefault(t *testing.T) {
+	storage := &resolverStorageService{resolve: func(context.Context, string, string) (interfaces.FileService, string, error) {
 		t.Fatal("unscoped reference must not resolve any backend")
 		return nil, "", nil
 	}}
-	resolver := NewFileServiceResolver(&types.Tenant{ID: 7}, storage)
+	resolver := NewFileServiceResolver(storage)
 	const ref = "local://7/kb/file.png"
 	require.Equal(t, ref, NewRewriter(resolver, "TEST").Ref(context.Background(), ref))
 }
@@ -202,18 +177,18 @@ func TestUnscopedStorageReferenceDoesNotUseTenantDefault(t *testing.T) {
 func TestResourceURLRequiresExplicitRegisteredStorageBinding(t *testing.T) {
 	const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
 	for _, resource := range []*types.StoredResource{
-		{TenantID: 7, Provider: "local", PhysicalPath: "storage://bound/local://7/image.png"},
-		{TenantID: 7, StorageBackendID: "other", Provider: "local", PhysicalPath: "storage://bound/local://7/image.png"},
-		{TenantID: 7, StorageBackendID: "bound", Provider: "oss", PhysicalPath: "local://7/image.png"},
-		{TenantID: 7, StorageBackendID: "bound", PhysicalPath: "storage://bound/local://7/image.png"},
+		{Provider: "local", PhysicalPath: "storage://bound/local://7/image.png"},
+		{StorageBackendID: "other", Provider: "local", PhysicalPath: "storage://bound/local://7/image.png"},
+		{StorageBackendID: "bound", Provider: "oss", PhysicalPath: "local://7/image.png"},
+		{StorageBackendID: "bound", PhysicalPath: "storage://bound/local://7/image.png"},
 	} {
 		storageCalls := 0
-		storage := &resolverStorageService{resolve: func(context.Context, *types.Tenant, string, string) (interfaces.FileService, string, error) {
+		storage := &resolverStorageService{resolve: func(context.Context, string, string) (interfaces.FileService, string, error) {
 			storageCalls++
 			return &stubFileService{getFileURL: func(context.Context, string) (string, error) { return "https://example.test/image.png", nil }}, "local", nil
 		}}
 		catalog := &resolverResourceCatalog{resources: map[string]*types.StoredResource{ref: resource}}
-		resolver := NewFileServiceResolver(&types.Tenant{ID: 7}, storage).WithResources(catalog, nil)
+		resolver := NewFileServiceResolver(storage).WithResources(catalog)
 		require.Equal(t, ref, NewRewriter(resolver, "TEST").Ref(context.Background(), ref))
 		require.Zero(t, storageCalls)
 	}

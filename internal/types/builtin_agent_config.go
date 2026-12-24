@@ -94,8 +94,8 @@ func LoadBuiltinAgentsConfig(configDir string) error {
 func rebuildRegistryFromConfig() {
 	for id := range builtinAgentEntries {
 		agentID := id // capture for closure
-		BuiltinAgentRegistry[agentID] = func(tenantID uint64) *CustomAgent {
-			return buildAgentFromEntry(agentID, tenantID, "")
+		BuiltinAgentRegistry[agentID] = func() *CustomAgent {
+			return buildAgentFromEntry(agentID, "")
 		}
 	}
 }
@@ -107,7 +107,7 @@ func rebuildRegistryFromConfig() {
 // GetBuiltinAgentWithContext returns a built-in agent whose Name and
 // Description are localised according to the language in ctx.
 // Falls back to GetBuiltinAgent (default locale) when no YAML config is loaded.
-func GetBuiltinAgentWithContext(ctx context.Context, id string, tenantID uint64) *CustomAgent {
+func GetBuiltinAgentWithContext(ctx context.Context, id string) *CustomAgent {
 	locale := localeFromCtx(ctx)
 
 	builtinAgentEntriesMu.RLock()
@@ -117,28 +117,19 @@ func GetBuiltinAgentWithContext(ctx context.Context, id string, tenantID uint64)
 	if !ok || entry == nil {
 		// No YAML entry — fall back to hard-coded factory.
 		if factory, exists := BuiltinAgentRegistry[id]; exists {
-			return factory(tenantID)
+			return factory()
 		}
 		return nil
 	}
 
-	return buildAgentFromEntry(id, tenantID, locale)
+	return buildAgentFromEntry(id, locale)
 }
 
-// ApplyBuiltinAgentLocalization overlays the locale-specific name, description,
-// and avatar from builtin_agents.yaml onto a persisted built-in agent.
-// Tenant-specific Config and other DB fields are left untouched.
-//
-// Built-in agents are seeded into the database with the locale that was active
-// at first run. ListAgents / GetAgentByID used to return those stored strings
-// verbatim, so switching the UI language left the cards in Chinese (or
-// whichever language was seeded). YAML already has per-locale copy; this
-// applies it on the read path.
 func ApplyBuiltinAgentLocalization(ctx context.Context, agent *CustomAgent) {
 	if agent == nil {
 		return
 	}
-	localized := GetBuiltinAgentWithContext(ctx, agent.ID, agent.TenantID)
+	localized := GetBuiltinAgentWithContext(ctx, agent.ID)
 	if localized == nil {
 		return
 	}
@@ -177,7 +168,7 @@ func OverrideBuiltinAgentEntriesForTest(entries map[string]*BuiltinAgentEntry) f
 
 // buildAgentFromEntry constructs a *CustomAgent from a BuiltinAgentEntry.
 // locale can be "" to use the "default" locale.
-func buildAgentFromEntry(id string, tenantID uint64, locale string) *CustomAgent {
+func buildAgentFromEntry(id string, locale string) *CustomAgent {
 	builtinAgentEntriesMu.RLock()
 	entry, ok := builtinAgentEntries[id]
 	builtinAgentEntriesMu.RUnlock()
@@ -194,8 +185,8 @@ func buildAgentFromEntry(id string, tenantID uint64, locale string) *CustomAgent
 		Description: i18n.Description,
 		Avatar:      entry.Avatar,
 		IsBuiltin:   entry.IsBuiltin,
-		TenantID:    tenantID,
-		Config:      entry.Config, // value copy
+
+		Config: entry.Config, // value copy
 	}
 	agent.EnsureDefaults()
 	return agent

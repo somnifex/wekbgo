@@ -29,7 +29,7 @@
             >{{ statusLabel(item) }}</span>
             <span v-if="item.method" class="meta-pill method">{{ formatMethod(item.method) }}</span>
             <span v-if="item.content_length" class="meta-text">{{ $t('chat.contentLengthLabel', { value: formatLength(item.content_length) }) }}</span>
-            <t-icon
+            <AppIcon
               :name="isExpanded(index) ? 'chevron-up' : 'chevron-down'"
               class="expand-icon"
             />

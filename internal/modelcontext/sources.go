@@ -310,7 +310,7 @@ func (r *sourceRegistry) EncodeMessagesWithPolicies(
 	for i := range out {
 		processToolResult := out[i].Role == "tool" && (resultPolicy == nil || resultPolicy(out[i].Name))
 		// Stored text (instructions, prompts, earlier answers) carries
-		// workspace objects as wekbgo:// URIs in every role.
+		// knowledge objects as wekbgo:// URIs in every role.
 		reasoningBefore := out[i].ReasoningContent
 		if out[i].Role == "assistant" || processToolResult {
 			out[i].Content = r.CompactPublicCitations(out[i].Content, false)

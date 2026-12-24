@@ -233,7 +233,7 @@ func TestMemoryAllowedForAgent(t *testing.T) {
 		t.Fatal("an agent opting in must allow memory")
 	}
 	if !MemoryAllowedForAgent(ApplyAgentMemoryPreference(base, nil)) {
-		t.Fatal("an agent with no preference must inherit the workspace setting")
+		t.Fatal("an agent with no preference must inherit the system setting")
 	}
 	disabled := false
 	if MemoryAllowedForAgent(ApplyAgentMemoryPreference(base, &disabled)) {

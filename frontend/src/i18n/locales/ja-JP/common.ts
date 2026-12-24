@@ -15,7 +15,6 @@ export default {
     awaitingReply: '返信待ち',
     title: '通知',
     markAllRead: 'すべて既読',
-    pendingInvitations: '保留中の招待 {count} 件',
     empty: '通知はありません',
     kinds: {
       automation_succeeded: 'オートメーション完了',
@@ -27,7 +26,7 @@ export default {
   toolbox: {
     title: 'ツールボックス',
     description: 'エージェントのスキル、外部ツール、ブラウザー接続を管理します。',
-    unavailable: '現在のワークスペースで利用できるツールはありません。'
+    unavailable: '現在のシステムで利用できるツールはありません。'
   },
   resourceSort: {
     title: '並び替え',
@@ -51,7 +50,6 @@ export default {
     agents: 'エージェント',
     automations: 'オートメーション',
     artifacts: '成果物',
-    organizations: '共有スペース',
     newChat: '新しいチャット',
     settings: 'システム設定',
     logout: 'ログアウト',
@@ -88,37 +86,25 @@ export default {
     done: '完了',
     reopen: 'プロダクトツアー',
     steps: {
-      assistant: {
-        title: 'WeKBGo アシスタントのご紹介',
-        desc: 'WeKBGo のバージョン、機能、設定について質問できます。現在のページをもとに、あなたの権限でエージェントの作成、定期タスクの設定、ナレッジの整理も行えます。'
-      },
       welcome: {
         title: 'WeKBGoへようこそ',
-        desc: '数ステップでナレッジベース、チャット、エージェントの使い方をご紹介します。「次へ」をクリックして開始してください。'
+        desc: "ナレッジベースを作成し、文書を検索してアクセス権を管理します。",
       },
       knowledge: {
         title: 'ナレッジベースを作成',
-        desc: 'すべてはここから始まります。ドキュメント、Webページ、FAQをアップロードすると、WeKBGoが自動で解析してインデックスを作成します。ここをクリックしてナレッジベースを開いてください。'
-      },
-      chat: {
-        title: 'AIチャットを開始',
-        desc: 'ナレッジベースに基づいて質問すると、出典付きの正確な回答が得られます。ここをクリックして新しいチャットを開始してください。'
-      },
-      agents: {
-        title: '専用エージェントを作成',
-        desc: 'ナレッジベース、プロンプト、ツールを組み合わせて、あなたの知見を活かした再利用可能なエージェントを作成できます。'
+        desc: 'ナレッジベースを開くか作成し、文書をアップロードして索引を作成します。利用可能なモデルがない場合はシステム管理者に連絡してください。',
       },
       settings: {
         title: 'アカウントと設定',
-        desc: 'ここからアカウント、メンバー、システム設定を管理できます。このツアーは、メニュー上部のユーザ名の横にあるヘルプボタンからいつでも再開できます。'
+        desc: 'プロフィール、ログイン方法、個人設定を管理します。メンバーは各ナレッジベースで権限のあるユーザーが管理します。',
       },
       models: {
         title: 'モデルを設定',
-        desc: '重要なステップです。モデル管理でチャットモデルや埋め込みモデルなどを追加すると、ナレッジベースとチャットが利用できるようになります。「モデルを追加」をクリックして始めましょう。'
+        desc: '言語モデルと埋め込みモデルを追加し、接続をテストしてから保存します。',
       },
       done: {
         title: '準備完了',
-        desc: '基本は以上です。あなただけのナレッジアシスタントを作り始めましょう。このツアーは、メニュー上部のユーザ名の横にあるヘルプボタンからいつでも見直せます。'
+        desc: 'ナレッジベースで文書をアップロード、検索できます。',
       }
     }
   },
@@ -137,7 +123,7 @@ export default {
         }
       }
     },
-    tenantModels: {
+    modelSetup: {
       needChatModelFirst: 'エージェントを作成する前に、チャットモデル（KnowledgeQA）を追加してください。',
       steps: {
         intro: {
@@ -204,7 +190,7 @@ export default {
         },
         storage: {
           title: 'ストレージ（任意）',
-          desc: '元ファイルの保存先（ローカルまたはオブジェクトストレージ）です。通常はワークスペースのデフォルト値で問題ありません。'
+          desc: '元ファイルの保存先（ローカルまたはオブジェクトストレージ）です。通常はシステムのデフォルト値で問題ありません。'
         },
         navMultimodal: {
           title: 'マルチモーダル／画像（任意）',
@@ -335,26 +321,18 @@ export default {
     deleteSuccess: '削除しました',
     deleteFailed: '削除に失敗しました。しばらくしてから再試行してください'
   },
-  listSpaceSidebar: {
+  resourceFilter: {
+    mine: "自分が作成",
+    direct: "直接付与された権限",
+    allUsers: "全ユーザー",
+    pinned: "ピン留め",
+    access: "アクセス権限",
     all: 'すべて',
-    workspace: 'ワークスペース',
-    spaces: '共有された項目',
     favorites: 'お気に入り',
     recents: '最近'
   },
-  resourceOrigin: {
-    mine: '自分',
-    mineTooltip: '自分が作成',
-    tenant: 'ワークスペース',
-    tenantTooltip: 'このワークスペースの他のメンバーが作成',
-    tenantTooltipWithCreator: '{creator}が作成',
-    space: 'スペース',
-    spaceTooltip: '共有スペース「{space}」から共有',
-    spaceTooltipWithTenant: '共有スペース「{space}」から共有 · 提供元{tenant}',
-    shared: '外部',
-    sharedTooltip: '共有スペース経由で外部ワークスペースからアクセス'
-  },
   common: {
+    search: '検索',
     add: '追加',
     me: '自分',
     confirm: '確認',
@@ -440,7 +418,6 @@ export default {
       loginFailed: 'ログインに失敗しました',
       registerFailed: '登録に失敗しました',
       getUserFailed: 'ユーザ情報の取得に失敗しました',
-      getTenantFailed: 'ワークスペース情報の取得に失敗しました',
       updatePreferencesFailed: '個人設定の更新に失敗しました',
       refreshTokenFailed: 'トークンの更新に失敗しました',
       logoutFailed: 'ログアウトに失敗しました',
@@ -451,15 +428,6 @@ export default {
       getFailed: 'モデルの取得に失敗しました',
       updateFailed: 'モデルの更新に失敗しました',
       deleteFailed: 'モデルの削除に失敗しました'
-    },
-    tenant: {
-      listFailed: 'ワークスペース一覧の取得に失敗しました',
-      searchFailed: 'ワークスペースの検索に失敗しました',
-      getApiPrincipalConfigFailed: 'APIプリンシパル設定の取得に失敗しました',
-      updateApiPrincipalConfigFailed: 'APIプリンシパル設定の更新に失敗しました',
-      createApiPrincipalTestTokenFailed: 'APIテストトークンの作成に失敗しました',
-      updateFailed: 'ワークスペース情報の更新に失敗しました',
-      deleteFailed: 'ワークスペースの削除に失敗しました'
     },
     initialization: {
       checkFailed: 'チェックに失敗しました',
@@ -541,7 +509,6 @@ export default {
     multimodalParsing: 'マルチモーダルドキュメント解析',
     hybridSearchEngine: 'ハイブリッド検索 + ナレッジグラフ',
     ragQandA: 'ReActエージェントQ&A',
-    independentTenant: '独立したワークスペース',
     fullApiAccess: 'フルAPIアクセス',
     knowledgeBaseManagement: 'ナレッジベース管理',
     carousel: {
@@ -591,24 +558,30 @@ export default {
     videoNotSupported: 'お使いのブラウザは動画再生に対応していません'
   },
   commandPalette: {
-    placeholder: 'ナレッジベース、ファイル、会話を検索…',
+    placeholder: 'ナレッジベースやファイルを検索…',
     clearRecent: 'クリア',
     retrieval: '検索設定',
-    untitledSession: '無題の会話',
     errors: {
+      retrieval: '検索設定を読み込めません。再試行してください。',
       knowledge: 'ナレッジベースの検索に失敗しました。再試行してください。',
-      messages: '会話内容の検索に失敗しました。再試行してください。'
     },
     scope: {
+      label: '検索範囲',
+      count: '{total} 件中 {count} 件を選択',
+      filter: 'ナレッジベース名で絞り込み',
+      group: 'モデルグループ {id}',
+      choose: '1～{limit} 件のナレッジベースを選択してください。',
+      limit: '一度に検索できるのは最大 {limit} 件です。範囲を選択してください。',
+      incompatible: '埋め込みモデルに互換性がありません。同じモデルグループから選択してください。',
+      changed: '検索範囲が変更されました。もう一度確認してください。',
+      empty: '検索できるナレッジベースがありません。作成するか、所有者に権限を依頼してください。',
+      unavailable: 'このナレッジベースを検索できません。所有者に連絡してください。',
+      failed: '検索範囲を読み込めません。再試行してください。',
       placeholder: 'このナレッジベース内を検索…',
-      remove: '範囲を解除（Backspace）'
     },
     group: {
       chunks: 'ファイル',
-      messages: 'メッセージ',
       kbs: 'ナレッジベース',
-      agents: 'エージェント',
-      sessionsByTitle: 'チャット（タイトル）',
       commands: 'コマンド',
       recent: '最近',
       quickActions: 'クイックアクション'
@@ -618,24 +591,20 @@ export default {
       keyword: 'キーワード'
     },
     quick: {
-      newChat: '新しい会話',
       knowledgeBases: 'ナレッジベースを開く',
-      agents: 'エージェントを開く',
-      organizations: '共有スペースを開く',
       settings: '設定を開く',
       productTour: 'プロダクトツアー',
-      assistant: '{name}を開く'
     },
     empty: {
+      tryKeyword: '別のキーワードをお試しください。',
+      tryScope: 'キーワードまたは検索範囲を変更してください。',
       noResults: '一致する項目がありません',
-      askAi: 'AIに直接質問する',
       adjustRetrieval: '検索設定を調整'
     },
     hotkey: {
       select: '移動',
       enter: '開く',
       cmdNumber: '直接開く',
-      cmdEnter: 'チャットを開始',
       esc: '閉じる'
     }
   },

@@ -9,7 +9,6 @@ import (
 )
 
 var (
-	// ErrMCPServiceNotFound is returned when the workspace cannot see this MCP service.
 	ErrMCPServiceNotFound = errors.New("MCP service not found")
 	// ErrMCPOAuthPrincipalRequired is returned when an OAuth directory is read without a user.
 	ErrMCPOAuthPrincipalRequired = errors.New("OAuth metadata requires an authenticated principal")
@@ -31,10 +30,7 @@ type MCPServerInfo struct {
 	Description string
 }
 
-// MCPMetadata is a complete, explicitly synchronized directory. OAuth snapshots
-// are scoped to the authorizing principal; they must never become tenant-wide.
 type MCPMetadata struct {
-	TenantID          uint64     `json:"-"                  gorm:"primaryKey;autoIncrement:false"`
 	ServiceID         string     `json:"service_id"         gorm:"primaryKey;type:varchar(36)" extensions:"x-agent=mcp_service_id"`
 	Principal         string     `json:"-"                  gorm:"primaryKey;type:varchar(255)"`
 	ConfigFingerprint string     `json:"-"                  gorm:"type:varchar(64);not null"`

@@ -216,7 +216,7 @@ func CheckS3ConnectivityWithOptions(ctx context.Context, endpoint, accessKey, se
 // parseS3FilePath extracts the object name from a provider scheme: s3://{bucket}/{objectKey}
 // Canonical storage://<backend-id>/s3://{bucket}/{objectKey} paths are accepted
 // too: the wrapper is stripped so services reached bare (global env storage,
-// legacy tenants) can resolve catalog-produced paths (#3151).
+
 func (s *s3FileService) parseS3FilePath(filePath string) (string, error) {
 	// Provider scheme format: s3://{bucket}/{objectKey}
 	const prefix = "s3://"
@@ -240,11 +240,11 @@ func (s *s3FileService) parseS3FilePath(filePath string) (string, error) {
 
 // SaveFile saves a file to S3
 func (s *s3FileService) SaveFile(ctx context.Context,
-	file *multipart.FileHeader, tenantID uint64, knowledgeID string,
+	file *multipart.FileHeader, knowledgeID string,
 ) (string, error) {
 	// Generate object name
 	ext := filepath.Ext(file.Filename)
-	objectName := fmt.Sprintf("%s%d/%s/%s%s", s.pathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("%sobjects/%s/%s%s", s.pathPrefix, knowledgeID, uuid.New().String(), ext)
 
 	// Open file
 	src, err := file.Open()
@@ -322,7 +322,7 @@ func (s *s3FileService) DeleteFile(ctx context.Context, filePath string) error {
 // server-side CopyObject (no data leaves S3). The destination uses the same
 // layout as SaveFile. Returns ErrCrossBackendCopy when srcPath is not an s3:// path.
 func (s *s3FileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	srcKey, err := s.parseS3FilePath(srcPath)
 	if err != nil {
@@ -330,7 +330,7 @@ func (s *s3FileService) CopyFile(ctx context.Context,
 	}
 
 	ext := filepath.Ext(srcPath)
-	destKey := fmt.Sprintf("%s%d/%s/%s%s", s.pathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+	destKey := fmt.Sprintf("%sobjects/%s/%s%s", s.pathPrefix, knowledgeID, uuid.New().String(), ext)
 
 	// CopySource is "bucket/key"; the '/' separators must NOT be percent-encoded
 	// (url.PathEscape would turn them into %2F and break the bucket/key split).
@@ -354,13 +354,13 @@ func (s *s3FileService) CopyFile(ctx context.Context,
 
 // SaveBytes saves bytes data to S3 and returns the file path
 // temp parameter is ignored for S3 (no auto-expiration support in this implementation)
-func (s *s3FileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
+func (s *s3FileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
 	safeName, err := utils.SafeFileName(fileName)
 	if err != nil {
 		return "", fmt.Errorf("invalid file name: %w", err)
 	}
 	ext := filepath.Ext(safeName)
-	objectName := fmt.Sprintf("%s%d/exports/%s%s", s.pathPrefix, tenantID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("%sexports/%s%s", s.pathPrefix, uuid.New().String(), ext)
 
 	ctx, cancel := objectStorageTransferContext(ctx)
 	defer cancel()

@@ -13,8 +13,8 @@ const initial: DefaultSettings = {
 function setup(t: TestContext, read = async () => ({ data: { ...initial } })) {
   const f = fixture(t)
   const api = {
-    getTenantDefaultSettings: t.mock.fn(read),
-    updateTenantDefaultSettings: t.mock.fn(async (_settings: DefaultSettings) => ({})),
+    getModelDefaults: t.mock.fn(read),
+    updateModelDefaults: t.mock.fn(async (_settings: DefaultSettings) => ({})),
     patchWebSearchProvider: t.mock.fn(async (_id: string, _patch: { is_default: boolean }) => ({})),
   }
   const store = reactive({
@@ -27,7 +27,7 @@ function setup(t: TestContext, read = async () => ({ data: { ...initial } })) {
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {} } },
     '@/api/default-settings': api,
     '@/api/web-search-provider': api,
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: true }) },
     '@/stores/ui': { useUIStore: () => ({}) },
     '@/stores/chatResources': { useChatResourcesStore: () => store },
     '@/stores/deploymentCapabilities': { useDeploymentCapabilitiesStore: () => ({ isSupported: () => true }) },
@@ -40,12 +40,12 @@ test('blocks saves until all persisted slots have loaded', async t => {
   const { vm, api } = setup(t, () => new Promise(done => { resolve = done }))
   assert.equal(vm.settingsLoaded, false)
   await vm.onModelChange('chat_model_id', 'new-chat')
-  assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 0)
+  assert.equal(api.updateModelDefaults.mock.callCount(), 0)
   resolve({ data: initial })
   await flush()
   assert.equal(vm.settingsLoaded, true)
   await vm.onModelChange('chat_model_id', 'new-chat')
-  const saved = api.updateTenantDefaultSettings.mock.calls[0].arguments[0]
+  const saved = api.updateModelDefaults.mock.calls[0].arguments[0]
   assert.deepEqual({ ...saved }, { ...initial, chat_model_id: 'new-chat' })
 })
 
@@ -54,13 +54,13 @@ test('a failed initial load stays read-only until a successful retry', async t =
   await flush()
   assert.equal(vm.settingsLoadFailed, true)
   await vm.onModelChange('chat_model_id', 'new-chat')
-  assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 0)
-  api.getTenantDefaultSettings.mock.mockImplementation(async () => ({ data: initial }))
+  assert.equal(api.updateModelDefaults.mock.callCount(), 0)
+  api.getModelDefaults.mock.mockImplementation(async () => ({ data: initial }))
   await vm.loadSettings()
   assert.equal(vm.settingsLoaded, true)
   assert.equal(vm.settingsLoadFailed, false)
   await vm.onModelChange('chat_model_id', 'new-chat')
-  assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 1)
+  assert.equal(api.updateModelDefaults.mock.callCount(), 1)
 })
 
 test('does not roll back a saved setting when model refresh fails', async t => {
@@ -68,7 +68,7 @@ test('does not roll back a saved setting when model refresh fails', async t => {
   await flush()
   store.ensureModels.mock.mockImplementation(async () => { throw new Error('offline') })
   await vm.onModelChange('chat_model_id', 'new-chat')
-  assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 1)
+  assert.equal(api.updateModelDefaults.mock.callCount(), 1)
   assert.equal(vm.settings.chat_model_id, 'new-chat')
 })
 

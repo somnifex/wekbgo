@@ -109,8 +109,8 @@ func firstKey(m map[string]string) string {
 
 func TestValidateSandboxNetworkPolicyAcceptsDefaults(t *testing.T) {
 	require.NoError(t, ValidateSandboxNetworkPolicy(nil))
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{SandboxType: "cube"}))
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{SandboxType: "cube"}))
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network:     &SandboxNetworkPolicy{},
 	}))
@@ -119,7 +119,7 @@ func TestValidateSandboxNetworkPolicyAcceptsDefaults(t *testing.T) {
 func TestValidateSandboxNetworkPolicyDomainAllowNeedsDenyAll(t *testing.T) {
 	// A domain allow-list without a deny-all is misleading rather than strict:
 	// destinations the sandbox never resolved through DNS stay reachable.
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network:     &SandboxNetworkPolicy{AllowOut: []string{"api.example.com"}},
 	})
@@ -127,14 +127,14 @@ func TestValidateSandboxNetworkPolicyDomainAllowNeedsDenyAll(t *testing.T) {
 	require.Contains(t, err.Error(), "0.0.0.0/0")
 
 	// Either of the two ways to express deny-all is enough.
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
 			AllowOut:            []string{"api.example.com"},
 		},
 	}))
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network: &SandboxNetworkPolicy{
 			AllowOut: []string{"api.example.com"},
@@ -142,7 +142,7 @@ func TestValidateSandboxNetworkPolicyDomainAllowNeedsDenyAll(t *testing.T) {
 		},
 	}))
 	// IP-only allow lists never need the fallback.
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network:     &SandboxNetworkPolicy{AllowOut: []string{"1.1.1.1", "203.0.113.0/24"}},
 	}))
@@ -176,7 +176,7 @@ func TestDenyOutCoversAllIPv4MatchesValidatorNormalisation(t *testing.T) {
 		{AllowOut: []string{"api.example.com"}, DenyOut: []string{"0.0.0.0/0"}},
 		{AllowOut: []string{"api.example.com"}, DenyOut: []string{"1.2.3.4/0"}},
 	} {
-		require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+		require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 			SandboxType: "cube",
 			Network:     policy,
 		}))
@@ -185,7 +185,7 @@ func TestDenyOutCoversAllIPv4MatchesValidatorNormalisation(t *testing.T) {
 }
 
 func TestValidateSandboxNetworkPolicyRejectsDomainInDenyOut(t *testing.T) {
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network:     &SandboxNetworkPolicy{DenyOut: []string{"api.example.com"}},
 	})
@@ -198,7 +198,7 @@ func TestValidateSandboxNetworkPolicyRejectsBadTargets(t *testing.T) {
 		"*", ".example.com", "*.*.example.com",
 		"api.*.example.com", "example.com:443", "999.999.999.999", "*.999.999", "",
 	} {
-		err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+		err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 			SandboxType: "cube",
 			Network: &SandboxNetworkPolicy{
 				DenyEgressByDefault: true,
@@ -211,7 +211,7 @@ func TestValidateSandboxNetworkPolicyRejectsBadTargets(t *testing.T) {
 
 func TestValidateSandboxNetworkPolicyCubeRules(t *testing.T) {
 	valid := CubeEgressRule{Name: "allow-api", Scheme: "https", SNI: "api.example.com"}
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network:     &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{valid}},
 	}))
@@ -244,7 +244,7 @@ func TestValidateSandboxNetworkPolicyCubeRules(t *testing.T) {
 		Header: strings.Repeat("h", e2bMaxHeaderNameLength+1),
 		Secret: "secret",
 	}}
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network:     &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{longHeader}},
 	}))
@@ -252,7 +252,7 @@ func TestValidateSandboxNetworkPolicyCubeRules(t *testing.T) {
 
 func requireRuleRejected(t *testing.T, rule CubeEgressRule, wantSubstring string) {
 	t.Helper()
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network:     &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{rule}},
 	})
@@ -261,7 +261,7 @@ func requireRuleRejected(t *testing.T, rule CubeEgressRule, wantSubstring string
 }
 
 func TestValidateSandboxNetworkPolicyRejectsDuplicateInjectHeaders(t *testing.T) {
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network: &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{{
 			Name: "allow-api",
@@ -298,7 +298,7 @@ func TestValidateSandboxNetworkPolicyRejectsInjectedHeaderCRLF(t *testing.T) {
 	}}
 	requireRuleRejected(t, crlfFormat, "format")
 
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "e2b",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
@@ -315,7 +315,7 @@ func TestValidateSandboxNetworkPolicyRejectsInjectedHeaderCRLF(t *testing.T) {
 
 func TestValidateSandboxNetworkPolicyE2BHostRuleNeedsAllowOut(t *testing.T) {
 	// A transform rule grants no egress on its own.
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "e2b",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
@@ -329,7 +329,7 @@ func TestValidateSandboxNetworkPolicyE2BHostRuleNeedsAllowOut(t *testing.T) {
 	require.Contains(t, err.Error(), "allow_out")
 
 	// A wildcard allow covers its subdomains.
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "e2b",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
@@ -342,7 +342,7 @@ func TestValidateSandboxNetworkPolicyE2BHostRuleNeedsAllowOut(t *testing.T) {
 	}))
 
 	for _, host := range []string{"example.com", "evilexample.com"} {
-		err = ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+		err = ValidateSandboxNetworkPolicy(&SandboxConfig{
 			SandboxType: "e2b",
 			Network: &SandboxNetworkPolicy{
 				DenyEgressByDefault: true,
@@ -360,7 +360,7 @@ func TestValidateSandboxNetworkPolicyE2BLimits(t *testing.T) {
 	for i := 0; i < 21; i++ {
 		headers["X-Header-"+string(rune('a'+i))] = "v"
 	}
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "e2b",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
@@ -377,7 +377,7 @@ func TestValidateSandboxNetworkPolicyE2BLimits(t *testing.T) {
 		domains[i] = string(rune('a'+i)) + ".example.com"
 		rules[i] = E2BHostRule{Host: domains[i]}
 	}
-	err = ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err = ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "e2b",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
@@ -389,7 +389,7 @@ func TestValidateSandboxNetworkPolicyE2BLimits(t *testing.T) {
 	require.Contains(t, err.Error(), "最多 10 个 host 规则域名")
 
 	longHost := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + ".com"
-	err = ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err = ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "e2b",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
@@ -405,7 +405,7 @@ func TestValidateSandboxNetworkPolicyE2BLimits(t *testing.T) {
 		{strings.Repeat("h", e2bMaxHeaderNameLength+1), "v", "header 名超过 64 字符"},
 		{"X-Key", strings.Repeat("v", e2bMaxHeaderValueLen+1), "header 值超过 2048 字符"},
 	} {
-		err = ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+		err = ValidateSandboxNetworkPolicy(&SandboxConfig{
 			SandboxType: "e2b",
 			Network: &SandboxNetworkPolicy{
 				DenyEgressByDefault: true,
@@ -422,7 +422,7 @@ func TestValidateSandboxNetworkPolicyE2BLimits(t *testing.T) {
 }
 
 func TestValidateSandboxNetworkPolicyRejectsDuplicateRules(t *testing.T) {
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "e2b",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,
@@ -437,7 +437,7 @@ func TestValidateSandboxNetworkPolicyRejectsDuplicateRules(t *testing.T) {
 	require.Contains(t, err.Error(), "e2b host 规则")
 	require.Contains(t, err.Error(), "重复")
 
-	err = ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err = ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network: &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{
 			{Name: "allow-api", SNI: "api.example.com"},
@@ -449,7 +449,7 @@ func TestValidateSandboxNetworkPolicyRejectsDuplicateRules(t *testing.T) {
 }
 
 func TestValidateSandboxNetworkPolicyDockerRejectsFineGrained(t *testing.T) {
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "docker",
 		Network:     &SandboxNetworkPolicy{AllowOut: []string{"1.1.1.1"}},
 	})
@@ -457,7 +457,7 @@ func TestValidateSandboxNetworkPolicyDockerRejectsFineGrained(t *testing.T) {
 	require.Contains(t, err.Error(), "docker")
 
 	// The overall switches remain meaningful for Docker.
-	require.NoError(t, ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	require.NoError(t, ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "docker",
 		Network:     &SandboxNetworkPolicy{DenyEgressByDefault: true},
 	}))
@@ -466,7 +466,7 @@ func TestValidateSandboxNetworkPolicyDockerRejectsFineGrained(t *testing.T) {
 func TestValidateSandboxNetworkPolicyRejectsDuplicateTargets(t *testing.T) {
 	// Cube normalises map keys, so these two are one entry; accepting both
 	// would let an admin believe they configured two.
-	err := ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err := ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network: &SandboxNetworkPolicy{
 			AllowOut: []string{"198.51.100.1", "198.51.100.1/32"},
@@ -475,7 +475,7 @@ func TestValidateSandboxNetworkPolicyRejectsDuplicateTargets(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "198.51.100.1")
 
-	err = ValidateSandboxNetworkPolicy(&TenantSandboxConfig{
+	err = ValidateSandboxNetworkPolicy(&SandboxConfig{
 		SandboxType: "cube",
 		Network: &SandboxNetworkPolicy{
 			DenyEgressByDefault: true,

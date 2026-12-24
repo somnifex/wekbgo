@@ -16,7 +16,7 @@ func TestBackendScopedLocalURLRetainsBackendID(t *testing.T) {
 	inner := NewLocalFileService(t.TempDir(), "https://wekbgo.example.com/base")
 	svc := NewBackendScopedFileService("backend-local-a", inner)
 
-	path, err := svc.SaveBytes(context.Background(), []byte("hello"), 7, "exports/image.txt", false)
+	path, err := svc.SaveBytes(context.Background(), []byte("hello"), "exports/image.txt", false)
 	require.NoError(t, err)
 	assert.Contains(t, path, "storage://backend-local-a/local://")
 

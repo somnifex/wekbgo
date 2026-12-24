@@ -11,7 +11,7 @@
           :aria-label="t('knowledgeEditor.activity.refresh')"
           @click="reload"
         >
-          <t-icon
+          <AppIcon
             :name="loading ? 'loading' : 'refresh'"
             :class="{ 'sq-refresh-spin': loading }"
           />
@@ -70,7 +70,7 @@
                             @click="selectActionFilter(item.value)"
                           >
                             <span class="kb-activity-filter-option-label">{{ item.label }}</span>
-                            <t-icon
+                            <AppIcon
                               v-if="(action ?? '') === item.value"
                               name="check"
                               class="kb-activity-filter-option-check"
@@ -87,7 +87,7 @@
                       :aria-label="t('knowledgeEditor.activity.columns.action')"
                       @click.stop
                     >
-                      <t-icon name="filter" size="14px" />
+                      <AppIcon name="filter" size="14px" />
                     </button>
                   </t-popup>
                 </div>
@@ -115,7 +115,7 @@
                             @click="selectOutcomeFilter(item.value)"
                           >
                             <span class="kb-activity-filter-option-label">{{ item.label }}</span>
-                            <t-icon
+                            <AppIcon
                               v-if="(outcome ?? '') === item.value"
                               name="check"
                               class="kb-activity-filter-option-check"
@@ -132,7 +132,7 @@
                       :aria-label="t('knowledgeEditor.activity.columns.outcome')"
                       @click.stop
                     >
-                      <t-icon name="filter" size="14px" />
+                      <AppIcon name="filter" size="14px" />
                     </button>
                   </t-popup>
                 </div>
@@ -270,7 +270,7 @@ import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { AUDIT_ACTION_I18N_ROOTS } from '@/i18n/auditActionRegistry'
 import { auditActionLabel } from '@/i18n/auditActionLabel'
 import { listKnowledgeBaseActivity, type KnowledgeBaseActivity } from '@/api/knowledge-base'
-import type { AuditOutcome } from '@/api/tenant/audit-log'
+import type { AuditOutcome } from '@/api/system/audit-log'
 import { useAuthStore } from '@/stores/auth'
 
 interface DetailField {
@@ -512,7 +512,7 @@ function targetDiff(entry: KnowledgeBaseActivity): string {
 function actorPersonLabel(entry: KnowledgeBaseActivity): string {
   if (!entry.actor_user_id) return t('knowledgeEditor.activity.systemActor')
   const me = authStore.user
-  if (me?.id === entry.actor_user_id) {
+  if (me && me.id === entry.actor_user_id) {
     return me.username?.trim() || me.email?.trim() || entry.actor_user_id.slice(0, 8)
   }
   return entry.actor_user_id.slice(0, 8)

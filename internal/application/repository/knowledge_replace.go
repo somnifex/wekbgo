@@ -14,15 +14,15 @@ func (r *knowledgeRepository) ReplaceKnowledge(
 	ctx context.Context, before, after *types.Knowledge, tagIDs []string,
 ) error {
 	if before == nil || after == nil || before.ID == "" || after.ID == "" || before.ID == after.ID ||
-		before.TenantID != after.TenantID || before.KnowledgeBaseID != after.KnowledgeBaseID {
+		before.KnowledgeBaseID != after.KnowledgeBaseID {
 		return fmt.Errorf("invalid knowledge replacement")
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// The primary-key lookup locks only the source row. Comparing the snapshot
 		// prevents a second sync from replacing a row another writer has retired
 		// or changed while this sync was preparing its replacement.
-		result := tx.Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND updated_at = ?",
-			before.ID, before.TenantID, before.KnowledgeBaseID, before.UpdatedAt).
+		result := tx.Where("id = ? AND knowledge_base_id = ? AND updated_at = ?",
+			before.ID, before.KnowledgeBaseID, before.UpdatedAt).
 			Delete(&types.Knowledge{})
 		if result.Error != nil {
 			return result.Error

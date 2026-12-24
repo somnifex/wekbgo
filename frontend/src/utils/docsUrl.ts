@@ -2,7 +2,7 @@ export const DOCS_BASE_URL = 'help.html'
 
 export const DOC_PAGES = {
   home: '',
-  tenantAuth: '#access',
+
   models: '#models',
   modelsCompat: '#compat',
   knowledgeGraph: '#graph',

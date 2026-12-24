@@ -193,17 +193,11 @@ const listDocumentsScopeCap = 1000
 func (t *ListDocumentsTool) listScoped(
 	ctx context.Context, kbID, keyword string, page, pageSize int,
 ) ([]*types.Knowledge, int64, error) {
-	tenantID := t.searchTargets.GetTenantIDForKB(kbID)
-	// Documents live under the knowledge base owner, which may differ from the
-	// caller's tenant for organization-shared bases.
-	listCtx := ctx
-	if tenantID != 0 {
-		listCtx = context.WithValue(ctx, types.TenantIDContextKey, tenantID)
-	}
+
 	listPage := func(filter types.KnowledgeListFilter, p, size int) ([]*types.Knowledge, int64, error) {
 		filter.Keyword = keyword
 		result, err := t.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(
-			listCtx, kbID, &types.Pagination{Page: p, PageSize: size}, filter,
+			ctx, kbID, &types.Pagination{Page: p, PageSize: size}, filter,
 		)
 		if err != nil || result == nil {
 			return nil, 0, err
@@ -237,7 +231,7 @@ func (t *ListDocumentsTool) listScoped(
 	// Explicit documents (plus any tagged ones) form a small union that is
 	// paged in memory with the same newest-first order as the database.
 	union := make(map[string]*types.Knowledge)
-	explicit, err := t.knowledgeService.GetKnowledgeBatch(listCtx, tenantID, explicitIDs)
+	explicit, err := t.knowledgeService.GetKnowledgeBatch(ctx, explicitIDs)
 	if err != nil {
 		return nil, 0, err
 	}

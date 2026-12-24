@@ -128,7 +128,7 @@ func requestKnowledgeBaseProfileRefresh(
 		return nil
 	}
 	payload := types.KnowledgeBaseProfilePayload{
-		TenantID:        kb.TenantID,
+
 		KnowledgeBaseID: kb.ID,
 		Language:        types.LanguageFromContextOrDefault(ctx),
 		Force:           force,
@@ -179,11 +179,11 @@ func (s *KnowledgeBaseProfileService) Handle(ctx context.Context, task *asynq.Ta
 	if err := json.Unmarshal(task.Payload(), &payload); err != nil {
 		return fmt.Errorf("unmarshal knowledge base profile payload: %w", err)
 	}
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
-	kb, err := s.kbRepo.GetKnowledgeBaseByIDAndTenant(ctx, payload.KnowledgeBaseID, payload.TenantID)
+	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, payload.KnowledgeBaseID)
 	if err != nil {
 		if errors.Is(err, access.ErrNotFound) || strings.Contains(err.Error(), "not found") {
 			logger.Infof(ctx, "[KnowledgeBaseProfile] Knowledge base %s gone, skipping", payload.KnowledgeBaseID)
@@ -198,7 +198,7 @@ func (s *KnowledgeBaseProfileService) Handle(ctx context.Context, task *asynq.Ta
 		logger.Debugf(ctx, "[KnowledgeBaseProfile] Automatic generation disabled for %s, skipping", kb.ID)
 		return nil
 	}
-	ctx, err = access.WithKBTaskWrite(ctx, kb, payload.TenantID)
+	ctx, err = access.WithKBTaskWrite(ctx, kb)
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func (s *KnowledgeBaseProfileService) BuildAggregate(
 	if !knowledgeBaseProfileEligible(kb) {
 		return nil, ErrKnowledgeBaseProfileUnsupported
 	}
-	rows, err := s.knowledgeRepo.ListKnowledgeProfileRows(ctx, kb.TenantID, kb.ID)
+	rows, err := s.knowledgeRepo.ListKnowledgeProfileRows(ctx, kb.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list knowledge profile rows: %w", err)
 	}

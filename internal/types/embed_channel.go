@@ -11,8 +11,8 @@ import (
 
 // EmbedChannel publishes an agent chat surface for external websites.
 type EmbedChannel struct {
-	ID                     string         `json:"id"                  gorm:"type:varchar(36);primaryKey"`
-	TenantID               uint64         `json:"tenant_id"           gorm:"not null;index:idx_embed_channels_tenant"`
+	ID string `json:"id"                  gorm:"type:varchar(36);primaryKey"`
+
 	AgentID                string         `json:"agent_id"            gorm:"type:varchar(36);not null;index:idx_embed_channels_agent;default:'builtin-quick-answer'"`
 	Name                   string         `json:"name"                gorm:"type:varchar(255);not null;default:''"`
 	Enabled                bool           `json:"enabled"             gorm:"not null;default:true"`

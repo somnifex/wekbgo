@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
 type fakeMCPEndpointService struct {
@@ -32,17 +32,15 @@ func newMCPAuthTestEngine(svc *fakeMCPEndpointService, capture *map[string]any) 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.ContextWithFallback = true
-	tenantSvc := &fakeTenantService{tenant: &types.Tenant{ID: 42, Status: "active"}}
-	r.POST("/mcp/:endpoint_id", MCPEndpointAuth(svc, tenantSvc), func(c *gin.Context) {
+
+	r.POST("/mcp/:endpoint_id", MCPEndpointAuth(svc), func(c *gin.Context) {
 		ctx := c.Request.Context()
 		ep, _ := MCPEndpointFromContext(ctx)
-		scope, _ := types.TenantAPIKeyScopeFromContext(ctx)
-		tenantID, _ := types.TenantIDFromContext(ctx)
+		scope, _ := types.APIKeyScopeFromContext(ctx)
 		principal, _ := types.PrincipalFromContext(ctx)
 		*capture = map[string]any{
 			"endpoint":   ep,
 			"scope":      scope,
-			"tenant":     tenantID,
 			"principal":  principal,
 			"authSource": types.PrincipalAuthSourceFromContext(ctx),
 		}
@@ -53,7 +51,7 @@ func newMCPAuthTestEngine(svc *fakeMCPEndpointService, capture *map[string]any) 
 
 func TestMCPEndpointAuthAttachesScopeAndPrincipal(t *testing.T) {
 	ep := &types.MCPEndpoint{
-		ID: "ep-1", TenantID: 42, Enabled: true,
+		ID: "ep-1", Enabled: true,
 		KnowledgeBaseIDs: types.StringArray{"kb-9"},
 		Tools:            types.StringArray{types.MCPEndpointToolAsk},
 	}
@@ -71,18 +69,15 @@ func TestMCPEndpointAuthAttachesScopeAndPrincipal(t *testing.T) {
 	if got, _ := captured["endpoint"].(*types.MCPEndpoint); got == nil || got.ID != "ep-1" {
 		t.Fatalf("endpoint missing from context: %v", captured["endpoint"])
 	}
-	if got, _ := captured["tenant"].(uint64); got != 42 {
-		t.Fatalf("tenant = %v", captured["tenant"])
-	}
-	scope := captured["scope"].(types.TenantAPIKeyScope)
-	if scope.FullAccess || !scope.AllowsKnowledgeBase("kb-9") || scope.AllowsKnowledgeBase("kb-1") {
+	scope := captured["scope"].(types.APIKeyScope)
+	if !scope.AllowsKnowledgeBase("kb-9") || scope.AllowsKnowledgeBase("kb-1") {
 		t.Fatalf("scope not derived from endpoint: %+v", scope)
 	}
 	if !scope.HasCapability(types.APIKeyCapabilityChat) {
 		t.Fatalf("ask tool must grant chat capability: %+v", scope)
 	}
 	principal := captured["principal"].(types.Principal)
-	if principal.Type != types.PrincipalMCPEndpoint || principal.ID != "42:ep-1" {
+	if principal.Type != types.PrincipalMCPEndpoint || principal.ID != "ep-1" {
 		t.Fatalf("principal = %+v", principal)
 	}
 	if got, _ := captured["authSource"].(string); got != types.AuthSourceMCPEndpoint {
@@ -91,7 +86,7 @@ func TestMCPEndpointAuthAttachesScopeAndPrincipal(t *testing.T) {
 }
 
 func TestMCPEndpointAuthRejectsBadTokens(t *testing.T) {
-	ep := &types.MCPEndpoint{ID: "ep-1", TenantID: 42, Enabled: true}
+	ep := &types.MCPEndpoint{ID: "ep-1", Enabled: true}
 	svc := &fakeMCPEndpointService{ep: ep, token: "mcp_secret"}
 	var captured map[string]any
 	r := newMCPAuthTestEngine(svc, &captured)

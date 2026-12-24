@@ -23,12 +23,10 @@ const (
 	StorageBackendStatusDisabled = "disabled"
 )
 
-// StorageBackend is one concrete file/object storage instance. A workspace may
-// register multiple instances of the same provider and bind each knowledge base
-// to a different instance.
 type StorageBackend struct {
-	ID        string               `json:"id" gorm:"type:varchar(36);primaryKey"`
-	TenantID  uint64               `json:"tenant_id" gorm:"not null;index"`
+	IsDefault bool   `json:"is_default"`
+	ID        string `json:"id" gorm:"type:varchar(36);primaryKey"`
+
 	Name      string               `json:"name" gorm:"type:varchar(255);not null"`
 	Provider  string               `json:"provider" gorm:"type:varchar(32);not null;index"`
 	Config    StorageBackendConfig `json:"config" gorm:"type:json"`
@@ -55,9 +53,7 @@ func (b *StorageBackend) BeforeCreate(_ *gorm.DB) error {
 }
 
 func (b *StorageBackend) Validate() error {
-	if b.TenantID == 0 {
-		return errors.NewValidationError("tenant_id is required")
-	}
+
 	b.Name = strings.TrimSpace(b.Name)
 	if b.Name == "" {
 		return errors.NewValidationError("name is required")
@@ -239,16 +235,13 @@ func NewStorageBackendResponse(backend *StorageBackend) StorageBackend {
 	return out
 }
 
-// StorageBackendFromEnvironment snapshots the process-wide storage backend for
-// a workspace. The row is read-only in the UI and keeps env-only deployments
-// on the same instance-resolution path as user-managed backends.
-func StorageBackendFromEnvironment(tenantID uint64) *StorageBackend {
+func StorageBackendFromEnvironment() *StorageBackend {
 	provider := strings.ToLower(strings.TrimSpace(os.Getenv("STORAGE_TYPE")))
 	if provider == "" {
 		provider = "local"
 	}
 	b := &StorageBackend{
-		TenantID: tenantID, Name: "System " + strings.ToUpper(provider), Provider: provider,
+		Name: "System " + strings.ToUpper(provider), Provider: provider,
 		Source: StorageBackendSourceEnv, Status: StorageBackendStatusActive,
 	}
 	switch provider {

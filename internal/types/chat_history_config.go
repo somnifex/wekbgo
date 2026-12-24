@@ -5,13 +5,6 @@ import (
 	"encoding/json"
 )
 
-// ChatHistoryConfig represents the chat history knowledge base configuration for a tenant.
-// This config is managed via the settings UI and controls how chat messages are indexed
-// and searched using a knowledge base for vector search.
-//
-// The KnowledgeBaseID is auto-managed: when the user enables the feature and picks an
-// embedding model, the backend automatically creates (or reuses) a hidden KB.
-// Users do NOT pick a KB themselves.
 type ChatHistoryConfig struct {
 	// Enabled controls whether chat history indexing is active
 	Enabled bool `json:"enabled"`

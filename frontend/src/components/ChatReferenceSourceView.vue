@@ -5,7 +5,7 @@
       <div class="reference-source__meta-main">
         <h4 class="reference-source__title" :title="displayTitle">{{ displayTitle }}</h4>
         <p v-if="kbName" class="reference-source__kb" :title="kbName">
-          <t-icon name="folder" size="14px" />{{ kbName }}
+          <AppIcon name="folder" size="14px" />{{ kbName }}
         </p>
         <p v-if="statusText" class="reference-source__status" :class="`is-${status}`">{{ statusText }}</p>
       </div>
@@ -16,7 +16,7 @@
         :title="t('chat.referenceSourceRelocate')" :aria-label="t('chat.referenceSourceRelocate')"
         @click="relocate"
       >
-        <template #icon><t-icon name="location" /></template>
+        <template #icon><AppIcon name="location" /></template>
       </t-button>
       <a
         v-if="documentHref"
@@ -27,7 +27,7 @@
         :title="t('chat.navigateToDocument')"
         :aria-label="t('chat.navigateToDocument')"
       >
-        <t-icon name="jump" size="16px" />
+        <AppIcon name="jump" size="16px" />
       </a>
     </div>
 
@@ -53,7 +53,7 @@
     <div v-else-if="mode === 'web'" class="reference-source__web">
       <p class="reference-source__quote">{{ webQuote }}</p>
       <t-button theme="primary" variant="outline" size="small" @click="openWebSource">
-        <template #icon><t-icon name="jump" /></template>
+        <template #icon><AppIcon name="jump" /></template>
         {{ t('chat.referenceSourceOpenWeb') }}
       </t-button>
       <p class="reference-source__url">{{ meta.knowledgeSource }}</p>
@@ -99,7 +99,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const router = useRouter()
 const chatResources = useChatResourcesStore()
-// Provenance of the cited document: multi-KB (and cross-tenant shared) answers
+
 // need the source knowledge base visible, not only the document title.
 const kbName = ref('')
 

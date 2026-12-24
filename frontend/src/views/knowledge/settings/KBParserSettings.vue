@@ -22,7 +22,7 @@
       >
         <div class="setting-info">
           <label class="group-label">
-            <t-icon v-if="!embedded" :name="group.icon" class="group-icon" />
+            <AppIcon v-if="!embedded" :name="group.icon" class="group-icon" />
             {{ group.label }}
           </label>
           <div class="ext-tags">
@@ -56,7 +56,8 @@
               {{ $t('kbSettings.parser.xlsxFirstRowAsHeader') }}
             </t-checkbox>
             <div v-if="!hasAvailableEngine(group.extensions)" class="no-engine-warning">
-              <a class="go-settings" @click.prevent="goToParserSettings">{{ $t('kbSettings.parser.goConfig') }}</a>
+              <t-link v-if="authStore.isSystemAdmin" theme="primary" @click="goToParserSettings">{{ $t('kbSettings.parser.goConfig') }}</t-link>
+              <span v-else>{{ $t('knowledgeBase.contactAdmin') }}</span>
             </div>
           </div>
         </div>
@@ -70,6 +71,7 @@ import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type ParserEngineInfo } from '@/api/system'
 import { useEditorResourcesStore } from '@/stores/editorResources'
+import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import { storeToRefs } from 'pinia'
 
@@ -117,6 +119,7 @@ const emit = defineEmits<{
   'update:parserEngineRules': [value: ParserEngineRule[]]
 }>()
 
+const authStore = useAuthStore()
 const uiStore = useUIStore()
 const localEngineRules = ref<ParserEngineRule[]>([...props.parserEngineRules])
 const parserEngines = ref<ParserEngineInfo[]>([])
@@ -354,7 +357,7 @@ function buildCompleteRules(): ParserEngineRule[] {
 }
 
 function goToParserSettings() {
-  uiStore.openSettings('parser')
+  if (authStore.isSystemAdmin) uiStore.openSettings('parser')
 }
 
 async function loadEngines(force = false) {

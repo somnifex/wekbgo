@@ -30,7 +30,7 @@
           :title="t('chat.memoryForget')"
           @click.stop="emit('forget', memory)"
         >
-          <t-icon name="delete" />
+          <AppIcon name="delete" />
         </button>
       </div>
       <p class="memory-hint">{{ t('chat.memoryHint') }}</p>

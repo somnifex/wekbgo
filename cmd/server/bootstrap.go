@@ -28,9 +28,8 @@ import (
 //     email is auto-promoted, with no extra ops step.
 //   - Idempotent: if the user is already a system admin, bootstrapping is
 //     a no-op.
-//   - Safe to leave set: once at least one system admin exists, the env
-//     var stops granting privileges. That prevents a UI revoke from being
-//     silently undone on the next restart.
+//   - Remove this setting once access is verified. While any administrator exists,
+//     startup and registration leave other accounts unchanged.
 const bootstrapEnvVar = service.BootstrapSystemAdminEmailEnv
 
 // runStartupBootstrap consults the env and applies any one-shot
@@ -40,27 +39,20 @@ const bootstrapEnvVar = service.BootstrapSystemAdminEmailEnv
 func runStartupBootstrap(c *dig.Container) {
 	ctx := context.Background()
 
-	// Legacy hash repair for migration 000065 placeholder rows. Invoked each
-	// startup but short-circuits with a cheap EXISTS once every row is
-	// backfilled (no api_key decryption on the steady-state path).
-	if err := c.Invoke(func(apiKeySvc interfaces.TenantAPIKeyService) {
-		if n, err := apiKeySvc.BackfillMissingKeyHashes(ctx); err != nil {
-			logger.Warnf(ctx, "[bootstrap] tenant api key hash backfill failed: %v", err)
-		} else if n > 0 {
-			logger.Infof(ctx, "[bootstrap] backfilled %d legacy tenant api key hash(es)", n)
-		}
-	}); err != nil {
-		logger.Warnf(ctx, "[bootstrap] failed to resolve TenantAPIKeyService: %v", err)
-	}
-
 	email := strings.TrimSpace(os.Getenv(bootstrapEnvVar))
-	if email == "" {
-		return
-	}
 	// dig.Invoke resolves UserService from the container; if user
 	// service registration is broken we want to know loudly, but still
 	// not abort startup — bootstrap is best-effort.
 	if err := c.Invoke(func(userSvc interfaces.UserService) {
+		if email == "" {
+			_, total, err := userSvc.ListSystemAdmins(ctx, 0, 1)
+			if err != nil {
+				logger.Warnf(ctx, "[bootstrap] cannot check for an existing system administrator: %v", err)
+			} else if total == 0 {
+				logger.Warnf(ctx, "[bootstrap] No system administrator. Restrict registration access, set %s to the verified operator email and restart. Register that email if needed. Remove the variable after verifying admin access.", bootstrapEnvVar)
+			}
+			return
+		}
 		bootstrapSystemAdmin(ctx, userSvc, email)
 	}); err != nil {
 		logger.Warnf(ctx, "[bootstrap] failed to resolve UserService: %v", err)
@@ -74,7 +66,7 @@ func runStartupBootstrap(c *dig.Container) {
 //
 // The bootstrap intentionally does NOT create a user when the email is
 // not yet registered: account creation is a workflow with side effects
-// (password hashing, tenant assignment, audit) that we don't want to
+// (password hashing, audit) that we don't want to
 // short-circuit. New sign-ups matching bootstrapEnvVar are promoted
 // immediately inside userService.Register when no system admin exists;
 // this startup hook remains for accounts that registered before the env
@@ -86,13 +78,13 @@ func bootstrapSystemAdmin(ctx context.Context, userSvc interfaces.UserService, e
 		// gently — operators commonly set the var before the user has
 		// signed up. The next restart after registration will succeed.
 		logger.Warnf(ctx,
-			"[bootstrap] %s=%s: user lookup failed (have they signed up yet?): %v",
+			"[bootstrap] %s=%s: user lookup failed: %v. Verify the exact email and register it through the restricted setup entry if needed.",
 			bootstrapEnvVar, email, err)
 		return
 	}
 	if user == nil {
 		logger.Warnf(ctx,
-			"[bootstrap] %s=%s: no matching user (will retry on next restart)",
+			"[bootstrap] %s=%s: no matching user. Register this exact address through the restricted setup entry to complete the initial admin setup.",
 			bootstrapEnvVar, email)
 		return
 	}
@@ -115,8 +107,7 @@ func bootstrapSystemAdmin(ctx context.Context, userSvc interfaces.UserService, e
 			bootstrapEnvVar, email, total, user.ID)
 		return
 	}
-	user.IsSystemAdmin = true
-	if err := userSvc.UpdateUser(ctx, user); err != nil {
+	if err := userSvc.GrantSystemAdmin(ctx, user.ID); err != nil {
 		logger.Warnf(ctx,
 			"[bootstrap] %s=%s: failed to promote user %s: %v",
 			bootstrapEnvVar, email, user.ID, err)

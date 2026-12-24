@@ -80,13 +80,13 @@ func buildVLMOCRPrompt(sourceType string, _ types.VLMConfig) string {
 // It reads images from storage (via FileService for provider:// URLs),
 // performs OCR and VLM caption, and creates child chunks.
 type ImageMultimodalService struct {
-	chunkService    interfaces.ChunkService
-	modelService    interfaces.ModelService
-	kbService       interfaces.KnowledgeBaseService
-	knowledgeRepo   interfaces.KnowledgeRepository
-	tenantRepo      interfaces.TenantRepository
+	chunkService  interfaces.ChunkService
+	modelService  interfaces.ModelService
+	kbService     interfaces.KnowledgeBaseService
+	knowledgeRepo interfaces.KnowledgeRepository
+
 	retrieveEngine  interfaces.RetrieveEngineRegistry
-	ownership       retriever.TenantStoreOwnership
+	ownership       retriever.StoreAvailability
 	taskEnqueuer    interfaces.TaskEnqueuer
 	redisClient     *redis.Client
 	storageResolver interfaces.StorageBackendResolver
@@ -111,9 +111,9 @@ func NewImageMultimodalService(
 	modelService interfaces.ModelService,
 	kbService interfaces.KnowledgeBaseService,
 	knowledgeRepo interfaces.KnowledgeRepository,
-	tenantRepo interfaces.TenantRepository,
+
 	retrieveEngine interfaces.RetrieveEngineRegistry,
-	ownership retriever.TenantStoreOwnership,
+	ownership retriever.StoreAvailability,
 	taskEnqueuer interfaces.TaskEnqueuer,
 	redisClient *redis.Client,
 	storageResolver interfaces.StorageBackendResolver,
@@ -122,11 +122,11 @@ func NewImageMultimodalService(
 	docReader interfaces.DocumentReader,
 ) interfaces.TaskHandler {
 	return &ImageMultimodalService{
-		chunkService:    chunkService,
-		modelService:    modelService,
-		kbService:       kbService,
-		knowledgeRepo:   knowledgeRepo,
-		tenantRepo:      tenantRepo,
+		chunkService:  chunkService,
+		modelService:  modelService,
+		kbService:     kbService,
+		knowledgeRepo: knowledgeRepo,
+
 		retrieveEngine:  retrieveEngine,
 		ownership:       ownership,
 		taskEnqueuer:    taskEnqueuer,
@@ -158,7 +158,6 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 		"[ImageMultimodal] Processing image: chunk=%s, url=%s, attrs=%v",
 		payload.ChunkID, payload.ImageURL, payload.ImageAttrsEnabled)
 
-	ctx = context.WithValue(ctx, types.TenantIDContextKey, payload.TenantID)
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
@@ -404,8 +403,8 @@ func (s *ImageMultimodalService) processImage(
 
 	if imageInfo.OCRText != "" {
 		newChunks = append(newChunks, &types.Chunk{
-			ID:              uuid.New().String(),
-			TenantID:        payload.TenantID,
+			ID: uuid.New().String(),
+
 			KnowledgeID:     payload.KnowledgeID,
 			KnowledgeBaseID: payload.KnowledgeBaseID,
 			Content:         imageInfo.OCRText,
@@ -424,8 +423,8 @@ func (s *ImageMultimodalService) processImage(
 	// an empty slot needs no second question asked of it.
 	if imageInfo.Caption != "" {
 		newChunks = append(newChunks, &types.Chunk{
-			ID:              uuid.New().String(),
-			TenantID:        payload.TenantID,
+			ID: uuid.New().String(),
+
 			KnowledgeID:     payload.KnowledgeID,
 			KnowledgeBaseID: payload.KnowledgeBaseID,
 			Content:         imageInfo.Caption,
@@ -739,18 +738,8 @@ func (s *ImageMultimodalService) indexChunks(
 		return
 	}
 
-	tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
-	if err != nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Failed to get tenant for indexing: %v", err)
-		return
-	}
-	// The factory's unbound path reads TenantInfo from ctx; make sure it's there.
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenantInfo)
-
-	// Resolve engine via the factory using the KB's VectorStore binding
-	// (nil → tenant effective engines fallback; verified tenant ownership otherwise).
 	engine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, payload.TenantID, kb.VectorStoreID)
+		ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 	if err != nil {
 		logger.Warnf(ctx, "[ImageMultimodal] Failed to init retrieve engine: %v", err)
 		return
@@ -867,8 +856,8 @@ func (s *ImageMultimodalService) indexImageVector(
 
 	now := time.Now()
 	chunk := &types.Chunk{
-		ID:              uuid.New().String(),
-		TenantID:        payload.TenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeID:     payload.KnowledgeID,
 		KnowledgeBaseID: payload.KnowledgeBaseID,
 		Content:         source.Content,
@@ -941,10 +930,6 @@ func (s *ImageMultimodalService) resolveVLM(ctx context.Context, kbID, knowledge
 			return model, vlmCfg, nil
 		}
 
-		// A shared KB is processed in its owner's tenant context, while a
-		// document uploaded by an editor may carry a model ID from the
-		// editor's tenant. If that document-level model cannot be resolved,
-		// retry with the KB owner's configured model instead.
 		kbVLMConfig := kb.VLMConfig
 		if vlmCfg.ModelID != kbVLMConfig.ModelID && kbVLMConfig.ModelID != "" && kbVLMConfig.IsEnabled() {
 			logger.Warnf(ctx,
@@ -982,12 +967,12 @@ func (s *ImageMultimodalService) resolveFileServiceForPayload(
 		}
 		return kb
 	}
-	return s.imageReader().fileService(ctx, payload.TenantID, kb, payload.ImageURL)
+	return s.imageReader().fileService(ctx, kb, payload.ImageURL)
 }
 
 func (s *ImageMultimodalService) imageReader() knowledgeImageReader {
 	return knowledgeImageReader{
-		tenantRepo:      s.tenantRepo,
+
 		storageResolver: s.storageResolver,
 		resourceCatalog: s.resourceCatalog,
 	}
@@ -1090,7 +1075,7 @@ func (s *ImageMultimodalService) enqueueKnowledgePostProcessTask(
 	}
 
 	taskPayload := types.KnowledgePostProcessPayload{
-		TenantID:        payload.TenantID,
+
 		KnowledgeID:     payload.KnowledgeID,
 		KnowledgeBaseID: payload.KnowledgeBaseID,
 		Language:        payload.Language,

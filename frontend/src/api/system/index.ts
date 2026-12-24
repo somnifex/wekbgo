@@ -1,22 +1,22 @@
 import { get, post, put, del, patch, postUpload } from '@/utils/request'
-import type { CreatedTenantAPIKey, TenantAPIKey, TenantAPIKeyCapability } from '@/api/tenant'
+import type { CreatedAPIKey, APIKey, APIKeyCapability } from '@/api/keys'
 
 export interface CreatePlatformAPIKeyPayload {
   name: string
-  capabilities: TenantAPIKeyCapability[]
+  capabilities: APIKeyCapability[]
   expires_at_unix?: number
 }
 
-export async function listPlatformAPIKeys(): Promise<{ success: boolean; data?: TenantAPIKey[] }> {
-  return await get('/api/v1/system/admin/api-keys') as unknown as { success: boolean; data?: TenantAPIKey[] }
+export async function listPlatformAPIKeys(): Promise<{ success: boolean; data?: APIKey[] }> {
+  return await get('/api/v1/system/admin/api-keys') as unknown as { success: boolean; data?: APIKey[] }
 }
 
 export async function createPlatformAPIKey(
   payload: CreatePlatformAPIKeyPayload,
-): Promise<{ success: boolean; data?: CreatedTenantAPIKey }> {
+): Promise<{ success: boolean; data?: CreatedAPIKey }> {
   return await post('/api/v1/system/admin/api-keys', payload) as unknown as {
     success: boolean
-    data?: CreatedTenantAPIKey
+    data?: CreatedAPIKey
   }
 }
 
@@ -100,7 +100,7 @@ export function getSystemInfo(): Promise<{ data: SystemInfo }> {
 }
 
 export function getPromptTemplates(): Promise<{ data: PromptTemplatesConfig }> {
-  return get('/api/v1/tenants/kv/prompt-templates')
+  return get('/api/v1/system/prompt-templates')
 }
 
 export interface ParserEngineInfo {
@@ -111,7 +111,7 @@ export interface ParserEngineInfo {
   UnavailableReason?: string
 }
 
-/** 解析引擎配置（引擎连接参数存空间；聊天附件解析策略在智能体中配置） */
+/** 解析引擎配置（引擎连接参数由系统管理；聊天附件解析策略在智能体中配置） */
 export type MinerUParseMethod = 'auto' | 'ocr' | 'txt'
 
 export interface ParserEngineConfig {
@@ -166,11 +166,11 @@ export function checkParserEngines(config: ParserEngineConfig): Promise<ParserEn
 }
 
 export function getParserEngineConfig(): Promise<{ data: ParserEngineConfig }> {
-  return get('/api/v1/tenants/kv/parser-engine-config')
+  return get('/api/v1/system/admin/parser-config')
 }
 
 export function updateParserEngineConfig(config: ParserEngineConfig): Promise<{ data: ParserEngineConfig }> {
-  return put('/api/v1/tenants/kv/parser-engine-config', config)
+  return put('/api/v1/system/admin/parser-config', config)
 }
 
 export function reconnectDocReader(addr: string): Promise<ParserEnginesResponse & { msg?: string }> {
@@ -255,7 +255,7 @@ export interface ListAllUsersResponse {
 }
 
 /**
- * List every platform user across tenants (SystemAdmin only, paginated).
+ * List every platform user (SystemAdmin only, paginated).
  * Optional `q` filters by username or email on the server across all pages.
  * Returns {users, offset, limit, has_more} directly (no data wrapping).
  */
@@ -374,7 +374,7 @@ export interface SystemSettingItem {
 }
 
 /**
- * List every system setting row (system-scope, not tenant-scope).
+ * List every system setting row.
  * Backend returns the array directly; we cast through `unknown` to match
  * the project-wide axios contract (see utils/request.ts:97).
  */
@@ -419,49 +419,24 @@ export async function updateSystemSetting(
 export async function resetSystemSetting(key: string): Promise<void> {
   await del(`/api/v1/system/admin/settings/${encodeURIComponent(key)}`)
 }
-
-/**
- * Result of POST /system/admin/tenants/apply-default-storage-quota.
- * `affected` is the count of tenant rows whose storage_quota was
- * overwritten; `quota_bytes` is the value written.
- */
-export interface ApplyDefaultStorageQuotaResult {
-  affected: number
-  quota_bytes: number
-  quota_gb: number
-}
-
-/**
- * Apply the effective MB/GB default storage quota to every
- * existing tenant. Reads the resolved setting server-side (DB > ENV >
- * default), then writes that quota to every row. SystemAdmin only.
- *
- * Idempotent: running twice with the same setting has the same effect.
- */
-export async function applyDefaultStorageQuotaToAllTenants(): Promise<ApplyDefaultStorageQuotaResult> {
-  const response = await post('/api/v1/system/admin/tenants/apply-default-storage-quota')
-  return response as unknown as ApplyDefaultStorageQuotaResult
-}
-
 // ---- Platform Audit Log (system-scope) ----
 
-// We reuse the AuditLog / ListAuditLogParams types from the tenant
 // audit-log module — the row shape is identical, only the route
-// differs (tenant_id=0 rows aren't visible via the per-tenant endpoint).
+
 // Re-exported here so SystemSettings.vue doesn't need to cross-import
-// from a tenant-specific module to consume system-scope feeds.
+
 export type {
   AuditLog,
   AuditAction,
   AuditOutcome,
   ListAuditLogParams,
   ListAuditLogResponse,
-} from '@/api/tenant/audit-log'
+} from '@/api/system/audit-log'
 
-import type { ListAuditLogParams, ListAuditLogResponse } from '@/api/tenant/audit-log'
+import type { ListAuditLogParams, ListAuditLogResponse } from '@/api/system/audit-log'
 
 /**
- * List the platform-wide audit log (system-scope, tenant_id=0).
+ * List the platform-wide audit log.
  *
  * Backend: GET /api/v1/system/admin/audit-log (SystemAdmin only).
  * Covers system.setting_changed / system.admin_promoted /
@@ -570,7 +545,6 @@ export interface RuntimeTask {
   max_retry: number
   is_orphaned?: boolean
   worker?: string
-  tenant_id?: number
   knowledge_base_id?: string
   knowledge_id?: string
   task_id?: string
@@ -638,7 +612,6 @@ export async function purgeArchivedRuntimeTasks(
   return response as unknown as { success: boolean; deleted: number }
 }
 
-// --- Sandbox backend configuration (per workspace) ---
 
 export interface SandboxVolumeMountConfig {
   enabled: boolean
@@ -834,38 +807,28 @@ export interface SandboxInventory {
 
 export interface UserSandbox {
   digest: string
-  owner_tenant_id: number
   owner_id?: string
   live_sessions: number
   empty_since?: string
   reclaim_after?: string
 }
 
-/** Sandbox backends managed as named workspace configurations. */
+/** Sandbox backends managed as named configurations. */
 export const NAMED_SANDBOX_BACKEND_TYPES = ['cube', 'e2b', 'docker'] as const
 
 export function isNamedSandboxBackend(type: string): boolean {
   return (NAMED_SANDBOX_BACKEND_TYPES as readonly string[]).includes(type)
 }
 
-/** Returns every sandbox config of the workspace. No config means disabled. */
+/** Returns every sandbox configuration. No config means disabled. */
 export function listSandboxConfigs(): Promise<{
   data: SandboxConfigRecord[]
-  workspace_scripts_disabled?: boolean
 }> {
   return get('/api/v1/sandbox-configs') as unknown as Promise<{
     data: SandboxConfigRecord[]
-    workspace_scripts_disabled?: boolean
   }>
 }
 
-export function setSandboxWorkspacePolicy(scriptsDisabled: boolean): Promise<{
-  workspace_scripts_disabled: boolean
-}> {
-  return put('/api/v1/sandbox-configs/workspace-policy', {
-    scripts_disabled: scriptsDisabled,
-  }) as unknown as Promise<{ workspace_scripts_disabled: boolean }>
-}
 
 export function createSandboxConfig(
   payload: SandboxConfigUpsert,
@@ -1005,7 +968,7 @@ export type ConfigSkillStatus = 'installing' | 'ready' | 'failed' | 'removing' |
 
 /**
  * One environment variable the skill's installer declared. `is_set` reports
- * whether a workspace-wide value exists; the value itself is never returned,
+ * whether a system-wide value exists; the value itself is never returned,
  * so an editor can show that something is stored but not what.
  */
 export interface ConfigSkillEnv {
@@ -1189,4 +1152,8 @@ export function steerConfigSkill(configId: string, skillId: string, payload: {
   expected_message_id: string; steer_id: string; content: string
 }) {
   return post(`/api/v1/sandbox-configs/${configId}/skills/${skillId}/guidance`, payload)
+}
+
+export function getStorageUsage() {
+  return get('/api/v1/system/admin/storage-usage') as unknown as Promise<{ object_bytes: number; index_bytes: number }>
 }

@@ -11,8 +11,8 @@ import (
 // response bodies, with the APIKey field removed by construction. Credential
 // presence is exposed via the /credentials subresource.
 type WebSearchProviderResponse struct {
-	ID          string                         `json:"id" extensions:"x-agent=web_search_provider_id"`
-	TenantID    uint64                         `json:"tenant_id"`
+	ID string `json:"id" extensions:"x-agent=web_search_provider_id"`
+
 	Name        string                         `json:"name" extensions:"x-agent"`
 	Provider    types.WebSearchProviderType    `json:"provider" extensions:"x-agent"`
 	Description string                         `json:"description" extensions:"x-agent"`
@@ -50,8 +50,8 @@ func NewWebSearchProviderResponse(ctx context.Context, e *types.WebSearchProvide
 		params.ExtraConfig = nil
 	}
 	return &WebSearchProviderResponse{
-		ID:          e.ID,
-		TenantID:    e.TenantID,
+		ID: e.ID,
+
 		Name:        e.Name,
 		Provider:    e.Provider,
 		Description: e.Description,

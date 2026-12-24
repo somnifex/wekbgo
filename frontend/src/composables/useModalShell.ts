@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { registerUnsavedChanges } from '@/utils/unsavedChanges'
 
 /**
- * 全屏"设置类"弹窗（Settings / AgentEditor / OrganizationSettings / KnowledgeBaseEditor）
+ * 全屏"设置类"弹窗（Settings / AgentEditor / KnowledgeBaseEditor）
  * 共用的壳层交互：
  *   - Esc 关闭（当有 TDesign 弹窗 / 抽屉 / 弹层叠在上面时不响应，让它们先关）
  *   - 遮罩点击关闭

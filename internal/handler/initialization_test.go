@@ -31,7 +31,7 @@ type initializationStorageResolver struct {
 	resolve func(string, string) (*types.StorageBackend, error)
 }
 
-func (s initializationStorageResolver) ResolveBackend(_ context.Context, _ *types.Tenant, id, provider string) (*types.StorageBackend, error) {
+func (s initializationStorageResolver) ResolveBackend(_ context.Context, id, provider string) (*types.StorageBackend, error) {
 	return s.resolve(id, provider)
 }
 

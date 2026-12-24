@@ -39,56 +39,55 @@ func (r *knowledgeBaseRepository) CreateKnowledgeBase(ctx context.Context, kb *t
 	return db.Transaction(func(tx *gorm.DB) error {
 		if source != "" {
 			var original types.KnowledgeBase
-			if err := tx.Select("id").Clauses(clause.Locking{Strength: "SHARE"}).Where("id=? AND tenant_id=?", source, kb.TenantID).First(&original).Error; err != nil {
+			if err := tx.Select("id").Clauses(clause.Locking{Strength: "SHARE"}).Where("id=?", source).First(&original).Error; err != nil {
 				return err
 			}
 		}
-		// 用户建库归创建者所有，机器建库由有效租户所有者管理。
-		query := tx.Table("users u").Select("u.id").Joins("JOIN tenant_members m ON m.user_id=u.id").
-			Where("m.tenant_id=? AND m.status='active' AND m.deleted_at IS NULL AND u.is_active AND u.deleted_at IS NULL", kb.TenantID).Order("u.id")
-		if kb.CreatorID != "" {
-			query = query.Where("u.id=?", kb.CreatorID)
-		} else {
-			query = query.Where("m.role=?", types.TenantRoleOwner)
+		// 同一事务内复验建库凭据和责任人。锁顺序与账号注销、凭据更新一致。
+		ownerID, _ := types.UserIDFromContext(ctx)
+		scope, machine := access.CreationScope(ctx)
+		if machine {
+			if scope.IsPlatform() || scope.KeyID == 0 || !scope.HasCapability(types.APIKeyCapabilityManageKnowledgeBases) {
+				return errors.New("missing creation capability")
+			}
+			var key types.APIKey
+			if err := tx.Select("owner_id").Where("id=?", scope.KeyID).Take(&key).Error; err != nil {
+				return err
+			}
+			ownerID = key.OwnerID
 		}
-		if tx.Name() == "postgres" {
-			query = query.Clauses(clause.Locking{Strength: "SHARE"})
+		if ownerID == "" || types.IsSyntheticUserID(ownerID) {
+			return errors.New("missing knowledge base owner")
 		}
-		var owners []string
-		if err := query.Scan(&owners).Error; err != nil {
+		if err := tx.Select("id").Clauses(clause.Locking{Strength: "SHARE"}).Where("id=? AND is_active", ownerID).Take(&types.User{}).Error; err != nil {
 			return err
 		}
-		if kb.TenantID == 0 || len(owners) == 0 {
-			return errors.New("知识库必须有有效的本租户所有者")
+		kb.CreatorID = ownerID
+		if machine {
+			var key types.APIKey
+			if err := tx.Select("capabilities").Clauses(clause.Locking{Strength: "SHARE"}).Where("id=? AND scope_type=? AND owner_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", scope.KeyID, types.APIKeyScopeApplication, ownerID, time.Now()).Take(&key).Error; err != nil {
+				return err
+			}
+			if !(types.APIKeyScope{Capabilities: key.Capabilities}).HasCapability(types.APIKeyCapabilityManageKnowledgeBases) {
+				return errors.New("creation permission withdrawn")
+			}
+			kb.CreatorID = ""
 		}
-		payload, err := json.Marshal(access.InitialSettings(owners))
+		payload, err := json.Marshal(access.InitialSettings([]string{ownerID}))
 		if err != nil {
 			return err
 		}
 		if err := tx.Create(kb).Error; err != nil {
 			return err
 		}
-		return tx.Exec(`INSERT INTO kb_permissions(kb_id,tenant_id,revision,settings)
-    VALUES (?,?,1,?)`, kb.ID, kb.TenantID, string(payload)).Error
+		return tx.Exec(`INSERT INTO kb_permissions(kb_id,revision,settings)
+    VALUES (?,1,?)`, kb.ID, string(payload)).Error
 	})
 }
 
-// GetKnowledgeBaseByID gets a knowledge base by id (no tenant scope; caller must enforce isolation where needed)
 func (r *knowledgeBaseRepository) GetKnowledgeBaseByID(ctx context.Context, id string) (*types.KnowledgeBase, error) {
 	var kb types.KnowledgeBase
 	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&kb).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrKnowledgeBaseNotFound
-		}
-		return nil, err
-	}
-	return &kb, nil
-}
-
-// GetKnowledgeBaseByIDAndTenant gets a knowledge base by id only if it belongs to the given tenant (enforces tenant isolation)
-func (r *knowledgeBaseRepository) GetKnowledgeBaseByIDAndTenant(ctx context.Context, id string, tenantID uint64) (*types.KnowledgeBase, error) {
-	var kb types.KnowledgeBase
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&kb).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrKnowledgeBaseNotFound
 		}
@@ -109,28 +108,11 @@ func (r *knowledgeBaseRepository) GetKnowledgeBaseByIDs(ctx context.Context, ids
 	return kbs, nil
 }
 
-// ListKnowledgeBases lists all knowledge bases
-func (r *knowledgeBaseRepository) ListKnowledgeBases(ctx context.Context) ([]*types.KnowledgeBase, error) {
-	var kbs []*types.KnowledgeBase
-	if err := r.db.WithContext(ctx).Find(&kbs).Error; err != nil {
-		return nil, err
-	}
-	return kbs, nil
-}
-
-// ListKnowledgeBasesByTenantID lists all knowledge bases by tenant id.
-//
-// Ordering used to also include `is_pinned DESC, pinned_at DESC` so the
-// repository would return tenant-wide pinned rows first. That column is
-// no longer the source of truth (see migration 000050) — pin state is
-// now per (user, kb) and applied by the service layer after enrichment.
-// We keep `created_at DESC` here so callers that don't enrich (chat
-// pipeline, agent editor, IM commands) still get a stable ordering.
-func (r *knowledgeBaseRepository) ListKnowledgeBasesByTenantID(
-	ctx context.Context, tenantID uint64,
+func (r *knowledgeBaseRepository) ListKnowledgeBases(
+	ctx context.Context,
 ) ([]*types.KnowledgeBase, error) {
 	var kbs []*types.KnowledgeBase
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND is_temporary = ?", tenantID, false).
+	if err := r.db.WithContext(ctx).Where("is_temporary = ?", false).
 		Order("created_at DESC").Find(&kbs).Error; err != nil {
 		return nil, err
 	}
@@ -141,7 +123,6 @@ func (r *knowledgeBaseRepository) ListKnowledgeBasesByTenantID(
 // repository because it never escapes the package; callers see the
 // higher-level map[kb_id]pinned_at returned by ListUserKBPinIDs.
 type userKBPinRow struct {
-	TenantID uint64    `gorm:"column:tenant_id"`
 	UserID   string    `gorm:"column:user_id"`
 	KBID     string    `gorm:"column:kb_id"`
 	PinnedAt time.Time `gorm:"column:pinned_at"`
@@ -149,21 +130,15 @@ type userKBPinRow struct {
 
 func (userKBPinRow) TableName() string { return "user_kb_pins" }
 
-// SetUserKBPin upserts (pinned=true) or deletes (pinned=false) the row
-// for the given (tenant, user, kb) triple. The returned pinned_at is
-// nil when pinned=false; otherwise it carries the timestamp written
-// to the row (either the existing one if the row already existed, or
-// the current time on insert) so the caller can stamp the response
-// without a follow-up SELECT.
 func (r *knowledgeBaseRepository) SetUserKBPin(
-	ctx context.Context, tenantID uint64, userID string, kbID string, pinned bool,
+	ctx context.Context, userID string, kbID string, pinned bool,
 ) (*time.Time, error) {
 	if userID == "" {
 		return nil, errors.New("user_kb_pins: empty user_id")
 	}
 	if !pinned {
 		err := r.db.WithContext(ctx).
-			Where("tenant_id = ? AND user_id = ? AND kb_id = ?", tenantID, userID, kbID).
+			Where("user_id = ? AND kb_id = ?", userID, kbID).
 			Delete(&userKBPinRow{}).Error
 		if err != nil {
 			return nil, err
@@ -175,13 +150,13 @@ func (r *knowledgeBaseRepository) SetUserKBPin(
 	// SELECT to learn whether an existing row's pinned_at survived (so
 	// repeated calls return a stable timestamp instead of bumping it).
 	row := userKBPinRow{
-		TenantID: tenantID,
+
 		UserID:   userID,
 		KBID:     kbID,
 		PinnedAt: time.Now(),
 	}
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND user_id = ? AND kb_id = ?", tenantID, userID, kbID).
+		Where("user_id = ? AND kb_id = ?", userID, kbID).
 		Attrs(userKBPinRow{PinnedAt: row.PinnedAt}).
 		FirstOrCreate(&row).Error; err != nil {
 		return nil, err
@@ -190,12 +165,8 @@ func (r *knowledgeBaseRepository) SetUserKBPin(
 	return &pa, nil
 }
 
-// ListUserKBPinIDs returns every KB id this user has personally pinned
-// in this tenant, mapped to its pinned_at. Returns an empty map (not
-// nil) when there are no pins, so callers can do `len(m) == 0` checks
-// without a nil guard.
 func (r *knowledgeBaseRepository) ListUserKBPinIDs(
-	ctx context.Context, tenantID uint64, userID string,
+	ctx context.Context, userID string,
 ) (map[string]time.Time, error) {
 	out := make(map[string]time.Time)
 	if userID == "" {
@@ -203,7 +174,7 @@ func (r *knowledgeBaseRepository) ListUserKBPinIDs(
 	}
 	var rows []userKBPinRow
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND user_id = ?", tenantID, userID).
+		Where("user_id = ?", userID).
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -221,8 +192,7 @@ func (r *knowledgeBaseRepository) UpdateKnowledgeBase(ctx context.Context, kb *t
 	// 所有配置在同一条 UPDATE 中提交。并发删除后不允许 Save 回退成 INSERT，
 	// 也不覆盖由异步任务独立维护的画像。
 	result := r.db.WithContext(ctx).Model(kb).
-		Where("tenant_id = ?", kb.TenantID).
-		Select("*").Omit("ID", "TenantID", "CreatorID", "CreatedAt", "DeletedAt", "GeneratedProfile", "VectorStoreID").
+		Select("*").Omit("ID", "CreatorID", "CreatedAt", "DeletedAt", "GeneratedProfile", "VectorStoreID").
 		Updates(kb)
 	if result.Error != nil {
 		return result.Error
@@ -259,21 +229,8 @@ func (r *knowledgeBaseRepository) DeleteKnowledgeBase(ctx context.Context, id st
 	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&types.KnowledgeBase{}).Error
 }
 
-// CountByVectorStoreID counts active knowledge bases that are bound to the
-// given vector store within a tenant scope.
-//
-// Soft-delete filter is applied automatically by GORM because KnowledgeBase
-// has a gorm.DeletedAt column — we deliberately do not add an explicit
-// `deleted_at IS NULL` predicate to keep the single source of truth on the
-// auto-scope.
-//
-// Pass db == nil to use the repository's default db handle; pass a *gorm.DB
-// bound to a transaction (e.g., from db.Transaction) to share the same
-// write-lock context as the caller. Query column order matches the
-// composite index idx_knowledge_bases_tenant_vector_store(tenant_id,
-// vector_store_id).
 func (r *knowledgeBaseRepository) CountByVectorStoreID(
-	ctx context.Context, db *gorm.DB, tenantID uint64, storeID string,
+	ctx context.Context, db *gorm.DB, storeID string,
 ) (int64, error) {
 	if db == nil {
 		db = r.db
@@ -281,7 +238,7 @@ func (r *knowledgeBaseRepository) CountByVectorStoreID(
 	var count int64
 	err := db.WithContext(ctx).
 		Model(&types.KnowledgeBase{}).
-		Where("tenant_id = ? AND vector_store_id = ?", tenantID, storeID).
+		Where("vector_store_id = ?", storeID).
 		Count(&count).Error
 	return count, err
 }
@@ -289,12 +246,11 @@ func (r *knowledgeBaseRepository) CountByVectorStoreID(
 // CountByModelID counts active knowledge bases that reference modelID in any
 // model-binding column (scalar fields or JSON config blobs).
 func (r *knowledgeBaseRepository) CountByModelID(
-	ctx context.Context, tenantID uint64, modelID string,
+	ctx context.Context, modelID string,
 ) (int64, error) {
 	var count int64
 	query := r.db.WithContext(ctx).
-		Model(&types.KnowledgeBase{}).
-		Where("tenant_id = ?", tenantID)
+		Model(&types.KnowledgeBase{})
 	query = scopeKnowledgeBasesByModelID(query, modelID)
 	err := query.Count(&count).Error
 	return count, err
@@ -304,7 +260,7 @@ func (r *knowledgeBaseRepository) CountByModelID(
 // selects only the columns needed to identify the resource and its bindings;
 // GORM's default scope excludes soft-deleted rows.
 func (r *knowledgeBaseRepository) ListModelUsages(
-	ctx context.Context, tenantID uint64, modelID string,
+	ctx context.Context, modelID string,
 ) ([]types.ModelUsageResource, error) {
 	rows := make([]*types.KnowledgeBase, 0)
 	query := r.db.WithContext(ctx).
@@ -313,8 +269,7 @@ func (r *knowledgeBaseRepository) ListModelUsages(
 			"id", "name", "embedding_model_id", "summary_model_id",
 			"image_processing_config", "vlm_config", "asr_config", "wiki_config", "auto_tag_config",
 			"question_generation_config",
-		).
-		Where("tenant_id = ?", tenantID)
+		)
 	query = scopeKnowledgeBasesByModelID(query, modelID)
 	if err := query.Order("name ASC, id ASC").Limit(types.ModelUsageListLimit).Find(&rows).Error; err != nil {
 		return nil, err

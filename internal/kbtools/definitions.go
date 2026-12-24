@@ -6,7 +6,6 @@ const maxFunctionNameLength = 64
 
 // Tool names constants
 const (
-	// Capability-scoped MCP discovery and invocation; not tenant-selectable builtins.
 	ToolDiscoverMCPTools = "discover_mcp_tools"
 	ToolCallMCPTool      = "call_mcp_tool"
 	ToolThinking         = "thinking"
@@ -34,37 +33,12 @@ const (
 	ToolDataSchema          = "data_schema"
 	ToolWebSearch           = "web_search"
 	ToolWebFetch            = "web_fetch"
-	// Unified reading: workspace access follows sandbox file capability;
-	// skill resources follow SkillsEnabled and do not require a sandbox.
-	// attachment:// is added whenever the session has stored attachments,
-	// because a file the user just sent is not something an allowlist should
-	// be able to hide from the agent.
-	ToolReadFile = "read_file"
-	// Sandbox filesystem tools (only available when the sandbox backend
-	// supports per-session files — Cube, E2B, Docker). list/read inspect
-	// the session workspace; write creates text files so generated
-	// scripts do not have to travel through a shell_exec heredoc; edit
-	// patches an existing file without regenerating it.
-	//
-	// Deliberately absent from AvailableToolDefinitions and
-	// DefaultAllowedTools, like search_memory and web_search: the sandbox
-	// switch already decides whether a run has a workspace at all, and
-	// registerSandboxFileTools registers these from that capability rather
-	// than from the allowlist. A checkbox would have been a lie — clearing
-	// it changed nothing.
-	ToolListSandboxFiles = "list_sandbox_files"
-	ToolWriteSandboxFile = "write_sandbox_file"
-	ToolEditSandboxFile  = "edit_sandbox_file"
-	// ToolWriteSkillFile / ToolEditSkillFile write the skill tree under
-	// /opt/weknora/tenant/skills rather than /workspace, and exist only for
-	// the built-in skill installer. They are scoped to the one skill being
-	// installed; see internal/agent/tools/skill_file.go.
-	//
-	// Deliberately absent from AvailableToolDefinitions: these write the
-	// shared snapshot image, so they are granted by install mode alone and
-	// must not become selectable on a tenant-editable agent config.
-	ToolWriteSkillFile = "write_skill_file"
-	ToolEditSkillFile  = "edit_skill_file"
+	ToolReadFile            = "read_file"
+	ToolListSandboxFiles    = "list_sandbox_files"
+	ToolWriteSandboxFile    = "write_sandbox_file"
+	ToolEditSandboxFile     = "edit_sandbox_file"
+	ToolWriteSkillFile      = "write_skill_file"
+	ToolEditSkillFile       = "edit_skill_file"
 	// ToolShellExec lets the LLM execute ad-hoc shell commands inside the
 	// current session's sandbox (dependency installs, environment probing).
 	// Registered only when the resolved backend advertises the session shell
@@ -217,14 +191,6 @@ func DefaultAllowedTools() []string {
 		// Asking the user only reaches someone on clients that render the
 		// card; elsewhere the tool tells the model to ask in its reply.
 		ToolAskUser,
-		// ToolSearchMemory is deliberately absent here and from
-		// AvailableToolDefinitions. Like web_search it is not chosen from this
-		// list at all: registerTools injects it whenever the workspace, the
-		// user and the agent all allow memory, and strips it whenever they do
-		// not. Adding it here would let a stale allowlist decide something the
-		// memory switches already decide.
-		// Graph, SQL, data analysis and explicit planning are opt-in. Existing
-		// agents keep their explicit allowlists; domain presets select extras.
 	}
 }
 

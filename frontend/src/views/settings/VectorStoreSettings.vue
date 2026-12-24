@@ -17,7 +17,7 @@
         <!-- 与其它 settings 列表同形：左侧 engine 徽章 + 标题 + env pill + 副标题 + 测试动作。
              env 来源是只读的 (engine_type / connection_config 由 .env 写入），所以没有更多菜单；
              user 来源沿用三点菜单的编辑 / 删除入口；测试结果作为卡片底部的彩色条出现。 -->
-        <div v-if="stores.length === 0 && !authStore.hasRole('admin')" class="empty-stores">
+        <div v-if="stores.length === 0 && !authStore.isSystemAdmin" class="empty-stores">
           <t-empty :description="t('vectorStoreSettings.emptyDesc')" />
         </div>
         <div v-else class="store-grid">
@@ -63,7 +63,7 @@
                     env 来源（.env 写入）也不需要 dropdown — 没有可执行的动作。
                   -->
                   <div
-                    v-if="authStore.hasRole('admin') && storeActionsFor(store).length > 0"
+                    v-if="authStore.isSystemAdmin && storeActionsFor(store).length > 0"
                     class="store-card__actions"
                     @click.stop
                   >
@@ -75,7 +75,7 @@
                       @click="(action: any) => handleAction(action, store)"
                     >
                       <t-button variant="text" shape="square" size="small" class="store-card__more">
-                        <t-icon name="ellipsis" />
+                        <AppIcon name="ellipsis" />
                       </t-button>
                     </t-dropdown>
                   </div>
@@ -91,7 +91,7 @@
             </div>
           </div>
           <button
-            v-if="authStore.hasRole('admin')"
+            v-if="authStore.isSystemAdmin"
             type="button"
             class="store-card store-card--add"
             @click="openAddDialog"
@@ -151,12 +151,12 @@
           @click="onDrawerTest"
         >
           <template #icon>
-            <t-icon
+            <AppIcon
               v-if="!testing && lastTestOk === true"
               name="check-circle-filled"
               class="status-icon available"
             />
-            <t-icon
+            <AppIcon
               v-else-if="!testing && lastTestOk === false"
               name="close-circle-filled"
               class="status-icon unavailable"
@@ -176,7 +176,7 @@
           <h4 class="setting-drawer__section-title">{{ t('vectorStoreSettings.basicSection', '基本信息') }}</h4>
 
           <div class="inline-alert inline-alert--info">
-            <t-icon name="info-circle-filled" class="inline-alert__icon" />
+            <AppIcon name="info-circle-filled" class="inline-alert__icon" />
             <span class="inline-alert__text">{{ t('vectorStoreSettings.immutableNotice') }}</span>
           </div>
 
@@ -270,7 +270,7 @@
                 type="password"
                 placeholder="********"
               >
-                <template #prefix-icon><t-icon name="lock-on" /></template>
+                <template #prefix-icon><AppIcon name="lock-on" /></template>
               </t-input>
 
               <!-- 数字字段：用 t-input + type=number，与 MCP 高级配置同款；无单位提示 -->
@@ -301,7 +301,7 @@
               class="advanced-toggle"
               @click="showAdvanced = !showAdvanced"
             >
-              <t-icon :name="showAdvanced ? 'chevron-down' : 'chevron-right'" />
+              <AppIcon :name="showAdvanced ? 'chevron-down' : 'chevron-right'" />
               <span>{{ showAdvanced ? t('common.collapse', '收起') : t('common.expand', '展开') }}</span>
             </button>
 
@@ -353,7 +353,7 @@
 import { ref, computed, onMounted, watch, type WritableComputedRef } from 'vue'
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
-import { AddIcon } from 'tdesign-icons-vue-next'
+import { Plus as AddIcon } from 'lucide-vue-next'
 import {
   listVectorStores,
   listVectorStoreTypes,
@@ -617,7 +617,7 @@ const openAddDialog = () => {
 
 // env 来源由 .env 注入，与列表菜单一致：不可点击编辑
 const isStoreCardClickable = (store: VectorStoreEntity) =>
-  authStore.hasRole('admin') && store.source !== 'env'
+  authStore.isSystemAdmin && store.source !== 'env'
 
 const onStoreCardClick = (event: Event, store: VectorStoreEntity) => {
   if (!isStoreCardClickable(store)) return

@@ -25,9 +25,6 @@ async function setup(t: TestContext, permission = 'admin') {
     'tdesign-vue-next': { MessagePlugin: messages },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => () => {} },
     '@/stores/auth': { useAuthStore: () => ({ user: { id: 'viewer' }, hasRole: (role: string) => role === 'contributor' }) },
-    '@/stores/organization': { useOrganizationStore: () => ({
-      sharedKnowledgeBases: [], fetchSharedKnowledgeBases() {},
-    }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({ rawKnowledgeBases: [], async ensureKnowledgeBases() {} }) },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {}, toggleSelectedTagId() {} }) },
     '@/api/knowledge-base': {
@@ -35,7 +32,7 @@ async function setup(t: TestContext, permission = 'admin') {
       getKnowledgeBaseById: async (id: string) => ({ data: {
         id, type: 'faq',
         get allowed_actions() {
-          if (access.permission === 'admin') return ['content.edit', 'content.delete', 'asset.download', 'space.key.manage']
+          if (access.permission === 'admin') return ['content.edit', 'content.delete', 'asset.download', 'kb.key.manage']
           if (access.permission === 'editor') return ['content.edit']
           return access.permission === 'viewer' ? [] : undefined
         },

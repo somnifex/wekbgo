@@ -27,7 +27,6 @@ function page(ids: number[], nextCursor: number): ListAuditLogResponse {
     success: true,
     data: ids.map(id => ({
       id,
-      tenant_id: 0,
       actor_user_id: '',
       actor_role: 'system_admin',
       action: 'system.setting_changed',
@@ -83,6 +82,7 @@ function mountAuditLog(t: TestContext, nextTick: () => Promise<void> = vue.nextT
   const f = fixture(t)
   // The fixture evaluates the SFC in a separate realm, so forward the observer mock explicitly.
   const component = f.evaluate(`Object.assign(globalThis, require('test:globals'))\n${script}`, {
+    'lucide-vue-next': {},
     'test:globals': { IntersectionObserver: globalThis.IntersectionObserver },
     vue: { ...vue, nextTick },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key, locale: vue.ref('en-US') }) },

@@ -152,7 +152,7 @@ export default {
       description: '選擇此知識庫要寫入的向量存儲。綁定不可更改 — 如需將現有 KB 遷移到其他存儲，請建立新 KB 並重新索引。',
       loading: '正在載入向量存儲清單...',
       engineLabel: '向量存儲',
-      engineDesc: '從全局向量存儲設定中選擇，或保持系統預設以使用空間的 RETRIEVE_DRIVER 引擎。',
+      engineDesc: '從全局向量存儲設定中選擇，或保持系統預設以使用系統的 RETRIEVE_DRIVER 引擎。',
       boundLabel: '已綁定的向量存儲',
       systemDefault: '系統預設',
       immutableHint: '建立後不可更改。如需遷移，請建立一個綁定到目標存儲的新 KB 並重新索引。',
@@ -478,14 +478,6 @@ export default {
       indexModeRequired: '請選擇 FAQ 的索引方式',
       storageChangeConfirm: '知識庫中已有檔案，更改存儲引擎後舊檔案可能無法正常存取。是否確認更改？'
     },
-    share: {
-      description: '將知識庫共享給空間，讓空間成員可以存取和使用',
-      hintTitle: '共享說明',
-      addShare: '共享',
-      unshareConfirm: '確定要取消對「{name}」的共享嗎？',
-      tip1: '共享後，空間成員將根據設定的權限存取此知識庫',
-      tip2: '可編輯權限允許成員修改知識庫內容，唯讀權限僅允許檢索和問答'
-    },
     buttons: {
       create: '建立知識庫',
       save: '儲存設定',
@@ -496,8 +488,8 @@ export default {
     },
     postCreateHint: {
       title: '建立成功',
-      footer: '可繼續調整設定，設定共享與資料源，完成後點擊「儲存並關閉」。',
-      followUpDesc: '可在左側設定資料源，或在「共享管理」中發布到空間'
+      footer: "建立完成。可繼續調整設定或儲存並關閉。",
+      followUpDesc: "可在左側設定資料來源，在知識庫列表中管理存取權限。",
     },
     wikiBrowser: {
       editBtn: '編輯',
@@ -824,7 +816,6 @@ export default {
       descriptionPlaceholder: '請輸入知識庫描述（可選）',
       profile: {
         title: 'AI 生成描述',
-        hint: '由文件畫像聚合生成，不會覆蓋上方手寫描述；智慧代理會同時讀取兩者來判斷問題是否該在本知識庫中檢索。',
         empty: '尚未生成。上傳文件並生成摘要後，點擊下方按鈕即可生成。',
         noDocuments: '知識庫中還沒有已解析完成的文件。',
         questions: '典型問題',
@@ -854,7 +845,6 @@ export default {
       multimodal: '影像處理',
       asr: '音訊處理',
       datasource: '資料源',
-      share: '共享管理',
       activity: '活動記錄'
     },
     navGroups: {
@@ -940,9 +930,6 @@ export default {
         'datasource.sync_failed': '資料源同步失敗',
         'datasource.paused': '暫停資料源',
         'datasource.resumed': '復原資料源',
-        'kb.share_added': '新增共享',
-        'kb.share_permission_changed': '修改共享權限',
-        'kb.share_removed': '移除共享',
         'wiki.content_changed': '更新 Wiki 內容',
         'faq.import_started': '開始匯入 FAQ',
         'faq.import_completed': '完成匯入 FAQ',
@@ -970,7 +957,6 @@ export default {
         faq_entry: 'FAQ 條目',
         knowledge_tag: '標籤',
         data_source: '資料源',
-        knowledge_base_share: '共享',
         knowledge_move: '知識移動',
         wiki: 'Wiki'
       },
@@ -1001,29 +987,12 @@ export default {
   },
   knowledgeList: {
     create: '新建知識庫',
-    subtitle: '管理和組織您的知識庫，支援文件型和問答型知識庫',
-    sharedToOrgs: '已共享給 {count} 個空間',
-    uninitializedBanner: '部分知識庫尚未初始化，需要先在設定中設定模型資訊才能新增知識文件',
+    uninitializedBanner: '部分知識庫尚未選擇模型。請在知識庫中選擇模型，若無可用模型，請聯絡管理員。',
     features: {
       knowledgeGraph: '知識圖譜',
       multimodal: '多模態',
       questionGeneration: '問題生成',
       wiki: 'Wiki'
-    },
-    detail: {
-      title: '共享知識庫',
-      sourceType: '來源方式',
-      sourceTypeKbShare: '知識庫直接共享到本空間',
-      sourceTypeAgent: '智慧代理可存取（透過共享智慧代理可見）',
-      sourceOrg: '來源空間',
-      sourceFromAgent: '智慧代理',
-      agentKbStrategy: '智慧代理知識庫策略',
-      agentKbStrategyAll: '全部知識庫',
-      agentKbStrategySelected: '指定知識庫',
-      agentKbStrategyNone: '不使用知識庫',
-      sharedAt: '共享時間',
-      myPermission: '我的權限',
-      goToKb: '進入知識庫'
     },
     messages: {
       deleted: '已刪除',
@@ -1034,11 +1003,6 @@ export default {
     sections: {
       pinned: '置頂',
       mine: '我建立的',
-      tenantOthers: '本空間 · 其他成員',
-      tenantReadonly: '本空間 · 僅查看',
-      sharedByMe: '我共享的',
-      sharedEditable: '共享給我 · 可編輯',
-      sharedReadonly: '共享給我 · 僅查看'
     },
     pin: {
       pin: '置頂',
@@ -1059,8 +1023,6 @@ export default {
     empty: {
       title: '暫無知識庫',
       description: '點擊左側快捷操作"新建知識庫"按鈕建立第一個知識庫',
-      sharedTitle: '暫無共享知識庫',
-      sharedDescription: '您可以加入共享空間或請求他人共享知識庫給您',
       favoritesTitle: '暫無收藏',
       favoritesDescription: '在知識庫卡片右上角點擊星標即可收藏',
       recentsTitle: '暫無最近存取',
@@ -1228,7 +1190,7 @@ export default {
       TASK_STALLED: '長時間無進展，已自動終止',
       TASK_STALLED_SUGGESTION: '處理超過閾值仍沒有任何進展，且佇列中已無對應任務，已被系統標記為失敗。請點擊「重試」；如反覆出現，請檢查該階段依賴的服務（文件解析、模型、向量庫）是否正常。',
       STORAGE_QUOTA_EXCEEDED: '儲存空間不足',
-      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文件本身解析成功，但寫入索引會超出目前空間的儲存配額，因此沒有寫入任何內容。請刪除不再需要的文件釋放空間，或請管理員提高配額後重試。',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文件本身解析成功，但寫入索引會超出系統的儲存配額，因此沒有寫入任何內容。請刪除不再需要的文件釋放儲存容量，或請管理員提高配額後重試。',
       UNKNOWN_SUGGESTION: '請查看應用日誌獲取詳細資訊。'
     },
     status: {
@@ -1364,6 +1326,24 @@ export default {
     }
   },
   knowledgeBase: {
+    modelUnavailable: '模型無法使用',
+    contactAdmin: '請聯絡管理員設定',
+    resourceUnavailable: '資源無法使用或無權存取',
+    allUsersPaused: '開放註冊期間，全員檢視已暫停',
+    credentialDisabled: '已停用',
+    credentialExpired: '已過期',
+    credentialRevoked: '已撤銷',
+    credentialRemoved: '已移除',
+    localChanges: '本機變更',
+    savedChanges: '已儲存的變更',
+    confirmAllUsers: '允許所有現有和未來註冊的帳號檢視此知識庫？',
+    confirmReplaceFaq: '取代「{name}」中的全部問答？此操作會刪除原有項目。',
+    refreshProgress: '重新整理進度',
+    importSubmitted: '已提交匯入工作',
+    retryDirectory: '目錄載入失敗，重試',
+    previewRestricted: '無預覽權限',
+    downloadFailed: '下載失敗',
+    selectKnowledgeBase: '請選擇知識庫',
     tagAddAction: '新增標籤',
     documentCount: '{count} 個文件',
     filters: '篩選',
@@ -1561,7 +1541,8 @@ export default {
     questionsRegenerated: '輔助召回問題已更新',
     staleGeneratedQuestions: '問題基於編輯前內容生成，可按需重新生成',
     noGeneratedQuestions: '暫無輔助召回問題',
-    notInitialized: '該知識庫尚未完成初始化設定，請先前往設定頁面設定模型資訊後再上傳檔案',
+    contactOwnerForModels: '知識庫缺少模型，請聯絡知識庫擁有者。',
+    notInitialized: '上傳前請在知識庫中選擇模型，若無可用模型，請聯絡管理員。',
     missingStorageEngine: '該知識庫尚未選擇存儲引擎，請先前往設定頁面設定存儲引擎後再上傳內容。',
     missingStorageEngineUpload: '請先設定存儲引擎後再上傳內容',
     goToStorageSettings: '前往設定',
@@ -1702,7 +1683,6 @@ export default {
       type: '類型',
       createdAt: '建立時間',
       source: '來源',
-      sharedTo: '共享範圍',
       enabled: '已啟用',
       vectorStore: '向量存儲',
       fileStorage: '檔案存儲',
@@ -1717,11 +1697,8 @@ export default {
       myRole: '我的身份',
       roleOwner: '建立者',
       permissionOwner: '可編輯、管理設定、刪除知識庫',
-      permissionAdmin: '可編輯、管理共享設定',
       permissionEditor: '可編輯文件與標籤',
       permissionViewer: '僅查看與檢索',
-      fromOrg: '來自空間',
-      sharedAt: '共享於',
       lastUpdated: '最後更新'
     }
   },

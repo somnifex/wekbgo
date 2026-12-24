@@ -152,7 +152,7 @@ export default {
       description: '이 지식베이스가 사용할 벡터 스토어를 선택합니다. 생성 후에는 변경할 수 없습니다. 다른 스토어로 옮기려면 새 KB를 만들고 다시 인덱싱하세요.',
       loading: '벡터 스토어 목록을 불러오는 중...',
       engineLabel: '벡터 스토어',
-      engineDesc: '전역 벡터 스토어 설정에서 등록한 스토어를 선택하거나, \'시스템 기본값\'을 유지하면 워크스페이스의 RETRIEVE_DRIVER 엔진을 사용합니다.',
+      engineDesc: '전역 벡터 스토어 설정에서 등록한 스토어를 선택하거나, \'시스템 기본값\'을 유지하면 시스템의 RETRIEVE_DRIVER 엔진을 사용합니다.',
       boundLabel: '바인딩된 벡터 스토어',
       systemDefault: '시스템 기본값',
       immutableHint: '생성 후 변경할 수 없습니다. 다른 스토어로 옮기려면 원하는 스토어에 바인딩된 새 KB를 만들고 다시 인덱싱하세요.',
@@ -478,14 +478,6 @@ export default {
       indexModeRequired: 'FAQ 인덱스 방식을 선택해주세요',
       storageChangeConfirm: '지식베이스에 파일이 있습니다. 스토리지 엔진을 변경하면 이전 파일에 접근할 수 없게 될 수 있습니다. 계속하시겠습니까?'
     },
-    share: {
-      description: '스페이스 구성원이 접근하고 사용할 수 있도록 지식베이스를 스페이스에 공유합니다.',
-      hintTitle: '공유 안내',
-      addShare: '공유',
-      unshareConfirm: '"{name}" 공유를 취소하시겠습니까?',
-      tip1: '공유 후 스페이스 구성원은 설정된 권한에 따라 이 지식베이스에 액세스하게 됩니다.',
-      tip2: '편집 가능한 권한을 통해 구성원은 지식베이스 콘텐츠를 수정할 수 있으며, 읽기 전용 권한은 검색 및 Q&A만 허용합니다.'
-    },
     buttons: {
       create: '지식베이스 생성',
       save: '설정 저장',
@@ -496,8 +488,8 @@ export default {
     },
     postCreateHint: {
       title: '생성 완료',
-      footer: '설정을 계속 조정하고 공유·데이터 소스를 구성한 뒤 "저장 후 닫기"를 클릭하세요.',
-      followUpDesc: '왼쪽에서 데이터 소스를 구성하거나 "공유 관리"에서 스페이스에 게시할 수 있습니다'
+      footer: "설정을 계속하거나 저장 후 닫으세요.",
+      followUpDesc: "왼쪽에서 데이터 소스를 설정하고 지식 베이스 목록에서 권한을 관리하세요.",
     },
     wikiBrowser: {
       editBtn: '편집',
@@ -824,7 +816,6 @@ export default {
       descriptionPlaceholder: '지식베이스 설명을 입력해주세요 (선택)',
       profile: {
         title: 'AI 생성 설명',
-        hint: '문서 프로필 집계에서 생성됩니다. 위의 수동 설명을 덮어쓰지 않으며, 에이전트는 두 설명을 함께 읽어 질문이 이 지식베이스에 속하는지 판단합니다.',
         empty: '아직 생성되지 않았습니다. 문서를 업로드하고 요약이 완료된 뒤 아래 버튼으로 생성하세요.',
         noDocuments: '이 지식베이스에 파싱이 완료된 문서가 아직 없습니다.',
         questions: '대표 질문',
@@ -854,7 +845,6 @@ export default {
       multimodal: '이미지 처리',
       asr: '오디오',
       datasource: '데이터 소스',
-      share: '공유관리',
       activity: '활동 기록'
     },
     navGroups: {
@@ -940,9 +930,6 @@ export default {
         'datasource.sync_failed': '데이터 소스 동기화 실패',
         'datasource.paused': '데이터 소스 일시 중지',
         'datasource.resumed': '데이터 소스 재개',
-        'kb.share_added': '공유 추가',
-        'kb.share_permission_changed': '공유 권한 변경',
-        'kb.share_removed': '공유 제거',
         'wiki.content_changed': 'Wiki 콘텐츠 업데이트',
         'faq.import_started': 'FAQ 가져오기 시작',
         'faq.import_completed': 'FAQ 가져오기 완료',
@@ -970,7 +957,6 @@ export default {
         faq_entry: 'FAQ 항목',
         knowledge_tag: '태그',
         data_source: '데이터 소스',
-        knowledge_base_share: '공유',
         knowledge_move: '지식 이동',
         wiki: 'Wiki'
       },
@@ -1001,29 +987,12 @@ export default {
   },
   knowledgeList: {
     create: '지식베이스 생성',
-    subtitle: '지식베이스를 관리하고 구성합니다. 문서형과 Q&A형 지식베이스를 지원합니다',
-    sharedToOrgs: '{count} 스페이스에 공유됨',
-    uninitializedBanner: '일부 지식베이스가 아직 초기화되지 않았습니다. 지식 문서를 추가하려면 먼저 설정에서 모델 정보를 구성해야 합니다',
+    uninitializedBanner: '일부 지식베이스에 모델이 없습니다. 각 지식베이스에서 모델을 선택하세요. 사용 가능한 모델이 없으면 관리자에게 문의하세요.',
     features: {
       knowledgeGraph: '지식 그래프 활성화됨',
       multimodal: '멀티모달 활성화됨',
       questionGeneration: '질문 생성 활성화됨',
       wiki: 'Wiki'
-    },
-    detail: {
-      title: '공유 지식베이스',
-      sourceType: '소스 방법',
-      sourceTypeKbShare: '지식베이스는 이 스페이스에 직접 공유됩니다.',
-      sourceTypeAgent: '에이전트 액세스 가능(공유 에이전트를 통해 표시)',
-      sourceOrg: '소스 스페이스',
-      sourceFromAgent: '에이전트',
-      agentKbStrategy: '에이전트 지식베이스 전략',
-      agentKbStrategyAll: '모든 지식베이스',
-      agentKbStrategySelected: '지식베이스 지정',
-      agentKbStrategyNone: '지식베이스를 사용하지 않음',
-      sharedAt: '공유 시간',
-      myPermission: '내 권한',
-      goToKb: '지식베이스를 입력하세요'
     },
     messages: {
       deleted: '삭제됨',
@@ -1034,11 +1003,6 @@ export default {
     sections: {
       pinned: '고정됨',
       mine: '내가 만듦',
-      tenantOthers: '워크스페이스 · 다른 멤버',
-      tenantReadonly: '워크스페이스 · 읽기 전용',
-      sharedByMe: '내가 공유한',
-      sharedEditable: '공유받음 · 편집 가능',
-      sharedReadonly: '공유받음 · 읽기 전용'
     },
     pin: {
       pin: '상단 고정',
@@ -1059,8 +1023,6 @@ export default {
     empty: {
       title: '지식베이스 없음',
       description: '왼쪽 빠른 작업에서 "지식베이스 생성" 버튼을 클릭하여 첫 번째 지식베이스를 생성하세요',
-      sharedTitle: '아직 공유 지식베이스가 없습니다.',
-      sharedDescription: '공유 공간에 참여하거나 다른 사람에게 지식베이스를 공유해 달라고 요청할 수 있습니다.',
       favoritesTitle: '즐겨찾기 없음',
       favoritesDescription: '카드의 별표 아이콘을 눌러 즐겨찾기에 추가하세요',
       recentsTitle: '최근 항목 없음',
@@ -1228,7 +1190,7 @@ export default {
       TASK_STALLED: '진행이 없어 자동 중단됨',
       TASK_STALLED_SUGGESTION: '임계 시간을 넘도록 진행이 없고 대기열에도 해당 작업이 없어 실패로 표시되었습니다. 「다시 시도」를 누르세요. 반복되면 이 단계가 의존하는 서비스(문서 파싱, 모델, 벡터 저장소)를 확인하세요.',
       STORAGE_QUOTA_EXCEEDED: '저장 공간이 부족합니다',
-      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '문서 자체는 정상적으로 파싱되었지만 인덱스를 쓰면 워크스페이스 저장 공간 할당량을 초과하므로 아무것도 저장되지 않았습니다. 더 이상 필요 없는 문서를 삭제해 공간을 확보하거나 관리자에게 할당량 상향을 요청한 뒤 다시 시도하세요.',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: '문서 자체는 정상적으로 파싱되었지만 인덱스를 쓰면 시스템 저장 공간 할당량을 초과하므로 아무것도 저장되지 않았습니다. 더 이상 필요 없는 문서를 삭제해 공간을 확보하거나 관리자에게 할당량 상향을 요청한 뒤 다시 시도하세요.',
       UNKNOWN_SUGGESTION: '자세한 내용은 애플리케이션 로그를 확인하세요.'
     },
     status: {
@@ -1364,6 +1326,24 @@ export default {
     }
   },
   knowledgeBase: {
+    modelUnavailable: '모델을 사용할 수 없음',
+    contactAdmin: '관리자에게 설정을 요청하세요',
+    resourceUnavailable: '리소스를 사용할 수 없거나 권한이 없습니다',
+    allUsersPaused: '가입이 허용된 동안 전체 공개가 일시 중지되었습니다',
+    credentialDisabled: '사용 중지됨',
+    credentialExpired: '만료됨',
+    credentialRevoked: '취소됨',
+    credentialRemoved: '삭제됨',
+    localChanges: '로컬 변경 사항',
+    savedChanges: '저장된 변경 사항',
+    confirmAllUsers: '현재 및 향후 가입하는 모든 사용자가 이 지식베이스를 볼 수 있도록 허용할까요?',
+    confirmReplaceFaq: '“{name}”의 모든 질문과 답변을 교체할까요? 기존 항목이 삭제됩니다.',
+    refreshProgress: '진행 상황 새로고침',
+    importSubmitted: '가져오기가 요청되었습니다',
+    retryDirectory: '목차를 불러오지 못했습니다. 다시 시도',
+    previewRestricted: '미리보기 권한이 없습니다',
+    downloadFailed: '다운로드 실패',
+    selectKnowledgeBase: '지식베이스를 선택하세요',
     tagAddAction: '태그 추가',
     documentCount: '문서 {count}개',
     filters: '필터',
@@ -1561,7 +1541,8 @@ export default {
     questionsRegenerated: '검색 질문이 업데이트되었습니다',
     staleGeneratedQuestions: '이전 콘텐츠를 기준으로 생성된 질문입니다. 필요하면 다시 생성하세요',
     noGeneratedQuestions: '검색 보조 질문 없음',
-    notInitialized: '이 지식베이스는 아직 초기화되지 않았습니다. 설정 페이지에서 모델 정보를 먼저 구성한 후 파일을 업로드하세요',
+    contactOwnerForModels: '모델이 없습니다. 지식베이스 소유자에게 문의하세요.',
+    notInitialized: '업로드하기 전에 지식베이스에서 모델을 선택하세요. 사용 가능한 모델이 없으면 관리자에게 문의하세요.',
     missingStorageEngine: '이 지식베이스에 스토리지 엔진이 선택되지 않았습니다. 콘텐츠를 업로드하기 전에 설정 페이지에서 스토리지 엔진을 구성하세요.',
     missingStorageEngineUpload: '콘텐츠를 업로드하기 전에 스토리지 엔진을 구성하세요',
     goToStorageSettings: '설정으로 이동',
@@ -1702,7 +1683,6 @@ export default {
       type: '유형',
       createdAt: '생성일',
       source: '출처',
-      sharedTo: '공유 범위',
       enabled: '활성화됨',
       vectorStore: '벡터 스토어',
       fileStorage: '파일 스토리지',
@@ -1717,11 +1697,8 @@ export default {
       myRole: '내 정체성',
       roleOwner: '소유자',
       permissionOwner: '설정을 편집, 관리하고 지식베이스를 삭제할 수 있습니다.',
-      permissionAdmin: '공유 설정 편집 및 관리',
       permissionEditor: '편집 가능한 문서 및 태그',
       permissionViewer: '보기 및 검색만 가능',
-      fromOrg: '공유 공간에서',
-      sharedAt: '공유일시',
       lastUpdated: '마지막 업데이트'
     }
   },

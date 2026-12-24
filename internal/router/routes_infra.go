@@ -3,6 +3,8 @@ package router
 import (
 	"net/http"
 
+	"github.com/somnifex/wekbgo/internal/types"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/somnifex/wekbgo/internal/handler"
@@ -15,80 +17,81 @@ func RegisterModelRoutes(
 	credHandler *handler.ModelCredentialsHandler,
 	g *rbacGuards,
 ) {
-	models := g.apiKeyGroup(r.Group("/models"), apiKeyManageModels(apiKeyFullAccess()))
+	models := g.apiKeyGroup(r.Group("/models"), apiKeyPlatform(types.APIKeyCapabilityManageModels))
 	{
-		models.GET("/providers", g.Viewer(), handler.ListModelProviders)
-		models.GET("/providers/:provider", g.Viewer(), handler.GetModelProvider)
-		models.GET("/catalog/resolve", g.Viewer(), handler.ResolveModelCatalog)
-		models.POST("/catalog/resolve", g.Viewer(), handler.ResolveModelCatalog)
-		models.POST("", g.Admin(), handler.CreateModel)
-		models.GET("", g.Viewer(), handler.ListModels)
-		models.POST("/:id/debug", g.Admin(), handler.DebugModel)
-		models.POST("/:id/copy", g.Admin(), handler.CopyModel)
-		models.GET("/:id", g.Viewer(), handler.GetModel)
-		models.PUT("/:id", g.AdminOrSystemAdmin(), handler.UpdateModel)
-		models.PATCH("/:id", g.AdminOrSystemAdmin(), handler.PatchModel)
-		models.DELETE("/:id", g.Admin(), handler.DeleteModel)
-		models.PUT("/:id/credentials", g.AdminOrSystemAdmin(), credHandler.Put)
-		models.DELETE("/:id/credentials/:field", g.AdminOrSystemAdmin(), credHandler.DeleteField)
+		models.GET("/providers", handler.ListModelProviders)
+		models.GET("/providers/:provider", handler.GetModelProvider)
+		models.GET("/catalog/resolve", handler.ResolveModelCatalog)
+		models.POST("/catalog/resolve", handler.ResolveModelCatalog)
+		models.POST("", g.SystemAdmin(), handler.CreateModel)
+		models.GET("", handler.ListModels)
+		models.POST("/:id/debug", g.SystemAdmin(), handler.DebugModel)
+		models.POST("/:id/copy", g.SystemAdmin(), handler.CopyModel)
+		models.GET("/:id", handler.GetModel)
+		models.PUT("/:id", g.SystemAdmin(), handler.UpdateModel)
+		models.PATCH("/:id", g.SystemAdmin(), handler.PatchModel)
+		models.DELETE("/:id", g.SystemAdmin(), handler.DeleteModel)
+		models.PUT("/:id/credentials", g.SystemAdmin(), credHandler.Put)
+		models.DELETE("/:id/credentials/:field", g.SystemAdmin(), credHandler.DeleteField)
 	}
 }
 
 // RegisterInitializationRoutes registers KB initialization and model testing endpoints.
 func RegisterInitializationRoutes(r *gin.RouterGroup, handler *handler.InitializationHandler, g *rbacGuards) {
 	g.apiKeyRoute(r, http.MethodGet, "/initialization/config/:kbId",
-		apiKeyRetrieve(apiKeyFullAccess()), g.Viewer(), g.KBAccessRead("kbId"), handler.GetCurrentConfigByKB)
+		apiKeyRetrieve(apiKeyPolicy()), g.KBAccessRead("kbId"), handler.GetCurrentConfigByKB)
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/initialize/:kbId",
-		apiKeyManageKnowledgeBases(apiKeyFullAccess()), g.OwnedKBOrAdminFromKbIDParam(), g.KBAccessWrite("kbId"), handler.InitializeByKB)
+		apiKeyManageKnowledgeBases(apiKeyPolicy()), g.KBAccessWrite("kbId"), handler.InitializeByKB)
 	g.apiKeyRoute(r, http.MethodPut, "/initialization/config/:kbId",
-		apiKeyManageKnowledgeBases(apiKeyFullAccess()), g.OwnedKBOrAdminFromKbIDParam(), g.KBAccessWrite("kbId"), handler.UpdateKBConfig)
+		apiKeyManageKnowledgeBases(apiKeyPolicy()), g.KBAccessWrite("kbId"), handler.UpdateKBConfig)
 
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/status", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.CheckOllamaStatus)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/models", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.ListOllamaModels)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckOllamaModels)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/download", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.DownloadOllamaModel)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/progress/:taskId", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.GetDownloadProgress)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/tasks", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.ListDownloadTasks)
+	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/status", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.CheckOllamaStatus)
+	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/models", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.ListOllamaModels)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/check", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.CheckOllamaModels)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/download", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.DownloadOllamaModel)
+	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/progress/:taskId", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.GetDownloadProgress)
+	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/tasks", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.ListDownloadTasks)
 
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/remote/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckRemoteModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/embedding/test", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.TestEmbeddingModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/rerank/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckRerankModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/asr/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckASRModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/multimodal/test", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.TestMultimodalFunction)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/remote/check", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.CheckRemoteModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/embedding/test", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.TestEmbeddingModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/rerank/check", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.CheckRerankModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/asr/check", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.CheckASRModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/multimodal/test", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.TestMultimodalFunction)
 
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/text-relation", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.ExtractTextRelations)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/fabri-tag", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.FabriTag)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/fabri-text", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.FabriText)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/text-relation", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.ExtractTextRelations)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/fabri-tag", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.FabriTag)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/fabri-text", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.FabriText)
 }
 
 // RegisterVectorStoreRoutes registers CRUD routes for vector store configurations.
 func RegisterVectorStoreRoutes(r *gin.RouterGroup, h *handler.VectorStoreHandler, g *rbacGuards) {
-	stores := g.apiKeyGroup(r.Group("/vector-stores"), apiKeyManageVectorStores(apiKeyFullAccess()))
+	stores := g.apiKeyGroup(r.Group("/vector-stores"), apiKeyPlatform(types.APIKeyCapabilityManageVectorStores))
 	{
-		stores.GET("/types", g.Viewer(), h.ListStoreTypes)
-		stores.POST("/test", g.Admin(), h.TestStoreRaw)
-		stores.POST("", g.Admin(), h.CreateStore)
-		stores.GET("", g.Viewer(), h.ListStores)
-		stores.GET("/:id", g.Viewer(), h.GetStore)
-		stores.PUT("/:id", g.Admin(), h.UpdateStore)
-		stores.DELETE("/:id", g.Admin(), h.DeleteStore)
-		stores.POST("/:id/test", g.Admin(), h.TestStoreByID)
+		stores.GET("/types", h.ListStoreTypes)
+		stores.POST("/test", g.SystemAdmin(), h.TestStoreRaw)
+		stores.POST("", g.SystemAdmin(), h.CreateStore)
+		stores.GET("", h.ListStores)
+		stores.GET("/:id", h.GetStore)
+		stores.PUT("/:id", g.SystemAdmin(), h.UpdateStore)
+		stores.DELETE("/:id", g.SystemAdmin(), h.DeleteStore)
+		stores.POST("/:id/test", g.SystemAdmin(), h.TestStoreByID)
 	}
 }
 
 // RegisterStorageBackendRoutes manages concrete object/file storage instances.
 func RegisterStorageBackendRoutes(r *gin.RouterGroup, h *handler.StorageBackendHandler, g *rbacGuards) {
-	backends := g.apiKeyGroup(r.Group("/storage-backends"), apiKeyManageStorageBackends(apiKeyFullAccess()))
+	r.GET("/storage-backends/options", h.Options)
+	backends := g.apiKeyGroup(r.Group("/storage-backends", g.SystemAdmin()), apiKeyPlatform(types.APIKeyCapabilityManageStorageBackends))
 	{
-		backends.GET("/types", g.Viewer(), h.Types)
-		backends.POST("/test", g.Admin(), h.TestRaw)
-		backends.POST("", g.Admin(), h.Create)
-		backends.GET("", g.Viewer(), h.List)
-		backends.GET("/:id", g.Viewer(), h.Get)
-		backends.PUT("/:id", g.Admin(), h.Update)
-		backends.DELETE("/:id", g.Admin(), h.Delete)
-		backends.POST("/:id/test", g.Admin(), h.TestByID)
-		backends.PUT("/:id/default", g.Admin(), h.SetDefault)
+		backends.GET("/types", h.Types)
+		backends.POST("/test", h.TestRaw)
+		backends.POST("", h.Create)
+		backends.GET("", h.List)
+		backends.GET("/:id", h.Get)
+		backends.PUT("/:id", h.Update)
+		backends.DELETE("/:id", h.Delete)
+		backends.POST("/:id/test", h.TestByID)
+		backends.PUT("/:id/default", h.SetDefault)
 	}
 }
 
@@ -99,25 +102,25 @@ func RegisterDataSourceRoutes(
 	credHandler *handler.DataSourceCredentialsHandler,
 	g *rbacGuards,
 ) {
-	ds := g.apiKeyGroup(r.Group("/datasource"), apiKeyManageDataSources(apiKeyFullAccess()))
+	ds := g.apiKeyGroup(r.Group("/datasource"), apiKeyManageDataSources(apiKeyPolicy()))
 	{
-		ds.GET("/types", g.Viewer(), handler.GetAvailableConnectors)
-		ds.POST("/validate-credentials", g.Admin(), handler.ValidateCredentials)
-		ds.POST("", g.Admin(), handler.CreateDataSource)
-		ds.GET("", g.Viewer(), handler.ListDataSources)
-		ds.GET("/:id", g.Viewer(), handler.GetDataSource)
-		ds.PUT("/:id", g.Admin(), handler.UpdateDataSource)
-		ds.PATCH("/:id/sync-settings", g.Admin(), handler.PatchSyncSettings)
-		ds.DELETE("/:id", g.Admin(), handler.DeleteDataSource)
-		ds.PUT("/:id/credentials", g.Admin(), credHandler.Put)
-		ds.DELETE("/:id/credentials/:field", g.Admin(), credHandler.DeleteField)
-		ds.POST("/:id/validate", g.Admin(), handler.ValidateConnection)
-		ds.GET("/:id/resources", g.Admin(), handler.ListAvailableResources)
-		ds.POST("/:id/resource-ancestors", g.Admin(), handler.ResolveResourceAncestors)
-		ds.POST("/:id/sync", g.Admin(), handler.ManualSync)
-		ds.POST("/:id/pause", g.Admin(), handler.PauseDataSource)
-		ds.POST("/:id/resume", g.Admin(), handler.ResumeDataSource)
-		ds.GET("/:id/logs", g.Viewer(), handler.GetSyncLogs)
-		ds.GET("/logs/:log_id", g.Viewer(), handler.GetSyncLog)
+		ds.GET("/types", handler.GetAvailableConnectors)
+		ds.POST("/validate-credentials", handler.ValidateCredentials)
+		ds.POST("", handler.CreateDataSource)
+		ds.GET("", handler.ListDataSources)
+		ds.GET("/:id", handler.GetDataSource)
+		ds.PUT("/:id", handler.UpdateDataSource)
+		ds.PATCH("/:id/sync-settings", handler.PatchSyncSettings)
+		ds.DELETE("/:id", handler.DeleteDataSource)
+		ds.PUT("/:id/credentials", credHandler.Put)
+		ds.DELETE("/:id/credentials/:field", credHandler.DeleteField)
+		ds.POST("/:id/validate", handler.ValidateConnection)
+		ds.GET("/:id/resources", handler.ListAvailableResources)
+		ds.POST("/:id/resource-ancestors", handler.ResolveResourceAncestors)
+		ds.POST("/:id/sync", handler.ManualSync)
+		ds.POST("/:id/pause", handler.PauseDataSource)
+		ds.POST("/:id/resume", handler.ResumeDataSource)
+		ds.GET("/:id/logs", handler.GetSyncLogs)
+		ds.GET("/logs/:log_id", handler.GetSyncLog)
 	}
 }

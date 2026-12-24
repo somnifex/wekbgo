@@ -100,24 +100,6 @@ func TestConstructors(t *testing.T) {
 		},
 
 		{
-			"TenantNotFound", NewTenantNotFoundError(),
-			ErrTenantNotFound, http.StatusNotFound, "空间不存在", nil,
-		},
-		{
-			"TenantAlreadyExists", NewTenantAlreadyExistsError(),
-			ErrTenantAlreadyExists, http.StatusConflict, "空间已存在", nil,
-		},
-		{
-			"TenantInactive", NewTenantInactiveError(),
-			ErrTenantInactive, http.StatusForbidden, "空间已停用", nil,
-		},
-		{
-			"TenantCreationDisabled", NewTenantCreationDisabledError(),
-			ErrTenantCreationDisabled, http.StatusForbidden,
-			"self-service workspace creation is disabled; join a workspace by invitation", nil,
-		},
-
-		{
 			"AgentMissingThinkingModel", NewAgentMissingThinkingModelError(),
 			ErrAgentMissingThinkingModel, http.StatusBadRequest, "启用Agent模式前，请先选择思考模型", nil,
 		},
@@ -221,7 +203,6 @@ func TestSessionSentinels(t *testing.T) {
 		{"ErrSessionExpired", ErrSessionExpired, "session expired"},
 		{"ErrSessionLimitExceeded", ErrSessionLimitExceeded, "session limit exceeded"},
 		{"ErrInvalidSessionID", ErrInvalidSessionID, "invalid session id"},
-		{"ErrInvalidTenantID", ErrInvalidTenantID, "invalid tenant id"},
 	}
 
 	seen := make(map[error]bool, len(sentinels))

@@ -16,7 +16,7 @@
   >
     <template v-if="result" #footer-left>
       <t-button variant="outline" @click="copyResult">
-        <template #icon><t-icon name="file-copy" /></template>
+        <template #icon><AppIcon name="file-copy" /></template>
         {{ $t('modelSettings.debug.copyResult') }}
       </t-button>
     </template>
@@ -36,7 +36,7 @@
               :aria-checked="selectedModelType === option.value"
               @click="selectModelType(option.value)"
             >
-              <t-icon :name="option.icon" class="model-type-option__icon" />
+              <AppIcon :name="option.icon" class="model-type-option__icon" />
               <span class="model-type-option__label">{{ option.label }}</span>
             </button>
           </div>
@@ -113,7 +113,7 @@
                 @change="onNativeFileChange"
               >
               <t-button variant="outline" size="small" @click="fileInputRef?.click()">
-                <template #icon><t-icon name="upload" /></template>
+                <template #icon><AppIcon name="upload" /></template>
                 {{ $t('modelSettings.debug.chooseFile') }}
               </t-button>
             </div>
@@ -192,7 +192,7 @@
 
           <div v-if="result" class="debug-result">
             <div class="result-banner" :class="result.ok ? 'result-banner--ok' : 'result-banner--error'">
-              <t-icon :name="result.ok ? 'check-circle-filled' : 'close-circle-filled'" />
+              <AppIcon :name="result.ok ? 'check-circle-filled' : 'close-circle-filled'" />
               <div class="result-banner__text">
                 <strong>{{ result.ok ? $t('modelSettings.debug.success') : $t('modelSettings.debug.failed') }}</strong>
                 <span>{{ result.elapsed_ms }} ms</span>

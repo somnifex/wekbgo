@@ -36,7 +36,7 @@
           :key="index" type="button" :class="['mcp-step', { 'is-active': step === index, 'is-done': step > index, 'is-clickable': true }]"
           :aria-current="step === index ? 'step' : undefined" :disabled="submitting || metadataBusy || generatingUsage"
           @click="index === 0 ? step = 0 : (step === 0 && handleNext())">
-          <span class="mcp-step__marker"><t-icon v-if="step > index" name="check" /><template v-else>{{ index + 1 }}</template></span>
+          <span class="mcp-step__marker"><AppIcon v-if="step > index" name="check" /><template v-else>{{ index + 1 }}</template></span>
           <span class="mcp-step__title">{{ label }}</span>
           <span v-if="index === 0" class="mcp-step__line" aria-hidden="true" />
         </button>
@@ -56,7 +56,7 @@
       -->
       <section class="setting-drawer__section code-import">
         <button type="button" class="code-import__toggle" @click="codeImportOpen = !codeImportOpen">
-          <t-icon :name="codeImportOpen ? 'chevron-down' : 'chevron-right'" />
+          <AppIcon :name="codeImportOpen ? 'chevron-down' : 'chevron-right'" />
           <span>{{ t('mcpServiceDialog.codeImport.toggle') }}</span>
         </button>
         <div v-if="codeImportOpen" class="code-import__body">
@@ -113,7 +113,7 @@
               :class="{ 'is-active': formData.transport_type === 'sse' }"
               @click="formData.transport_type = 'sse'"
             >
-              <t-icon name="cast" class="source-option__icon" />
+              <AppIcon name="cast" class="source-option__icon" />
               <span class="source-option__label">SSE</span>
             </button>
             <button
@@ -122,7 +122,7 @@
               :class="{ 'is-active': formData.transport_type === 'http-streamable' }"
               @click="formData.transport_type = 'http-streamable'"
             >
-              <t-icon name="link" class="source-option__icon" />
+              <AppIcon name="link" class="source-option__icon" />
               <span class="source-option__label">HTTP Streamable</span>
             </button>
           </div>
@@ -140,7 +140,7 @@
               {{ t('mcpServiceDialog.customHeaders.label') }}
             </label>
             <t-button variant="text" size="small" theme="primary" @click="addCustomHeader">
-              <template #icon><t-icon name="add" /></template>
+              <template #icon><AppIcon name="add" /></template>
               {{ t('mcpServiceDialog.customHeaders.add') }}
             </t-button>
           </div>
@@ -165,7 +165,7 @@
                 :aria-label="t('common.delete')"
                 @click="removeCustomHeader(idx)"
               >
-                <t-icon name="close" />
+                <AppIcon name="close" />
               </t-button>
             </div>
           </div>
@@ -218,7 +218,7 @@
               type="password"
               :placeholder="t('mcpServiceDialog.optional')"
             >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
           </div>
           <div class="form-item">
@@ -287,7 +287,7 @@
               type="password"
               :placeholder="t('mcpServiceDialog.optional')"
             >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
           </div>
         </template>
@@ -362,7 +362,7 @@
                 :overlay-inner-style="{ maxWidth: '300px', whiteSpace: 'normal' }">
                 <t-button variant="text" theme="primary" size="small" :loading="generatingUsage"
                   :disabled="!toolsSynced || metadataBusy || submitting" @click="handleGenerateUsage">
-                  <template #icon><t-icon name="lightbulb" /></template>
+                  <template #icon><AppIcon name="lightbulb" /></template>
                   {{ t('mcpMetadata.generateUsage') }}
                 </t-button>
               </t-tooltip>

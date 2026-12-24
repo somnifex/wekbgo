@@ -3,16 +3,16 @@
     <div v-if="suggestionSet?.status === 'ready'" class="follow-ups" aria-live="polite">
       <div class="follow-ups__header">
         <span class="follow-ups__title">
-          <t-icon name="lightbulb" />
+          <AppIcon name="lightbulb" />
           <span>{{ t('chat.followUpQuestions') }}</span>
         </span>
         <div class="follow-ups__actions">
           <button v-if="allowRegenerate" type="button" :disabled="loading" @click="emit('regenerate')">
-            <t-icon :name="loading ? 'loading' : 'refresh'" :class="{ 'is-spinning': loading }" />
+            <AppIcon :name="loading ? 'loading' : 'refresh'" :class="{ 'is-spinning': loading }" />
             <span>{{ t('chat.refreshSuggestedQuestions') }}</span>
           </button>
           <button type="button" :aria-label="t('common.close')" @click="dismiss">
-            <t-icon name="close" />
+            <AppIcon name="close" />
           </button>
         </div>
       </div>
@@ -20,7 +20,7 @@
         <button v-for="item in suggestionSet?.questions || []" :key="item.id" type="button"
           class="follow-ups__item" @click="emit('select', item)">
           <span>{{ item.text }}</span>
-          <t-icon name="arrow-up-right" />
+          <AppIcon name="arrow-up-right" />
         </button>
       </div>
     </div>
