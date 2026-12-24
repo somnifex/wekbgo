@@ -61,7 +61,10 @@ func (r *Reader) List(ctx context.Context) ([]interfaces.AttachmentDocument, err
 	return out, nil
 }
 
-// Resolve opens a session attachment, optionally waiting for parsing and syncing its text.
+// Resolve checks the session inventory before loading the stored document.
+// A path or session ID alone cannot authorize a read. When the wait budget
+// expires, the document may still be processing. A failed projection adds a
+// warning without discarding the stored document.
 func (r *Reader) Resolve(ctx context.Context, ref string, wait bool) (*interfaces.AttachmentDocument, error) {
 	inventory, err := r.inventory(ctx)
 	if err != nil {

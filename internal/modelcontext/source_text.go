@@ -217,10 +217,9 @@ func (r *sourceRegistry) registerDurable(kind, id string) string {
 	return ""
 }
 
-// ExpandHandleText renders handles in user-visible text. Workspace objects
-// become wekbgo:// links the client resolves, web pages become their URL,
-// and a chunk becomes a citation when it is current evidence, or its
-// document otherwise. Unknown handles are dropped, like unknown <ref/> tags.
+// ExpandHandleText renders documents and knowledge bases as wekbgo:// links and web
+// pages as URLs. A chunk resolves to a citation for current evidence or
+// to its document otherwise. Unknown handles are dropped.
 func (r *sourceRegistry) ExpandHandleText(text string) string {
 	if r == nil {
 		return text

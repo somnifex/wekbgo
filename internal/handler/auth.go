@@ -45,17 +45,9 @@ type AuthHandler struct {
 	systemSettingSvc interfaces.SystemSettingService
 }
 
-// NewAuthHandler creates a new auth handler instance with the provided services
-// Parameters:
-//   - userService: An implementation of the UserService interface for business logic
-//   - systemSettingSvc: 3-tier resolver for runtime-tunable settings such as
-//     auth.registration_mode (P3). When DB has a row, it overrides cfg's
-//     startup value; otherwise we fall back to cfg.Auth.RegistrationMode
-//     (which already accounted for the legacy DISABLE_REGISTRATION env coerce
-//     during config load). Mismatch impossible by construction since the
-//     handler always passes cfg's value as the def parameter to GetString.
-//
-// Returns a pointer to the newly created AuthHandler
+// NewAuthHandler creates an authentication handler. The registration mode
+// uses the persisted override when present and falls back to the startup
+// configuration, which accounts for DISABLE_REGISTRATION.
 func NewAuthHandler(configInfo *config.Config,
 	userService interfaces.UserService,
 	systemSettingSvc interfaces.SystemSettingService,

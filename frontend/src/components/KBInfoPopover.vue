@@ -137,7 +137,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import VectorStoreBadge from '@/components/VectorStoreBadge.vue'
-import { useAuthStore } from '@/stores/auth'
 import { formatStringDate } from '@/utils'
 
 const props = defineProps<{

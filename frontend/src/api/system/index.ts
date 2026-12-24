@@ -330,18 +330,11 @@ export async function createSystemUser(req: CreateSystemUserRequest): Promise<Cr
   return { ...response, created: response.$httpStatus === 201 }
 }
 
-// ---- System Settings (P1) ----
+// System settings
 
 /**
- * SystemSettingItem mirrors types.SystemSetting on the backend, exactly
- * as the JSON API serialises it (no `data: ...` wrapping; see
- * utils/request.ts:97 — the axios interceptor unwraps response.data
- * project-wide). New fields here MUST also be added to backend
- * types/system_setting.go.
- *
- * `value` is typed as `unknown` because the underlying JSONB column can
- * hold an int / string / bool depending on `value_type`. Callers narrow
- * via the value_type field (`'int' | 'string' | 'bool'`).
+ * 系统设置与后端 types.SystemSetting 保持同步。响应拦截器解包响应体，调用方直接读取设置字段。
+ * value 对应 JSONB 列，渲染前按 value_type 确定它是整数、字符串、布尔值还是字符串列表。
  */
 export interface SystemSettingItem {
   id: number
@@ -351,9 +344,9 @@ export interface SystemSettingItem {
   value_type: 'int' | 'string' | 'bool' | 'string_list'
   category: string
   description: string
-  /** P3+ — currently always false. UI may surface a "redacted" state when true. */
+  /** 界面根据此标记显示敏感设置标签。 */
   is_secret: boolean
-  /** P3+ — currently always false. UI may show "needs restart to take effect" badge when true. */
+  /** 为 true 时，修改此设置后需要重启才能生效。 */
   requires_restart: boolean
   last_modified_by: string
   /**
@@ -373,11 +366,7 @@ export interface SystemSettingItem {
   enum?: string[]
 }
 
-/**
- * List every system setting row.
- * Backend returns the array directly; we cast through `unknown` to match
- * the project-wide axios contract (see utils/request.ts:97).
- */
+/** 返回所有系统设置。响应拦截器已解包响应体，结果可直接作为数组读取。 */
 export async function listSystemSettings(): Promise<SystemSettingItem[]> {
   const response = await get('/api/v1/system/admin/settings')
   return response as unknown as SystemSettingItem[]
@@ -421,9 +410,7 @@ export async function resetSystemSetting(key: string): Promise<void> {
 }
 // ---- Platform Audit Log (system-scope) ----
 
-// audit-log module — the row shape is identical, only the route
-
-// Re-exported here so SystemSettings.vue doesn't need to cross-import
+// 统一导出平台审计日志类型，便于系统设置页与查询函数使用同一份定义。
 
 export type {
   AuditLog,

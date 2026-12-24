@@ -2110,7 +2110,6 @@ func (h *KnowledgeHandler) PreviewKnowledgeFile(c *gin.Context) {
 type GetKnowledgeBatchRequest struct {
 	IDs  []string `form:"ids" binding:"required"` // List of knowledge IDs
 	KBID string   `form:"kb_id"`
-	// Optional source selector, verified against the share relation
 }
 
 // GetKnowledgeBatch godoc

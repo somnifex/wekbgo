@@ -1,18 +1,5 @@
-
-// KBs and custom agents.
-//
-// Favorites are DB-backed (see migration 000047) so they sync across
-
-
-
-// composable.
-//
-// Recents stay in localStorage. They're a personal navigation aid, not a
-// shareable resource; round-tripping every card click through the
-// network would add latency for marginal value. If the product later
-// needs cross-device recents we can promote them to a server-side
-// audit-log derivation, which is a much smaller migration than starting
-// from scratch.
+// 知识库和智能体的收藏保存在服务端，便于同一账号跨设备访问。
+// 最近访问记录保存在本地，避免每次打开资源都发起网络请求。
 
 import { ref, computed, watch, effectScope, type ComputedRef, type Ref } from 'vue'
 import {
@@ -36,11 +23,7 @@ export interface PinEntry {
 const RECENTS_SUFFIX = 'resource_recents'
 const RECENTS_CAP = 30
 
-// hydration step in the list views joins recent entries against the
-
-// silently drop out of the rendered list but still count in the sidebar
-
-// prevents that mismatch entirely.
+// 最近访问记录按账号隔离，避免侧栏统计包含当前账号在列表中看不到的其他账号记录。
 
 function recentsKey(): string {
   return `WeKBGo_${readUserId()}_${RECENTS_SUFFIX}`
@@ -122,7 +105,7 @@ async function fetchFavorites(type: ResourceType): Promise<void> {
   return inFlight[type]!
 }
 
-// watcher must outlive the first list component that calls this composable.
+// 账号监听器由多个列表共用，首次调用的组件卸载后仍须继续监听。
 let accountWatcherInstalled = false
 function installAccountWatcher(): void {
   if (accountWatcherInstalled) return
@@ -142,7 +125,7 @@ function installAccountWatcher(): void {
       // fresh data without a manual refresh.
       void fetchFavorites('kb')
 
-      // revision so any active computed re-reads against the new key.
+      // 切换账号后触发重新计算，改用新账号的本地记录。
       bumpRecents()
     },
     { flush: 'sync' },

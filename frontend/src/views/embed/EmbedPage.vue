@@ -139,9 +139,7 @@ const {
   setSessionHasMessages,
 } = useEmbedBridge(channelId)
 
-// this document must go through the channel-scoped proxy. Registering the plane
-// once here keeps deeply nested renderers (agent stream, references, wiki
-// drawer) from having to thread the channel/token down as props.
+// 为嵌入页注册默认文件访问上下文，使深层预览组件可以通过渠道代理加载受保护的资源。
 watchEffect(() => {
   setDefaultProtectedFileAccess(
     channelId.value && token.value

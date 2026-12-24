@@ -14,17 +14,17 @@ import (
 // by area.
 func TestAuditAction_DotNamespaceConvention(t *testing.T) {
 	all := []AuditAction{
-		// RBAC namespace (Phase 2 PR 5 / #1427)
+		// RBAC events (#1427).
 		AuditActionAccessDenied,
-		// VectorStore namespace (Phase 3 PR 1 / #1440)
+		// Vector store events (#1440).
 		AuditActionVectorStoreCreated,
 		AuditActionVectorStoreUpdated,
 		AuditActionVectorStoreDeleted,
-		// OpenSearch namespace (Phase 3 PR 1 / #1440)
+		// OpenSearch events (#1440).
 		AuditActionOpenSearchIndexCreated,
 		AuditActionOpenSearchIndexDeleted,
 		AuditActionOpenSearchReindexExecuted,
-		// System namespace (this PR — system admin & settings)
+		// System administration and settings events.
 		AuditActionSystemSettingChanged,
 		AuditActionSystemAdminPromoted,
 		AuditActionSystemAdminRevoked,
@@ -45,11 +45,8 @@ func TestAuditAction_DotNamespaceConvention(t *testing.T) {
 	}
 }
 
-// TestAuditAction_VectorStoreNamespacePrefix pins the three
-// vector_store.* actions added in Phase 3 PR 1 to their shared area
-// prefix. The prefix is the contract by which an audit-log reader
-// can subscribe to "all VectorStore lifecycle events" with a single
-// filter.
+// TestAuditAction_VectorStoreNamespacePrefix verifies that audit readers
+// can filter all vector store lifecycle events by the vector_store prefix.
 func TestAuditAction_VectorStoreNamespacePrefix(t *testing.T) {
 	cases := []AuditAction{
 		AuditActionVectorStoreCreated,
@@ -64,11 +61,8 @@ func TestAuditAction_VectorStoreNamespacePrefix(t *testing.T) {
 	}
 }
 
-// TestAuditAction_OpenSearchNamespacePrefix pins the three
-// opensearch.* actions added in Phase 3 PR 1 to their shared area
-// prefix. OpenSearch index lifecycle is a driver-specific concern
-// distinct from VectorStore lifecycle — both can co-occur for the
-// same logical operation (e.g. CreateVectorStore + IndexCreated).
+// TestAuditAction_OpenSearchNamespacePrefix keeps index events under
+// opensearch even when the same operation also emits a vector store event.
 func TestAuditAction_OpenSearchNamespacePrefix(t *testing.T) {
 	cases := []AuditAction{
 		AuditActionOpenSearchIndexCreated,
@@ -161,10 +155,8 @@ func TestAuditAction_SystemWireValues(t *testing.T) {
 	}
 }
 
-// TestAuditAction_Phase3WireValues pins the exact wire strings for
-// the six new Phase 3 actions. The wire strings are the public
-// contract for audit-log consumers; changing them is a breaking
-// change.
+// TestAuditAction_Phase3WireValues protects the exact vector store and
+// OpenSearch action strings consumed by audit readers.
 func TestAuditAction_Phase3WireValues(t *testing.T) {
 	cases := []struct {
 		constant AuditAction

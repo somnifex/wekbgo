@@ -250,7 +250,7 @@
 
 <script setup lang="ts">
 import { Book as BookNode, Folder as FolderNode, Layers as LayersNode, Database as DatabaseNode, Search as SearchNode, Box as BoxNode, FileText as FileTextNode, Users as UsersNode, MessageSquare as MessageSquareNode, Settings as SettingsNode, SquareCheckBig as SquareCheckBigNode, Star as StarNode, Globe as WebsiteIcon, ChevronDown as DropdownIcon } from 'lucide-vue-next'
-import { ref, reactive, nextTick, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { canRegister } from './registrationPolicy'
@@ -281,7 +281,7 @@ import screenshot3 from '@/assets/img/screenshot-3.svg'
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
-const { t, tm, locale } = useI18n()
+const { t, locale } = useI18n()
 
 // Swiper modules
 const modules = [Autoplay, EffectFade, Pagination]

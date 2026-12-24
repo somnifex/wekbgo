@@ -52,9 +52,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   const parserEngines = ref<ParserEngineInfo[]>([])
   const systemInfo = ref<SystemInfo | null>(null)
 
-
-
-  // entries in the @ picker.
+  // 缓存键包含智能体 ID，防止切换智能体后仍显示上一个智能体的候选项。
   function scopeKey(configId: string, agent?: AgentScope): string {
     if (!agent?.agentId) return configId
     return `${configId}@${agent.agentId}`

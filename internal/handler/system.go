@@ -1585,16 +1585,8 @@ func (h *SystemHandler) CreateSystemUser(c *gin.Context) {
 	})
 }
 
-// ============================================================================
-// System Settings (P1)
-// ----------------------------------------------------------------------------
-// Endpoints below are mounted under /api/v1/system/admin/settings*, all
-// gated to SystemAdmin via the route group's middleware. Every response
-// is the raw model — no `gin.H{"data": ...}` wrapping — to match the
-// project's axios interceptor contract (response.data is unwrapped at the
-// HTTP layer; see frontend/src/utils/request.ts:97). The P0 ListSystemAdmins
-// already follows this; do not break the convention.
-// ============================================================================
+// Settings reads and updates return rows directly for the frontend HTTP
+// interceptor. A reset returns a success flag.
 
 // ListSystemSettings godoc
 // @Summary      List all system settings

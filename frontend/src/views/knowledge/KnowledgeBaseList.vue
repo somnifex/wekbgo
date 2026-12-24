@@ -246,7 +246,7 @@ const uiStore = useUIStore()
 const authStore = useAuthStore()
 const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useModelReadiness()
 const chatResources = useChatResourcesStore()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const permissionKB = ref<{id:string;name:string}|null>(null)
 function openPermissions(kb: KB) {
   if (!kbResourceIndex.value.get(kb.id)?.allowed_actions?.includes('member.manage')) return
@@ -447,12 +447,6 @@ function kbCountLabel(kb: { type?: string; chunk_count?: number; knowledge_count
   return t(isFaq ? 'mentionDetail.faqCount' : 'knowledgeBase.documentCount', { count })
 }
 
-const handleSettings = (kb: KB) => {
-  // 手动关闭弹窗
-  openKbMenuId.value = null
-  goSettings(kb.id)
-}
-
 function canManageKBCard(kb: KB): boolean {
   return !!kb.allowed_actions?.includes('kb.key.manage')
 }
@@ -471,26 +465,10 @@ const handleSettingsById = (id: string) => {
   goSettings(id)
 }
 
-// 通过 ID 处理删除（用于全部 Tab 下的知识库）
 const handleDeleteById = (id: string) => {
   openKbMenuId.value = null
   const kb = kbs.value.find(k => k.id === id)
   if (kb) requestDelete(kb)
-}
-
-const handleTogglePin = async (kb: KB) => {
-  openKbMenuId.value = null
-  try {
-    const res: any = await togglePinKnowledgeBase(kb.id)
-    if (res.success) {
-      MessagePlugin.success(
-        res.data.is_pinned ? t('knowledgeList.pin.pinSuccess') : t('knowledgeList.pin.unpinSuccess')
-      )
-      fetchList(true)
-    }
-  } catch {
-    MessagePlugin.error(t('knowledgeList.pin.failed'))
-  }
 }
 
 const handleTogglePinById = async (id: string) => {
@@ -506,11 +484,6 @@ const handleTogglePinById = async (id: string) => {
   } catch {
     MessagePlugin.error(t('knowledgeList.pin.failed'))
   }
-}
-
-const handleDuplicate = async (kb: KB) => {
-  openKbMenuId.value = null
-  await duplicateKB(kb.id)
 }
 
 const handleDuplicateById = async (id: string) => {
@@ -535,12 +508,6 @@ const duplicateKB = async (id: string) => {
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('knowledgeList.messages.duplicateFailed'))
   }
-}
-
-const handleDelete = (kb: KB) => {
-  // 手动关闭弹窗
-  openKbMenuId.value = null
-  requestDelete(kb)
 }
 
 const requestDelete = (kb: KB) => {

@@ -10,7 +10,7 @@ import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { useUIStore } from '@/stores/ui';
 import BrowserIcon from '@/components/icons/BrowserIcon.vue';
 import { useMenuStore } from '@/stores/menu';
-import { listKnowledgeBases, searchKnowledge, batchQueryKnowledge, listKnowledgeTags } from '@/api/knowledge-base';
+import { searchKnowledge, batchQueryKnowledge, listKnowledgeTags } from '@/api/knowledge-base';
 import { listMCPServices, type MCPService } from '@/api/mcp-service';
 import { stopSession, transcribeVoice } from '@/api/chat';
 import type { SteerQueueItem } from '@/api/chat/steer';
@@ -175,9 +175,6 @@ const selectedAgentId = computed({
   set: (val: string) => settingsStore.selectAgent(val)
 });
 const selectedAgent = computed(() => {
-
-  // Builtin agents (e.g. builtin-smart-reasoning) use the same constant ID across
-
 
   const mine = agents.value.find(a => a.id === selectedAgentId.value);
   if (mine) return mine;
@@ -995,13 +992,8 @@ const enabledAgents = computed(() =>
   agents.value.filter(a => !disabledOwnAgentIds.value.includes(a.id))
 );
 
-// The "last selected chat model" lives in localStorage so it survives
-// reloads without a KV round-trip. localStorage is per-browser, not
-// per-user, so the key is namespaced by the active user id via
-// preferenceStorage — otherwise two accounts sharing a browser inherit
-
-// or crash recovery). The un-namespaced legacy key from before this
-// scoping is removed on write so other readers cannot resurrect it.
+// 最近选择的对话模型按用户保存在浏览器中，避免共用浏览器的账号互相沿用偏好。
+// 写入或清空偏好时一并移除旧的全局键。
 const LAST_CHAT_MODEL_LEGACY_KEY = 'wekbgo_last_chat_model_id'
 
 const readLastChatModelID = (): string => loadPreference('last_chat_model') || ''
@@ -1015,12 +1007,8 @@ const writeLastChatModelID = (id: string) => {
   safeRemoveItem(LAST_CHAT_MODEL_LEGACY_KEY)
 }
 
-// Initial chat-model selection priority: per-user last pick
-// (localStorage) > current store value (e.g. carried over from
-
-// conversation-config used to feed summary_model_id/rerank_model_id
-// into the dropdown, but those fields were removed: per-user last pick
-// belongs in localStorage, agent-level model belongs on the agent.
+// 初始化时优先恢复用户上次选择的模型，其次沿用当前会话状态中的模型。
+// 智能体的默认模型由智能体配置单独提供。
 const initChatModelSelection = () => {
   const lastPick = readLastChatModelID();
   const currentSelectedModel = settingsStore.conversationModels.selectedChatModelId;
@@ -1121,11 +1109,7 @@ const handleModelChange = (value: string | number | Array<string | number> | und
     return;
   }
 
-  // The chat-level model picker now persists per-user-per-browser via
-
-  // "remember my last pick" should always have meant — the previous PUT
-
-  // Contributor switching models from the chat input got a 403.
+  // 切换对话模型只更新个人偏好和当前状态，避免要求用户具备修改系统默认模型的权限。
   writeLastChatModelID(val);
   selectedModelId.value = val;
   showModelSelector.value = false;
@@ -1459,7 +1443,7 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
     const skillsMode = agentSkillsSelectionMode.value;
     if (skillsMode !== 'none') {
 
-      // sandbox config id; their skills live on the host target.
+      // 仅支持本机沙箱时，技能来自主机，忽略智能体配置中的远程沙箱 ID。
       await deploymentCapabilities.ensureLoaded();
       if (isStale()) return;
       await editorResources.ensureSkills(
@@ -1536,7 +1520,6 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
         }
         fileItems = files.map((f: any) => {
           const kbId = f.knowledge_base_id ?? f.kb_id;
-          const kbIdStr = kbId != null ? String(kbId) : '';
           return {
             id: f.id,
             name: f.title || f.file_name,
@@ -3127,11 +3110,6 @@ defineExpose({
     </Teleport>
   </div>
 </template>
-<script lang="ts">
-const getImgSrc = (url: string) => {
-  return new URL(`/src/assets/img/${url}.svg`, import.meta.url).href;
-}
-</script>
 <style scoped lang="less">
 @import './css/chat-resource-chips.less';
 

@@ -571,7 +571,7 @@ const openAddDialog = () => {
   showDialog.value = true
 }
 
-// built-in models. The backend repeats this distinction authoritatively.
+// 只有系统管理员可以编辑模型，这条规则同时适用于内置模型和自定义模型。
 const canEditModel = (model: any) =>
   model.isBuiltin ? authStore.isSystemAdmin : authStore.isSystemAdmin
 
@@ -841,9 +841,7 @@ const getModelOptions = (type: ModelType, model: any) => {
     return options
   }
 
-  // backend gates every mutation behind Admin+ (see RegisterModelRoutes).
-  // Non-Admins get an empty action menu — viewing is fine, but editing,
-  // copying (POST /models/:id/copy), and deleting are not.
+  // 普通用户可以查看模型，但不显示编辑、复制和删除操作。
   if (!authStore.isSystemAdmin) {
     return options
   }

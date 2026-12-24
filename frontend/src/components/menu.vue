@@ -263,7 +263,6 @@ const hasAnySession = computed(() =>
 );
 type MenuItem = { title: string; icon: string; path: string; childrenPath?: string; children?: any[] };
 const { menuArr, visibleMenuArr } = storeToRefs(usemenuStore);
-let activeSubmenu = ref<string>('');
 const isLiteEdition = ref(false);
 
 // 批量管理状态
@@ -343,15 +342,10 @@ const menuIcons: Record<string, typeof LibraryBig> = {
     'knowledge-bases': LibraryBig, agents: Bot, artifacts: Files, automations: Workflow, toolbox: Wrench,
 }
 
-// 分离上下两部分菜单（使用 visibleMenuArr 以便 lite 模式过滤 logout）
 const TOP_MENU_PATHS = new Set(['creatChat', 'knowledge-bases', 'artifacts', 'agents', 'automations', 'toolbox']);
 
 const topMenuItems = computed<MenuItem[]>(() => {
     return (visibleMenuArr.value as unknown as MenuItem[]).filter((item: MenuItem) => TOP_MENU_PATHS.has(item.path));
-});
-
-const bottomMenuItems = computed<MenuItem[]>(() => {
-    return (visibleMenuArr.value as unknown as MenuItem[]).filter((item: MenuItem) => !TOP_MENU_PATHS.has(item.path));
 });
 
 // 当前知识库信息
@@ -449,13 +443,6 @@ const ensureBucketFillsViewport = async (key: string) => {
         if ((sessionBuckets.value[key]?.items.length ?? 0) <= prevCount) break;
     }
 };
-
-const mouseenteBotDownr = (val: string) => {
-    activeSubmenu.value = val;
-}
-const mouseleaveBotDown = () => {
-    activeSubmenu.value = '';
-}
 
 const enterBatchMode = () => {
     if (batchDeleting.value) return
@@ -992,11 +979,6 @@ const handleMenuClick = async (path: string) => {
     } else {
         gotopage(path)
     }
-}
-
-// 处理退出登录确认
-const handleLogout = () => {
-    gotopage('logout')
 }
 
 const getCurrentKbId = async (): Promise<string | null> => {

@@ -288,7 +288,6 @@ const createPresetType = computed(() => {
 })
 
 const loading = ref(false)
-const policySaving = ref(false)
 const records = ref<SandboxConfigRecord[]>([])
 const activeType = ref<string>('all')
 const searchQuery = ref('')

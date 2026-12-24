@@ -1,4 +1,4 @@
-import { get, put, post } from '@/utils/request'
+import { get, post } from '@/utils/request'
 
 // knowledge_base_id is auto-managed by the backend; frontend only sets other fields.
 export interface ChatHistoryConfig {

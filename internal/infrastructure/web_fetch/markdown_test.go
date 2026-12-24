@@ -82,7 +82,9 @@ func TestAgentFetchAcceptsSuccessfulHTTPStatuses(t *testing.T) {
 	require.Error(t, err, "quick-answer status behavior stays unchanged")
 }
 
-// Check preservation of article sections, links, lists, tables and code.
+// TestMarkdownExtractionFixtures checks sibling sections around nested content,
+// structure and code indentation, and relative links in the directory fallback.
+// Match content markers so incidental Markdown spacing can vary.
 func TestMarkdownExtractionFixtures(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

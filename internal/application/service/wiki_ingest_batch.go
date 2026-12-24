@@ -274,11 +274,8 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	totalPagesAffected := 0
 	finalizeRowsFailed := 0
 	docPreview := make([]string, 0, 6)
-	// Tunables resolved from KB.WikiConfig once we've loaded the KB.
-	// Captured up here so the deferred stats log can observe them
-	// regardless of which exit path we took. (Index-intro rebuild moved to
-	// the debounced wiki:finalize task in Phase 1, so it's logged there, not
-	// here; the exclusive per-KB lock was removed in Phase 3.)
+	// Capture the resolved wiki settings for the deferred stats log on every
+	// exit path. The debounced wiki:finalize task logs index intro rebuilds.
 	loggedBatchSize := 0
 	loggedMapPar := 0
 	loggedReducePar := 0
@@ -339,20 +336,10 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
 
-	// Concurrency model (Phase 3):
-	//
-	//   - Standard (Redis) mode: NO exclusive per-KB lock. Multiple batches
-	//     for the same KB may run at once, each claiming a DISJOINT set of
-	//     rows via claimPendingList (below). This lets one KB's backlog fan
-	//     out across the whole wiki worker pool instead of draining one
-	//     5-doc batch at a time. Same-slug reduce safety is provided by
-	//     withSlugLock, not by a batch-wide lock.
-	//
-	//   - Lite mode (no Redis, single process): keep the in-process
-	//     liteLocks guard so exactly one batch per KB runs at a time. Lite
-	//     targets small/local scale where serial-per-KB is simplest and the
-	//     claiming machinery (which needs FOR UPDATE SKIP LOCKED) buys
-	//     nothing.
+	// Lite mode serializes batches per knowledge base with an in-process lock.
+	// Redis workers can run multiple batches per library. claimPendingList
+	// assigns disjoint rows with FOR UPDATE SKIP LOCKED and withSlugLock
+	// serializes reductions that target the same page.
 	if s.redisClient == nil {
 		mode = "lite"
 		if _, loaded := s.liteLocks.LoadOrStore(payload.KnowledgeBaseID, struct{}{}); loaded {
@@ -440,10 +427,9 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 
 	lang := types.LanguageNameFromContext(ctx)
 
-	// Per-KB in-flight cap (Phase 4, standard mode): keep one KB's bulk
-	// import from monopolizing the shared wiki pool. If the KB is already at
-	// its cap we schedule a coalesced retry and bail without claiming, so the
-	// rows stay available for whichever running batch frees a slot first.
+	// Limit each library's share of the wiki pool during bulk imports. At
+	// capacity, schedule a coalesced retry before claiming rows so other
+	// batches can still take them.
 	maxInflight := kb.WikiConfig.IngestMaxInflightOrDefault(wikiInflightDefault)
 	loggedMaxInflight = maxInflight
 	releaseSlot, gotSlot := s.reserveInflightSlot(ctx, payload.KnowledgeBaseID, maxInflight)

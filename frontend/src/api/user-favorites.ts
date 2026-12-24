@@ -1,10 +1,4 @@
-// API client for per-user starred resources (DB-backed; see migration
-// 000047 and internal/handler/user_resource_favorite.go).
-//
-
-// pair from the auth context — these helpers therefore never pass user_id
-
-// right namespace.
+// 收藏按用户持久化。服务端从登录上下文读取用户 ID，客户端只需传资源类型和资源 ID。
 
 import { get, post, del } from '@/utils/request'
 

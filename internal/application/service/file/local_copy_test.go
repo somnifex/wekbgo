@@ -38,9 +38,8 @@ func readLocal(t *testing.T, svc interface {
 	return b
 }
 
-// TestLocalCopyFile_IndependentCopy verifies that CopyFile creates a real,
-// independent copy: it exists at a new knowledge-owned path AND survives
-// deletion of the source object (the C1/C2 regression this PR fixes).
+// TestLocalCopyFile_IndependentCopy verifies that the copy has its own
+// knowledge-owned path and survives deletion of the source file.
 func TestLocalCopyFile_IndependentCopy(t *testing.T) {
 	base := t.TempDir()
 	svc := NewLocalFileService(base, "")

@@ -1347,10 +1347,7 @@ const handleStorageBackendUpdate = (value: string) => {
 
 const handleVectorStoreIdUpdate = (id: string) => {
   if (formData.value) {
-    // Empty string here means "use system default" (env-store fallback).
-    // The create-payload assembly below converts this back to `omit` so
-    // the backend stores NULL — keeping the wire shape identical to
-    // pre-Phase-2 clients.
+    // 空字符串表示使用系统默认向量存储。创建请求省略该字段，服务端保留空绑定。
     formData.value.vectorStoreId = id || ''
   }
 }
@@ -1696,13 +1693,7 @@ const doSubmit = async () => {
     }
   } catch (error: any) {
     console.error('Knowledge base operation failed:', error)
-    // Vector-store-binding error codes from the server. Both indicate
-    // the selected store cannot be used: 2200 is "the binding itself
-
-    // store is currently unreachable". For either, swap in a localized
-    // message and jump the user back to the Vector Store section so
-    // they can pick a different store or fall back to the system
-    // default.
+    // 绑定无效（2200）或存储不可用（2201）时，返回向量存储设置，允许重新选择或恢复默认值。
     const code = error?.response?.data?.error?.code ?? error?.code
     if (code === 2200) {
       MessagePlugin.error(t('knowledgeEditor.errors.vectorStoreBindingInvalid'))

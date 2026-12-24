@@ -386,10 +386,7 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		}
 	}
 
-	// Per-user pin stamping + ordering. The "main" list view is the
-	// only path that needs to honour the caller's personal pin set;
-	// agent/share/IM callers go through ListKnowledgeBases
-	// which also enriches but keys off the user in their own context.
+	// Apply the current user's pins when ordering the knowledge base list.
 	if userID, ok := types.UserIDFromContext(ctx); ok && userID != "" {
 		s.applyUserKBPins(ctx, userID, kbs)
 	}

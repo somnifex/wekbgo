@@ -80,7 +80,7 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.POST("/model-catalog/preview", handler.PreviewModelCatalog)
 		adminRoutes.PUT("/model-catalog", handler.PublishModelCatalog)
 
-		// P0: SystemAdmin role management
+		// System administrator roles, user accounts and platform API keys.
 		adminRoutes.POST("/promote", handler.PromoteUserToSystemAdmin)
 		adminRoutes.POST("/revoke", handler.RevokeSystemAdmin)
 		adminRoutes.GET("/list", handler.ListSystemAdmins)
@@ -94,10 +94,8 @@ func RegisterSystemAdminRoutes(
 
 		adminRoutes.GET("/settings-summary", handler.ListSystemSettingSummaries)
 
-		// P1: platform-wide system settings (DB-backed runtime tunables).
-		// Reads return raw model rows / arrays (no `gin.H{"data":...}`
-		// wrapping), matching the project's axios interceptor convention
-		// — see frontend/src/utils/request.ts:97.
+		// Storage usage and settings reads return their payloads directly for
+		// the frontend HTTP interceptor.
 		g.apiKeyRoute(adminRoutes, http.MethodGet, "/storage-usage",
 			apiKeyPlatform(types.APIKeyCapabilitySystemSettingsRead, types.APIKeyCapabilitySystemSettingsManage),
 			handler.GetStorageUsage)

@@ -34,7 +34,9 @@ type Description struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// DescriptionCache persists scoped observations alongside their owning document.
+// DescriptionCache stores successful, nonempty observations under the owning
+// document ID and a key derived from the prepared image, model and prompt.
+// A cached description must not replace parsing metadata or extend retention.
 type DescriptionCache interface {
 	Get(ctx context.Context, documentID, key string) (*Description, error)
 	Put(ctx context.Context, documentID, key string, value Description) error

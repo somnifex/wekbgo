@@ -367,7 +367,7 @@ export function listIMChannels(agentId: string) {
   return get<{ data: IMChannel[] }>(`/api/v1/agents/${agentId}/im-channels`);
 }
 
-// listIMChannels(agentId) when you need to edit a specific channel.
+// 渠道概览只包含列表字段。编辑渠道前，通过 listIMChannels(agentId) 读取完整配置。
 export interface IMChannelOverview {
   id: string;
 

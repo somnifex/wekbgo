@@ -49,8 +49,8 @@ type MachineReclaimLock interface {
 	CommitDelete() (bool, error)
 }
 
-// PlacementPin is the (sandbox_config_id, sandbox_config_id) pair on
-// the sessions row. A zero ConfigID means the session has no pin.
+// PlacementPin records the sandbox configuration selected for a session.
+// An empty ConfigID means the session has no pin.
 type PlacementPin struct {
 	ConfigID string
 }

@@ -1,9 +1,5 @@
 
-// AuditAction mirrors internal/types/audit_log.go's namespaced action
-// enum. The dot prefix (`rbac.`) is deliberate — future PRs will add
-// `kb.*` / `agent.*` namespaces without a schema change, and the
-// backend already treats this column as an opaque string. Keep this
-// list in sync with types/audit_log.go.
+// 审计操作名与 internal/types/audit_log.go 保持一致。保留字符串类型以兼容新增命名空间。
 export type AuditAction =
   | 'rbac.access_denied'
   | string // forward-compat: future namespaces shouldn't break the type

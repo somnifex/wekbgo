@@ -100,7 +100,7 @@ const { t } = useI18n()
 const router = useRouter()
 const chatResources = useChatResourcesStore()
 
-// need the source knowledge base visible, not only the document title.
+// 同名文档可能来自不同知识库，因此引用视图同时展示来源库名。
 const kbName = ref('')
 
 type Mode = 'loading' | 'file' | 'web' | 'none'

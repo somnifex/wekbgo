@@ -61,9 +61,8 @@ func (s *vectorStoreService) CreateStore(ctx context.Context, store *types.Vecto
 		return err
 	}
 
-	// 2.1. SSRF validation on user-supplied addresses (whitelist-first).
-	// Placed before any network I/O (step 5 TestConnection, step 7 registry
-	// factory) so a blocked address never triggers an outbound connection.
+	// Validate user-supplied addresses against the allowlist and SSRF rules
+	// before the connection test or registry factory can initiate network I/O.
 	if err := validateConnectionAddrSSRF(store.EngineType, store.ConnectionConfig); err != nil {
 		return err
 	}

@@ -837,9 +837,6 @@ const userAllocationSupported = computed(() =>
 const secretPlaceholder = '***'
 const isMaskedSecret = (value?: string) => value === secretPlaceholder
 
-// Mirrors DefaultDockerImage on the server, including why it tracks main
-
-// the sandbox account cannot write.
 const defaultDockerImage = 'wechatopenai/weknora-sandbox:main'
 
 const clusterGuideUrl = docsUrl('sandboxDeployment')
@@ -873,7 +870,7 @@ const cube = reactive<SandboxCubeConfig>({})
 const e2b = reactive<SandboxE2BConfig>({})
 const docker = reactive<SandboxDockerConfig>({})
 
-// mean "keep the saved key" instead of "no key configured".
+// 已保存的密钥在表单中留空，提交时用占位符表示沿用原值。
 const storedSecrets = reactive({ cube: false, e2b: false })
 const envRows = ref<{ key: string; value: string; stored?: boolean }[]>([])
 const skillRollout = ref<'next_turn' | 'new_session'>('next_turn')

@@ -1325,9 +1325,7 @@ const {
 const resolveAssistantMessageId = (session?: SessionData) =>
   String(session?.assistant_message_id || session?.id || '').trim();
 
-// Agent answers embed exported charts and knowledge-base images as
-// `resource://` handles. Embed visitors use the channel-scoped proxy. Logged-in
-// users use the persisted assistant message as the authorization anchor, which
+// 嵌入访客通过渠道代理加载图片。登录用户通过会话和已保存的助手消息 ID 校验图片访问权限。
 
 const protectedFileAccess = computed<ProtectedFileAccessContext | undefined>(() => {
   if (props.embeddedMode && props.embedChannelId && props.embedToken) {

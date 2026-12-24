@@ -67,9 +67,7 @@ export function isChannelBucketKey(key: string): boolean {
   return key.startsWith('im:') || key.startsWith('embed:') || key === API_SESSION_BUCKET_KEY
 }
 
-// API_SESSION_BUCKET_KEY is the admin-only bucket that lists every API-key
-
-// probed for a count first and only surfaced when they have sessions.
+// API 会话和其他管理员渠道一样，只有确认存在会话后才显示分组。
 export const API_SESSION_BUCKET_KEY = 'api'
 
 export function buildBucketDefinitions(

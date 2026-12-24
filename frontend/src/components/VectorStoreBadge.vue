@@ -47,9 +47,7 @@ const iconName = computed(() => {
   switch (effectiveSource.value) {
     case 'env':
     case 'user':
-      // Both env- and user-bound KBs sit on top of a vector store; the
-
-      // start vs. created in the UI), so they share the same icon.
+      // 部署默认存储和手动配置的存储使用相同图标，通过名称区分来源。
       return 'data-base'
     case 'unavailable':
     default:

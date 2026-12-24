@@ -10,9 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// ---------------------------------------------------------------------------
-// PR2 additions: env store builder, response DTO, types metadata
-// ---------------------------------------------------------------------------
+// Environment stores, response DTOs and engine metadata.
 
 // mockEnvLookup creates a simple env lookup function from a map.
 func mockEnvLookup(env map[string]string) EnvLookupFunc {
@@ -508,14 +506,10 @@ func TestIsValidEngineType(t *testing.T) {
 		})
 	}
 
-	// Postgres and SQLite are intentionally NOT registerable as DB stores —
-	// they only make sense as env stores driven by RETRIEVE_DRIVER (see the
-	// doc comment on validEngineTypes). UI/API surface stays consistent:
-	// GetVectorStoreTypes does not list them, Validate rejects them, and
-	// env stores reach the engine registry through BuildEnvVectorStores
-	// instead of through CreateStore.
-	// Note: opensearch is now a VALID DB-store engine (activated in this PR);
-	// see TestIsValidEngineType_OpenSearch in vectorstore_opensearch_test.go.
+	// PostgreSQL and SQLite are configured through RETRIEVE_DRIVER and
+	// BuildEnvVectorStores. GetVectorStoreTypes omits them and Validate
+	// rejects them for database registration. OpenSearch supports registration
+	// as covered by TestIsValidEngineType_OpenSearch.
 	invalidTypes := []RetrieverEngineType{
 		"unknown",
 		"",
@@ -1238,15 +1232,10 @@ func TestVectorStore_PostgresSqliteNotRegisterable(t *testing.T) {
 	})
 }
 
-// ---------------------------------------------------------------------------
-// Phase 3 PR1 additions: ConnectionConfig.InsecureSkipVerify backward-compat
-// and VectorStoreFieldInfo schema extensions (Immutable / Min / Max / Enum)
-// ---------------------------------------------------------------------------
+// Wire compatibility for InsecureSkipVerify and optional vector store fields.
 
-// TestConnectionConfig_InsecureSkipVerify_BackwardCompat ensures that
-// ConnectionConfigs persisted before Phase 3 deserialize cleanly: the
-// missing JSON field maps to false (Go zero-value). This is the
-// foundational backward-compat guarantee for the schema extension.
+// TestConnectionConfig_InsecureSkipVerify_BackwardCompat verifies that
+// older JSON without the field leaves certificate verification enabled.
 func TestConnectionConfig_InsecureSkipVerify_BackwardCompat(t *testing.T) {
 	t.Run("missing field defaults to false", func(t *testing.T) {
 		legacy := `{"addr":"https://es:9200","username":"u","password":"p"}`
@@ -1270,10 +1259,8 @@ func TestConnectionConfig_InsecureSkipVerify_BackwardCompat(t *testing.T) {
 	})
 }
 
-// TestConnectionConfig_InsecureSkipVerify_RoundTrip verifies that the
-// new field serializes correctly when set, and is omitted (omitempty)
-// when false — so existing entries do not gain a new wire-format key
-// after the Phase 3 schema extension lands.
+// TestConnectionConfig_InsecureSkipVerify_RoundTrip checks that JSON
+// includes the flag only when true, preserving the format of older entries.
 func TestConnectionConfig_InsecureSkipVerify_RoundTrip(t *testing.T) {
 	t.Run("true serializes the field", func(t *testing.T) {
 		cfg := ConnectionConfig{Addr: "https://os:9200", InsecureSkipVerify: true}
@@ -1327,11 +1314,8 @@ func TestConnectionConfig_AESGCMRoundTrip_PreservesInsecureSkipVerify(t *testing
 		"InsecureSkipVerify should round-trip through Value/Scan")
 }
 
-// TestVectorStoreFieldInfo_OmitemptyPreservesWire confirms that the
-// four new optional fields (Immutable / Min / Max / Enum) added in
-// Phase 3 PR 1 are omitted from JSON when unset, so existing
-// VectorStoreFieldInfo entries (without these fields) serialize
-// identically before and after the schema extension.
+// TestVectorStoreFieldInfo_OmitemptyPreservesWire verifies that unset
+// Immutable, Min, Max and Enum fields leave the existing JSON unchanged.
 func TestVectorStoreFieldInfo_OmitemptyPreservesWire(t *testing.T) {
 	legacy := VectorStoreFieldInfo{
 		Name:        "addr",
@@ -1342,16 +1326,14 @@ func TestVectorStoreFieldInfo_OmitemptyPreservesWire(t *testing.T) {
 	}
 	out, err := json.Marshal(legacy)
 	require.NoError(t, err)
-	// Phase 3 new fields must all be omitted from the wire format.
 	assert.NotContains(t, string(out), `"immutable"`)
 	assert.NotContains(t, string(out), `"min"`)
 	assert.NotContains(t, string(out), `"max"`)
 	assert.NotContains(t, string(out), `"enum"`)
 }
 
-// TestVectorStoreFieldInfo_NewFieldsSerialize verifies the new fields
-// appear in JSON when set — exercised by the OpenSearch IndexFields
-// entry that lands in a later Phase 3 PR.
+// TestVectorStoreFieldInfo_NewFieldsSerialize checks that configured
+// OpenSearch index field constraints appear in JSON.
 func TestVectorStoreFieldInfo_NewFieldsSerialize(t *testing.T) {
 	t.Run("immutable", func(t *testing.T) {
 		f := VectorStoreFieldInfo{Name: "knn_engine", Type: "string", Immutable: true}
@@ -1433,10 +1415,8 @@ func TestVectorStoreFieldInfo_RoundTrip(t *testing.T) {
 	})
 }
 
-// TestOpenSearchRetrieverEngineType_StringValue pins the wire string
-// to the official product name. The constant exists in PR 1 so the
-// EngineAwareNormalizer case and AuditAction constants can reference
-// it; the driver itself lands in a later PR.
+// TestOpenSearchRetrieverEngineType_StringValue pins the OpenSearch engine
+// identifier used on the wire.
 func TestOpenSearchRetrieverEngineType_StringValue(t *testing.T) {
 	assert.Equal(t,
 		RetrieverEngineType("opensearch"),

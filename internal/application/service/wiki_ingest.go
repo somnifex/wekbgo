@@ -27,33 +27,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// ErrWikiIngestConcurrent is returned by the wiki ingest handler in Lite mode
-// when another batch is already running for the same KB (the in-process
-// liteLocks guard is held). The asynq/sync executor's RetryDelayFunc uses
-// errors.Is on this sentinel to apply a short, fixed retry delay instead of
-// exponential backoff, so the deferred batch retries promptly once the active
-// one releases. Standard (Redis) mode no longer takes an exclusive per-KB
-// lock (Phase 3) and never returns this.
+// ErrWikiIngestConcurrent signals that another Lite batch holds the
+// in-process lock for this knowledge base. RetryDelayFunc recognizes this
+// error with errors.Is and uses a short fixed delay. Redis batches can
+// run concurrently and do not return this error.
 var ErrWikiIngestConcurrent = errors.New("concurrent wiki task active")
 
 const (
 	// maxContentForWiki limits the document content sent to LLM for wiki generation
 	maxContentForWiki = 32768
 
-	// --- Phase 3: concurrent per-KB batches (standard/Redis mode) ---------
-	//
-	// Phase 3 removed the exclusive per-KB Redis "batch in progress" lock
-	// (wiki:active:<kbID>). Standard mode now allows concurrent batches for
-	// one KB, kept safe by row claiming (claimPendingList) plus per-slug
-	// reduce locks (withSlugLock). Lite mode still serializes per KB via the
-	// in-process liteLocks map.
-	//
-	// wikiClaimStaleAfter is how long a claimed-but-undrained ingest row
-	// waits before another worker may re-claim it. It MUST exceed the asynq
-	// task Timeout for wiki:ingest (60m) so a still-running batch's rows are
-	// never stolen mid-flight — only genuinely crashed/abandoned claims are
-	// recovered. This preserves the pre-claim crash behaviour where a dead
-	// batch's undeleted rows were simply re-peeked by the next trigger.
+	// wikiClaimStaleAfter allows a worker to reclaim abandoned ingest rows.
+	// It must exceed the 60-minute ingest timeout so a running batch keeps
+	// its claims. Redis batches claim disjoint rows and lock shared slugs
+	// during reduction. Lite mode serializes batches per knowledge base.
 	wikiClaimStaleAfter = 90 * time.Minute
 
 	// wikiSlugLockPrefix guards read-modify-write on a single shared wiki
@@ -100,15 +87,10 @@ return proposed
 	wikiSlugLockWait = 2 * time.Minute
 	wikiSlugLockPoll = 50 * time.Millisecond
 
-	// --- Phase 4: per-KB in-flight cap (standard/Redis mode) --------------
-	//
-	// Since Phase 3 lets many batches for one KB run at once, a single KB's
-	// bulk import could otherwise occupy the entire wiki pool and starve
-	// other KBs. Each running batch reserves a slot in a per-KB Redis sorted
-	// set (score = expiry). ZREMRANGEBYSCORE purges slots left behind by a
-	// crashed worker, so the cap is self-healing without an explicit lock.
-	//
-	// wikiInflightPrefix keys the per-KB slot set: wiki:inflight:{kbID}.
+	// wikiInflightPrefix identifies the Redis sorted set of active slots for
+	// each knowledge base. The per-library cap keeps a bulk import from
+	// monopolizing the worker pool. Scores are expiry times so a new caller
+	// can purge slots left by crashed workers with ZREMRANGEBYSCORE.
 	wikiInflightPrefix = "wiki:inflight:"
 	// wikiInflightDefault is the fallback cap when WikiConfig.IngestMaxInflight
 	// is unset. 4 leaves half of the default 8-worker wiki pool for other
@@ -223,16 +205,10 @@ return proposed
 	// Wiki ingest is per-KB, so every op is scoped to a knowledge_base.
 	wikiTaskScope = types.TaskScopeKnowledgeBase
 
-	// --- Finalize lane (Phase 1: debounced KB-global convergence) ---------
-	//
-	// The KB-global convergence steps (index-intro rebuild, dead-link
-	// cleanup, cross-link injection) used to run at the tail of EVERY
-	// 5-doc ingest batch. On a bulk import that meant O(docs/batchSize)
-	// index rebuilds — each an LLM call plus an index-page write. They are
-	// now deferred to a debounced per-KB wiki:finalize task: each ingest
-	// batch records what changed into a separate lane of task_pending_ops
-	// (task_type=wiki:finalize) and schedules a coalesced trigger, so a
-	// burst of N documents rebuilds the index ONCE at the end.
+	// Ingest batches record changes in the wiki:finalize lane of task_pending_ops.
+	// A debounced trigger groups index intro generation, dead-link cleanup
+	// and cross-link injection by knowledge base. This avoids an LLM call and
+	// an index write for every batch in a bulk import.
 
 	// wikiFinalizeTaskType is the task_pending_ops lane for finalize work.
 	// Keyed by (task_type, scope, scope_id) like the ingest lane, but with a
@@ -927,14 +903,11 @@ func (s *wikiIngestService) peekPendingList(ctx context.Context, kbID string, li
 	return ops, peekedIDs, nil
 }
 
-// claimPendingList is the standard-mode (Redis) counterpart of
-// peekPendingList: it atomically CLAIMS up to `limit` ops (marks
-// claimed_at) so concurrent batches for the same KB — allowed since Phase 3
-// removed the exclusive per-KB lock — pull DISJOINT documents instead of
-// double-processing. Stale claims (older than wikiClaimStaleAfter, i.e. from
-// a crashed worker) are recovered. Dedup / peekedIDs semantics match
-// peekPendingList; the returned peekedIDs are the claimed rows that the
-// caller must DeleteByIDs on success or ReleaseByIDs to retry.
+// claimPendingList atomically marks up to limit pending operations with
+// claimed_at so concurrent Redis batches process disjoint documents.
+// It recovers abandoned claims after wikiClaimStaleAfter and deduplicates
+// operations like peekPendingList. The caller must pass the returned row
+// IDs to DeleteByIDs on success or ReleaseByIDs for a retry.
 func (s *wikiIngestService) claimPendingList(ctx context.Context, kbID string, limit int) (ops []WikiPendingOp, peekedIDs []int64, err error) {
 	if s.pendingRepo == nil {
 		return nil, nil, nil
@@ -954,20 +927,13 @@ func (s *wikiIngestService) claimPendingList(ctx context.Context, kbID string, l
 	return ops, peekedIDs, nil
 }
 
-// withSlugLock serializes read-modify-write on one shared wiki page across
-// concurrent batches. Phase 3 removed the exclusive per-KB batch lock, so
-// two batches for the same KB can both produce updates for a shared
-// entity/concept slug; without this lock their GetPageBySlug→UpdatePage
-// cycles would race and lose one contribution.
+// withSlugLock serializes updates to one wiki page across concurrent Redis
+// batches. Without it, two read-modify-write cycles for the same slug can
+// overwrite each other. Lite mode already serializes batches per library.
 //
-// Redis mode only: in Lite mode a single process runs one batch per KB at a
-// time (liteLocks), so same-slug contention cannot occur and fn runs
-// directly. Returns (false, nil) if the lock could not be acquired within
-// wikiSlugLockWait — the caller then treats the slug like a best-effort
-// reduce miss (matching pre-existing reduce-failure handling). On a Redis
-// error we fail OPEN (run fn unlocked): a rare lost-update on a shared page
-// is tolerated by the finalize/dead-link passes, whereas silently dropping
-// the update is strictly worse.
+// A timeout returns (false, nil) and the caller skips this reduction.
+// On Redis errors fn runs unlocked. The finalize and dead-link passes can
+// tolerate occasional lost updates, so the batch still attempts the write.
 func (s *wikiIngestService) withSlugLock(ctx context.Context, kbID, slug string, fn func() error) (bool, error) {
 	if s.redisClient == nil {
 		return true, fn()
@@ -1016,17 +982,14 @@ redis.call('PEXPIRE', KEYS[1], ttl)
 return 1
 `
 
-// reserveInflightSlot claims one of KB's concurrent-batch slots (Phase 4,
-// standard/Redis mode). Returns (release, true) when granted — release() MUST
-// run when the batch finishes; (nil, false) when the KB is already at
-// maxInflight, so the caller should reschedule and bail. A background renew
-// keeps the slot alive for the batch's duration and removes it when the task
-// context is canceled, even if the handler itself is still blocked. A crashed
-// batch's slot simply expires (wikiInflightTTL) and is purged by the next
-// reserver. Lite mode has no shared-pool contention (liteLocks already
-// serialize per KB), so it always grants a no-op slot. Fails OPEN on a Redis
-// error: a blip must not halt wiki generation, and the pool size still bounds
-// total work.
+// reserveInflightSlot reserves a batch slot for one knowledge base.
+// The caller must invoke the returned release function when done.
+// At capacity it returns (nil, false) so the caller can reschedule.
+//
+// A background worker renews the slot until cancellation. After a crash
+// the slot expires after wikiInflightTTL and the next caller removes it.
+// Lite mode grants a no-op slot. Redis errors allow processing to continue
+// under the shared pool limit.
 func (s *wikiIngestService) reserveInflightSlot(ctx context.Context, kbID string, maxInflight int) (func(), bool) {
 	if s.redisClient == nil || maxInflight <= 0 {
 		return func() {}, true

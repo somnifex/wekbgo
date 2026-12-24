@@ -56,27 +56,8 @@ export function listKnowledgeBases(params?: {
   return get(qs ? `/api/v1/knowledge-bases?${qs}` : '/api/v1/knowledge-bases', { signal: params?.signal });
 }
 
-// Read-only vector-store binding metadata enriched onto every KB
-// response (list, create, get, update, pin). Source carries where the
-// binding points; status reports whether that target is currently
-// reachable by the server.
-//
-
-//                       (RETRIEVE_DRIVER). vector_store_id is null and
-//                       vector_store_name is the localized "System
-//                       default" label; vector_store_engine_type still
-//                       reports the underlying engine (e.g. "postgres").
-
-//                       vector_store_id / name / engine_type are real.
-
-
-//                       server strips vector_store_id and engine_type
-
-//                       inventory; only this source marker arrives.
-//   - status 'unavailable' → the binding cannot be reached right now
-//                       (deleted row, registry miss, transient infra
-//                       failure). Operators recover via the global
-//                       Vector Stores settings page.
+// 向量存储的展示字段由服务端补充。env 表示部署默认存储，user 表示数据库中配置的存储。
+// 服务端对 shared 来源省略 vector_store_id。状态为 unavailable 时，需在向量存储设置中检查绑定。
 // ---------------------------------------------------------------------------
 // Image attribute observation (route 3). Mirrors backend types in
 // internal/types/image_attrs.go. The backend registry is the single source of
@@ -334,12 +315,10 @@ export interface KnowledgeBaseInput {
   summary_model_id?: string;
   auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean };
 
-  // send undefined / empty string) to fall back to the env-configured
-  // store. Immutable after creation — UpdateKnowledgeBase intentionally
-  // does not accept this field.
+  // 仅建库时可指定向量存储。省略 ID 或传空字符串会使用部署默认值。
   vector_store_id?: string;
 
-  // backend is bound by the server at creation time.
+  // 创建时由服务端解析并绑定实际的存储实例。
   storage_backend_id?: string;
   vlm_config?: {
     enabled: boolean;

@@ -1,6 +1,6 @@
 import { get, put } from '@/utils/request'
 
-// ID leaves the slot to the deployment default.
+// 模型 ID 为空时按对应类型回退。辅助模型优先沿用对话模型。
 export interface DefaultSettings {
   chat_model_id: string
   utility_model_id: string

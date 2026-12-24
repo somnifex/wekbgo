@@ -16,8 +16,8 @@
 ## 理解和扩展系统
 
 - [架构决策](design/decisions.md)说明服务边界、授权单元、存储绑定、配置写入和异步任务取舍。
-- [权限架构](design/permission-architecture.md)说明主体、动作、来源、交集判定和事务。修改入口时同时检查[访问控制包](../internal/application/access/README.md)。
-- [数据源同步](../internal/datasource/README.md)说明同步模型和飞书限流。[连接器指南](../internal/datasource/CONNECTOR_IMPLEMENTATION_GUIDE.md)列出新增连接器的接入点。
+- [权限架构](design/permission-architecture.md)说明身份、动作和授权判定，并按场景列出[实现与测试](design/permission-architecture.md#实现与测试)。
+- [数据源同步](../internal/datasource/README.md)包括[新增连接器](../internal/datasource/README.md#新增连接器)、调试顺序及飞书限流规则。
 - [事件总线](../internal/event/README.md)说明进程内事件的同步、并发和错误处理边界。
 - [回归指南](testing.md)收录权限、配置、存储和任务恢复的复验步骤，列出尚未覆盖的部署场景。
 

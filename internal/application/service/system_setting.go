@@ -237,26 +237,13 @@ var registry = map[string]settingSpec{
 	},
 }
 
-// systemSettingService wires the repository, audit log, and (P2)
-// the Redis client + an in-memory cache. Cache strategy is "preload
-// at boot, invalidate via pubsub":
+// systemSettingService caches persisted settings after a best-effort
+// asynchronous preload. Updates and resets change the local cache inline.
 //
-//   - On startup we async-load every row into `cache` (best-effort —
-//     a DB hiccup just means a slower warmup, not a fatal error).
-//   - GetXxx reads from cache (microsecond latency).
-//   - Update writes DB → updates local cache → publishes a change
-//     notification to Redis.
-//   - Subscribers on every replica read the notification and re-fetch
-//     the row from DB (NOT from the message payload — the message only
-//     carries the key, never the value, so we never trust pubsub-as-
-//     transport with config bytes).
-//   - The publishing replica skips its own messages by matching
-//     OriginID against its instanceID.
-//
-// When Redis is nil (lite mode / REDIS_ADDR unset), every code path
-// degrades back to P1 behaviour: no cache invalidation, but local
-// edits still take effect (since Update does write the local cache
-// inline). This is the right behaviour for single-replica deployments.
+// Redis notifications carry the key and the publishing instance ID, never
+// the setting value.
+// Peers reload the value from the database and ignore their own messages.
+// Without Redis, local changes still take effect on this instance.
 type systemSettingService struct {
 	repo  interfaces.SystemSettingRepository
 	audit interfaces.AuditLogService
@@ -307,11 +294,8 @@ func NewSystemSettingService(
 	return s
 }
 
-// preload populates the cache with every row from the system_settings
-// table. Best-effort: a DB error here is logged and silently swallowed,
-// because the resolver's DB-fallback path will still serve correct
-// values (just slower). Logging the count gives operators a single line
-// in the startup log they can grep for ("how many keys did P2 load?").
+// preload fills the settings cache and logs the number of loaded keys.
+// If the query fails, reads continue to use the database.
 func (s *systemSettingService) preload(ctx context.Context) {
 	rows, err := s.repo.List(ctx)
 	if err != nil {
@@ -393,11 +377,8 @@ func encodeDefault(spec settingSpec) (types.JSON, error) {
 	}
 }
 
-// reload re-fetches a single key from DB and updates the cache. Called
-// from the pubsub subscriber loop after another replica publishes a
-// change. A repo.Get(nil) result removes the entry — the row must have
-// been deleted by an out-of-band tool (P1 has no Delete endpoint, but
-// hand-edits still work).
+// reload refreshes a setting after a peer publishes a change.
+// A missing row evicts the cached override, including after a reset.
 func (s *systemSettingService) reload(ctx context.Context, key string) {
 	row, err := s.repo.Get(ctx, key)
 	if err != nil {
@@ -493,22 +474,11 @@ func (s *systemSettingService) publishChange(ctx context.Context, key string) {
 	}
 }
 
-// resolveRaw runs the 3-tier fallback ladder for an arbitrary key and
-// returns either the raw DB value bytes (when present), or nil with
-// the boolean fromDB=false to signal the caller to consult ENV / default.
+// resolveRaw returns the persisted override for a setting. Before preload
+// succeeds it reads from the database. Afterward a cache miss is final.
 //
-// P2: cache-first. If the preload finished and the cache has an entry
-// for this key, return it. Cache misses (key absent) are AUTHORITATIVE
-// when loaded.IsTrue — preload populated every existing row, and any
-// subsequent Update would have updated the cache inline. So a miss
-// after preload means the row genuinely doesn't exist and we should
-// skip the DB query entirely. Before preload finishes we still consult
-// the DB to avoid a "cold-start serves defaults" surprise.
-//
-// Errors at the DB layer degrade to ENV/default with a warning log —
-// upstream business code (file upload, etc.) gets a usable answer
-// instead of a 500. This is the deliberate degradation policy spelled
-// out in the interface comment.
+// Missing rows, bootstrap defaults and database errors fall through to
+// the caller's environment or default value. Database errors are logged.
 func (s *systemSettingService) resolveRaw(ctx context.Context, key string) (raw types.JSON, fromDB bool) {
 	spec, known := registry[key]
 	if s.loaded.Load() {

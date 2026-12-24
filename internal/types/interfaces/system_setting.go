@@ -10,9 +10,7 @@ type SystemSettingRepository interface {
 	// Get fetches a row by key. Returns (nil, nil) when the key is not
 	// present — callers fall back to ENV / default at the service layer.
 	Get(ctx context.Context, key string) (*types.SystemSetting, error)
-	// List returns every row. Used by the management UI to render the
-	// settings page; no pagination yet (the registry is small — single
-	// digits in P1, expected to stay double-digits long-term).
+	// List returns all persisted settings for the management UI.
 	List(ctx context.Context) ([]*types.SystemSetting, error)
 	// Upsert writes a row keyed by Key. Insert if missing, update if
 	// present. Used by SystemSettingService.Update on every save.
@@ -24,18 +22,12 @@ type SystemSettingRepository interface {
 	Delete(ctx context.Context, key string) (bool, error)
 }
 
-// SystemSettingService exposes both the 3-tier resolver (used by
-// production code paths that consume settings) and the management CRUD
-// (used by the SystemAdmin UI).
+// SystemSettingService manages registered settings and resolves their
+// values from a persisted override, an environment variable or a default,
+// in that order. Updates reject unregistered keys.
 //
-// 3-tier resolver priority: DB > ENV > built-in default. The service
-// owns the registry of legal keys; reading or writing an unknown key
-// returns an error from Update / falls through to default for Get.
-//
-// P1 ships with no in-memory cache: every GetXxx hits the DB. The
-// callers (file-upload size check, etc.) are not on a hot path so the
-// extra ~1ms is negligible. P2 may add Redis pubsub + a TTL cache;
-// the SubscribeRedis hook below is a placeholder for that.
+// Typed getters query the database until preload succeeds, then use the
+// local cache. Redis notifications refresh cached settings across replicas.
 type SystemSettingService interface {
 	// GetInt returns the resolved int64 value for `key`.
 	//
@@ -81,11 +73,7 @@ type SystemSettingService interface {
 	// path for an idempotent reset.
 	Reset(ctx context.Context, key string) error
 
-	// SubscribeRedis is a P2 hook: when implemented, it will subscribe
-	// to a "wekbgo:system_settings:changed" channel and invalidate any
-	// in-memory cache on receipt. P1 implementations may return a no-op
-	// because there is no cache yet. Keeping the method in the interface
-	// now means P2 can drop in a real implementation without changing
-	// the container wiring.
+	// SubscribeRedis starts a single subscriber that refreshes cached settings
+	// when other replicas publish changes. It does nothing without Redis.
 	SubscribeRedis(ctx context.Context) error
 }

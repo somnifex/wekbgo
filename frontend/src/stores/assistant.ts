@@ -218,8 +218,8 @@ export const useAssistantStore = defineStore('assistant', () => {
   // the system default.
   const modelId = ref('')
 
-  // The conversation and whether the panel is open survive reloads within
-  // the tab and the model choice persists, all scoped like the command palette's history so another user
+  // 会话和面板状态只在当前标签页内恢复，模型偏好可跨标签页保存。
+  // 两种存储键都包含用户 ID，避免共用浏览器的账号互相读取状态。
 
   const storageKey = (prefix: string): string => {
     const auth = useAuthStore()

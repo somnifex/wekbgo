@@ -516,9 +516,8 @@ async function hydratePreviewMarkdownImages(sourceKey: string, generation: numbe
   }
   await hydrateProtectedFileImages(previewContent.value, access);
 
-  // the artifact body (not in message.Content / AgentSteps). The message proxy
-  // rejects those with 403; retry only still-unhydrated nodes against the
-
+  // 只出现在产物正文中的图片可能被消息代理拒绝。
+  // 预览仍有效时，仅对尚未加载且未隐藏的图片按默认访问上下文重试。
 
   if (
     access?.mode === 'message' &&

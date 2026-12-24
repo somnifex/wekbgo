@@ -4,10 +4,8 @@ import (
 	"time"
 )
 
-// AuditAction names a single audited action class. Action constants are
-// dot-namespaced (`<area>.<event>`) so future PRs can plug in their own
-// areas (e.g. `kb.created`, `agent.copied`) without colliding with the
-// RBAC events PR 6 ships.
+// AuditAction uses the area.event naming convention to keep events distinct
+// across subsystems.
 type AuditAction string
 
 const (
@@ -36,17 +34,13 @@ const (
 	// mutable field. Details payload carries the changed key set
 	// (never the secret values themselves — only the field names).
 	AuditActionVectorStoreUpdated AuditAction = "vector_store.updated"
-	// AuditActionVectorStoreDeleted fires when a VectorStore is
-	// (soft-)deleted. Phase 2's delete guard already prevents deletion
-	// of stores with bound KBs; the audit row records the actor and
-	// the store_id for forensic traceability.
+	// AuditActionVectorStoreDeleted records the actor and store ID after a
+	// soft deletion. Stores bound to knowledge bases cannot be deleted.
 	AuditActionVectorStoreDeleted AuditAction = "vector_store.deleted"
 
-	// OpenSearch-specific actions emitted by the driver shipped in
-	// Phase 3. The OpenSearch index is a derived resource of the
-	// VectorStore — these events capture cluster-side side effects
-	// (PUT /<index>, DELETE /<index>, POST /_reindex) that operators
-	// may need to correlate with VectorStore lifecycle events.
+	// OpenSearch index creation, deletion and reindexing are cluster operations
+	// on resources derived from a vector store. Operators can correlate them
+	// with the corresponding store lifecycle events.
 
 	// AuditActionOpenSearchIndexCreated fires when the OpenSearch
 	// driver lazily creates a per-dimension index (the first time a
@@ -145,9 +139,8 @@ const (
 )
 
 // AuditLog is a single immutable audit event. The schema is intentionally
-// generic: PR 6 wires only RBAC events, but TargetType / TargetID /
-// Details are set up to absorb KB / agent / datasource events in
-// follow-up PRs without another migration. Knowledge-base task events use a
+// generic so TargetType, TargetID and Details can represent events from
+// different subsystems. Knowledge-base task events use a
 // bounded convention inside Details: task_id, trigger, processing_status,
 // source/target ids, aggregate counts, and operation-specific mode/attempt.
 //

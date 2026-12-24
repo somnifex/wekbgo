@@ -137,8 +137,7 @@ const chatResources = useChatResourcesStore()
 const deploymentCapabilities = useDeploymentCapabilitiesStore()
 const sandboxConfigsReady = ref(false)
 
-
-// backend return DESKTOP_UNSUPPORTED.
+// 桌面依赖远程沙箱。配置尚未加载时先隐藏入口，避免发起不受支持的桌面请求。
 const desktopTabVisible = computed(() => {
   if (!deploymentCapabilities.isSupported('settings.sandbox.remote')) return false
   const agentId = props.agentId?.trim()

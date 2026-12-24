@@ -1,165 +1,30 @@
-# Model context boundary
+# 模型上下文中的临时标识
 
-`modelcontext.Registry` is the only application-facing boundary for values
-that are shortened before an LLM call and restored afterwards. The whole
-codec lives in this one package:
+每次请求创建一个 [Registry](registry.go)，在同一请求的工具调用、结果和历史重放中复用。UUID、Wiki 路径、URL 和 `resource://` 引用可持久化。临时标识仅在当前注册表内有效，工具执行、持久化和展示之前必须还原。工具仍需校验对真实资源的访问权限。
 
-| File | Role |
-| --- | --- |
-| `registry.go` | `Registry` facade — the only type request lifecycles use |
-| `handle_table.go` | `handleTable[M]`, the generic bidirectional primitive behind every handle space |
-| `sources.go` | source handles (`chunk://N`/`doc://N`/`kb://N`/`url://N`) and the tool-argument codec |
-| `source_text.go` | handle syntax, `wekbgo://` durable URIs, and free-text / streaming handle rewriting |
-| `citations.go` | protocol prompts, `<ref/>` → `<kb/>`/`<web/>` expansion, citation stream expander |
-| `model_output.go` | compact source-centric renderings of tool results |
-| `resources.go` | durable-resource handles (`res://NNNN`) |
-| `stream.go` | `streamHold` suffix-hold primitive and every streaming decoder |
-| `tool_policy.go` | the single policy layer: per-tool key contracts + `sourceKeySpaces` dispatch |
-| `mcp.go` | MCP bridge routing handles (`msN`/`mtN`), definition projection and envelope codec |
-| `mcp_sources.go` | bounded citation sidecar for HTTP(S) links in successful MCP results |
-| `handles.go` | exported `HandleTable` for invocation-local spaces (`iN`, `ref-N`, `c000`) |
-| `leaks.go` | `LeakedIdentifiers` report of raw UUIDs that survive `EncodeMessages`, logged at every model-call site |
+## 编码和还原
 
-## Identity rules
+1. 注册来源。用 `EncodeTools` 处理工具定义中的路由枚举，在调用模型前执行 `EncodeMessages`。先处理[资源引用](resources.go)，再处理[来源标识](sources.go)，避免把 Wiki 路径中的文档 ID 替换成临时链接。重放工具结果时先收集标识，再编码调用参数，保持编号稳定。
+2. 执行工具前用 `DecodeToolCalls` 还原参数。保留 `ModelArguments` 以便核对原始输入。参数中的未知标识应阻止执行，不能当作资源 ID 继续传递。
+3. 用 `DecodeResponse` 处理完整回答。流式回答的每个通道分别创建 [StreamDecoder](stream.go)，结束时排空缓冲区，避免截断跨片段的标识。输出中无法解析的来源标识会被丢弃。
 
-- Durable application identities: UUIDs, Wiki slugs, URLs, and
-  `resource://...` references.
-- Request-local model handles: `chunk://N`, `doc://N`, `kb://N`, `url://N`,
-  `msN`, `mtN`, and `res://NNNN`. The legacy bare `cN`/`dN`/`bN`/`wN` form is
-  still accepted, but only as the whole value of a declared ID field.
-- Durable text forms of source handles: `wekbgo://kb/<id>`,
-  `wekbgo://doc/<id>`, `wekbgo://chunk/<id>`; a web page becomes its URL.
-- Tool-private request handles: `iN` for Wiki issues.
-- Ingest-call handles: `cNNN` and `ref-N`, allocated with `HandleTable`.
-- Temporary handles are decoded before tool execution, persistence, or UI
-  delivery. They are never accepted as durable authorization or routing data.
+## 导航和引用
 
-## Request lifecycle
+[来源语法](source_text.go)区分 `kb://N`、`doc://N`、`chunk://N` 和 `url://N`。旧式 `bN`、`dN`、`cN`、`wN` 只在声明过的 ID 字段中作为完整值识别，避免误改正文。普通文本还原为 `wekbgo://kb/<id>`、`wekbgo://doc/<id>`、`wekbgo://chunk/<id>` 或网页地址。
 
-1. Create one `Registry` for the complete request or Agent execution.
-2. Register structured source identities as they enter the context.
-   For Agent tools, use `EncodeTools` to project MCP routing enums and source summaries.
-3. Call `EncodeMessages` immediately before the model call.
-4. Decode tool calls through `DecodeToolCalls` before parsing or execution.
-5. Decode complete responses with `DecodeResponse`, or streaming text with one
-   `StreamDecoder` per response channel.
+[引用规则](citations.go)要求当前请求有证据。`RegisterContextChunk`、历史引用和工具参数只提供导航。当前检索结果或 `ModelToolResultForTool` 可使同一编号成为可引用证据。回答中有证据的切片展开为引用，其余切片回到所属文档。完整回答和流式回答使用相同规则。
 
-Unknown handle-shaped values in declared tool fields are rejected before tool
-execution. The same per-tool policy is applied when historical assistant tool
-calls and tool results are replayed, so handles neither disappear nor drift to
-new numbers across Agent rounds.
+[Wiki 路由](../kbtools/wiki_route_resolver.go)单独记录页面来源。读取时检查所有授权范围，避免缓存掩盖同名页面。修改时必须确定唯一归属，建页可依据链接来源、唯一授权范围或唯一来源文档确定目标。文档或标签受限的 Wiki 和图谱请求仍受 `SearchTargets` 约束，只有明确的整库授权才能访问全库内容。
 
-The registry owns codec ordering. Resource references are encoded before
-source IDs so a Wiki slug such as `summary/<knowledge-id>` cannot be corrupted
-into `summary/doc://1`.
+## 工具参数与 MCP
 
-Source addressability is separate from citation eligibility. Use
-`RegisterContextChunk` for bound-KB directory entries. Replayed citations,
-legacy tool history, and tool arguments also register navigation handles only.
-`ModelToolResultForTool` and explicitly supplied retrieval results authorize
-citations for the current execution; rereading a historical source promotes the
-same handle without renumbering it. Both complete and streaming decoders drop
-references that have not been backed by current evidence.
+- [工具策略](tool_policy.go)用 `sourceKeySpaces` 定义字段对应的标识类型，用 `sourceIDKeys` 限定每个工具可用的字段。声明的 ID 字段恢复原值。`database_query.sql` 中的标识也还原为原值，`data_analysis` 使用固定表 `dataset`，只解码 `knowledge_id`。Wiki 问题使用 `iN`，持久资源使用 `res://NNNN`。
+- [MCP 桥接](mcp.go)仅对 `discover_mcp_tools.server_id` 和 `call_mcp_tool.tool_ref` 等自有路由字段分配 `msN` 和 `mtN`。目录、工具定义和重放共用注册表。外部 `input_schema` 与结果保持原样。动态工具参数中的显式标识按文本还原，不能从外部字段名猜测 ID 含义。
+- `call_mcp_tool.arguments` 允许多一层 JSON 字符串编码，解开后必须是完整对象。先规范化外层对象，再解码资源标识。保留嵌套业务字符串，拒绝数组、`null`、残缺 JSON 和更多编码层。还原后的对象仍需经过路由、校验和审批。
+- 开启引用时，[候选来源](mcp_sources.go)从成功的 MCP 结果中提取最多 50 个不同的 HTTP(S) 链接，放入 `external_source_candidates`。不扫描工具定义，也不从文章 ID 推测 URL。候选链接仅说明结果包含该地址，引用时需核实关联内容。没有标识时可使用原始来源链接，不能借用知识库引用。
 
-## Observability
+## 排查标识泄漏
 
-Every model-call site runs `LeakedIdentifiers` on the encoded messages and
-logs a warning naming the role or tool whose text still carries a raw UUID.
-A *registered* leak means the codec missed a rewrite site; an *unregistered*
-leak means a producer emitted an identifier that never entered the registry.
-Text-level compaction (`CompactKnownText`) stays in place as defense in depth
-until those producers are fixed and the report stays quiet.
+[LeakedIdentifiers](leaks.go)可检查编码后仍出现的 UUID，跳过用户自己输入的内容。已注册的残留通常表示漏掉了一处转换，未注册的残留需追查产生字段的代码。保留 `CompactKnownText` 兜底，直至来源修复且检查持续通过。追踪系统沿用同一份映射，敏感工具仅记录参数名和解析计数。
 
-Langfuse generation observations contain the exact encoded payload sent to and
-returned by the model. Agent tool spans contain both `model_arguments` (the
-model-emitted handles) and `resolved_arguments` (the durable values actually
-executed), plus `argument_resolution` and any unresolved handles. Sensitive
-tools report only argument keys and resolution counts.
-
-Langfuse is an observer of this boundary; it must not implement another handle
-mapping.
-
-## Built-in tool policies
-
-Canonical ID-bearing arguments for knowledge, graph, data, web, and Wiki tools
-are decoded centrally through a tool-name plus JSON-field allowlist. The
-`sourceKeySpaces` table is the single source of truth for which keys are
-ID-bearing and which handle space they register into; per-tool `sourceIDKeys`
-contracts gate which of those keys each tool may use.
-`database_query.sql` has an explicit policy: handles anywhere in the SQL text
-decode to bare durable IDs so the model can filter the real
-`knowledges`/`chunks` tables. `data_analysis.sql` carries no handles: the
-selected document is always exposed as the fixed table `dataset`, so only
-`knowledge_id` is decoded. Wiki issue IDs use the same lifecycle via an `iN`
-handle space.
-
-## Handles in free text
-
-Models copy handles into prose they write: automation instructions, tasks
-delegated to other agents, Markdown links, reasoning and final answers. Because
-the scheme-shaped syntax cannot collide with ordinary words, the registry
-rewrites handles in every string, not just declared fields:
-
-- Tool arguments (built-in and MCP): declared ID fields receive bare durable
-  IDs, SQL fields receive bare IDs, and every other string receives the durable
-  text form (`wekbgo://kb/<id>`, `wekbgo://doc/<id>`, `wekbgo://chunk/<id>`,
-  or the page URL). An unknown handle anywhere in the arguments fails closed.
-- Model output (complete and streaming, content and reasoning): `<ref/>`
-  citations expand as before; bare `kb://N`/`doc://N` become `wekbgo://` URIs,
-  `url://N` becomes the URL, and `chunk://N` becomes a `<kb/>` citation when it
-  is current evidence, otherwise its document URI. Unknown handles are dropped.
-- Input: `wekbgo://` URIs in any message, reasoning or replayed tool call are
-  registered as navigation-only handles and shown to the model as handles, so
-  a saved instruction round-trips across requests and agents.
-
-Handles and URIs are never authorization: every tool still authorizes the
-durable ID it receives.
-
-Dynamic MCP tools do not get per-field ID contracts. Their schemas and
-identity semantics are controlled by the MCP server, so the application does
-not guess that an arbitrary `id`, `knowledge_id`, or `url` field is durable;
-values that are not scheme-shaped handles pass through untouched. Handles the
-model copied into MCP arguments get the free-text rewrite above, and durable
-resource handles still use the normal `res://NNNN` codec. A future MCP ID mapping must be an
-explicit server/tool annotation and should plug into this registry rather than
-create a parallel mapper.
-
-Successful MCP execution results additionally receive an
-`external_source_candidates` sidecar with up to 50 distinct observed HTTP(S)
-links mapped to `url://N`. The external payload is not rewritten, discovery schemas
-are not scanned, and article IDs are never used to guess URLs. A candidate link
-does not establish that its page was read: the model must select the link whose
-associated result supports the claim. When no handle is supplied, the citation
-protocol permits an exact supplied source URL as a Markdown link, never a
-borrowed knowledge-base citation.
-
-The application-owned MCP bridge is an explicit exception for routing fields:
-`discover_mcp_tools.server_id` uses `msN`, and `call_mcp_tool.tool_ref` uses
-`mtN`. Tool definition enums, service summaries, discovery results and replayed
-calls share the same request registry. Only directory envelope fields are
-registered; `input_schema` and external execution results remain opaque, and
-`call_mcp_tool.arguments` only gets the free-text handle rewrite. Arguments are restored before authorization, validation,
-execution, persistence and UI events. Unknown routing handles fail closed.
-
-For model-emitted `call_mcp_tool` calls, one extra JSON-string encoding of the
-`arguments` envelope is accepted only when it contains a complete JSON object
-(including `{}`). Normalization runs before resource-handle decoding; original
-model arguments are retained for tracing. Nested business strings are unchanged,
-and malformed JSON, arrays, `null`, and further encoding layers remain invalid.
-The canonical object still passes the existing routing, schema and approval checks.
-
-## Wiki routing
-
-`WikiRouteResolver` is intentionally separate. It stores server-side
-slug-to-knowledge-base provenance gathered during Wiki search/read operations,
-and can only return knowledge bases already present in the Agent's authorized
-Wiki scope. It is routing state, not a model handle table. Reads scan every
-legal Wiki KB so cached provenance cannot hide a duplicate slug; mutations
-require one unique owner. New pages use link provenance, a single Wiki scope,
-or a single source-document owner and reject ambiguous routing instead of
-asking the model for a durable KB ID.
-
-Document/tag-constrained Wiki and graph requests are filtered by the same
-server-owned `SearchTargets` provenance. Uncited/global Wiki pages and graph
-results outside that subset fail closed; only an explicit whole-KB target
-authorizes whole-KB content.
+在仓库根目录运行 `go test -mod=readonly ./internal/modelcontext`，覆盖[注册表](registry_test.go)、[引用](source_text_test.go)、[工具策略](tool_policy_test.go)和 [MCP](mcp_test.go)。

@@ -460,9 +460,6 @@ export function testMultimodalFunction(testData: {
             headers['Authorization'] = `Bearer ${token}`;
         }
 
-
-        // 与 utils/request.ts、api/chat/streame.ts 行为一致。
-
         // 使用原生fetch因为需要发送FormData
         fetch(`${getApiBaseUrl()}/api/v1/initialization/multimodal/test`, {
             method: 'POST',

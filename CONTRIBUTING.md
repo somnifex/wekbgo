@@ -16,7 +16,7 @@
 | --- | --- |
 | [cmd/server](cmd/server) · [internal/container](internal/container) | 启动与依赖装配 |
 | [internal/router](internal/router) · [internal/handler](internal/handler) | 入口、鉴权、参数校验和响应 |
-| [internal/application/access](internal/application/access/README.md) | 请求身份、资源范围与动作策略 |
+| [internal/application/access](internal/application/access) | 请求身份、资源范围与[权限测试](docs/design/permission-architecture.md#实现与测试) |
 | [internal/application/service](internal/application/service) · [repository](internal/application/repository) | 业务、异步任务、持久化与事务 |
 | [internal/datasource](internal/datasource/README.md) · [docreader](docreader/README.md) | 数据源连接器、解析与图像预处理 |
 | [frontend](frontend) | Vue 管理界面、集成示例和静态帮助 |
@@ -65,7 +65,7 @@ go test -mod=readonly -count=1 ./docs
 ## 提交前检查
 
 - 一个改动说明一个目的。列出测试命令及未验证场景，区分单测、模拟接口和真实服务验证。
-- 新增资源入口时补齐授权动作、调用主体、父库解析、失败处理和拒绝测试。权限改动对照 [P01–P12](docs/design/permission-architecture.md)。
+- 新增资源入口时补齐授权动作、调用主体、父库解析、失败处理和拒绝测试。权限改动对照[知识库权限架构](docs/design/permission-architecture.md)。
 - 配置更新覆盖零值、未传字段、非法配置不写入、并发删除和存储故障。需要迁移时同时验证新库与升级路径。
 - 用户可见变更同步更新 [文档中心](docs/README.md) 和[应用帮助](frontend/public/help.html)。架构变更记录原因和取舍。临时环境路径、截图、请求转储与一次性执行日志保存在仓库外。
 - 保留原项目来源、第三方声明和 [WeKBGo 许可证](LICENSE)。再分发时同时检查 [WeKnora 许可](LICENSE-WeKnora)。

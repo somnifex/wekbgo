@@ -5,9 +5,8 @@ import { useAuthStore } from './auth'
 const RECENT_KEY_PREFIX = 'wekbgo_cmdk_recent'
 const RECENT_LIMIT = 4
 
-// The previous global key leaked queries between users sharing a browser
-
-// "anon" keeps the palette functional before login finishes hydrating.
+// 按用户隔离搜索历史，防止共用浏览器时混入其他账号的查询。
+// 登录信息尚未加载时使用独立的匿名键。
 function recentKey(userId: string | null | undefined): string {
   const u = userId ? String(userId) : 'anon'
   return `${RECENT_KEY_PREFIX}:${u}`
@@ -73,8 +72,7 @@ export const useCommandPaletteStore = defineStore('commandPalette', () => {
     }
   }
 
-
-  // localStorage namespace so queries don't bleed across identities.
+  // 账号变更后重新加载当前用户的本地搜索记录。
   watch(
     () => {
       const auth = useAuthStore()

@@ -95,16 +95,13 @@ export interface MCPTestResult {
   resources?: MCPResource[]
 }
 
-// List all MCP services
+// 智能体选择器可用 agentId 指定查询上下文。
 export interface MCPAgentScope {
   agentId?: string
 
 }
 
-
-// in the caller's. Those rows also carry a narrowed field set — no URL,
-// headers or credential metadata, which describe how the owner wired the
-// service up — since the picker needs nothing more.
+// 选择器只需展示信息，不应依赖服务地址、请求头或凭据等配置字段。
 export async function listMCPServices(agent?: MCPAgentScope): Promise<MCPService[]> {
   const params: Record<string, string> = {}
   if (agent?.agentId) {
@@ -213,14 +210,7 @@ export async function deleteMCPCredentialField(
   await del(`/api/v1/mcp-services/${serviceId}/credentials/${field}`)
 }
 
-// ----------------------------------------------------------------------------
-// Per-user OAuth2 authorization-code flow.
-//
-// The user authorizes a service once; the backend stores their access/refresh
-
-// callback is a public backend route that the third-party authorization
-// server redirects to.
-// ----------------------------------------------------------------------------
+// 每个用户单独授权 MCP 服务，第三方授权服务器将用户重定向到下方的公开回调地址。
 
 // Path of the public backend OAuth callback (registered outside /mcp-services
 // to avoid a route conflict, and allow-listed for no-auth in the backend).

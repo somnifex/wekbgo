@@ -148,11 +148,6 @@ const handleSystemAdmin = () => {
   router.push({ path: '/platform/settings', query: { section: 'system-global' } })
 }
 
-// Hover-driven submenu controls. A small hide delay tolerates the pointer
-// slipping off briefly onto the gap between menu item and submenu pane.
-const closeAll = () => {
-  menuVisible.value = false
-}
 const reopenGuide = () => {
   menuVisible.value = false
   openNewUserGuide()
