@@ -20,8 +20,8 @@ function fixture(settingsOpen = false) {
   const handler = vm.runInNewContext(code, {
     settingsVisible,
     moveSelection: (direction: number) => actions.push(['move', direction]),
-    flatItems: { value: [{ run: (event: { cmd: boolean }) => actions.push(['digit', event.cmd]) }] },
-    primaryActionForSelected: (event: { cmd: boolean }) => actions.push(['primary', event.cmd]),
+    flatItems: { value: [{ run: () => actions.push(['digit', false]) }] },
+    primaryActionForSelected: () => actions.push(['primary', false]),
     handleClose: () => actions.push(['close']),
   }) as (event: KeyboardEvent) => void
   const key = (options: Partial<KeyboardEvent> = {}) => {
@@ -53,20 +53,20 @@ test('Enter within a native button leaves activation to the button', () => {
   assert.deepEqual(f.actions, [])
 })
 
-test('Enter and Cmd/Ctrl+Enter from the search input keep their existing actions', () => {
+test('only plain Enter activates a search result', () => {
   for (const modifiers of [{}, { metaKey: true }, { ctrlKey: true }]) {
     const f = fixture()
     assert.equal(f.key(modifiers), true)
-    assert.deepEqual(f.actions, [['primary', !!(modifiers.metaKey || modifiers.ctrlKey)]])
+    assert.deepEqual(f.actions, modifiers.metaKey || modifiers.ctrlKey ? [] : [['primary', false]])
   }
 })
 
-test('native-button handling does not replace the existing modified Enter shortcut', () => {
+test('modified Enter never invokes a hidden command', () => {
   for (const modifiers of [{ metaKey: true }, { ctrlKey: true }]) {
     const f = fixture()
     const target = { closest: () => ({ tagName: 'BUTTON' }) }
     assert.equal(f.key({ ...modifiers, target: target as unknown as EventTarget }), true)
-    assert.deepEqual(f.actions, [['primary', true]])
+    assert.deepEqual(f.actions, [])
   }
 })
 

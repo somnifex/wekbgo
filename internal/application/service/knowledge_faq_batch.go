@@ -36,7 +36,7 @@ func (s *knowledgeService) loadFAQWriteChunks(
 	if len(wanted) == 0 {
 		return result, nil
 	}
-	chunks, err := s.chunkRepo.ListChunksBySeqID(ctx, kb.TenantID, sortedFAQIDs(wanted))
+	chunks, err := s.chunkRepo.ListChunksBySeqID(ctx, sortedFAQIDs(wanted))
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +44,7 @@ func (s *knowledgeService) loadFAQWriteChunks(
 		if chunk == nil || !wanted[chunk.SeqID] {
 			continue
 		}
-		if chunk.TenantID != kb.TenantID || chunk.KnowledgeBaseID != kb.ID || chunk.ChunkType != types.ChunkTypeFAQ {
+		if chunk.KnowledgeBaseID != kb.ID || chunk.ChunkType != types.ChunkTypeFAQ {
 			return nil, apperrors.NewForbiddenError("FAQ 条目不属于当前知识库")
 		}
 		snapshot := *chunk
@@ -99,7 +99,7 @@ func (s *knowledgeService) planFAQFields(
 		}
 	}
 	if len(tagIDs) > 0 {
-		tags, err := s.tagRepo.GetBySeqIDs(ctx, kb.TenantID, sortedFAQIDs(tagIDs))
+		tags, err := s.tagRepo.GetBySeqIDs(ctx, sortedFAQIDs(tagIDs))
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +107,7 @@ func (s *knowledgeService) planFAQFields(
 			if tag == nil || !tagIDs[tag.SeqID] {
 				continue
 			}
-			if err := validateFAQTagScope(tag, kb.TenantID, kb.ID); err != nil {
+			if err := validateFAQTagScope(tag, kb.ID); err != nil {
 				return nil, err
 			}
 			plan.tags[tag.SeqID] = tag
@@ -121,11 +121,11 @@ func (s *knowledgeService) planFAQFields(
 	return plan, nil
 }
 
-func validateFAQTagScope(tag *types.KnowledgeTag, tenantID uint64, kbID string) error {
+func validateFAQTagScope(tag *types.KnowledgeTag, kbID string) error {
 	if tag == nil {
 		return apperrors.NewNotFoundError("标签不存在")
 	}
-	if tag.TenantID != tenantID || tag.KnowledgeBaseID != kbID {
+	if tag.KnowledgeBaseID != kbID {
 		return apperrors.NewForbiddenError("标签不属于当前知识库")
 	}
 	return nil

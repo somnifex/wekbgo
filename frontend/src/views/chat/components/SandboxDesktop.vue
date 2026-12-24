@@ -5,12 +5,12 @@
 
     <div v-if="status !== 'connected'" class="sandbox-desktop__overlay">
       <div class="sandbox-desktop__overlay-card">
-        <t-icon v-if="status === 'starting'" name="loading" size="24px"
+        <AppIcon v-if="status === 'starting'" name="loading" size="24px"
                 class="sandbox-desktop__spinner" />
-        <t-icon v-else-if="status === 'unsupported'" name="error-circle" size="28px" />
-        <t-icon v-else-if="status === 'busy' || status === 'rebuilt'" name="info-circle" size="28px" />
-        <t-icon v-else-if="status === 'paused' || (status === 'idle' && hasConnected)" name="time" size="28px" />
-        <t-icon v-else name="desktop" size="28px" />
+        <AppIcon v-else-if="status === 'unsupported'" name="error-circle" size="28px" />
+        <AppIcon v-else-if="status === 'busy' || status === 'rebuilt'" name="info-circle" size="28px" />
+        <AppIcon v-else-if="status === 'paused' || (status === 'idle' && hasConnected)" name="time" size="28px" />
+        <AppIcon v-else name="desktop" size="28px" />
         <p class="sandbox-desktop__overlay-text">{{ statusText }}</p>
         <t-button v-if="actionLabel" size="small"
                   :theme="status === 'idle' || status === 'needs_provision' || status === 'paused' ? 'primary' : 'default'"
@@ -30,7 +30,6 @@ import { useSandboxDesktop } from '@/composables/useSandboxDesktop'
 const props = defineProps<{
   sessionId: string
   agentId?: string
-  agentSourceTenantId?: string | number | null
 }>()
 
 const { t } = useI18n()
@@ -39,7 +38,6 @@ const screenRef = ref<HTMLElement | null>(null)
 const desktop = useSandboxDesktop(
   toRef(props, 'sessionId'),
   toRef(props, 'agentId'),
-  toRef(props, 'agentSourceTenantId'),
 )
 const status = desktop.status
 

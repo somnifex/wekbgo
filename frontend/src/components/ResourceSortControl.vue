@@ -11,7 +11,7 @@
               role="menuitemradio" :aria-checked="modelValue === option.value"
               @click.stop="selectOption(option.value)">
               <span>{{ optionLabel(option) }}</span>
-              <t-icon v-if="modelValue === option.value" name="check" size="14px" />
+              <AppIcon v-if="modelValue === option.value" name="check" size="14px" />
             </button>
           </div>
         </section>
@@ -20,9 +20,9 @@
     <button type="button" class="resource-sort-trigger" :class="{ active: panelVisible }"
       :title="`${t('resourceSort.title')}: ${activeLabel}`"
       :aria-label="`${t('resourceSort.title')}: ${activeLabel}`">
-      <t-icon name="filter-sort" size="16px" />
+      <AppIcon name="filter-sort" size="16px" />
       <span class="resource-sort-trigger__label">{{ t('resourceSort.title') }} · {{ activeLabel }}</span>
-      <t-icon name="chevron-down" size="14px" class="resource-sort-trigger__caret"
+      <AppIcon name="chevron-down" size="14px" class="resource-sort-trigger__caret"
         :class="{ open: panelVisible }" />
     </button>
   </t-popup>

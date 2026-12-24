@@ -9,12 +9,13 @@ import (
 	"time"
 	"unicode"
 
+	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+	"github.com/google/uuid"
+	_ "github.com/mattn/go-sqlite3" // provides SQLite symbols for sqlite-vec
 	"github.com/somnifex/wekbgo/internal/common"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 

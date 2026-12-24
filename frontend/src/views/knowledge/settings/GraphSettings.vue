@@ -11,7 +11,7 @@
       :role="graphAvailability === 'loading' ? 'status' : 'alert'"
     >
       <span class="graph-disabled-icon">
-        <t-icon :name="graphAvailability === 'loading' ? 'info-circle' : 'chart-bubble'" />
+        <AppIcon :name="graphAvailability === 'loading' ? 'info-circle' : 'chart-bubble'" />
       </span>
       <div class="graph-disabled-text">
         <p>{{ graphAvailabilityMessage }}</p>
@@ -32,7 +32,7 @@
         variant="outline"
         @click="handleOpenGraphGuide"
       >
-        <template #icon><t-icon name="help-circle" /></template>
+        <template #icon><AppIcon name="help-circle" /></template>
         {{ t('graphSettings.howToEnable') }}
       </t-button>
     </div>
@@ -99,7 +99,7 @@
             />
           </div>
           <div v-if="!modelStatus.llm.available" class="control-tip">
-            <t-icon name="info-circle" class="tip-icon" />
+            <AppIcon name="info-circle" class="tip-icon" />
             <span>{{ t('graphSettings.completeModelConfig') }}</span>
           </div>
         </div>
@@ -135,7 +135,7 @@
             />
           </div>
           <div v-if="!modelStatus.llm.available" class="control-tip">
-            <t-icon name="info-circle" class="tip-icon" />
+            <AppIcon name="info-circle" class="tip-icon" />
             <span>{{ t('graphSettings.completeModelConfig') }}</span>
           </div>
         </div>
@@ -151,7 +151,7 @@
           <div class="node-list">
             <div v-for="(node, nodeIndex) in localGraphExtract.nodes" :key="nodeIndex" class="node-item">
               <div class="node-header">
-                <t-icon name="user" class="node-icon" />
+                <AppIcon name="user" class="node-icon" />
                 <t-input
                   v-model="node.name"
                   :placeholder="t('graphSettings.nodeNamePlaceholder')"
@@ -163,7 +163,7 @@
                   size="small"
                   @click="removeNode(nodeIndex)"
                 >
-                  <t-icon name="delete" />
+                  <AppIcon name="delete" />
                 </t-button>
               </div>
               <div class="node-attributes">
@@ -179,7 +179,7 @@
                     size="small"
                     @click="removeAttribute(nodeIndex, attrIndex)"
                   >
-                    <t-icon name="close" />
+                    <AppIcon name="close" />
                   </t-button>
                 </div>
                 <t-button
@@ -234,7 +234,7 @@
                   :label="node.name"
                 />
               </t-select>
-              <t-icon name="arrow-right" class="relation-arrow" />
+              <AppIcon name="arrow-right" class="relation-arrow" />
               <t-select
                 v-model="relation.type"
                 :placeholder="t('graphSettings.selectRelationType')"
@@ -251,7 +251,7 @@
                   :label="tag"
                 />
               </t-select>
-              <t-icon name="arrow-right" class="relation-arrow" />
+              <AppIcon name="arrow-right" class="relation-arrow" />
               <t-select
                 v-model="relation.node2"
                 :placeholder="t('graphSettings.selectEntity')"
@@ -270,7 +270,7 @@
                 size="small"
                 @click="removeRelation(index)"
               >
-                <t-icon name="delete" />
+                <AppIcon name="delete" />
               </t-button>
             </div>
           </div>
@@ -340,11 +340,7 @@ import { docsUrl } from '@/utils/docsUrl'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
-
-// canRunGraphExtract 对应后端 POST /initialization/extract/{fabri-tag,fabri-text,
-// text-relation} 的 g.Admin() 守卫——这三个都是会调用大模型 + 写库的 admin
-// 工具。Contributor 看到按钮点了只会撞 403。
-const canRunGraphExtract = computed(() => authStore.hasRole('admin'))
+const canRunGraphExtract = computed(() => authStore.isSystemAdmin)
 
 interface GraphExtractConfig {
   enabled: boolean
@@ -487,6 +483,7 @@ const removeRelation = (index: number) => {
 
 // 生成随机标签
 const handleFabriTag = async () => {
+  if (!canRunGraphExtract.value) return
   tagFabring.value = true
   try {
     const response = await fabriTag({})
@@ -503,6 +500,7 @@ const handleFabriTag = async () => {
 
 // 生成随机文本
 const handleFabriText = async () => {
+  if (!canRunGraphExtract.value) return
   if (!props.modelId) {
     MessagePlugin.warning(t('graphSettings.completeModelConfig'))
     return
@@ -527,6 +525,7 @@ const handleFabriText = async () => {
 
 // 提取实体关系
 const handleExtract = async () => {
+  if (!canRunGraphExtract.value) return
   if (!props.modelId) {
     MessagePlugin.warning(t('graphSettings.completeModelConfig'))
     return

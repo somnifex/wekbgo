@@ -37,7 +37,6 @@ func (c MemoryMessageCursor) After(other MemoryMessageCursor) bool {
 // MemoryExtractionSession is a small indexed row, not an entry in a growing
 // subject JSON document. Completed cursors prevent historical re-extraction.
 type MemoryExtractionSession struct {
-	TenantID     uint64              `json:"-" gorm:"primaryKey;autoIncrement:false"`
 	SubjectID    string              `json:"-" gorm:"primaryKey;type:varchar(512)"`
 	SessionID    string              `json:"-" gorm:"primaryKey;type:varchar(36)"`
 	Revision     uint64              `json:"revision" gorm:"not null;default:0"`

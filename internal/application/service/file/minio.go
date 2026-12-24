@@ -124,11 +124,11 @@ func (s *minioFileService) parseMinioFilePath(filePath string) (string, error) {
 
 // SaveFile saves a file to MinIO
 func (s *minioFileService) SaveFile(ctx context.Context,
-	file *multipart.FileHeader, tenantID uint64, knowledgeID string,
+	file *multipart.FileHeader, knowledgeID string,
 ) (string, error) {
 	// Generate object name
 	ext := filepath.Ext(file.Filename)
-	objectName := fmt.Sprintf("%d/%s/%s%s", tenantID, knowledgeID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("objects/%s/%s%s", knowledgeID, uuid.New().String(), ext)
 
 	// Open file
 	src, err := file.Open()
@@ -179,7 +179,7 @@ func (s *minioFileService) DeleteFile(ctx context.Context, filePath string) erro
 // server-side CopyObject (no data leaves MinIO). The destination uses the same
 // layout as SaveFile. Returns ErrCrossBackendCopy when srcPath is not a minio:// path.
 func (s *minioFileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	srcKey, err := s.parseMinioFilePath(srcPath)
 	if err != nil {
@@ -187,7 +187,7 @@ func (s *minioFileService) CopyFile(ctx context.Context,
 	}
 
 	ext := filepath.Ext(srcPath)
-	destKey := fmt.Sprintf("%d/%s/%s%s", tenantID, knowledgeID, uuid.New().String(), ext)
+	destKey := fmt.Sprintf("objects/%s/%s%s", knowledgeID, uuid.New().String(), ext)
 
 	_, err = s.client.CopyObject(ctx,
 		minio.CopyDestOptions{Bucket: s.bucketName, Object: destKey},
@@ -204,13 +204,13 @@ func (s *minioFileService) CopyFile(ctx context.Context,
 
 // SaveBytes saves bytes data to MinIO and returns the file path
 // temp parameter is ignored for MinIO (no auto-expiration support in this implementation)
-func (s *minioFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
+func (s *minioFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
 	safeName, err := utils.SafeFileName(fileName)
 	if err != nil {
 		return "", fmt.Errorf("invalid file name: %w", err)
 	}
 	ext := filepath.Ext(safeName)
-	objectName := fmt.Sprintf("%d/exports/%s%s", tenantID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("exports/%s%s", uuid.New().String(), ext)
 
 	// Upload bytes to MinIO
 	reader := bytes.NewReader(data)

@@ -8,6 +8,8 @@ definitions:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.SubjectKind'
       name:
         type: string
+      status:
+        type: string
     type: object
   github_com_somnifex_wekbgo_internal_application_access.KBIntegration:
     properties:
@@ -63,11 +65,11 @@ definitions:
     type: object
   github_com_somnifex_wekbgo_internal_application_access_policy.Action:
     enum:
-    - space.view
-    - space.describe
-    - space.rename
-    - space.publish
-    - space.key.manage
+    - kb.view
+    - kb.describe
+    - kb.rename
+    - kb.publish
+    - kb.key.manage
     - member.view
     - member.manage
     - asset.view
@@ -86,14 +88,13 @@ definitions:
     - task.view
     - task.cancel
     - platform.audit.view
-    - platform.tenant.manage
     type: string
     x-enum-varnames:
-    - SpaceView
-    - SpaceDescribe
-    - SpaceRename
-    - SpacePublish
-    - SpaceKeyManage
+    - KBView
+    - KBDescribe
+    - KBRename
+    - KBPublish
+    - KBKeyManage
     - MemberView
     - MemberManage
     - AssetView
@@ -112,7 +113,6 @@ definitions:
     - TaskView
     - TaskCancel
     - PlatformAuditView
-    - PlatformTenantManage
   github_com_somnifex_wekbgo_internal_application_access_policy.Preset:
     enum:
     - viewer
@@ -261,8 +261,6 @@ definitions:
         items:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_service.DocumentStageProgress'
         type: array
-      tenant_id:
-        type: integer
       title:
         type: string
       updated_at:
@@ -287,6 +285,10 @@ definitions:
     type: object
   github_com_somnifex_wekbgo_internal_application_service.DocumentProgressResponse:
     properties:
+      can_start:
+        type: boolean
+      can_view:
+        type: boolean
       documents:
         items:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_service.DocumentProgress'
@@ -400,84 +402,6 @@ definitions:
         type: string
         x-agent: true
     type: object
-  github_com_somnifex_wekbgo_internal_config.PromptTemplate:
-    properties:
-      content:
-        type: string
-      default:
-        type: boolean
-      description:
-        type: string
-      has_knowledge_base:
-        type: boolean
-      has_web_search:
-        type: boolean
-      id:
-        type: string
-      mode:
-        type: string
-      name:
-        type: string
-      user:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_config.PromptTemplatesConfig:
-    properties:
-      agent_system_prompt:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      context_template:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      fallback:
-        description: Fallback 合并了固定回复模板和模型兜底 prompt（通过 mode:"model" 区分）
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      generate_kb_description:
-        description: GenerateKBDescription writes the knowledge-base gist from the
-          document profile aggregate.
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      generate_questions:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      generate_session_title:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      generate_summary:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      graph_extraction:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      intent_prompts:
-        description: IntentPrompts holds per-intent system prompt overrides (template
-          ID = intent value).
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      keywords_extraction:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      rewrite:
-        description: Rewrite 合并了前端可选模板和运行时默认模板，每个模板同时包含 content + user
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-      system_prompt:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplate'
-        type: array
-    type: object
   github_com_somnifex_wekbgo_internal_datasource.ConnectorMetadata:
     properties:
       auth_type:
@@ -521,12 +445,6 @@ definitions:
     - 1008
     - 1009
     - 1010
-    - 2000
-    - 2001
-    - 2002
-    - 2003
-    - 2004
-    - 2005
     - 2100
     - 2101
     - 2102
@@ -548,12 +466,6 @@ definitions:
     - ErrServiceUnavailable
     - ErrTimeout
     - ErrValidation
-    - ErrTenantNotFound
-    - ErrTenantAlreadyExists
-    - ErrTenantInactive
-    - ErrTenantNameRequired
-    - ErrTenantInvalidStatus
-    - ErrTenantCreationDisabled
     - ErrAgentMissingThinkingModel
     - ErrAgentMissingAllowedTools
     - ErrAgentInvalidMaxIterations
@@ -639,8 +551,6 @@ definitions:
       sync_schedule:
         type: string
         x-agent: true
-      tenant_id:
-        type: integer
       total_items_synced:
         type: integer
         x-agent: true
@@ -744,61 +654,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelStatus'
         x-agent: true
-      tenant_id:
-        type: integer
       type:
         allOf:
         - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelType'
         x-agent: true
       updated_at:
         type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_handler_dto.TenantResponse:
-    properties:
-      assistant_config:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssistantConfig'
-      business:
-        type: string
-      chat_history_config:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ChatHistoryConfig'
-      context_config:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ContextConfig'
-      created_at:
-        type: string
-        x-agent: true
-      deleted_at:
-        $ref: '#/definitions/gorm.DeletedAt'
-      description:
-        type: string
-        x-agent: true
-      id:
-        type: integer
-        x-agent: workspace_id
-      memory_config:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.MemoryConfig'
-      name:
-        type: string
-        x-agent: true
-      parser_engine_config:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ParserEngineConfig'
-      retrieval_config:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalConfig'
-      retriever_engines:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrieverEngines'
-      status:
-        type: string
-        x-agent: true
-      storage_quota:
-        type: integer
-        x-agent: true
-      storage_used:
-        type: integer
-        x-agent: true
-      updated_at:
-        type: string
-        x-agent: true
-      web_search_config:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WebSearchConfig'
     type: object
   github_com_somnifex_wekbgo_internal_infrastructure_chunker.DocProfile:
     properties:
@@ -1132,22 +993,12 @@ definitions:
     type: object
   github_com_somnifex_wekbgo_internal_types.APIKeyScopeType:
     enum:
-    - tenant
+    - application
     - platform
     type: string
     x-enum-varnames:
-    - APIKeyScopeTenant
+    - APIKeyScopeApplication
     - APIKeyScopePlatform
-  github_com_somnifex_wekbgo_internal_types.APIPrincipalMode:
-    enum:
-    - tenant
-    - direct_header
-    - signed_token
-    type: string
-    x-enum-varnames:
-    - APIPrincipalModeTenant
-    - APIPrincipalModeDirect
-    - APIPrincipalModeSignedToken
   github_com_somnifex_wekbgo_internal_types.ASRConfig:
     properties:
       enabled:
@@ -1186,30 +1037,6 @@ definitions:
     x-enum-varnames:
     - AnswerStrategyAll
     - AnswerStrategyRandom
-  github_com_somnifex_wekbgo_internal_types.AssistantAccessLevel:
-    enum:
-    - read_only
-    - confirm
-    - auto_write
-    type: string
-    x-enum-varnames:
-    - AssistantAccessReadOnly
-    - AssistantAccessConfirm
-    - AssistantAccessAutoWrite
-  github_com_somnifex_wekbgo_internal_types.AssistantConfig:
-    properties:
-      display_name:
-        description: |-
-          DisplayName replaces the product name in the assistant UI; empty keeps
-          the default.
-        type: string
-      max_access_level:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssistantAccessLevel'
-        description: |-
-          MaxAccessLevel is the highest level a member may pick; empty means
-          AssistantAccessConfirm.
-    type: object
   github_com_somnifex_wekbgo_internal_types.AttrInject:
     enum:
     - always
@@ -1292,16 +1119,7 @@ definitions:
     - memory.item_rejected
     - memory.subject_cleared
     - memory.subject_settings_updated
-    - rbac.member_added
-    - rbac.member_removed
-    - rbac.member_role_changed
-    - rbac.member_left
     - rbac.access_denied
-    - rbac.invitation_sent
-    - rbac.invitation_accepted
-    - rbac.invitation_declined
-    - rbac.invitation_revoked
-    - rbac.invitation_expired
     - vector_store.created
     - vector_store.updated
     - vector_store.deleted
@@ -1347,9 +1165,6 @@ definitions:
     - datasource.sync_failed
     - datasource.paused
     - datasource.resumed
-    - kb.share_added
-    - kb.share_permission_changed
-    - kb.share_removed
     - wiki.content_changed
     - faq.import_started
     - faq.import_completed
@@ -1362,16 +1177,7 @@ definitions:
     - AuditActionMemoryItemRejected
     - AuditActionMemorySubjectCleared
     - AuditActionMemorySubjectSettingsUpdated
-    - AuditActionMemberAdded
-    - AuditActionMemberRemoved
-    - AuditActionMemberRoleChanged
-    - AuditActionMemberLeft
     - AuditActionAccessDenied
-    - AuditActionInvitationSent
-    - AuditActionInvitationAccepted
-    - AuditActionInvitationDeclined
-    - AuditActionInvitationRevoked
-    - AuditActionInvitationExpired
     - AuditActionVectorStoreCreated
     - AuditActionVectorStoreUpdated
     - AuditActionVectorStoreDeleted
@@ -1417,9 +1223,6 @@ definitions:
     - AuditActionDataSourceSyncFailed
     - AuditActionDataSourcePaused
     - AuditActionDataSourceResumed
-    - AuditActionKBShareAdded
-    - AuditActionKBSharePermissionChanged
-    - AuditActionKBShareRemoved
     - AuditActionWikiContentChanged
     - AuditActionFAQImportStarted
     - AuditActionFAQImportCompleted
@@ -1464,8 +1267,6 @@ definitions:
         x-agent: true
       target_user_id:
         type: string
-      tenant_id:
-        type: integer
     type: object
   github_com_somnifex_wekbgo_internal_types.AuditOutcome:
     enum:
@@ -1524,22 +1325,6 @@ definitions:
       temp_bucket_name:
         type: string
       temp_region:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ChatHistoryConfig:
-    properties:
-      embedding_model_id:
-        description: |-
-          EmbeddingModelID is the ID of the embedding model used for vectorizing chat messages.
-          Once messages have been indexed, the model cannot be changed (requires re-indexing).
-        type: string
-      enabled:
-        description: Enabled controls whether chat history indexing is active
-        type: boolean
-      knowledge_base_id:
-        description: |-
-          KnowledgeBaseID is the auto-managed hidden knowledge base for chat history.
-          This is set internally when the feature is first enabled; users should not set this directly.
         type: string
     type: object
   github_com_somnifex_wekbgo_internal_types.Chunk:
@@ -1655,9 +1440,6 @@ definitions:
         description: Optional tag ID for categorization within a knowledge base (used
           for FAQ)
         type: string
-      tenant_id:
-        description: Tenant ID, used for multi-tenant isolation
-        type: integer
       updated_at:
         description: Chunk last update time
         type: string
@@ -1698,8 +1480,6 @@ definitions:
       revision:
         type: integer
         x-agent: true
-      tenant_id:
-        type: integer
     type: object
   github_com_somnifex_wekbgo_internal_types.ChunkType:
     enum:
@@ -1909,6 +1689,19 @@ definitions:
         type: integer
         x-agent: true
     type: object
+  github_com_somnifex_wekbgo_internal_types.ClosureBlockers:
+    properties:
+      api_key_ids:
+        items:
+          type: integer
+        type: array
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      last_admin:
+        type: boolean
+    type: object
   github_com_somnifex_wekbgo_internal_types.ConnectionConfig:
     properties:
       addr:
@@ -1965,54 +1758,6 @@ definitions:
           Version is the detected server version (e.g., "7.10.1", "16.2", "1.12.6").
           Auto-populated by TestConnection on successful connectivity check.
         type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ContextCompressionStrategy:
-    enum:
-    - sliding_window
-    - smart
-    type: string
-    x-enum-varnames:
-    - ContextCompressionSlidingWindow
-    - ContextCompressionSmart
-  github_com_somnifex_wekbgo_internal_types.ContextConfig:
-    properties:
-      compression_strategy:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ContextCompressionStrategy'
-        description: 'Compression strategy: "sliding_window" or "smart"'
-      max_tokens:
-        description: Maximum tokens allowed in LLM context
-        type: integer
-      recent_message_count:
-        description: |-
-          For sliding_window: number of messages to keep
-          For smart: number of recent messages to keep uncompressed
-        type: integer
-      summarize_threshold:
-        description: 'Summarize threshold: number of messages before summarization'
-        type: integer
-    type: object
-  github_com_somnifex_wekbgo_internal_types.CreateOrganizationRequest:
-    properties:
-      avatar:
-        description: optional avatar URL
-        maxLength: 512
-        type: string
-      description:
-        maxLength: 1000
-        type: string
-      invite_code_validity_days:
-        description: 'optional: 0=never, 1, 7, 30; default 7'
-        type: integer
-      member_limit:
-        description: 'optional: max members; 0=unlimited; default 50'
-        type: integer
-      name:
-        maxLength: 255
-        minLength: 1
-        type: string
-    required:
-    - name
     type: object
   github_com_somnifex_wekbgo_internal_types.DataSource:
     properties:
@@ -2072,9 +1817,6 @@ definitions:
         description: Cron expression for scheduled syncs (e.g., "0 */6 * * *" = every
           6 hours)
         type: string
-      tenant_id:
-        description: Workspace ID for multi-workspace isolation
-        type: integer
       total_items_synced:
         description: Total items synced (not stored in DB, calculated on query)
         type: integer
@@ -2170,9 +1912,6 @@ definitions:
         enum:
         - append
         - replace
-        type: string
-      task_id:
-        description: 可选，如果不传则自动生成UUID
         type: string
     required:
     - entries
@@ -2972,103 +2711,9 @@ definitions:
         type: boolean
         x-agent: true
     type: object
-  github_com_somnifex_wekbgo_internal_types.InviteMemberRequest:
-    properties:
-      representative_user_id:
-        description: |-
-          RepresentativeUserID is accepted for compatibility and ignored: a
-          direct add attaches no user of the enrolled workspace, since the
-          inviter must not choose whose details the roster shows.
-        type: string
-      role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: 'Role to assign: admin/editor/viewer'
-      tenant_id:
-        description: TenantID is the workspace to enrol as an org member. Preferred
-          field.
-        type: integer
-      user_id:
-        description: |-
-          UserID is retained for backward compatibility. When set without
-          TenantID, the handler resolves the user's TenantID.
-        type: string
-    required:
-    - role
-    type: object
   github_com_somnifex_wekbgo_internal_types.JSONMap:
     additionalProperties: {}
     type: object
-  github_com_somnifex_wekbgo_internal_types.JoinByOrganizationIDRequest:
-    properties:
-      message:
-        description: Optional message for join request
-        maxLength: 500
-        type: string
-      organization_id:
-        type: string
-      role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: 'Optional: requested role (admin/editor/viewer); default viewer'
-    required:
-    - organization_id
-    type: object
-  github_com_somnifex_wekbgo_internal_types.JoinOrganizationRequest:
-    properties:
-      invite_code:
-        maxLength: 32
-        minLength: 8
-        type: string
-    required:
-    - invite_code
-    type: object
-  github_com_somnifex_wekbgo_internal_types.JoinRequestResponse:
-    properties:
-      created_at:
-        type: string
-      email:
-        type: string
-      id:
-        type: string
-      message:
-        type: string
-      prev_role:
-        description: Previous role (only for upgrade requests)
-        type: string
-      request_type:
-        description: '''join'' or ''upgrade'''
-        type: string
-      requested_role:
-        description: Role the applicant requested (admin/editor/viewer)
-        type: string
-      reviewed_at:
-        type: string
-      status:
-        type: string
-      user_id:
-        type: string
-      username:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.JoinRequestStatus:
-    enum:
-    - pending
-    - approved
-    - rejected
-    type: string
-    x-enum-varnames:
-    - JoinRequestStatusPending
-    - JoinRequestStatusApproved
-    - JoinRequestStatusRejected
-  github_com_somnifex_wekbgo_internal_types.JoinRequestType:
-    enum:
-    - join
-    - upgrade
-    type: string
-    x-enum-varnames:
-    - JoinRequestTypeJoin
-    - JoinRequestTypeUpgrade
   github_com_somnifex_wekbgo_internal_types.KBCapabilities:
     properties:
       faq:
@@ -3290,9 +2935,6 @@ definitions:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.KnowledgeTag'
         type: array
         x-agent: true
-      tenant_id:
-        description: Workspace ID
-        type: integer
       title:
         description: Title of the knowledge
         type: string
@@ -3336,18 +2978,8 @@ definitions:
         description: Creation time of the knowledge base
         type: string
       creator_id:
-        description: |-
-          CreatorID records the user ID of whoever originally created the KB.
-          Used by the workspace-level RBAC middleware to let Contributors edit
-          their own KBs without granting them access to everyone else's.
-          Nullable for backward compatibility with rows created before the
-          RBAC migration backfilled the column to the workspace Owner.
         type: string
       creator_name:
-        description: |-
-          CreatorName 是 CreatorID 对应用户的展示名（username / email 等），
-          仅在列表场景由 handler 批量回填，不落库；为空表示创建者无法解析（用户已删除、
-          CreatorID 为空的老数据等）。前端用它在卡片来源徽章上做 mine vs workspace 的二分。
         type: string
       deleted_at:
         allOf:
@@ -3402,15 +3034,6 @@ definitions:
         x-agent: true
         x-agent-response: true
       is_pinned:
-        description: |-
-          IsPinned and PinnedAt are computed per-caller from user_kb_pins
-          (see migration 000050). They used to be stored on the row itself,
-          which made pinning a workspace-wide ordering decision gated behind
-          the kb-edit RBAC guard. The columns are still present in legacy
-          schemas for rollback safety but are no longer read or written by
-          the application — both fields are tagged `gorm:"-"` so GORM
-          ignores them on every CRUD call and the list handler stamps them
-          after enriching with the caller's pin set.
         type: boolean
       is_processing:
         description: IsProcessing indicates if there is a processing import task (for
@@ -3458,30 +3081,17 @@ definitions:
           for document knowledge bases
         x-agent: true
         x-agent-detail: true
-      share_count:
-        description: ShareCount indicates the number of organizations this knowledge
-          base is shared with (not stored in database)
-        type: integer
       storage_backend_id:
-        description: |-
-          StorageBackendID binds this KB to one concrete storage instance. The
-          provider projection supports selecting the tenant storage default.
         type: string
         x-agent: storage_backend_id
       storage_provider_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.StorageProviderConfig'
-        description: 'Storage provider config (new): only stores provider selection;
-          credentials from workspace StorageEngineConfig'
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.StorageProviderConfig'
       summary_model_id:
         description: |-
           Summary model ID. model.list returns the ids. Used for summaries, and as
           the default for auto-tagging and the AI description.
         type: string
         x-agent: summary_model_id
-      tenant_id:
-        description: Workspace ID
-        type: integer
       type:
         description: 'Type of the knowledge base: document, faq or wiki. Empty means
           document.'
@@ -3497,13 +3107,6 @@ definitions:
         x-agent: true
         x-agent-response: true
       vector_store_id:
-        description: |-
-          VectorStoreID references the VectorStore this knowledge base is bound to.
-          When nil, the KB falls back to the workspace's effective engines derived from
-          the RETRIEVE_DRIVER environment variable (env store flow).
-          This field is set once at creation time and must not be modified afterwards;
-          enforcement lives at the GORM layer (`<-:create`) plus the service-layer
-          KB update path, which omits this field from its update DTO.
         type: string
         x-agent: vector_store_id
       vlm_config:
@@ -3694,83 +3297,6 @@ definitions:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.NamedCount'
         type: array
     type: object
-  github_com_somnifex_wekbgo_internal_types.KnowledgeBaseShare:
-    properties:
-      created_at:
-        description: Creation time
-        type: string
-      deleted_at:
-        allOf:
-        - $ref: '#/definitions/gorm.DeletedAt'
-        description: Deletion time (soft delete)
-      id:
-        description: Unique identifier
-        type: string
-      knowledge_base:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.KnowledgeBase'
-        description: Associations (not stored in database)
-      knowledge_base_id:
-        description: Knowledge base ID being shared
-        type: string
-      organization:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Organization'
-      organization_id:
-        description: Organization ID receiving the share
-        type: string
-      permission:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: Permission level (admin/editor/viewer)
-      shared_by_user_id:
-        description: User ID who shared the knowledge base
-        type: string
-      source_tenant_id:
-        description: Original tenant ID of the knowledge base (for cross-tenant embedding
-          model access)
-        type: integer
-      updated_at:
-        description: Last updated time
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.KnowledgeBaseShareResponse:
-    properties:
-      chunk_count:
-        type: integer
-      created_at:
-        type: string
-      id:
-        type: string
-      knowledge_base_id:
-        type: string
-      knowledge_base_name:
-        type: string
-      knowledge_base_type:
-        type: string
-      knowledge_count:
-        type: integer
-      my_permission:
-        description: Effective permission for current user = min(Permission, MyRoleInOrg)
-        type: string
-      my_role_in_org:
-        description: Current user's role in this organization (admin/editor/viewer)
-        type: string
-      organization_id:
-        type: string
-      organization_name:
-        type: string
-      permission:
-        description: 'Share permission (what the space was granted: viewer/editor)'
-        type: string
-      require_approval:
-        type: boolean
-      shared_by_user_id:
-        type: string
-      shared_by_username:
-        type: string
-      source_tenant_id:
-        type: integer
-    type: object
   github_com_somnifex_wekbgo_internal_types.KnowledgeFolderNode:
     properties:
       children:
@@ -3906,10 +3432,6 @@ definitions:
       parser_engine_overrides:
         additionalProperties:
           type: string
-        description: |-
-          ParserEngineOverrides passes key-value configuration to docreader parsers
-          (e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the
-          parse pipeline; per-upload values take priority on conflict.
         type: object
       parser_engine_rules:
         items:
@@ -3968,9 +3490,6 @@ definitions:
       sort_order:
         description: Sort order within the same knowledge base
         type: integer
-      tenant_id:
-        description: Workspace ID
-        type: integer
       updated_at:
         description: Last updated time
         type: string
@@ -4006,52 +3525,9 @@ definitions:
       sort_order:
         description: Sort order within the same knowledge base
         type: integer
-      tenant_id:
-        description: Workspace ID
-        type: integer
       updated_at:
         description: Last updated time
         type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ListJoinRequestsResponse:
-    properties:
-      requests:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.JoinRequestResponse'
-        type: array
-      total:
-        type: integer
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ListMembersResponse:
-    properties:
-      members:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationMemberResponse'
-        type: array
-      total:
-        type: integer
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ListOrganizationsResponse:
-    properties:
-      organizations:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationResponse'
-        type: array
-      resource_counts:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ResourceCountsByOrgResponse'
-        description: 各空间内知识库/智能体数量，供列表侧栏展示
-      total:
-        type: integer
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ListSharesResponse:
-    properties:
-      shares:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.KnowledgeBaseShareResponse'
-        type: array
-      total:
-        type: integer
     type: object
   github_com_somnifex_wekbgo_internal_types.LoginRequest:
     properties:
@@ -4066,25 +3542,6 @@ definitions:
     type: object
   github_com_somnifex_wekbgo_internal_types.LoginResponse:
     properties:
-      active_tenant:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Tenant'
-        description: |-
-          ActiveTenant is the workspace whose ID is encoded in the issued JWT;
-          future requests are scoped to it until the client calls /auth/switch-tenant.
-          Defaults to the user's home workspace on a fresh login.
-      memberships:
-        description: |-
-          Memberships lists every workspace the user can authenticate into,
-          along with their role in each. Always populated (length 1 for users
-          who only belong to their home workspace) so frontends can render a
-          workspace switcher without a follow-up request. Serialised without
-          omitempty so the field is always present as a JSON array (possibly
-          empty) — the "always populated" contract relies on the server side
-          guaranteeing a non-nil slice.
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Membership'
-        type: array
       message:
         type: string
       refresh_token:
@@ -4175,85 +3632,6 @@ definitions:
       knowledge_base_id:
         type: string
       url:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.Membership:
-    properties:
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-      tenant_id:
-        type: integer
-      tenant_name:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.MemoryConfig:
-    properties:
-      embedding_model_id:
-        description: |-
-          EmbeddingModelID is the single model used to score memory against a
-          question. It is pinned per workspace: knowledge bases each have their
-          own embedding model, and grabbing whichever one happens to be listed
-          first would mix incomparable vector spaces. Blank means semantic recall
-          is off and matching stays lexical.
-        type: string
-      enabled:
-        description: |-
-          Enabled defaults to false. Memory retains user statements across
-          sessions, so a workspace admin has to turn it on deliberately.
-        type: boolean
-      extract_delay_seconds:
-        description: |-
-          ExtractDelaySeconds is how long a finished turn waits before
-          distillation runs. Waiting lets one model call cover the several
-          messages a user usually sends in a row. 0 means the default.
-        type: integer
-      extract_instructions:
-        description: |-
-          ExtractInstructions are workspace-specific rules appended to the
-          distillation prompt, for policies the product cannot guess ("never record
-          customer names", "always note the environment a question is about").
-        type: string
-      extract_min_interval_seconds:
-        description: |-
-          ExtractMinIntervalSeconds is the floor between two distillation runs for
-          the same person, and exists purely to bound cost. It never drops a turn:
-          a turn arriving inside the interval is queued and picked up by the next
-          run. 0 means the default.
-        type: integer
-      extract_model_id:
-        description: |-
-          ExtractModelID is the model used by the background extraction task.
-          Empty means "use the model the conversation itself used", which is what
-          the settings UI promises, so the extraction task must never fail merely
-          because this is blank.
-        type: string
-      interest_threshold:
-        description: |-
-          InterestThreshold is how many separate conversations must touch a topic
-          before it becomes a stored interest. 0 means the default. Setting it to 1
-          records every topic on first sight, which is usually too noisy.
-        type: integer
-      max_items:
-        description: MaxItems 分别限制每个主体的 active 和 pending 条数；0 使用默认值。
-        type: integer
-      retrieval_conditioning:
-        description: |-
-          RetrievalConditioning lets memory shape retrieval — query rewriting and
-          per-document ranking — rather than only being appended to the answer
-          prompt. This is where memory earns its keep in a knowledge-base product.
-        type: boolean
-      vector_recall:
-        description: |-
-          VectorRecall adds semantic similarity to memory recall. Nil means on
-          when an embedding model is reachable.
-
-          Lexical matching alone cannot find a memory the user has re-worded, which
-          is most of them: "回答直接给结论" and "别铺垫那么多" share no tokens. The
-          cost is one embedding call per turn, bounded and degraded to lexical on
-          failure, so the feature never becomes a reason a chat is slow.
-        type: boolean
-      write_mode:
-        description: WriteMode is MemoryWriteExplicitOnly or MemoryWriteAuto.
         type: string
     type: object
   github_com_somnifex_wekbgo_internal_types.MinIOEngineConfig:
@@ -4551,244 +3929,6 @@ definitions:
       use_temp_bucket:
         type: boolean
     type: object
-  github_com_somnifex_wekbgo_internal_types.OrgMemberRole:
-    enum:
-    - admin
-    - editor
-    - viewer
-    type: string
-    x-enum-varnames:
-    - OrgRoleAdmin
-    - OrgRoleEditor
-    - OrgRoleViewer
-  github_com_somnifex_wekbgo_internal_types.Organization:
-    properties:
-      avatar:
-        description: Avatar URL for display in list and settings
-        type: string
-      created_at:
-        description: Creation time
-        type: string
-      deleted_at:
-        allOf:
-        - $ref: '#/definitions/gorm.DeletedAt'
-        description: Deletion time (soft delete)
-      description:
-        description: Description of the organization
-        type: string
-      id:
-        description: Unique identifier of the organization
-        type: string
-      invite_code:
-        description: Unique invitation code for joining the organization
-        type: string
-      invite_code_expires_at:
-        description: When the current invite code expires; nil means no expiry
-        type: string
-      invite_code_validity_days:
-        description: 'Invite link validity in days: 0=never, 1/7/30'
-        type: integer
-      member_limit:
-        description: Max members allowed; 0 means no limit
-        type: integer
-      members:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationTenantMember'
-        type: array
-      name:
-        description: Name of the organization
-        type: string
-      owner:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.User'
-        description: Associations (not stored in database)
-      owner_id:
-        description: User ID of the organization owner
-        type: string
-      owner_tenant_id:
-        description: |-
-          OwnerTenantID is the tenant the owner belonged to when the
-          organization was created. Plan 3 (#1303) treats this tenant as
-          the org's "owning tenant": its membership row in
-          organization_tenant_members is undeletable / unchangeable so
-          the org can never be orphaned even if the owner user later
-          switches tenants or is soft-deleted. See migration 000046.
-        type: integer
-      require_approval:
-        description: Whether joining requires admin approval
-        type: boolean
-      searchable:
-        description: Whether the space is open for search (discoverable; non-members
-          can search and join by org ID)
-        type: boolean
-      shares:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.KnowledgeBaseShare'
-        type: array
-      updated_at:
-        description: Last updated time
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.OrganizationJoinRequest:
-    properties:
-      created_at:
-        description: Creation time
-        type: string
-      id:
-        description: Unique identifier
-        type: string
-      message:
-        description: Optional message from the requester
-        type: string
-      organization:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Organization'
-        description: Associations (not stored in database)
-      organization_id:
-        description: Organization ID
-        type: string
-      prev_role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: Previous role before upgrade (only for upgrade requests)
-      request_type:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.JoinRequestType'
-        description: 'Type of request: ''join'' for new member, ''upgrade'' for role
-          upgrade'
-      requested_role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: Role requested by the applicant (admin/editor/viewer)
-      review_message:
-        description: Optional message from the reviewer
-        type: string
-      reviewed_at:
-        description: Time when the request was reviewed
-        type: string
-      reviewed_by:
-        description: User ID of the admin who reviewed the request
-        type: string
-      reviewer:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.User'
-      status:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.JoinRequestStatus'
-        description: Status of the request
-      tenant_id:
-        description: Tenant ID of the requester
-        type: integer
-      updated_at:
-        description: Last updated time
-        type: string
-      user:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.User'
-      user_id:
-        description: User ID of the requester
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.OrganizationMemberResponse:
-    properties:
-      avatar:
-        type: string
-      email:
-        type: string
-      id:
-        type: string
-      joined_at:
-        type: string
-      representative_user_id:
-        type: string
-      role:
-        type: string
-      tenant_id:
-        type: integer
-      tenant_name:
-        type: string
-      user_id:
-        type: string
-      username:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.OrganizationResponse:
-    properties:
-      agent_share_count:
-        description: 共享到该组织的智能体数量
-        type: integer
-      avatar:
-        type: string
-      created_at:
-        type: string
-      description:
-        type: string
-      has_pending_upgrade:
-        description: 当前用户是否有待处理的权限升级申请
-        type: boolean
-      id:
-        type: string
-      invite_code:
-        type: string
-      invite_code_expires_at:
-        type: string
-      invite_code_validity_days:
-        type: integer
-      is_owner:
-        type: boolean
-      member_count:
-        type: integer
-      member_limit:
-        description: 0 = unlimited
-        type: integer
-      my_role:
-        type: string
-      name:
-        type: string
-      owner_id:
-        type: string
-      owner_tenant_id:
-        description: |-
-          OwnerTenantID is the persisted owner workspace of the organization
-          (Plan 3, migration 000046). Frontend uses this to identify the
-          "owner row" in the workspace-keyed members list — comparing
-          member.tenant_id against owner_tenant_id is the post-Plan-3
-          equivalent of the old member.user_id == owner_id check.
-        type: integer
-      pending_join_request_count:
-        description: 待审批加入申请数（仅管理员可见）
-        type: integer
-      require_approval:
-        type: boolean
-      searchable:
-        type: boolean
-      share_count:
-        description: 共享到该组织的知识库数量
-        type: integer
-      updated_at:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.OrganizationTenantMember:
-    properties:
-      created_at:
-        type: string
-      id:
-        type: string
-      joined_at:
-        type: string
-      organization:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Organization'
-      organization_id:
-        type: string
-      representative_user:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.User'
-      representative_user_id:
-        type: string
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-      tenant_id:
-        type: integer
-      updated_at:
-        type: string
-    type: object
   github_com_somnifex_wekbgo_internal_types.ParserEngineConfig:
     properties:
       chat_parser_engine_rules:
@@ -5018,23 +4158,8 @@ definitions:
         type: string
       success:
         type: boolean
-      tenant:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Tenant'
       user:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.User'
-    type: object
-  github_com_somnifex_wekbgo_internal_types.RequestRoleUpgradeRequest:
-    properties:
-      message:
-        description: Optional message explaining the reason
-        maxLength: 500
-        type: string
-      requested_role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: The role user wants to upgrade to
-    required:
-    - requested_role
     type: object
   github_com_somnifex_wekbgo_internal_types.RerankDiagnostics:
     properties:
@@ -5057,8 +4182,6 @@ definitions:
           rejection on their vector's evidence.
         type: integer
       model_id:
-        description: ModelID and ModelSource (request / tenant / auto) identify the
-          model.
         type: string
       model_source:
         type: string
@@ -5082,14 +4205,8 @@ definitions:
           means on.
         type: boolean
       model_id:
-        description: |-
-          ModelID selects the rerank model. Empty falls back to the tenant
-          RetrievalConfig, then to the first rerank model of the tenant.
         type: string
       threshold:
-        description: |-
-          Threshold is the minimum rerank model score. Nil uses the tenant
-          RetrievalConfig. A pointer because 0 and negative scores are valid.
         type: number
       top_k:
         description: TopK caps the reranked results. Zero uses the endpoint's result
@@ -5157,23 +4274,6 @@ definitions:
         description: URL to access in external system
         type: string
     type: object
-  github_com_somnifex_wekbgo_internal_types.ResourceCountsByOrgResponse:
-    properties:
-      agents:
-        properties:
-          by_organization:
-            additionalProperties:
-              type: integer
-            type: object
-        type: object
-      knowledge_bases:
-        properties:
-          by_organization:
-            additionalProperties:
-              type: integer
-            type: object
-        type: object
-    type: object
   github_com_somnifex_wekbgo_internal_types.RetrievalConfig:
     properties:
       embedding_top_k:
@@ -5221,17 +4321,6 @@ definitions:
       rerank:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RerankDiagnostics'
     type: object
-  github_com_somnifex_wekbgo_internal_types.RetrieverEngineParams:
-    properties:
-      retriever_engine_type:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrieverEngineType'
-        description: Retriever engine type
-      retriever_type:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrieverType'
-        description: Retriever type
-    type: object
   github_com_somnifex_wekbgo_internal_types.RetrieverEngineType:
     enum:
     - postgres
@@ -5258,44 +4347,6 @@ definitions:
     - SQLiteRetrieverEngineType
     - TencentVectorDBRetrieverEngineType
     - OpenSearchRetrieverEngineType
-  github_com_somnifex_wekbgo_internal_types.RetrieverEngines:
-    properties:
-      engines:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrieverEngineParams'
-        type: array
-    type: object
-  github_com_somnifex_wekbgo_internal_types.RetrieverType:
-    enum:
-    - keywords
-    - vector
-    - websearch
-    type: string
-    x-enum-comments:
-      KeywordsRetrieverType: Keywords retriever
-      VectorRetrieverType: Vector retriever
-      WebSearchRetrieverType: Web search retriever
-    x-enum-descriptions:
-    - Keywords retriever
-    - Vector retriever
-    - Web search retriever
-    x-enum-varnames:
-    - KeywordsRetrieverType
-    - VectorRetrieverType
-    - WebSearchRetrieverType
-  github_com_somnifex_wekbgo_internal_types.ReviewJoinRequestRequest:
-    properties:
-      approved:
-        type: boolean
-      message:
-        maxLength: 500
-        type: string
-      role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: 'Optional: role to assign when approving; overrides applicant''s
-          requested role'
-    type: object
   github_com_somnifex_wekbgo_internal_types.RuntimeTaskAction:
     enum:
     - cancel
@@ -5380,9 +4431,6 @@ definitions:
         type: string
       task_id:
         type: string
-        x-agent: true
-      tenant_id:
-        type: integer
         x-agent: true
       type:
         type: string
@@ -5617,41 +4665,6 @@ definitions:
           type: string
         type: array
     type: object
-  github_com_somnifex_wekbgo_internal_types.SearchableOrganizationItem:
-    properties:
-      agent_share_count:
-        description: 共享到该组织的智能体数量
-        type: integer
-      avatar:
-        type: string
-      description:
-        type: string
-      id:
-        type: string
-      is_already_member:
-        type: boolean
-      member_count:
-        type: integer
-      member_limit:
-        description: 0 = unlimited
-        type: integer
-      name:
-        type: string
-      require_approval:
-        type: boolean
-      share_count:
-        type: integer
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ShareKnowledgeBaseRequest:
-    properties:
-      organization_id:
-        type: string
-      permission:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-    required:
-    - organization_id
-    - permission
-    type: object
   github_com_somnifex_wekbgo_internal_types.SourceLocator:
     properties:
       bbox:
@@ -5771,6 +4784,8 @@ definitions:
         $ref: '#/definitions/gorm.DeletedAt'
       id:
         type: string
+      is_default:
+        type: boolean
       name:
         type: string
       provider:
@@ -5779,8 +4794,6 @@ definitions:
         type: string
       status:
         type: string
-      tenant_id:
-        type: integer
       updated_at:
         type: string
     type: object
@@ -5816,23 +4829,6 @@ definitions:
       provider:
         description: '"local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs"'
         type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.SubmitJoinRequestRequest:
-    properties:
-      invite_code:
-        maxLength: 32
-        minLength: 8
-        type: string
-      message:
-        maxLength: 500
-        type: string
-      role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        description: 'Optional: role the applicant requests (admin/editor/viewer);
-          default viewer'
-    required:
-    - invite_code
     type: object
   github_com_somnifex_wekbgo_internal_types.SyncLog:
     properties:
@@ -5889,9 +4885,6 @@ definitions:
         description: 'Sync status: running, success, partial, failed, canceled'
         type: string
         x-agent: true
-      tenant_id:
-        description: Workspace ID
-        type: integer
       updated_at:
         description: Last update timestamp
         type: string
@@ -6003,265 +4996,11 @@ definitions:
       temp_region:
         type: string
     type: object
-  github_com_somnifex_wekbgo_internal_types.Tenant:
-    properties:
-      assistant_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssistantConfig'
-        description: 'Assistant config: display name and access ceiling of the WeKBGo
-          assistant'
-      business:
-        description: Business
-        type: string
-      chat_history_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ChatHistoryConfig'
-        description: 'Chat history config: knowledge base configuration for indexing
-          and searching chat messages via vector search'
-      context_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ContextConfig'
-        description: Global Context configuration for this workspace (default for
-          all sessions)
-      created_at:
-        description: Creation time
-        type: string
-      default_settings:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.DefaultSettings'
-        description: 'Default settings: the workspace''s default model for each type
-          and purpose'
-      default_storage_backend_id:
-        description: DefaultStorageBackendID is the workspace default concrete storage
-          instance.
-        type: string
-      deleted_at:
-        allOf:
-        - $ref: '#/definitions/gorm.DeletedAt'
-        description: Deletion time
-      description:
-        description: Description
-        type: string
-      id:
-        description: ID
-        type: integer
-      memory_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.MemoryConfig'
-        description: 'Memory config: workspace switch for cross-session long-term
-          memory'
-      name:
-        description: Name
-        type: string
-      parser_engine_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ParserEngineConfig'
-        description: Parser engine config overrides (MinerU endpoint, API key, etc.).
-          Used when parsing documents; overrides env.
-      retrieval_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalConfig'
-        description: 'Retrieval config: global search/retrieval parameters shared
-          by knowledge search and message search'
-      retriever_engines:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrieverEngines'
-        description: Retriever engines
-      status:
-        description: Status
-        type: string
-      storage_quota:
-        description: Storage quota (Bytes), default is 10GB, including vector, original
-          file, text, index, etc.
-        type: integer
-      storage_used:
-        description: Storage used (Bytes)
-        type: integer
-      updated_at:
-        description: Last updated time
-        type: string
-      web_search_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WebSearchConfig'
-        description: Global WebSearch configuration for this workspace
-    type: object
-  github_com_somnifex_wekbgo_internal_types.TenantInvitationResponse:
-    properties:
-      accepted_count:
-        description: |-
-          AcceptedCount mirrors TenantInvitation.AcceptedCount. Surfaced
-          for share-link rows so the management UI can show "N 人已通过此
-          链接加入"; informational only for per-user invitations.
-        type: integer
-      created_at:
-        type: string
-      expires_at:
-        type: string
-      id:
-        type: integer
-      invite_url:
-        description: |-
-          InviteURL is set on share-link rows that are still pending.
-          Composed by the handler from FrontendBaseURL + the row's plaintext
-          token, so the management UI can render a "copy link" button per
-          row without ever exposing the raw token through the JSON wire.
-        type: string
-      invited_by:
-        type: string
-      invitee_email:
-        type: string
-      invitee_name:
-        type: string
-      invitee_user_id:
-        type: string
-      inviter_email:
-        type: string
-      inviter_name:
-        type: string
-      is_share_link:
-        description: |-
-          IsShareLink is a convenience flag so the SPA doesn't have to
-          special-case "invitee_user_id == ''" everywhere when distinguishing
-          share-link rows from per-user invitations.
-        type: boolean
-      message:
-        type: string
-      responded_at:
-        type: string
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-      status:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantInvitationStatus'
-      tenant_id:
-        type: integer
-      tenant_name:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.TenantInvitationStatus:
-    enum:
-    - pending
-    - accepted
-    - declined
-    - revoked
-    - expired
-    type: string
-    x-enum-varnames:
-    - TenantInvitationStatusPending
-    - TenantInvitationStatusAccepted
-    - TenantInvitationStatusDeclined
-    - TenantInvitationStatusRevoked
-    - TenantInvitationStatusExpired
-  github_com_somnifex_wekbgo_internal_types.TenantInviteCandidate:
-    properties:
-      representative_avatar:
-        type: string
-      representative_email:
-        type: string
-      representative_user_id:
-        type: string
-      representative_username:
-        type: string
-      tenant_id:
-        type: integer
-      tenant_name:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.TenantMemberResponse:
-    properties:
-      avatar:
-        type: string
-      email:
-        type: string
-        x-agent: true
-      invited_by:
-        type: string
-      joined_at:
-        type: string
-        x-agent: true
-      role:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-        x-agent: true
-      status:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantMemberStatus'
-        x-agent: true
-      user_id:
-        type: string
-        x-agent: true
-      username:
-        type: string
-        x-agent: true
-    type: object
-  github_com_somnifex_wekbgo_internal_types.TenantMemberStatus:
-    enum:
-    - active
-    - invited
-    - suspended
-    type: string
-    x-enum-varnames:
-    - TenantMemberStatusActive
-    - TenantMemberStatusInvited
-    - TenantMemberStatusSuspended
-  github_com_somnifex_wekbgo_internal_types.TenantRole:
-    enum:
-    - owner
-    - admin
-    - contributor
-    - viewer
-    type: string
-    x-enum-varnames:
-    - TenantRoleOwner
-    - TenantRoleAdmin
-    - TenantRoleContributor
-    - TenantRoleViewer
-  github_com_somnifex_wekbgo_internal_types.UpdateMemberRoleRequest:
-    properties:
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-    required:
-    - role
-    type: object
-  github_com_somnifex_wekbgo_internal_types.UpdateOrganizationRequest:
-    properties:
-      avatar:
-        description: optional avatar URL
-        maxLength: 512
-        type: string
-      description:
-        maxLength: 1000
-        type: string
-      invite_code_validity_days:
-        description: 0=never, 1, 7, 30
-        type: integer
-      member_limit:
-        description: max members; 0=unlimited
-        type: integer
-      name:
-        maxLength: 255
-        minLength: 1
-        type: string
-      require_approval:
-        type: boolean
-      searchable:
-        description: open for search so others can discover and join
-        type: boolean
-    type: object
-  github_com_somnifex_wekbgo_internal_types.UpdateSharePermissionRequest:
-    properties:
-      permission:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-    required:
-    - permission
-    type: object
   github_com_somnifex_wekbgo_internal_types.User:
     properties:
       avatar:
         description: Avatar URL of the user
         type: string
-      can_access_all_tenants:
-        description: Whether the user can access all workspaces (cross-workspace access)
-        type: boolean
       created_at:
         description: Creation time of the user
         type: string
@@ -6279,8 +5018,6 @@ definitions:
         description: Whether the user is active
         type: boolean
       is_system_admin:
-        description: Whether the user is a system administrator (independent of workspace
-          roles)
         type: boolean
       preferences:
         allOf:
@@ -6289,13 +5026,6 @@ definitions:
           Per-user UI/feature preferences.
           Stored as JSON (jsonb on Postgres, TEXT on SQLite) via the
           driver.Valuer / sql.Scanner methods on UserPreferences.
-      tenant:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Tenant'
-        description: Association relationship, not stored in the database
-      tenant_id:
-        description: Workspace ID that the user belongs to
-        type: integer
       updated_at:
         description: Last updated time of the user
         type: string
@@ -6307,8 +5037,6 @@ definitions:
     properties:
       avatar:
         type: string
-      can_access_all_tenants:
-        type: boolean
       created_at:
         type: string
         x-agent: true
@@ -6326,9 +5054,6 @@ definitions:
         x-agent: true
       preferences:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UserPreferences'
-      tenant_id:
-        type: integer
-        x-agent: true
       updated_at:
         type: string
       username:
@@ -6351,26 +5076,6 @@ definitions:
           PUT; read back by GET /knowledge-bases/:id/gallery-config so the
           gallery renders the same activation state on every device. Nil = the
           user never touched the gallery controls (mode defaults to "all").
-      last_active_tenant_id:
-        description: |-
-          LastActiveTenantID remembers the last workspace the user actively
-          switched into, so a fresh login (new device, cleared browser, new
-          refresh token) lands them back in that workspace instead of always
-          bouncing to their home workspace. Written by the SPA's preferences
-          PUT and by service-level SwitchTenant (including when switching
-          home, which stores the home ID). Login / RefreshToken validate that
-          the workspace still exists and the user still has an active membership
-          (or CanAccessAllTenants) before honouring this preference; an
-          invalid pointer is best-effort cleared and the user falls back to
-          home. Refresh JWT claims have no tenant_id, so RefreshToken
-          re-resolves from this field.
-
-          nil  = no preference (use user.TenantID, i.e. home)
-          *0   = "clear preference" sentinel for the partial-update endpoint
-                 (UpdateUserPreferences turns this into nil). Otherwise treat
-                 a stored *0 the same as nil.
-          *N   = preferred workspace id.
-        type: integer
       oidc_only_login:
         description: |-
           OidcOnlyLogin is set server-side when an account is auto-provisioned
@@ -6387,8 +5092,6 @@ definitions:
         type: string
       resource_type:
         type: string
-      tenant_id:
-        type: integer
       user_id:
         type: string
     type: object
@@ -6488,9 +5191,6 @@ definitions:
       source:
         description: '"env" or "user"'
         type: string
-      tenant_id:
-        description: Workspace ID for scoping
-        type: integer
       updated_at:
         type: string
     type: object
@@ -6507,45 +5207,6 @@ definitions:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.VectorStoreFieldInfo'
         type: array
       type:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_types.WebSearchConfig:
-    properties:
-      api_key:
-        description: 'Deprecated: Use WebSearchProviderEntity.Parameters.APIKey instead.'
-        type: string
-      blacklist:
-        description: 黑名单规则列表
-        items:
-          type: string
-        type: array
-      compression_method:
-        description: 压缩方法：none, summary, extract, rag
-        type: string
-      document_fragments:
-        description: 文档片段数量（用于RAG压缩）
-        type: integer
-      embedding_dimension:
-        description: 嵌入维度（用于RAG压缩）
-        type: integer
-      embedding_model_id:
-        description: RAG压缩相关配置
-        type: string
-      include_date:
-        description: 是否包含日期
-        type: boolean
-      max_results:
-        description: 最大搜索结果数
-        type: integer
-      provider:
-        description: 'Deprecated: Use WebSearchProviderEntity.Parameters.APIKey instead.'
-        type: string
-      proxy_url:
-        description: Optional per-request proxy override; normally empty — use WebSearchProviderEntity.Parameters.proxy_url.
-          Merged at call time when set.
-        type: string
-      rerank_model_id:
-        description: 重排模型ID（用于RAG压缩）
         type: string
     type: object
   github_com_somnifex_wekbgo_internal_types.WikiConfig:
@@ -6661,8 +5322,6 @@ definitions:
         x-agent: true
       sort_order:
         type: integer
-      tenant_id:
-        type: integer
       updated_at:
         type: string
     type: object
@@ -6715,8 +5374,6 @@ definitions:
         type: string
         x-agent: true
       sort_order:
-        type: integer
-      tenant_id:
         type: integer
       updated_at:
         type: string
@@ -6957,9 +5614,6 @@ definitions:
         description: One-line summary for index listing
         type: string
         x-agent: true
-      tenant_id:
-        description: Workspace ID for multi-workspace isolation
-        type: integer
       title:
         description: Human-readable title
         type: string
@@ -7105,9 +5759,6 @@ definitions:
         description: One-line summary for index listing
         type: string
         x-agent: true
-      tenant_id:
-        description: Workspace ID for multi-workspace isolation
-        type: integer
       title:
         description: Human-readable title
         type: string
@@ -7163,8 +5814,6 @@ definitions:
           type: string
         type: array
         x-agent: knowledge_ids
-      tenant_id:
-        type: integer
       updated_at:
         type: string
     type: object
@@ -7248,8 +5897,6 @@ definitions:
       summary:
         type: string
         x-agent: true
-      tenant_id:
-        type: integer
       title:
         type: string
         x-agent: true
@@ -7456,21 +6103,9 @@ definitions:
         description: Optional tag ID for categorization within a knowledge base (used
           for FAQ)
         type: string
-      tenant_id:
-        description: Tenant ID, used for multi-tenant isolation
-        type: integer
       updated_at:
         description: Chunk last update time
         type: string
-    type: object
-  internal_handler.ApplyDefaultStorageQuotaToAllTenantsResponse:
-    properties:
-      affected:
-        type: integer
-      quota_bytes:
-        type: integer
-      quota_gb:
-        type: integer
     type: object
   internal_handler.AutoFixResponse:
     properties:
@@ -7515,8 +6150,6 @@ definitions:
         type: string
         x-agent: knowledge_base_id
       target_id:
-        type: string
-      task_id:
         type: string
     required:
     - source_id
@@ -7631,27 +6264,10 @@ definitions:
     required:
     - name
     type: object
-  internal_handler.CurrentUserCapabilities:
-    properties:
-      auto_accept_invitation:
-        type: boolean
-      can_create_tenant:
-        type: boolean
-    type: object
   internal_handler.CurrentUserData:
     properties:
-      capabilities:
-        $ref: '#/definitions/internal_handler.CurrentUserCapabilities'
-      memberships:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Membership'
-        type: array
       preference_defaults:
         $ref: '#/definitions/internal_handler.PreferenceDefaults'
-      tenant:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.TenantResponse'
-      tenant_required:
-        type: boolean
       user:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UserInfo'
     type: object
@@ -7811,6 +6427,10 @@ definitions:
     type: object
   internal_handler.GetAuthConfigResponse:
     properties:
+      allow_all_users:
+        type: boolean
+      allow_all_users_effective:
+        type: boolean
       complex_password_enabled:
         type: boolean
       registration_mode:
@@ -8164,6 +6784,10 @@ definitions:
     type: object
   internal_handler.KnowledgeBaseView:
     properties:
+      allowed_actions:
+        items:
+          type: string
+        type: array
       asr_config:
         allOf:
         - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ASRConfig'
@@ -8194,18 +6818,8 @@ definitions:
         description: Creation time of the knowledge base
         type: string
       creator_id:
-        description: |-
-          CreatorID records the user ID of whoever originally created the KB.
-          Used by the workspace-level RBAC middleware to let Contributors edit
-          their own KBs without granting them access to everyone else's.
-          Nullable for backward compatibility with rows created before the
-          RBAC migration backfilled the column to the workspace Owner.
         type: string
       creator_name:
-        description: |-
-          CreatorName 是 CreatorID 对应用户的展示名（username / email 等），
-          仅在列表场景由 handler 批量回填，不落库；为空表示创建者无法解析（用户已删除、
-          CreatorID 为空的老数据等）。前端用它在卡片来源徽章上做 mine vs workspace 的二分。
         type: string
       deleted_at:
         allOf:
@@ -8215,6 +6829,8 @@ definitions:
         description: Description of the knowledge base
         type: string
         x-agent: true
+      directly_granted:
+        type: boolean
       embedding_model_id:
         description: ID of the embedding model. model.list returns the ids. Cannot
           change after the knowledge base has documents.
@@ -8260,15 +6876,6 @@ definitions:
         x-agent: true
         x-agent-response: true
       is_pinned:
-        description: |-
-          IsPinned and PinnedAt are computed per-caller from user_kb_pins
-          (see migration 000050). They used to be stored on the row itself,
-          which made pinning a workspace-wide ordering decision gated behind
-          the kb-edit RBAC guard. The columns are still present in legacy
-          schemas for rollback safety but are no longer read or written by
-          the application — both fields are tagged `gorm:"-"` so GORM
-          ignores them on every CRUD call and the list handler stamps them
-          after enriching with the caller's pin set.
         type: boolean
       is_processing:
         description: IsProcessing indicates if there is a processing import task (for
@@ -8285,16 +6892,6 @@ definitions:
         type: integer
         x-agent: true
         x-agent-response: true
-      my_permission:
-        description: |-
-          MyPermission is the caller's role on a knowledge base shared from
-          another workspace; GET /knowledge-bases/{id} sets it.
-        enum:
-        - admin
-        - editor
-        - viewer
-        type: string
-        x-agent: true
       name:
         description: Name of the knowledge base
         type: string
@@ -8319,6 +6916,8 @@ definitions:
           description from per-document profiles (document knowledge bases only).
         x-agent: true
         x-agent-detail: true
+      published:
+        type: boolean
       question_generation_config:
         allOf:
         - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.QuestionGenerationConfig'
@@ -8326,30 +6925,20 @@ definitions:
           for document knowledge bases
         x-agent: true
         x-agent-detail: true
-      share_count:
-        description: ShareCount indicates the number of organizations this knowledge
-          base is shared with (not stored in database)
+      search_group:
+        description: 仅在 search_scope 列表内有效。无嵌入模型时不分组。
         type: integer
       storage_backend_id:
-        description: |-
-          StorageBackendID binds this KB to one concrete storage instance. The
-          provider projection supports selecting the tenant storage default.
         type: string
         x-agent: storage_backend_id
       storage_provider_config:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.StorageProviderConfig'
-        description: 'Storage provider config (new): only stores provider selection;
-          credentials from workspace StorageEngineConfig'
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.StorageProviderConfig'
       summary_model_id:
         description: |-
           Summary model ID. model.list returns the ids. Used for summaries, and as
           the default for auto-tagging and the AI description.
         type: string
         x-agent: summary_model_id
-      tenant_id:
-        description: Workspace ID
-        type: integer
       type:
         description: 'Type of the knowledge base: document, faq or wiki. Empty means
           document.'
@@ -8367,13 +6956,6 @@ definitions:
       vector_store_engine_type:
         type: string
       vector_store_id:
-        description: |-
-          VectorStoreID references the VectorStore this knowledge base is bound to.
-          When nil, the KB falls back to the workspace's effective engines derived from
-          the RETRIEVE_DRIVER environment variable (env store flow).
-          This field is set once at creation time and must not be modified afterwards;
-          enforcement lives at the GORM layer (`<-:create`) plus the service-layer
-          KB update path, which omits this field from its update DTO.
         type: string
         x-agent: vector_store_id
       vector_store_name:
@@ -8381,6 +6963,8 @@ definitions:
       vector_store_source:
         type: string
       vector_store_status:
+        type: string
+      visibility:
         type: string
       vlm_config:
         allOf:
@@ -8538,19 +7122,6 @@ definitions:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UserInfo'
         type: array
     type: object
-  internal_handler.ListOrganizationSharedKnowledgeBasesResponse:
-    properties:
-      data:
-        items:
-          additionalProperties: {}
-          type: object
-        type: array
-      success:
-        example: true
-        type: boolean
-      total:
-        type: integer
-    type: object
   internal_handler.ListParserEnginesResponse:
     properties:
       code:
@@ -8579,19 +7150,6 @@ definitions:
       success:
         example: true
         type: boolean
-    type: object
-  internal_handler.ListSharedKnowledgeBasesResponse:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/internal_handler.SharedKnowledgeBaseRow'
-        type: array
-      success:
-        example: true
-        type: boolean
-      total:
-        type: integer
-        x-agent: true
     type: object
   internal_handler.ListSystemAdminsResponse:
     properties:
@@ -8828,6 +7386,17 @@ definitions:
     required:
     - kb_id
     - knowledge_ids
+    type: object
+  internal_handler.MoveTarget:
+    properties:
+      allowed_actions:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action'
+        type: array
+      id:
+        type: string
+      name:
+        type: string
     type: object
   internal_handler.PageResponse:
     properties:
@@ -9288,8 +7857,7 @@ definitions:
         type: array
     type: object
   internal_handler.RuntimeWorkerPool:
-    description: Return every row in the system_settings table (system-scope, not
-      workspace-scoped). SystemAdmin only.
+    description: List registered system settings. SystemAdmin only.
     properties:
       active:
         description: live workers assigned to this pool
@@ -9317,18 +7885,6 @@ definitions:
         description: Active / ClusterCapacity
         type: number
         x-agent: true
-    type: object
-  internal_handler.SearchOrganizationsResponse:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.SearchableOrganizationItem'
-        type: array
-      success:
-        example: true
-        type: boolean
-      total:
-        type: integer
     type: object
   internal_handler.SearchWikiRequest:
     properties:
@@ -9363,28 +7919,6 @@ definitions:
         type: string
       user:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UserInfo'
-    type: object
-  internal_handler.SharedKnowledgeBaseRow:
-    properties:
-      knowledge_base:
-        allOf:
-        - $ref: '#/definitions/internal_handler.KnowledgeBaseView'
-        x-agent: true
-      org_name:
-        type: string
-        x-agent: true
-      organization_id:
-        type: string
-      permission:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrgMemberRole'
-        x-agent: true
-      share_id:
-        type: string
-      shared_at:
-        type: string
-      source_tenant_id:
-        type: integer
     type: object
   internal_handler.StorageCheckRequest:
     properties:
@@ -9428,6 +7962,13 @@ definitions:
       name:
         description: '"local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs"'
         type: string
+    type: object
+  internal_handler.StorageUsage:
+    properties:
+      index_bytes:
+        type: integer
+      object_bytes:
+        type: integer
     type: object
   internal_handler.SubmittedTaskData:
     properties:
@@ -9486,26 +8027,6 @@ definitions:
       task_id:
         type: string
         x-agent: true
-    type: object
-  internal_handler.TenantListData:
-    properties:
-      items:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.TenantResponse'
-        type: array
-    type: object
-  internal_handler.TenantSearchData:
-    properties:
-      items:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.TenantResponse'
-        type: array
-      page:
-        type: integer
-      page_size:
-        type: integer
-      total:
-        type: integer
     type: object
   internal_handler.TestStoreByIDResponse:
     properties:
@@ -9719,43 +8240,6 @@ definitions:
       title:
         type: string
     type: object
-  internal_handler.WorkspaceMembersResponse:
-    properties:
-      members:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantMemberResponse'
-        type: array
-      page:
-        type: integer
-      page_size:
-        type: integer
-      total:
-        type: integer
-    type: object
-  internal_handler.WorkspaceResponse:
-    properties:
-      data:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.TenantResponse'
-      success:
-        type: boolean
-    type: object
-  internal_handler.acceptInvitationByTokenRequest:
-    properties:
-      token:
-        type: string
-    required:
-    - token
-    type: object
-  internal_handler.addMemberRequest:
-    properties:
-      email:
-        type: string
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-    required:
-    - email
-    - role
-    type: object
   internal_handler.addSimilarQuestionsRequest:
     properties:
       similar_questions:
@@ -9768,54 +8252,78 @@ definitions:
     required:
     - similar_questions
     type: object
-  internal_handler.apiPrincipalConfigRequest:
+  internal_handler.apiKeyCreateRequest:
     properties:
-      direct_header_name:
-        type: string
-      hmac_secret:
-        type: string
-      mode:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIPrincipalMode'
-      require_direct_header:
-        type: boolean
-      signed_token_header_name:
-        type: string
-    type: object
-  internal_handler.apiPrincipalConfigResponse:
-    properties:
-      direct_header_name:
-        type: string
-      has_hmac_secret:
-        description: |-
-          HasHMACSecret reports whether a signing secret is configured. The
-          plaintext secret is NEVER returned — clients only learn presence.
-        type: boolean
-      mode:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIPrincipalMode'
-      require_direct_header:
-        type: boolean
-      signed_token_header_name:
-        type: string
-    type: object
-  internal_handler.apiPrincipalTestTokenRequest:
-    properties:
-      expires_in_seconds:
-        type: integer
-      external_user_id:
-        type: string
-    type: object
-  internal_handler.apiPrincipalTestTokenResponse:
-    properties:
+      capabilities:
+        items:
+          type: string
+        type: array
       expires_at_unix:
         type: integer
-      expires_in_seconds:
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      owner_id:
+        type: string
+    type: object
+  internal_handler.apiKeyCreateResponse:
+    properties:
+      api_key:
+        type: string
+      capabilities:
+        items:
+          type: string
+        type: array
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      id:
         type: integer
-      external_user_id:
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      last_used_at:
         type: string
-      header_name:
+      name:
         type: string
+      owner_id:
+        type: string
+      scope_type:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIKeyScopeType'
       token:
         type: string
+    type: object
+  internal_handler.apiKeyResponse:
+    properties:
+      api_key:
+        type: string
+      capabilities:
+        items:
+          type: string
+        type: array
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: integer
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      last_used_at:
+        type: string
+      name:
+        type: string
+      owner_id:
+        type: string
+      scope_type:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIKeyScopeType'
     type: object
   internal_handler.auditLogListResponse:
     properties:
@@ -9848,39 +8356,6 @@ definitions:
     required:
     - ids
     - kb_id
-    type: object
-  internal_handler.createInvitationRequest:
-    properties:
-      email:
-        type: string
-      message:
-        type: string
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-    required:
-    - email
-    - role
-    type: object
-  internal_handler.createInviteLinkRequest:
-    properties:
-      message:
-        type: string
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-    required:
-    - role
-    type: object
-  internal_handler.createTenantRequest:
-    properties:
-      description:
-        maxLength: 512
-        type: string
-      name:
-        maxLength: 128
-        minLength: 1
-        type: string
-    required:
-    - name
     type: object
   internal_handler.faqDeleteRequest:
     properties:
@@ -9935,24 +8410,6 @@ definitions:
       sort_order:
         type: string
     type: object
-  internal_handler.invitationLookupRequest:
-    properties:
-      token:
-        type: string
-    required:
-    - token
-    type: object
-  internal_handler.invitationLookupResponse:
-    properties:
-      expires_at:
-        type: string
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-      tenant_id:
-        type: integer
-      tenant_name:
-        type: string
-    type: object
   internal_handler.platformAPIKeyCreateRequest:
     properties:
       capabilities:
@@ -9963,23 +8420,6 @@ definitions:
         type: integer
       name:
         type: string
-    type: object
-  internal_handler.registerByInviteRequest:
-    properties:
-      email:
-        type: string
-      password:
-        minLength: 6
-        type: string
-      token:
-        type: string
-      username:
-        type: string
-    required:
-    - email
-    - password
-    - token
-    - username
     type: object
   internal_handler.resolveAncestorsRequest:
     properties:
@@ -10002,61 +8442,10 @@ definitions:
     - name
     - provider
     type: object
-  internal_handler.tenantAPIKeyCreateResponse:
+  internal_handler.storageConnectionDraft:
     properties:
-      api_key:
-        type: string
-      capabilities:
-        items:
-          type: string
-        type: array
-      created_at:
-        type: string
-      expires_at:
-        type: string
-      full_access:
-        type: boolean
-      id:
-        type: integer
-      knowledge_base_ids:
-        items:
-          type: string
-        type: array
-      last_used_at:
-        type: string
-      name:
-        type: string
-      scope_type:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIKeyScopeType'
-      token:
-        type: string
-    type: object
-  internal_handler.tenantAPIKeyResponse:
-    properties:
-      api_key:
-        type: string
-      capabilities:
-        items:
-          type: string
-        type: array
-      created_at:
-        type: string
-      expires_at:
-        type: string
-      full_access:
-        type: boolean
-      id:
-        type: integer
-      knowledge_base_ids:
-        items:
-          type: string
-        type: array
-      last_used_at:
-        type: string
-      name:
-        type: string
-      scope_type:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIKeyScopeType'
+      config:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.StorageBackendConfig'
     type: object
   internal_handler.updateLastFAQImportResultDisplayStatusRequest:
     properties:
@@ -10068,48 +8457,18 @@ definitions:
     required:
     - display_status
     type: object
-  internal_handler.updateMemberRoleRequest:
-    properties:
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantRole'
-    required:
-    - role
-    type: object
   internal_handler.updateMyPreferencesRequest:
     properties:
       browser_search_instructions:
         maxLength: 4000
         type: string
-      last_active_tenant_id:
-        description: |-
-          LastActiveTenantID lets clients persist "after a fresh login,
-          drop me back into this workspace" across devices. The SPA sends
-          this after every tenant switch; POST /auth/switch-tenant records
-          the same preference server-side. Send a positive workspace id to
-          set / replace, or 0 to clear. Membership is validated at next
-          login, not here. Nil = field omitted from the PATCH and stays
-          untouched.
-        type: integer
-    type: object
-  internal_handler.updateTenantRequest:
-    properties:
-      description:
-        description: New description, at most 512 characters; empty clears it. Omission
-          preserves it.
-        maxLength: 512
-        type: string
-        x-agent: true
-      name:
-        description: New workspace name; cannot be blank, at most 128 characters.
-        maxLength: 128
-        minLength: 1
-        type: string
-        x-agent: true
     type: object
   internal_router.permissionResponse:
     properties:
       data:
         properties:
+          allow_all_users:
+            type: boolean
           candidates:
             items:
               $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access.Candidate'
@@ -10129,11 +8488,139 @@ info:
   title: WeKBGo API
   version: "1.0"
 paths:
+  /api-keys:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 列出可管理的应用密钥
+      tags:
+      - System
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.apiKeyCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 创建应用密钥，仅本次返回明文
+      tags:
+      - System
+  /api-keys/{key_id}:
+    delete:
+      parameters:
+      - description: 密钥 ID
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 撤销应用密钥
+      tags:
+      - System
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 密钥 ID
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.apiKeyCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 更新应用密钥及目标知识库
+      tags:
+      - System
+  /api-keys/{key_id}/identity:
+    get:
+      parameters:
+      - description: 密钥 ID
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 查询或更新应用外部用户映射
+      tags:
+      - System
+    put:
+      parameters:
+      - description: 密钥 ID
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 查询或更新应用外部用户映射
+      tags:
+      - System
   /auth/auto-setup:
     post:
       consumes:
       - application/json
-      description: Lite 版专用：首次启动时自动创建默认用户和空间并返回令牌，首次及后续启动均须通过桌面原生凭据认证，免除手动注册/登录流程
+      description: Lite 版专用：首次启动时自动创建默认用户并返回令牌，首次及后续启动均须通过桌面原生凭据认证，免除手动注册/登录流程
       produces:
       - application/json
       responses:
@@ -10194,35 +8681,6 @@ paths:
           schema:
             $ref: '#/definitions/internal_handler.GetAuthConfigResponse'
       summary: 获取认证配置
-      tags:
-      - 认证
-  /auth/invitations/lookup:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        根据邀请链接中的 token 返回邀请上下文（空间名 / 角色 / 过期时间），
-        供注册页展示。无认证；token 无效或被撤销返回 410。
-        使用 POST + body 而非 GET + path，避免 token 落入访问日志 / 浏览器历史 / tracing。
-      parameters:
-      - description: 邀请 token
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.invitationLookupRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.invitationLookupResponse'
-        "410":
-          description: 链接无效或已撤销
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      summary: 解析共享邀请链接 token
       tags:
       - 认证
   /auth/login:
@@ -10296,6 +8754,59 @@ paths:
       security:
       - Bearer: []
       summary: 获取当前用户信息
+      tags:
+      - 认证
+  /auth/me/close:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 注销确认
+        in: body
+        name: request
+        required: true
+        schema:
+          properties:
+            confirm:
+              type: boolean
+            proof:
+              type: string
+          type: object
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ClosureBlockers'
+      summary: 注销本人账号
+      tags:
+      - 认证
+  /auth/me/close/verify:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 本地密码或空对象
+        in: body
+        name: request
+        required: true
+        schema:
+          properties:
+            password:
+              type: string
+          type: object
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              authorization_url:
+                type: string
+              proof:
+                type: string
+            type: object
+      summary: 重新验证本人身份
       tags:
       - 认证
   /auth/me/preferences:
@@ -10476,86 +8987,6 @@ paths:
           schema:
             $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
       summary: 用户注册
-      tags:
-      - 认证
-  /auth/register-by-invite:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        通过共享邀请链接 token 完成注册，仅 self_serve / invite_register 模式允许。
-        注册者自填邮箱（与 token 不绑定）；注册成功后自动加入对应空间。
-      parameters:
-      - description: 邀请注册请求
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.registerByInviteRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.LoginResponse'
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "403":
-          description: 注册功能已禁用
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "409":
-          description: 邮箱已注册
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "410":
-          description: 链接无效或已撤销
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      summary: 使用共享链接注册
-      tags:
-      - 认证
-  /auth/switch-tenant:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        为当前用户在目标空间重新签发访问令牌；要求该用户在目标空间存在 active 成员关系（跨租户超级用户除外）。
-        成功换签会把目标空间写入「最近活跃租户」偏好，下次登录与 refresh 都落在该空间（refresh JWT 不含 tenant_id）。
-        该偏好是账号级的：一次换签会改变该用户所有设备的下次登录/refresh 落点。偏好写入失败则整次换签失败，不会发出新 token。
-      parameters:
-      - description: 切换请求
-        in: body
-        name: request
-        required: true
-        schema:
-          properties:
-            refresh_token:
-              type: string
-            tenant_id:
-              type: integer
-          type: object
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.LoginResponse'
-        "400":
-          description: 参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "403":
-          description: 无该空间成员关系或偏好写入失败
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 切换激活空间
       tags:
       - 认证
   /auth/validate:
@@ -10916,7 +9347,7 @@ paths:
     get:
       consumes:
       - application/json
-      description: 仅通过分块ID获取分块详情（不需要knowledge_id）；支持共享知识库下的分块访问
+      description: 仅通过分块ID获取分块详情（不需要knowledge_id）
       parameters:
       - description: 分块ID
         in: path
@@ -12168,12 +10599,12 @@ paths:
     get:
       consumes:
       - application/json
-      description: 获取当前空间的所有知识库；或当传入 agent_id（共享智能体）时，校验权限后返回该智能体配置的知识库范围（用于 @ 提及）
+      description: 列出当前调用者有权查看的知识库。
       parameters:
-      - description: 共享智能体 ID（传入时返回该智能体可用的知识库）
+      - description: 仅列出当前可检索的库，并返回本次列表内可合并检索的向量模型分组
         in: query
-        name: agent_id
-        type: string
+        name: search_scope
+        type: boolean
       - description: 按创建者过滤，仅 mine 与 others 生效
         enum:
         - mine
@@ -12213,8 +10644,7 @@ paths:
         id: knowledge_base.list
         max_items: 200
         risk: read
-      x-agent-hint: The workspace's own knowledge bases, up to 200. Ones shared from
-        other workspaces are in knowledge_base.list_shared.
+      x-agent-hint: Lists accessible knowledge bases, up to 200.
     post:
       consumes:
       - application/json
@@ -12307,7 +10737,7 @@ paths:
     get:
       consumes:
       - application/json
-      description: 根据ID获取知识库详情。当使用共享智能体时，可传 agent_id 以校验该智能体是否有权访问该知识库。
+      description: 根据ID获取知识库详情。
       parameters:
       - description: 知识库ID
         in: path
@@ -12315,10 +10745,6 @@ paths:
         required: true
         type: string
         x-agent: knowledge_base_id
-      - description: 共享智能体 ID（用于校验智能体是否有权访问该知识库）
-        in: query
-        name: agent_id
-        type: string
       produces:
       - application/json
       responses:
@@ -12463,79 +10889,6 @@ paths:
       summary: 更新知识库
       tags:
       - 知识库
-  /knowledge-bases/{id}/activity:
-    get:
-      description: |-
-        返回知识库的重要变更与后台任务入口。仅知识库创建者或所属空间管理员可读，共享空间不可读。
-        按 id 倒序；把 next_cursor 作为 after_id 取下一页，返回空列表表示没有更多。
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-        x-agent: knowledge_base_id
-      - description: 游标：返回 id 小于此值的记录
-        in: query
-        name: after_id
-        type: integer
-        x-agent: cursor
-      - default: 50
-        description: 页大小
-        in: query
-        maximum: 100
-        minimum: 1
-        name: limit
-        type: integer
-        x-agent: true
-        x-agent-maximum: "50"
-      - description: 按 action 精确过滤，如 knowledge.deleted
-        in: query
-        name: action
-        type: string
-        x-agent: true
-      - description: 结果过滤
-        enum:
-        - success
-        - accepted
-        - partial
-        - failed
-        - denied
-        - canceled
-        in: query
-        name: outcome
-        type: string
-        x-agent: true
-      - description: 按 actor_user_id 精确过滤
-        in: query
-        name: actor
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.auditLogListResponse'
-        "403":
-          description: 非创建者或管理员，或知识库来自其他空间
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "404":
-          description: 知识库不存在
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 获取知识库活动记录
-      tags:
-      - 知识库
-      x-agent:
-        id: knowledge_base.list_activity
-        risk: read
-        role: contributor
-      x-agent-hint: Newest first; only the creator or a workspace admin may read it.
-        Assistant actions carry via=agent.
   /knowledge-bases/{id}/duplicate:
     post:
       consumes:
@@ -12779,6 +11132,7 @@ paths:
         异步批量更新或插入FAQ条目。支持 dry_run 模式（设置 dry_run=true），异步验证不实际导入。
         dry_run 模式是异步操作，返回 task_id，通过 /faq/import/progress/{task_id} 查询进度和结果。
         验证内容包括：1) 条目基本格式 2) 重复问题（批次内和知识库已有） 3) 内容安全检查。
+        追加需要 content.edit，替换还需要 content.delete。
       parameters:
       - description: 知识库ID
         in: path
@@ -12805,6 +11159,10 @@ paths:
               type: object
         "400":
           description: 请求参数错误
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
+        "403":
+          description: 导入权限不足
           schema:
             $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
       security:
@@ -13209,14 +11567,6 @@ paths:
         name: id
         required: true
         type: string
-      - description: 共享智能体 ID
-        in: query
-        name: agent_id
-        type: string
-      - description: 共享智能体来源空间
-        in: query
-        name: agent_source_tenant_id
-        type: integer
       - description: 查询及结果上限
         in: body
         name: request
@@ -13980,7 +12330,7 @@ paths:
         document; ingests asynchronously. Check knowledge.get_parse_progress.
   /knowledge-bases/{id}/move-targets:
     get:
-      description: 返回与源知识库 Type 一致、EmbeddingModelID 一致、非临时且不是自身的目标知识库列表
+      description: 返回同类型、同嵌入模型的可写目标库及当前账号的有效动作
       parameters:
       - description: 源知识库 ID
         in: path
@@ -13999,7 +12349,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.KnowledgeBase'
+                    $ref: '#/definitions/internal_handler.MoveTarget'
                   type: array
               type: object
         "400":
@@ -14098,6 +12448,34 @@ paths:
       security:
       - Bearer: []
       summary: 使用当前版本更新知识库权限
+      tags:
+      - 知识库
+  /knowledge-bases/{id}/permissions/users:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 用户名片段
+        in: query
+        name: q
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access.Candidate'
+                type: array
+            type: object
+      summary: 所有者按用户名查找可添加的成员
       tags:
       - 知识库
   /knowledge-bases/{id}/pin:
@@ -14237,129 +12615,6 @@ paths:
       summary: 重建整个知识库的索引
       tags:
       - 知识管理
-  /knowledge-bases/{id}/shares:
-    get:
-      description: 获取知识库的所有共享记录
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ListSharesResponse'
-      security:
-      - Bearer: []
-      summary: 获取知识库的共享列表
-      tags:
-      - 知识库共享
-    post:
-      consumes:
-      - application/json
-      description: 将知识库共享到指定组织
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 共享信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ShareKnowledgeBaseRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.KnowledgeBaseShare'
-              type: object
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 共享知识库到组织
-      tags:
-      - 知识库共享
-  /knowledge-bases/{id}/shares/{share_id}:
-    delete:
-      description: 取消知识库的共享
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 共享记录ID
-        in: path
-        name: share_id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 取消共享
-      tags:
-      - 知识库共享
-    put:
-      consumes:
-      - application/json
-      description: 更新知识库共享的权限级别
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 共享记录ID
-        in: path
-        name: share_id
-        required: true
-        type: string
-      - description: 权限信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateSharePermissionRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 更新共享权限
-      tags:
-      - 知识库共享
   /knowledge-bases/{id}/tags:
     get:
       consumes:
@@ -14622,9 +12877,9 @@ paths:
         label: name
         risk: write
         target: knowledge_base.get
-      x-agent-hint: Copy content into a NEW knowledge base in the same workspace.
-        Starts a background job; follow knowledge_base.get_copy_progress until completed
-        before claiming success. Existing destination replacement is not supported.
+      x-agent-hint: Copy content into a NEW knowledge base. Starts a background job;
+        follow knowledge_base.get_copy_progress until completed before claiming success.
+        Existing destination replacement is not supported.
   /knowledge-bases/copy/progress/{task_id}:
     get:
       consumes:
@@ -14672,7 +12927,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: 在指定的知识库中进行文本混合检索，可按文档 ID 过滤。多个知识库须使用兼容的向量模型。
+      description: 指定 1 至 32 个知识库，可按至多 20 个文档 ID 过滤。所有目标须有 search.execute 权限，且向量模型兼容。
       parameters:
       - description: 检索条件
         in: body
@@ -15062,7 +13317,7 @@ paths:
     get:
       consumes:
       - application/json
-      description: 根据ID列表批量获取知识条目。可选 kb_id：指定时按该知识库校验权限并用于共享知识库的空间解析；可选 agent_id：使用共享智能体时传此参数，后端按智能体所属空间查询（用于刷新后恢复共享知识库下的文件）
+      description: 批量获取调用者有权访问的知识条目。
       parameters:
       - collectionFormat: csv
         description: 知识ID列表
@@ -15072,13 +13327,9 @@ paths:
         name: ids
         required: true
         type: array
-      - description: 可选，知识库ID（用于共享知识库时指定范围）
+      - description: 可选，知识库ID
         in: query
         name: kb_id
-        type: string
-      - description: 可选，共享智能体ID（用于按智能体空间批量拉取文件详情）
-        in: query
-        name: agent_id
         type: string
       produces:
       - application/json
@@ -15371,9 +13622,9 @@ paths:
         label: name
         risk: write
         target: knowledge_base.get
-      x-agent-hint: Moves up to 20 documents to another knowledge base of the same
-        workspace; knowledge_base_id is the destination, from knowledge_base.list_move_targets.
-        Runs in the background; follow with knowledge.get_move_progress.
+      x-agent-hint: Moves up to 20 documents to another knowledge base; knowledge_base_id
+        is the destination, from knowledge_base.list_move_targets. Runs in the background;
+        follow with knowledge.get_move_progress.
   /knowledge/move/progress/{task_id}:
     get:
       description: 按任务 ID 查询移动进度
@@ -15414,8 +13665,7 @@ paths:
       consumes:
       - application/json
       description: Search knowledge files by keyword. Pass recent=true without a keyword
-        to browse recent files. When agent_id is set (shared agent), scope is the
-        agent's configured knowledge bases.
+        to browse recent files.
       parameters:
       - description: Keyword to search
         in: query
@@ -15435,10 +13685,6 @@ paths:
       - description: Comma-separated file extensions to filter (e.g., csv,xlsx)
         in: query
         name: file_types
-        type: string
-      - description: Shared agent ID (search within agent's KB scope)
-        in: query
-        name: agent_id
         type: string
       - description: Return recent files when keyword is empty
         in: query
@@ -15465,7 +13711,7 @@ paths:
     put:
       consumes:
       - application/json
-      description: 批量更新知识条目的标签。传 updates，或传 knowledge_ids 与 tag_ids。可选 kb_id：指定时按该知识库校验编辑权限并用于共享知识库的空间解析
+      description: 批量更新知识条目的标签。传 updates，或传 knowledge_ids 与 tag_ids。可选 kb_id：指定时按该知识库校验编辑权限
       parameters:
       - description: 标签更新请求
         in: body
@@ -16372,14 +14618,13 @@ paths:
             type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 获取 MCP 端点列表
       tags:
       - MCP端点
     post:
       consumes:
       - application/json
-      description: 为当前工作空间发布一个 MCP 端点，响应中的 token 只返回一次
+      description: 发布一个 MCP 端点，响应中的 token 只返回一次
       parameters:
       - description: 端点配置：name、description、enabled、knowledge_base_ids、tools 等
         in: body
@@ -16402,7 +14647,6 @@ paths:
             type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 创建 MCP 端点
       tags:
       - MCP端点
@@ -16426,9 +14670,13 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "409":
+          description: 端点已变更，请刷新后重试
+          schema:
+            additionalProperties: true
+            type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 删除 MCP 端点
       tags:
       - MCP端点
@@ -16454,7 +14702,6 @@ paths:
             type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 获取 MCP 端点详情
       tags:
       - MCP端点
@@ -16491,9 +14738,13 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "409":
+          description: 端点已变更，请刷新后重试
+          schema:
+            additionalProperties: true
+            type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 更新 MCP 端点
       tags:
       - MCP端点
@@ -16519,15 +14770,19 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "409":
+          description: 端点已变更，请刷新后重试
+          schema:
+            additionalProperties: true
+            type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 轮换 MCP 端点令牌
       tags:
       - MCP端点
   /mcp-endpoints/tools:
     get:
-      description: 返回工作空间 MCP 端点可勾选的工具清单、分组和默认勾选项
+      description: 返回MCP 端点可勾选的工具清单、分组和默认勾选项
       produces:
       - application/json
       responses:
@@ -16538,124 +14793,14 @@ paths:
             type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 获取 MCP 端点工具目录
       tags:
       - MCP端点
-  /me/invitations:
-    get:
-      description: 返回当前登录用户的待接受邀请（默认仅 pending），用于头像入口和 /invitations 收件箱页。
-      parameters:
-      - description: 是否包含已处理 / 已过期等终止态行（默认 false）
-        in: query
-        name: include_terminal
-        type: boolean
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - Bearer: []
-      summary: 列出我的待接受邀请
-      tags:
-      - 我的邀请
-  /me/invitations/{inv_id}/accept:
-    post:
-      description: 当前登录用户接受一条 pending 邀请；服务端会同时写入 tenant_members 行。
-      parameters:
-      - description: 邀请 ID
-        in: path
-        name: inv_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - Bearer: []
-      summary: 接受邀请
-      tags:
-      - 我的邀请
-  /me/invitations/{inv_id}/decline:
-    post:
-      description: 当前登录用户拒绝一条 pending 邀请；不创建 tenant_members 行。
-      parameters:
-      - description: 邀请 ID
-        in: path
-        name: inv_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.SuccessResponse'
-      security:
-      - Bearer: []
-      summary: 拒绝邀请
-      tags:
-      - 我的邀请
-  /me/invitations/accept-by-token:
-    post:
-      consumes:
-      - application/json
-      description: 已登录用户用共享邀请链接 token 加入空间，不创建新账号；对已是成员的用户幂等。
-      parameters:
-      - description: 邀请 token
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.acceptInvitationByTokenRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-        "410":
-          description: 链接无效或已撤销
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 通过共享链接加入空间
-      tags:
-      - 我的邀请
-  /me/invitations/pending-count:
-    get:
-      description: 轻量级 endpoint，返回当前登录用户的 pending 邀请数，用于头像旁的角标轮询。
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - Bearer: []
-      summary: 获取我的待处理邀请数
-      tags:
-      - 我的邀请
   /models:
     get:
       consumes:
       - application/json
-      description: 获取当前空间的所有模型
+      description: 获取可用模型
       produces:
       - application/json
       responses:
@@ -16684,7 +14829,7 @@ paths:
         id: model.list
         max_items: 200
         risk: read
-      x-agent-hint: Lists the workspace's models by name, type and provider. An agent's
+      x-agent-hint: Lists configured models by name, type and provider. An agent's
         chat model must be of type KnowledgeQA. base_url is shown only to users who
         may manage integrations and is empty for builtin models; keys are never shown.
         The provider is an id for model.get_provider.
@@ -16943,14 +15088,14 @@ paths:
         risk: write
         role: admin
         target: model.get
-      x-agent-hint: Copies a workspace-owned model configuration under a required
-        new display_name. Choose model_id from model.list; builtin models cannot be
-        copied. The upstream model name, connection parameters and saved credentials
-        are copied on the backend; never request or resend credentials. The copy is
-        not the default and does not change agent or knowledge base bindings. Active
-        local models are reused without downloading again; copying an unfinished or
-        failed local model starts a background download, so read the returned model_id
-        with model.get until its status is active or download_failed.
+      x-agent-hint: Copies a system model configuration under a required new display_name.
+        Choose model_id from model.list; builtin models cannot be copied. The upstream
+        model name, connection parameters and saved credentials are copied on the
+        backend; never request or resend credentials. The copy is not the default
+        and does not change agent or knowledge base bindings. Active local models
+        are reused without downloading again; copying an unfinished or failed local
+        model starts a background download, so read the returned model_id with model.get
+        until its status is active or download_failed.
   /models/{id}/credentials:
     put:
       consumes:
@@ -17197,674 +15342,10 @@ paths:
       x-agent-hint: 'One catalog provider with the models it offers: model_name is
         what model_draft.model_name takes in open_page. Pass model_type to keep one
         kind, and keyword when the list is truncated.'
-  /organizations:
-    get:
-      description: 获取当前空间所属的所有组织，并附带各空间内知识库/智能体数量
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ListOrganizationsResponse'
-      security:
-      - Bearer: []
-      summary: 获取我的组织列表
-      tags:
-      - 组织管理
-    post:
-      consumes:
-      - application/json
-      description: 创建新的组织，创建者自动成为管理员
-      parameters:
-      - description: 组织信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CreateOrganizationRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 创建组织
-      tags:
-      - 组织管理
-  /organizations/{id}:
-    delete:
-      description: 删除组织（仅组织创建者可操作）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 删除组织
-      tags:
-      - 组织管理
-    get:
-      description: 根据ID获取组织详情
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationResponse'
-              type: object
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 获取组织详情
-      tags:
-      - 组织管理
-    put:
-      consumes:
-      - application/json
-      description: 更新组织信息（需要管理员权限）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 更新信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateOrganizationRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationResponse'
-              type: object
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 更新组织
-      tags:
-      - 组织管理
-  /organizations/{id}/invite:
-    post:
-      consumes:
-      - application/json
-      description: 管理员直接添加用户为组织成员
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 邀请信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.InviteMemberRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 邀请成员
-      tags:
-      - 组织管理
-  /organizations/{id}/invite-code:
-    post:
-      description: 生成新的组织邀请码（需要管理员权限）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 生成邀请码
-      tags:
-      - 组织管理
-  /organizations/{id}/join-requests:
-    get:
-      description: 获取组织的待审核加入申请（仅管理员）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ListJoinRequestsResponse'
-              type: object
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 获取待审核加入申请列表
-      tags:
-      - 组织管理
-  /organizations/{id}/join-requests/{request_id}/review:
-    put:
-      consumes:
-      - application/json
-      description: 通过或拒绝加入申请（仅管理员）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 申请ID
-        in: path
-        name: request_id
-        required: true
-        type: string
-      - description: 审核结果
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ReviewJoinRequestRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 审核加入申请
-      tags:
-      - 组织管理
-  /organizations/{id}/leave:
-    post:
-      description: 退出指定组织
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 退出组织
-      tags:
-      - 组织管理
-  /organizations/{id}/members:
-    get:
-      description: 获取组织的所有成员（按空间）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ListMembersResponse'
-      security:
-      - Bearer: []
-      summary: 获取组织成员列表
-      tags:
-      - 组织管理
-  /organizations/{id}/members/{tenant_id}:
-    delete:
-      description: 从组织中移除成员空间（需要管理员权限）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 成员空间ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 移除成员
-      tags:
-      - 组织管理
-    put:
-      consumes:
-      - application/json
-      description: 更新组织成员（空间）的角色（需要管理员权限）
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 成员空间ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: 角色信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateMemberRoleRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 更新成员角色
-      tags:
-      - 组织管理
-  /organizations/{id}/request-upgrade:
-    post:
-      consumes:
-      - application/json
-      description: 现有成员申请更高权限
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 申请信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RequestRoleUpgradeRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationJoinRequest'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 申请权限升级
-      tags:
-      - 组织管理
-  /organizations/{id}/search-tenants:
-    get:
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Exact workspace ID
-        in: query
-        name: q
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  items:
-                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantInviteCandidate'
-                  type: array
-              type: object
-      security:
-      - Bearer: []
-      summary: Resolve a workspace ID for invitation
-      tags:
-      - 组织管理
-  /organizations/{id}/search-users:
-    get:
-      deprecated: true
-      responses: {}
-  /organizations/{id}/shared-knowledge-bases:
-    get:
-      description: 获取指定空间下所有共享知识库，包含直接共享的与通过共享智能体可见的，用于列表页空间视角
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.ListOrganizationSharedKnowledgeBasesResponse'
-      security:
-      - Bearer: []
-      summary: 获取空间内全部知识库（含我共享的、含智能体携带的）
-      tags:
-      - 组织管理
-  /organizations/{id}/shares:
-    get:
-      description: 获取共享到指定组织的所有知识库
-      parameters:
-      - description: 组织ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ListSharesResponse'
-      security:
-      - Bearer: []
-      summary: 获取组织的共享知识库列表
-      tags:
-      - 组织管理
-  /organizations/join:
-    post:
-      consumes:
-      - application/json
-      description: 使用邀请码加入组织
-      parameters:
-      - description: 邀请码
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.JoinOrganizationRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationResponse'
-              type: object
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 通过邀请码加入组织
-      tags:
-      - 组织管理
-  /organizations/join-by-id:
-    post:
-      consumes:
-      - application/json
-      description: 加入已开放可被搜索的空间，无需邀请码
-      parameters:
-      - description: 空间 ID
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.JoinByOrganizationIDRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationResponse'
-              type: object
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 通过空间 ID 加入（可搜索空间）
-      tags:
-      - 组织管理
-  /organizations/join-request:
-    post:
-      consumes:
-      - application/json
-      description: 对需要审核的组织提交加入申请
-      parameters:
-      - description: 申请信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.SubmitJoinRequestRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.OrganizationJoinRequest'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 提交加入申请
-      tags:
-      - 组织管理
-  /organizations/preview/{code}:
-    get:
-      description: 通过邀请码获取组织基本信息（不加入）
-      parameters:
-      - description: 邀请码
-        in: path
-        name: code
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 通过邀请码预览组织
-      tags:
-      - 组织管理
-  /organizations/search:
-    get:
-      description: 搜索已开放可被搜索的空间，用于发现并加入
-      parameters:
-      - description: 搜索关键词（空间名称或描述）
-        in: query
-        name: q
-        type: string
-      - default: 20
-        description: 返回数量限制
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.SearchOrganizationsResponse'
-      security:
-      - Bearer: []
-      summary: 搜索可加入的空间
-      tags:
-      - 组织管理
-  /shared-knowledge-bases:
-    get:
-      description: 获取通过组织共享给当前用户的所有知识库
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.ListSharedKnowledgeBasesResponse'
-      security:
-      - Bearer: []
-      summary: 获取共享给我的知识库列表
-      tags:
-      - 知识库共享
-      x-agent:
-        id: knowledge_base.list_shared
-        max_items: 200
-        risk: read
-      x-agent-hint: Knowledge bases other workspaces share with the user, up to 200,
-        with the organization and the user's permission on each.
   /storage-backends:
     get:
-      description: List all storage backend instances for the current workspace, with
-        credentials masked. The workspace default backend id is returned alongside
-        the list.
+      description: List all storage backend instances, with credentials masked. The
+        system default backend id is returned alongside the list.
       produces:
       - application/json
       responses:
@@ -17886,9 +15367,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Register a new object/file storage instance for the current workspace.
-        The configuration is validated and a connectivity test is run before the backend
-        is persisted.
+      description: Register a new object/file storage instance. The configuration
+        is validated and a connectivity test is run before the backend is persisted.
       parameters:
       - description: Storage backend configuration
         in: body
@@ -17929,9 +15409,9 @@ paths:
       - StorageBackend
   /storage-backends/{id}:
     delete:
-      description: Soft-delete a storage backend. A backend that is the workspace
-        default, still bound to knowledge bases, environment-sourced, or a legacy
-        alias cannot be deleted.
+      description: Soft-delete a storage backend. A backend that is the system default,
+        still bound to knowledge bases, environment-sourced, or a legacy alias cannot
+        be deleted.
       parameters:
       - description: Storage backend ID
         in: path
@@ -17965,8 +15445,7 @@ paths:
       tags:
       - StorageBackend
     get:
-      description: Retrieve a single storage backend by ID for the current workspace.
-        Credentials are masked.
+      description: Retrieve a single storage backend by ID. Credentials are masked.
       parameters:
       - description: Storage backend ID
         in: path
@@ -18053,9 +15532,9 @@ paths:
       - StorageBackend
   /storage-backends/{id}/default:
     put:
-      description: Mark a storage backend as the workspace default. Only an active
-        backend can become the default. New knowledge bases without an explicit binding
-        use the default.
+      description: Mark a storage backend as the system default. Only an active backend
+        can become the default. New knowledge bases without an explicit binding use
+        the default.
       parameters:
       - description: Storage backend ID
         in: path
@@ -18090,10 +15569,16 @@ paths:
       - StorageBackend
   /storage-backends/{id}/test:
     post:
-      description: Test connectivity of an existing saved storage backend using its
-        stored credentials. Returns success=false with a sanitized error message on
-        failure (the HTTP status stays 200).
+      consumes:
+      - application/json
+      description: Draft credentials are merged in memory. The storage destination
+        cannot change.
       parameters:
+      - description: Optional draft configuration
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/internal_handler.storageConnectionDraft'
       - description: Storage backend ID
         in: path
         name: id
@@ -18118,7 +15603,23 @@ paths:
       security:
       - Bearer: []
       - ApiKeyAuth: []
-      summary: Test storage backend by ID
+      summary: Test saved storage or an unsaved credential change
+      tags:
+      - StorageBackend
+  /storage-backends/options:
+    get:
+      description: Only ID, name, provider and status are included. The default ID
+        is returned separately.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.ListResponse'
+      security:
+      - Bearer: []
+      summary: List active storage choices for knowledge bases
       tags:
       - StorageBackend
   /storage-backends/test:
@@ -18183,8 +15684,8 @@ paths:
       - StorageBackend
   /system/admin/api-keys:
     get:
-      description: Lists non-workspace API keys. Full tokens are always masked. Human
-        SystemAdmin only.
+      description: Lists platform API keys. Full tokens are always masked. Human SystemAdmin
+        only.
       produces:
       - application/json
       responses:
@@ -18196,7 +15697,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/internal_handler.tenantAPIKeyResponse'
+                    $ref: '#/definitions/internal_handler.apiKeyResponse'
                   type: array
               type: object
       security:
@@ -18207,8 +15708,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a capability-scoped key that may target any workspace through
-        X-Tenant-ID. The plaintext token is returned once. Human SystemAdmin only.
+      description: Creates a system administration key. Save the plaintext token when
+        it is returned.
       parameters:
       - description: Platform API key
         in: body
@@ -18226,7 +15727,7 @@ paths:
             - $ref: '#/definitions/internal_handler.DataResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/internal_handler.tenantAPIKeyCreateResponse'
+                  $ref: '#/definitions/internal_handler.apiKeyCreateResponse'
               type: object
       security:
       - Bearer: []
@@ -18256,7 +15757,7 @@ paths:
       - System Admin
   /system/admin/audit-log:
     get:
-      description: 返回 system-scope（tenant_id=0）的审计事件，覆盖 system.setting_changed / system.admin_promoted
+      description: 返回 system-scope的审计事件，覆盖 system.setting_changed / system.admin_promoted
         / system.admin_revoked 等 SystemAdmin 操作。按 id 倒序的游标分页。
       parameters:
       - description: 游标：返回 id 小于此值的记录（默认从最新开始）
@@ -18342,9 +15843,8 @@ paths:
         risk: read
         root: admins
         system_admin: true
-      x-agent-hint: Lists platform system administrators across workspaces. Paginate
-        with offset/limit until total is covered. These privileges differ from workspace
-        roles.
+      x-agent-hint: Lists platform system administrators. Paginate with offset/limit
+        until total is covered. Knowledge base permissions are independent.
   /system/admin/model-catalog:
     get:
       description: |-
@@ -18480,6 +15980,68 @@ paths:
       summary: Preview a model catalog overlay
       tags:
       - 系统管理
+  /system/admin/model-defaults:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.DefaultSettings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 设置模型默认值
+      tags:
+      - System
+  /system/admin/parser-config:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 查询解析配置
+      tags:
+      - System
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ParserEngineConfig'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 设置解析配置
+      tags:
+      - System
   /system/admin/promote:
     post:
       consumes:
@@ -18520,6 +16082,44 @@ paths:
       summary: Promote a user to system administrator
       tags:
       - System Admin
+  /system/admin/retrieval-config:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 查询检索配置
+      tags:
+      - System
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalConfig'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 设置检索配置
+      tags:
+      - System
   /system/admin/revoke:
     post:
       consumes:
@@ -18564,8 +16164,9 @@ paths:
       - System Admin
   /system/admin/runtime/documents:
     get:
-      description: SystemAdmin metadata view with separate current attempts and historical
-        failures. No raw payloads.
+      description: |-
+        Web system administrators only. Results are restricted to libraries granting task.view.
+        SystemAdmin metadata view with separate current attempts and historical failures. No raw payloads.
       parameters:
       - default: 1
         description: Page number
@@ -18626,8 +16227,9 @@ paths:
       - System Admin
   /system/admin/runtime/documents/{knowledge_id}:
     get:
-      description: Returns up to 50 original failures with bounded error previews.
-        Excludes bodies and task payloads.
+      description: |-
+        Requires a web system administrator and task.view on the parent library.
+        Returns up to 50 original failures with bounded error previews. Excludes bodies and task payloads.
       parameters:
       - description: Knowledge ID
         in: path
@@ -18662,6 +16264,7 @@ paths:
       consumes:
       - application/json
       description: |-
+        Web system administrators only. Only libraries granting task.view and index.rebuild are eligible.
         Schedules up to 100 eligible documents, oldest first, under existing worker claims and limits.
         Ingestion and failure history are retained. Partial handoff errors include accepted counts.
       parameters:
@@ -18970,33 +16573,22 @@ paths:
       summary: Update a system setting value
       tags:
       - System Admin
-  /system/admin/tenants/apply-default-storage-quota:
-    post:
-      description: |-
-        Resolves the MB override or legacy GB default (DB > ENV > default per setting)
-        and writes the effective byte quota to every existing workspace. Bypasses
-        the per-workspace PUT whitelist, which forbids storage_quota
-        edits by Owners. SystemAdmin only.
-        Idempotent — running twice with the same setting is a no-op.
+  /system/admin/storage-usage:
+    get:
       produces:
       - application/json
       responses:
         "200":
-          description: '{ affected: int64, quota_bytes: int64 }'
+          description: OK
           schema:
-            $ref: '#/definitions/internal_handler.ApplyDefaultStorageQuotaToAllTenantsResponse'
-        "500":
-          description: DB write failed
-          schema:
-            additionalProperties: true
-            type: object
-      summary: Apply the default storage quota to every existing workspace
+            $ref: '#/definitions/internal_handler.StorageUsage'
+      summary: 查询原件、衍生文件与索引用量（字节）
       tags:
-      - System Admin
+      - System
   /system/admin/users:
     get:
       description: |-
-        Retrieve a paginated list of every user across tenants (SystemAdmin only).
+        Retrieve a paginated list of every user (SystemAdmin only).
         Supports `offset` (default 0), `limit` (default 50, max 200), and optional `q`.
         `q` performs case-insensitive substring matching against username or email.
         Password/hashes are never serialised — only the redacted UserInfo shape.
@@ -19044,10 +16636,9 @@ paths:
         risk: read
         root: users
         system_admin: true
-      x-agent-hint: Lists platform users across workspaces, including account enabled
-        state and system administrator flag. q filters username or email (not role);
-        follow has_more using offset + limit. tenant_id is the home workspace, not
-        a list of memberships.
+      x-agent-hint: Lists platform users, including account enabled state and system
+        administrator flag. q filters username or email (not role); follow has_more
+        using offset + limit.
   /system/admin/users/create:
     post:
       consumes:
@@ -19057,8 +16648,7 @@ paths:
         When `password` is omitted or null, a cryptographically random
         password is generated (OIDC-style crypto/rand + base64url)
         and returned once in the response body. Any provided value,
-        including empty string, is policy-checked. Tenant provisioning
-        follows the shared auth.default_tenant_mode policy.
+        including empty string, is policy-checked.
       parameters:
       - description: User creation request
         in: body
@@ -19235,6 +16825,21 @@ paths:
         Raw migration errors are omitted. Frontend build/version is separate and is
         not reported by this API; do not infer frontend/backend version agreement
         or available upgrades.
+  /system/model-defaults:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 查询模型默认值
+      tags:
+      - System
   /system/parser-engines:
     get:
       produces:
@@ -19272,6 +16877,21 @@ paths:
       summary: 使用当前参数检测解析引擎可用性
       tags:
       - 系统
+  /system/prompt-templates:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 查询提示词模板
+      tags:
+      - System
   /system/storage-engine-check:
     post:
       consumes:
@@ -19307,879 +16927,9 @@ paths:
       summary: 获取存储引擎状态
       tags:
       - 系统
-  /tenants:
-    get:
-      consumes:
-      - application/json
-      description: 获取当前用户可访问的空间列表
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 空间列表
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.TenantListData'
-              type: object
-        "500":
-          description: 服务器错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 获取空间列表
-      tags:
-      - 空间管理
-    post:
-      consumes:
-      - application/json
-      description: |-
-        创建新的空间。任意已登录用户均可调用以建立自己的新工作区，
-        调用方会被自动设为该空间的 Owner。跨空间超管仍可像以前一样
-        通过本接口创建任意空间。
-        当 tenant.auto_create_api_key（或 WEKBGO_TENANT_AUTO_CREATE_API_KEY）
-        开启时，会自动创建一个 full_access API Key，并在响应体的 data.api_key 字段返回其明文 token。
-      parameters:
-      - description: 空间信息
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.createTenantRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: 创建的空间（可选含 api_key）
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 创建空间
-      tags:
-      - 空间管理
-  /tenants/{id}:
-    delete:
-      consumes:
-      - application/json
-      description: 删除指定的空间
-      parameters:
-      - description: 空间ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 删除成功
-          schema:
-            $ref: '#/definitions/internal_handler.MessageResponse'
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 删除空间
-      tags:
-      - 空间管理
-    get:
-      consumes:
-      - application/json
-      description: 根据ID获取空间详情
-      parameters:
-      - description: 空间ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 空间详情
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.TenantResponse'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "404":
-          description: 空间不存在
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 获取空间详情
-      tags:
-      - 空间管理
-    put:
-      consumes:
-      - application/json
-      description: 更新空间信息
-      parameters:
-      - description: 空间ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: 空间名称或描述
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.updateTenantRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 更新后的空间
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.TenantResponse'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 更新空间
-      tags:
-      - 空间管理
-  /tenants/{id}/api-principal-config:
-    get:
-      consumes:
-      - application/json
-      description: 返回 X-API-Key 请求如何映射为终端 Principal 的配置（Owner）
-      parameters:
-      - description: 空间ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: API principal 配置
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.apiPrincipalConfigResponse'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "403":
-          description: 权限不足
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 获取空间 API Key 用户身份配置
-      tags:
-      - 空间管理
-    put:
-      consumes:
-      - application/json
-      description: 配置 X-API-Key 请求如何映射为终端 Principal（Owner）
-      parameters:
-      - description: 空间ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: API principal 配置
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.apiPrincipalConfigRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 更新后的配置
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.apiPrincipalConfigResponse'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "403":
-          description: 权限不足
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 更新空间 API Key 用户身份配置
-      tags:
-      - 空间管理
-  /tenants/{id}/api-principal-test-token:
-    post:
-      consumes:
-      - application/json
-      description: 使用空间已保存的 HMAC 密钥签发短期外部用户 JWT（Owner）
-      parameters:
-      - description: 空间ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: 测试 Token 参数
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.apiPrincipalTestTokenRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 短期 JWT
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.apiPrincipalTestTokenResponse'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "403":
-          description: 权限不足
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 生成 API Playground 测试 JWT
-      tags:
-      - 空间管理
-  /tenants/{id}/audit-log:
-    get:
-      description: 返回该空间最近的审计事件，按 id 倒序。游标分页：将上次响应的 next_cursor 作为下一次请求的 after_id。
-      parameters:
-      - description: 空间ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 游标：返回 id 小于此值的记录（默认从最新开始）
-        in: query
-        name: after_id
-        type: integer
-      - description: 页大小，1-100，默认 50
-        in: query
-        name: limit
-        type: integer
-      - description: 按 action 精确过滤（如 rbac.member_added / rbac.access_denied）
-        in: query
-        name: action
-        type: string
-      - description: 按 outcome 精确过滤（success / denied）
-        in: query
-        name: outcome
-        type: string
-      - description: 按 actor_user_id 精确过滤
-        in: query
-        name: actor
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.auditLogListResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 获取空间审计日志
-      tags:
-      - 审计日志
-  /tenants/{id}/invitations:
-    get:
-      description: 按空间列出待接受 / 历史邀请。query include_terminal=true 时附带 accepted/declined/revoked/expired。
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 是否包含终止态行（默认 false）
-        in: query
-        name: include_terminal
-        type: boolean
-      - default: 1
-        description: 页码（从 1 起）
-        in: query
-        name: page
-        type: integer
-      - default: 20
-        description: 每页数量
-        in: query
-        name: page_size
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - Bearer: []
-      summary: 列出空间邀请
-      tags:
-      - 空间邀请
-    post:
-      consumes:
-      - application/json
-      description: Owner 通过邮箱邀请已注册用户加入空间。开启 tenant.auto_accept_invitation 后被邀请人立即自动加入（响应为成员结构），否则需在
-        /me/invitations 接受后成为成员。
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 邀请请求
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.createInvitationRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantInvitationResponse'
-              type: object
-      security:
-      - Bearer: []
-      summary: 发出空间邀请
-      tags:
-      - 空间邀请
-  /tenants/{id}/invitations/{inv_id}:
-    delete:
-      description: Owner 取消一条还在 pending 的邀请；已 accepted/declined/revoked/expired 的行不可再撤销。
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 邀请 ID
-        in: path
-        name: inv_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.SuccessResponse'
-      security:
-      - Bearer: []
-      summary: 撤销待接受邀请
-      tags:
-      - 空间邀请
-  /tenants/{id}/invite-links:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        生成一条多次使用的共享邀请链接：谁拿到链接谁就能注册并加入当前空间。
-        链接持续有效，直到过期或被撤销。
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 共享链接配置
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.createInviteLinkRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.TenantInvitationResponse'
-              type: object
-      security:
-      - Bearer: []
-      summary: 生成共享邀请链接
-      tags:
-      - 空间邀请
-  /tenants/{id}/leave:
-    post:
-      description: 调用方主动退出当前空间。等价于以自己的 user_id 调 RemoveMember，
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.SuccessResponse'
-      security:
-      - Bearer: []
-      summary: 退出当前空间
-      tags:
-      - 空间成员
-  /tenants/{id}/members:
-    get:
-      description: 分页返回当前空间内 active 成员（含每位成员的角色、邮箱、头像）；支持 q 按邮箱/用户名筛选
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 按邮箱/用户名模糊筛选
-        in: query
-        name: q
-        type: string
-      - default: 1
-        description: 页码（从 1 起）
-        in: query
-        name: page
-        type: integer
-      - default: 20
-        description: 每页数量（最大 100）
-        in: query
-        name: page_size
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - Bearer: []
-      summary: 列出空间成员
-      tags:
-      - 空间成员
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 邀请请求
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.addMemberRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - Bearer: []
-      summary: 直接添加空间成员（直加路径）
-      tags:
-      - 空间成员
-  /tenants/{id}/members/{user_id}:
-    delete:
-      description: Owner 将某位成员从当前空间中移除（软删除 tenant_members 行）；不能移除最后一位 Owner
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 用户 ID
-        in: path
-        name: user_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.SuccessResponse'
-      security:
-      - Bearer: []
-      summary: 移除空间成员
-      tags:
-      - 空间成员
-    put:
-      consumes:
-      - application/json
-      description: Owner 修改某位成员在当前空间内的角色；不能将最后一位 Owner 降级
-      parameters:
-      - description: 空间 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 用户 ID
-        in: path
-        name: user_id
-        required: true
-        type: string
-      - description: 目标角色
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.updateMemberRoleRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.SuccessResponse'
-      security:
-      - Bearer: []
-      summary: 修改空间成员角色
-      tags:
-      - 空间成员
-  /tenants/all:
-    get:
-      consumes:
-      - application/json
-      description: 获取系统中所有空间（需要跨空间访问权限）
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 所有空间列表
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.TenantListData'
-              type: object
-        "403":
-          description: 权限不足
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      summary: 获取所有空间列表
-      tags:
-      - 空间管理
-  /tenants/current:
-    get:
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.WorkspaceResponse'
-      security:
-      - Bearer: []
-      summary: 查询当前空间信息
-      tags:
-      - 空间管理
-    patch:
-      consumes:
-      - application/json
-      parameters:
-      - description: 需要修改的名称或描述
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.updateTenantRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.WorkspaceResponse'
-      security:
-      - Bearer: []
-      summary: 修改当前空间基本信息
-      tags:
-      - 空间管理
-  /tenants/current/members:
-    get:
-      parameters:
-      - description: 按邮箱或用户名筛选
-        in: query
-        name: q
-        type: string
-      - default: 1
-        description: 页码，从 1 开始
-        in: query
-        minimum: 1
-        name: page
-        type: integer
-      - default: 20
-        description: 每页成员数量
-        in: query
-        maximum: 100
-        minimum: 1
-        name: page_size
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.WorkspaceMembersResponse'
-              type: object
-      security:
-      - Bearer: []
-      summary: 查询当前空间成员
-      tags:
-      - 空间成员
-  /tenants/kv/{key}:
-    get:
-      consumes:
-      - application/json
-      description: |-
-        获取空间级别的KV配置。支持 web-search-config、prompt-templates、parser-engine-config、
-        chat-history-config、retrieval-config、memory-config、
-        assistant-config、default-settings。
-      parameters:
-      - description: 配置键名
-        in: path
-        name: key
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 配置值
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: 不支持的键
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 获取空间KV配置
-      tags:
-      - 空间管理
-    put:
-      consumes:
-      - application/json
-      description: |-
-        更新空间级别的KV配置。支持 web-search-config、parser-engine-config、
-        chat-history-config、retrieval-config、memory-config、assistant-config、default-settings。
-      parameters:
-      - description: 配置键名
-        in: path
-        name: key
-        required: true
-        type: string
-      - description: 配置值
-        in: body
-        name: request
-        required: true
-        schema:
-          type: object
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 更新成功
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: 不支持的键
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 更新空间KV配置
-      tags:
-      - 空间管理
-  /tenants/kv/prompt-templates:
-    get:
-      consumes:
-      - application/json
-      description: 获取系统配置的提示词模板列表
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 提示词模板配置
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_config.PromptTemplatesConfig'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 获取提示词模板
-      tags:
-      - 空间管理
-  /tenants/kv/web-search-config:
-    get:
-      consumes:
-      - application/json
-      description: 获取空间的网络搜索配置
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 网络搜索配置
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WebSearchConfig'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 获取空间网络搜索配置
-      tags:
-      - 空间管理
-  /tenants/search:
-    get:
-      consumes:
-      - application/json
-      description: 分页搜索空间（需要跨空间访问权限）
-      parameters:
-      - description: 搜索关键词
-        in: query
-        name: keyword
-        type: string
-      - description: 空间ID筛选
-        in: query
-        name: tenant_id
-        type: integer
-      - default: 1
-        description: 页码
-        in: query
-        name: page
-        type: integer
-      - default: 20
-        description: 每页数量
-        in: query
-        maximum: 100
-        minimum: 1
-        name: page_size
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 搜索结果
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.TenantSearchData'
-              type: object
-        "403":
-          description: 权限不足
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 搜索空间
-      tags:
-      - 空间管理
   /user/favorites:
     get:
-      description: Lists this user's starred resources in the current workspace for
-        a given type
+      description: Lists this user's starred resources for a given type
       parameters:
       - description: Resource type (kb | agent)
         in: query
@@ -20240,8 +16990,8 @@ paths:
       - User
   /vector-stores:
     get:
-      description: List all vector stores for the current workspace, including environment-configured
-        and user-created stores
+      description: List all vector stores, including environment-configured and user-created
+        stores
       produces:
       - application/json
       responses:
@@ -20270,7 +17020,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: Create a new vector store configuration for the current workspace
+      description: Create a new vector store configuration
       parameters:
       - description: Vector store configuration
         in: body
@@ -20557,7 +17307,6 @@ paths:
       - Wiki
 securityDefinitions:
   ApiKeyAuth:
-    description: API Key 认证：空间 Key 固定访问所属空间；平台 Key 调用空间接口时需同时传 X-Tenant-ID
     in: header
     name: X-API-Key
     type: apiKey

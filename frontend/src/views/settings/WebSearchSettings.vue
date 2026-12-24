@@ -8,7 +8,7 @@
     <h3 class="list-section-title">{{ t('webSearchSettings.providersTitle') }}</h3>
 
     <!-- Provider cards keep their page-specific actions beside the provider details. -->
-    <div v-if="providerEntities.length === 0 && !authStore.hasRole('admin')" class="empty-state">
+    <div v-if="providerEntities.length === 0 && !authStore.isSystemAdmin" class="empty-state">
       <t-empty :description="t('webSearchSettings.noProvidersDesc')" />
     </div>
     <div v-else class="provider-grid">
@@ -54,7 +54,7 @@
                 @click="(data: any) => handleMenuAction({ value: data.value }, entity)"
               >
                 <t-button variant="text" shape="square" size="small" class="provider-card__more">
-                  <t-icon name="ellipsis" />
+                  <AppIcon name="ellipsis" />
                 </t-button>
               </t-dropdown>
             </div>
@@ -80,7 +80,7 @@
         </div>
       </div>
       <button
-        v-if="authStore.hasRole('admin')"
+        v-if="authStore.isSystemAdmin"
         type="button"
         class="provider-card provider-card--add"
         @click="openAddDialog"
@@ -134,7 +134,7 @@
           class="doc-link doc-link--inline"
         >
           {{ t('webSearchSettings.viewDocs') }}
-          <t-icon name="link" class="link-icon" />
+          <AppIcon name="link" class="link-icon" />
         </a>
       </template>
 
@@ -155,12 +155,12 @@
           @click="testConnection"
         >
           <template #icon>
-            <t-icon
+            <AppIcon
               v-if="!testing && lastTestOk === true"
               name="check-circle-filled"
               class="status-icon available"
             />
-            <t-icon
+            <AppIcon
               v-else-if="!testing && lastTestOk === false"
               name="close-circle-filled"
               class="status-icon unavailable"
@@ -263,7 +263,7 @@
               type="password"
               :placeholder="apiKeyPlaceholder"
             >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
           </div>
 
@@ -334,7 +334,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
-import { AddIcon } from 'tdesign-icons-vue-next'
+import { Plus as AddIcon } from 'lucide-vue-next'
 import {
   listWebSearchProviderTypes,
   createWebSearchProvider,
@@ -705,7 +705,7 @@ const testConnection = async () => {
   }
 }
 
-const isProviderCardClickable = () => authStore.hasRole('admin')
+const isProviderCardClickable = () => authStore.isSystemAdmin
 
 const onProviderCardClick = (event: Event, entity: WebSearchProviderEntity) => {
   if (!isProviderCardClickable()) return
@@ -725,7 +725,7 @@ const getProviderOptions = (_entity: WebSearchProviderEntity) => {
   // Hide the action menu entirely for non-Admins so they don't trip 403s.
   // 测试连接已挪到编辑抽屉的 footer，不再放在外层菜单里 — 单一入口减少
   // 用户疑惑（"为什么有两个测试入口，结果一样吗？"）。
-  if (!authStore.hasRole('admin')) {
+  if (!authStore.isSystemAdmin) {
     return []
   }
   return [

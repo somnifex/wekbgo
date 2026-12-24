@@ -22,46 +22,43 @@ type fileBinding struct {
 	allowed bool
 	err     error
 	kb      string
-	tenant  uint64
 }
 
-func (b *fileBinding) IsReferencedByKnowledgeBase(_ context.Context, tenant uint64, kb, _ string) (bool, error) {
-	b.kb, b.tenant = kb, tenant
+func (b *fileBinding) IsReferencedByKnowledgeBase(_ context.Context, kb, _ string) (bool, error) {
+	b.kb = kb
 	return b.allowed, b.err
 }
 
 func TestKBFilesRequireExactGrantAndBinding(t *testing.T) {
-	base := callerContext()
+	base := context.Background()
 	grant := &KBAccess{
-		Caller:            types.CallerFromContext(base),
-		KnowledgeBase:     &types.KnowledgeBase{ID: "kb", TenantID: 2},
-		EffectiveTenantID: 2,
-		Permission:        types.OrgRoleViewer,
+		Caller:        types.CallerFromContext(base),
+		KnowledgeBase: &types.KnowledgeBase{ID: "kb"},
+
+		authorizedID: "kb", Permission: types.KBRead,
 	}
 	ctx := grant.Context(base)
 	bindings := &fileBinding{allowed: true}
 	const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
 	catalog := fileCatalog{
-		&types.StoredResource{TenantID: 2, StorageBackendID: "backend-2", Provider: "local", PhysicalPath: "local://2/exports/a.png", OriginalName: "a.png"},
+		&types.StoredResource{StorageBackendID: "backend-2", Provider: "local", PhysicalPath: "local://exports/a.png", OriginalName: "a.png"},
 	}
 	file, err := ResolveKBFile(ctx, grant, "kb", ref, catalog, bindings)
 	require.NoError(t, err)
-	require.Equal(t, uint64(2), file.OwnerTenantID)
-	require.Equal(t, "storage://backend-2/local://2/exports/a.png", file.Path)
-	for _, invalid := range []types.StoredResource{{TenantID: 2, Provider: "local", PhysicalPath: "local://2/a.png"}, {TenantID: 2, StorageBackendID: "a", Provider: "local", PhysicalPath: "storage://b/local://2/a.png"}} {
+	require.Equal(t, "storage://backend-2/local://exports/a.png", file.Path)
+	for _, invalid := range []types.StoredResource{{Provider: "local", PhysicalPath: "local://a.png"}, {StorageBackendID: "a", Provider: "local", PhysicalPath: "storage://b/local://a.png"}} {
 		_, err := ResolveKBFile(ctx, grant, "kb", ref, fileCatalog{&invalid}, bindings)
 		require.ErrorIs(t, err, ErrNotFound)
 	}
 	require.Equal(t, "kb", bindings.kb)
-	require.Equal(t, uint64(2), bindings.tenant)
 	bindings.allowed = false
 	_, err = ResolveKBFile(ctx, grant, "kb", ref, catalog, bindings)
-	require.ErrorIs(t, err, ErrForbidden, "a same-tenant file still needs an exact KB binding")
+	require.ErrorIs(t, err, ErrForbidden, "a file still needs an exact KB binding")
 	bindings.allowed = true
 	_, err = ResolveKBFile(ctx, grant, "another", ref, catalog, bindings)
 	require.ErrorIs(t, err, ErrForbidden)
 	_, err = ResolveKBFile(ctx, nil, "kb", ref, catalog, bindings)
-	require.ErrorIs(t, err, ErrForbidden, "execution tenant alone is not a grant")
+	require.ErrorIs(t, err, ErrForbidden, "missing grant")
 	bindings.err = errors.New("database unavailable")
 	_, err = ResolveKBFile(ctx, grant, "kb", ref, catalog, bindings)
 	require.ErrorIs(t, err, bindings.err)

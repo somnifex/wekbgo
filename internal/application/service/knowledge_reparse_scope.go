@@ -14,9 +14,6 @@ import (
 func (s *knowledgeService) reparseTaskScope(
 	ctx context.Context, payload types.KnowledgeListReparsePayload,
 ) (context.Context, []string, error) {
-	if payload.TenantID == 0 {
-		return ctx, nil, fmt.Errorf("invalid reparse task tenant: %w", asynq.SkipRetry)
-	}
 	ids, err := writeResourceIDs(payload.KnowledgeIDs)
 	if err != nil {
 		return ctx, nil, fmt.Errorf("invalid reparse task IDs: %w", asynq.SkipRetry)
@@ -24,15 +21,15 @@ func (s *knowledgeService) reparseTaskScope(
 	if len(ids) == 0 {
 		return ctx, ids, nil
 	}
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
-	rows, err := s.repo.GetKnowledgeBatch(ctx, payload.TenantID, ids)
+
+	rows, err := s.repo.GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		return ctx, nil, err
 	}
 	kbID := payload.KnowledgeBaseID
 	seen := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		if row == nil || row.TenantID != payload.TenantID || row.KnowledgeBaseID == "" ||
+		if row == nil || row.KnowledgeBaseID == "" ||
 			(kbID != "" && row.KnowledgeBaseID != kbID) {
 			return ctx, nil, fmt.Errorf("reparse task binding changed: %w", asynq.SkipRetry)
 		}
@@ -52,9 +49,9 @@ func (s *knowledgeService) reparseTaskScope(
 	if err != nil {
 		return ctx, nil, err
 	}
-	if kb == nil || kb.ID != kbID || kb.TenantID != payload.TenantID {
+	if kb == nil || kb.ID != kbID {
 		return ctx, nil, fmt.Errorf("reparse task KB binding changed: %w", asynq.SkipRetry)
 	}
-	ctx, err = access.WithKBTaskWrite(ctx, kb, payload.TenantID)
+	ctx, err = access.WithKBTaskWrite(ctx, kb)
 	return ctx, ids, err
 }

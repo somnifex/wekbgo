@@ -12,7 +12,7 @@
           :class="{ 'skill-timeline__turn--command': index === messages.length - 1 && live && commandOutput && !commandOutput.done }">
           <details v-if="msg.role === 'user'" class="skill-timeline__prompt">
             <summary>
-              <t-icon name="chevron-right" size="14px" class="skill-timeline__prompt-arrow" />
+              <AppIcon name="chevron-right" size="14px" class="skill-timeline__prompt-arrow" />
               <span class="skill-timeline__prompt-label">{{ $t('settings.sandbox.skillTranscriptPrompt') }}</span>
               <span class="skill-timeline__prompt-preview">{{ promptPreview(msg.content) }}</span>
             </summary>
@@ -59,7 +59,7 @@
             :disabled="!guidanceText.trim() || (live && !guidance.accepting)"
             @click="sendGuidance"
           >
-            <template #icon><t-icon :name="live ? 'send' : 'refresh'" /></template>
+            <template #icon><AppIcon :name="live ? 'send' : 'refresh'" /></template>
             {{ $t(live ? 'settings.sandbox.skillGuidance.send' : 'settings.sandbox.skillGuidance.retry') }}
           </t-button>
         </div>
@@ -234,7 +234,6 @@ function stop() {
 async function follow(run: number): Promise<boolean> {
   const url = `${getApiBaseUrl()}${configSkillTranscriptUrl(props.configId, props.skillId)}`
   const token = localStorage.getItem('wekbgo_token')
-  const tenantId = localStorage.getItem('wekbgo_selected_tenant_id')
   const ac = new AbortController()
   controller = ac
   if (run !== openRun) {
@@ -249,7 +248,6 @@ async function follow(run: number): Promise<boolean> {
       Authorization: token ? `Bearer ${token}` : '',
       'Accept-Language': i18n.global.locale?.value || localStorage.getItem('locale') || 'zh-CN',
       'X-Request-ID': generateRandomString(12),
-      ...(tenantId ? { 'X-Tenant-ID': tenantId } : {}),
     },
     signal: ac.signal,
     openWhenHidden: true,

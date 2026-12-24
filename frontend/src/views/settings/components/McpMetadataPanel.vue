@@ -13,7 +13,7 @@
             :disabled="loading || disabled || policyBusy"
             @click="refresh"
           >
-            <template #icon><t-icon name="refresh" /></template>
+            <template #icon><AppIcon name="refresh" /></template>
             {{ t(snapshot ? 'mcpMetadata.refresh' : 'mcpMetadata.fetch') }}
           </t-button>
         </t-tooltip>
@@ -32,7 +32,7 @@
           :overlay-inner-style="{ maxWidth: '360px', whiteSpace: 'normal' }"
         >
           <button type="button" class="snapshot-meta__help" :aria-label="t('mcpMetadata.noServerDocumentation')">
-            <t-icon name="help-circle" size="16px" />
+            <AppIcon name="help-circle" size="16px" />
           </button>
         </t-tooltip>
         <t-popup
@@ -52,7 +52,7 @@
             :aria-label="t('mcpMetadata.serverDocumentation')"
           >
             <span>{{ t('mcpMetadata.serverDocumentation') }}</span>
-            <t-icon name="chevron-down" size="14px" />
+            <AppIcon name="chevron-down" size="14px" />
           </button>
           <template #content>
             <div class="server-docs-popup" @click.stop>

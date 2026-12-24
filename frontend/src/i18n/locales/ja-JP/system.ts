@@ -1,5 +1,6 @@
 export default {
   documentProgress: {
+    noScope: '進捗を確認できるナレッジベースがありません',
     queueView: 'キュータスク',
     title: '資料と Wiki の進捗',
     description: '取り込みと Wiki の現在の状態を個別に確認できます。復旧後も元の失敗履歴は保持されます。',
@@ -12,7 +13,7 @@ export default {
     totalCount: '全 {count} 件',
     batchStart: 'Wiki を一括開始',
     confirmBatchScoped: '検索条件「{search}」に一致する待機中の資料から、古い順に最大 {count} 件の Wiki 処理を予約しますか？',
-    confirmBatchAll: '全ワークスペースの待機中の資料から、古い順に最大 {count} 件の Wiki 処理を予約しますか？',
+    confirmBatchAll: '全システムの待機中の資料から、古い順に最大 {count} 件の Wiki 処理を予約しますか？',
     batchDisabledStatus: '「未完了」または「すべての資料」に切り替えると一括開始できます',
     batchDisabledEmpty: '現在の条件に一致する資料がありません',
     confirmOne: '「{title}」の既存の進捗を引き継いで Wiki 処理を予約しますか？',
@@ -108,8 +109,9 @@ export default {
       networkError: 'ネットワークエラーです。しばらくしてから再試行してください'
     },
     globalSettings: {
+      storageUsage: "ファイル {files} MiB、インデックス {index} MiB",
       title: 'システム設定',
-      description: 'プラットフォーム全体のランタイム設定です。保存するとすべてのワークスペースに即座に反映されます。システム管理者のみが表示・編集できます。',
+      description: 'プラットフォーム全体のランタイム設定です。保存するとすべてのユーザーに即座に反映されます。システム管理者のみが表示・編集できます。',
       loading: '読み込み中...',
       empty: '設定可能なシステム設定はありません',
       saving: '保存中',
@@ -131,11 +133,7 @@ export default {
       sections: {
         access: {
           title: '登録とアクセス',
-          description: '登録方法、パスワード要件、ワークスペース作成のルールを管理します。'
-        },
-        tenant: {
-          title: 'ワークスペースのデフォルト値',
-          description: '既存のワークスペースを変更せずに、新規ワークスペースの初期クォータと互換動作を設定します。'
+          description: "ユーザーの自己登録を管理します。",
         },
         runtime: {
           title: 'ランタイムと並列実行',
@@ -223,7 +221,6 @@ export default {
           knowledgeBaseLabel: 'ナレッジベースID',
           knowledgeLabel: 'ドキュメントID',
           taskIDLabel: '業務タスクID',
-          tenantLabel: 'ワークスペースID',
           sourceLabel: 'ソースID',
           targetLabel: 'ターゲットID',
           sourceKBLabel: '移動元ナレッジベース',
@@ -280,7 +277,7 @@ export default {
           taskTypes: {
             documentProcess: 'ドキュメント解析',
             manualProcess: '手動での再処理',
-            temporaryDocumentProcess: 'チャット添付ファイルの解析',
+            temporaryDocumentProcess: '一時文書の解析',
             postProcess: 'ドキュメントの後処理',
             summary: '要約の生成',
             tableSummary: '表の要約の生成',
@@ -335,7 +332,7 @@ export default {
         },
         queueNames: {
           default: 'ドキュメント解析',
-          chat_attachment: 'チャット添付ファイル',
+          chat_attachment: '一時文書の解析',
           postprocess: '後処理',
           summary: '要約',
           sync: 'データソース同期',
@@ -347,7 +344,7 @@ export default {
         },
         queueDescriptions: {
           default: 'ドキュメント解析、手動での再解析',
-          chat_attachment: 'セッション内でアップロードされた添付ファイルの解析',
+          chat_attachment: '一時的にアップロードされた文書を解析',
           postprocess: '解析の最終処理、エンリッチメントの振り分け',
           summary: 'ドキュメントと表の要約',
           sync: '手動およびスケジュール同期',
@@ -359,9 +356,10 @@ export default {
         }
       },
       keyLabels: {
+        storage: { quota_mb: "ストレージ上限（MiB）" },
         auth: {
           registration_mode: '登録モード',
-          default_tenant_mode: 'デフォルトのワークスペース作成方式',
+          allow_all_users: "新規登録の受付中も全員の閲覧を許可",
           complex_password_enabled: '複雑なパスワードを必須にする'
         },
         ssrf: {
@@ -369,14 +367,6 @@ export default {
         },
         sandbox: {
           docker_enabled: 'Dockerサンドボックスを有効化'
-        },
-        tenant: {
-          max_owned_per_user: 'ユーザごとの所有ワークスペース数の上限',
-          self_service_creation_enabled: 'ユーザによるワークスペース作成を許可',
-          default_storage_quota_gb: '新規ワークスペースのデフォルトストレージクォータ（GB）',
-          default_storage_quota_mb: '新規ワークスペースのデフォルトストレージクォータ（MB）',
-          auto_create_api_key: '新規ワークスペースにAPIキーを自動作成',
-          auto_accept_invitation: '招待した登録済みユーザを自動的に参加させる'
         },
         asynq: {
           core_concurrency: 'コア解析の保証並列実行数',
@@ -391,9 +381,10 @@ export default {
         }
       },
       keyDescriptions: {
+        storage: { quota_mb: "ファイルとインデックスの合計容量を制限します。0 は無制限です。" },
         auth: {
-          registration_mode: '登録モード。公開登録では誰でもアカウントを作成できます。招待登録には有効な招待リンクが必要です。登録禁止でも既存アカウントは招待を承諾できます。保存後すぐに反映されます。',
-          default_tenant_mode: '公開登録後のワークスペース作成方式です。create_personalはオーナー権限のワークスペースを作成し、tenantlessはアカウントのみを作成して、ユーザが招待を承諾するかワークスペースを作成するまで待ちます。新規ユーザにのみ適用されます。',
+          registration_mode: "ユーザーの自己登録を管理します。",
+          allow_all_users: "登録停止中は所有者が常に全員の閲覧を許可できます。",
           complex_password_enabled: '複雑なパスワードを必須にするかどうかです。有効にすると、パスワードに大文字・小文字・数字・特殊文字を含める必要があります。変更はすぐに反映され、新規登録ユーザおよび新たなパスワード変更・リセットにのみ適用されます。特殊文字は{specialChars}です'
         },
         ssrf: {
@@ -401,14 +392,6 @@ export default {
         },
         sandbox: {
           docker_enabled: 'Dockerサンドボックスのバックエンドを許可します。ローカルのdocker.sockはホストのroot権限に相当するため、デフォルトでは無効です。有効化できるのはシステム管理者のみで、変更はすぐに反映されます。デーモンのソケットをマウントするプライベートな単一ノード環境、またはTLSで保護されたリモートのtcp://エンドポイントを使用する場合にのみ有効にしてください。'
-        },
-        tenant: {
-          max_owned_per_user: 'スーパーユーザ以外がセルフサービスで所有できるワークスペース数の上限です。ワークスペース作成のたびに参照され、保存後すぐに反映されます。0を指定すると組み込みのデフォルト値10が使われ、負の値を指定すると上限が無効になります（公開環境では非推奨）。',
-          self_service_creation_enabled: 'スーパーユーザ以外が自分でワークスペースを作成できるかどうかです。無効にすると、一般ユーザは招待によって既存のワークスペースに参加することしかできません。ワークスペース横断のスーパーユーザは対象外です。すぐに反映されます。',
-          default_storage_quota_gb: '新規ワークスペースの作成時に割り当てられるデフォルトのストレージクォータ（GB）です。ベクトル、原本、テキスト、インデックスなどのデータが対象です。作成時にのみ参照されるため、変更は新規作成のワークスペースにのみ適用され、既存のワークスペースには遡って反映されません。0または負の値の場合は組み込みのデフォルト値10GBが使われます。',
-          default_storage_quota_mb: '登録時に自動作成される個人スペースにも適用します。正の値はGB設定より優先され、0以下はGB設定を使用します。各設定はデータベース、環境変数、既定値の順に解決し、新規スペースにのみ適用します。',
-          auto_create_api_key: '新規ワークスペースにfull_accessのAPIキーを自動作成し、作成レスポンスで平文のトークンを返します。従来の動作に依存する連携でのみ利用してください。デフォルトでは無効で、APIキーは明示的に作成することを推奨します。',
-          auto_accept_invitation: '有効にすると、登録済みユーザをメールで招待した際に、受信確認を待たずにすぐメンバーとして追加されます。無効の場合、招待された側がメールから承諾する必要があります。すぐに反映されます。'
         },
         asynq: {
           core_concurrency: 'ドキュメント解析と手動での再解析のプロセスごとの保証並列実行数です。コア解析は共有弾性プールも借用できます。最小値は1で、サービスの再起動が必要です。',
@@ -419,28 +402,31 @@ export default {
           wiki_concurrency: 'Wiki専用ワーカプールのプロセスごとの並列実行数で、上流のタスクから分離されています。最小値は1で、サービスの再起動が必要です。'
         },
         model: {
-          max_concurrency: '単一モデルへのバックグラウンド（取り込み・エンリッチメント）呼び出しのデフォルトの並列実行上限です。モデルIDごとに管理され、すべてのレプリカで共有されます。呼び出しのたびに参照され、再起動なしですぐに適用されます。0または負の値の場合はデフォルトの上限が無効になります（各モデルはモデル管理で設定した独自の上限に従います）。対象はバックグラウンドタスクのみで、対話型のチャットには影響しません。'
+          max_concurrency: 'モデルごとに全レプリカで共有するバックグラウンド処理の上限です。0 で既定の制限を解除します。モデル別の設定は引き続き有効です。'
         }
       },
       enumLabels: {
         auth: {
           registration_mode: {
             self_serve: 'セルフサービス（誰でも登録可能）',
-            invite_register: '招待リンクでのみ登録可能',
-            invite_only: '登録禁止（既存アカウントは招待を承諾可能）'
+            closed: "登録停止",
           },
-          default_tenant_mode: {
-            create_personal: '個人ワークスペースを作成',
-            tenantless: 'ワークスペースを作成しない'
-          }
         }
       },
       confirm: {
+        allowWhenOpen: "登録受付中も全員の閲覧を許可します。",
+        pauseWhenOpen: "登録受付中は全員の閲覧を停止します。",
+        accessGranted: "保存後、既存および今後のアカウントは全員に共有されたナレッジベースをすぐに閲覧できます。",
+        accessSuspended: "保存後、全員への共有が直ちに停止し、個別の権限のみが有効になります。",
+        available: "全員の閲覧が有効です",
+        paused: "全員の閲覧が停止中です",
+        stopDocker: "ローカル Docker を無効にしますか？",
+        resetAccess: "リセットすると全員に共有されたナレッジベースが既存および今後の全アカウントに再公開される場合があります。",
         confirmBtn: '保存を確認',
         cancelBtn: 'キャンセル',
         emptyValue: '（空）',
-        bodyAuthRegistrationMode: '「{label}」を次の値に変更します: {value}\n\nself_serveに切り替えると、インターネット上の誰でもアカウントを登録できるようになります。意図した変更かどうか確認してください。',
-        bodySandboxDockerEnabled: '有効にすると、ワークスペース管理者がサンドボックスをローカルのDockerデーモンに接続できるようになります。ローカルのdocker.sockはホストのroot権限に相当します。デーモンをマウントするプライベートな単一ノード環境、またはTLSで保護されたリモートのtcp://エンドポイントを使用する場合にのみ利用してください。'
+        bodyAuthRegistrationMode: "登録方法を「{value}」に変更します。",
+        bodySandboxDockerEnabled: '有効にすると、システム管理者がサンドボックスをローカルのDockerデーモンに接続できるようになります。ローカルのdocker.sockはホストのroot権限に相当します。デーモンをマウントするプライベートな単一ノード環境、またはTLSで保護されたリモートのtcp://エンドポイントを使用する場合にのみ利用してください。'
       },
       listConfirm: {
         ssrf: {
@@ -474,7 +460,7 @@ export default {
       userList: {
         title: 'プラットフォームユーザー一覧',
         rowLabel: 'ユーザー管理',
-        rowDesc: 'ワークスペース横断の登録ユーザーを、ページ送りとユーザー名/メール絞り込み付きで表示します。',
+        rowDesc: "ユーザー名またはメールアドレスで検索",
         searchPlaceholder: 'ユーザー名またはメールで絞り込み',
         refresh: '更新',
         active: '有効',
@@ -490,7 +476,7 @@ export default {
         enable: '有効化',
         disable: '無効化',
         resetPassword: 'パスワードリセット',
-        confirmDisable: 'アカウント {name} を無効化しますか？有効なセッションは即時に失効します。',
+        confirmDisable: "{name} を無効にしますか？全セッションが直ちに終了します。個別のナレッジベース権限は削除され、再有効化しても復元されません。",
         confirmEnable: 'アカウント {name} を有効化しますか？',
         enabledMsg: '{name} を有効化しました',
         disabledMsg: '{name} を無効化しました',
@@ -555,17 +541,10 @@ export default {
           acknowledgeBtn: 'パスワードを保存しました'
         }
       },
-      bulkApply: {
-        label: '既存のすべてのワークスペースに適用',
-        tooltip: '値を保存してもデフォルトでは新規ワークスペースにのみ適用されます。ここをクリックすると既存のすべてのワークスペースも上書きします。',
-        confirmBtn: '適用を確認',
-        confirmBody: '既存のすべてのワークスペースのストレージクォータを{value} {unit}に上書きします。運用担当者が個別に調整したワークスペースも上書きされます。続行しますか？',
-        success: '{count}件のワークスペースのストレージクォータを{value} {unit}に更新しました',
-        failed: 'すべてのワークスペースへの適用に失敗しました'
-      },
       audit: {
+        unknown: "その他（{value}）",
         tabLabel: '監査ログ',
-        description: 'プラットフォームレベルのイベントです。システム設定の変更、システム管理者の付与・解除、クォータの一括同期などを新しい順に表示します。',
+        description: "システム設定、アカウント、権限の変更履歴",
         refresh: '更新',
         retry: '再試行',
         loading: '読み込み中…',
@@ -588,6 +567,10 @@ export default {
           outcome: '結果'
         },
         action: {
+          'system.api_key_updated': 'アプリケーションキーの更新',
+          'system.configuration_updated': 'システム設定の更新',
+          'account.close': "アカウント削除",
+          'rbac.access_denied': "アクセス拒否",
           'system.setting_changed': 'システム設定の変更',
           'system.admin_promoted': 'システム管理者の付与',
           'system.api_key_created': 'プラットフォームAPIキーの作成',
@@ -602,12 +585,14 @@ export default {
           'system.queue_archived_purged': '失敗タスクの一括削除'
         },
         outcome: {
+          accepted: "受付済み",
+          failed: "失敗",
+          partial: "一部完了",
+          canceled: "キャンセル済み",
           success: '成功',
           denied: '拒否'
         },
         target: {
-          bulkQuota: '一括同期: デフォルトのストレージクォータ',
-          bulkQuotaDiff: '{count}件のワークスペースに適用（{gb}GB）',
           promoteIdempotent: '対象はすでにシステム管理者でした（冪等）',
           revokeNoop: '対象はシステム管理者ではありませんでした（冪等）',
           requiredRole: '必要なロール: {role}',

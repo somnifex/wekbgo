@@ -7,7 +7,7 @@ package modelcontext
 // arguments alike — instead of only in a fixed list of ID fields.
 //
 // Durable text forms are what a decoded handle becomes outside an ID field:
-// a web page becomes its URL, and workspace objects become wekbgo:// URIs
+// a web page becomes its URL, and knowledge objects become wekbgo:// URIs
 // that a later request encodes back into its own handles.
 import (
 	"regexp"
@@ -77,7 +77,7 @@ func isSourceHandleShaped(value string) bool {
 	return canonicalSourceHandle(value) != ""
 }
 
-// durableURI renders a workspace object as its durable text form.
+// durableURI renders a knowledge object as its durable text form.
 func durableURI(kind, id string) string {
 	return durableURIScheme + kind + "/" + id
 }
@@ -118,7 +118,7 @@ func (r *sourceRegistry) resolveSourceHandle(handle string) (prefix, durable str
 }
 
 // durableTextForHandle is the form a handle takes in stored or forwarded
-// text: a URL for web pages, a wekbgo:// URI for workspace objects.
+// text: a URL for web pages, a wekbgo:// URI for knowledge objects.
 func (r *sourceRegistry) durableTextForHandle(handle string) string {
 	prefix, durable, _, ok := r.resolveSourceHandle(handle)
 	if !ok {

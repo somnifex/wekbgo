@@ -15,9 +15,6 @@ import (
 type ModelService interface {
 	// CreateModel creates a model
 	CreateModel(ctx context.Context, model *types.Model) error
-	// CopyModel clones a tenant model. The model name stays the source
-	// identifier; displayName is the caller-chosen label. Stored credentials
-	// are copied with the row. An active local model is not downloaded again.
 	CopyModel(ctx context.Context, sourceID, displayName string) (*types.Model, error)
 	// GetModelByID gets a model by ID
 	GetModelByID(ctx context.Context, id string) (*types.Model, error)
@@ -38,8 +35,6 @@ type ModelService interface {
 	ClearModelCredential(ctx context.Context, id, field string) error
 	// GetEmbeddingModel gets an embedding model
 	GetEmbeddingModel(ctx context.Context, modelId string) (embedding.Embedder, error)
-	// GetEmbeddingModelForTenant gets an embedding model for a specific tenant (for cross-tenant sharing)
-	GetEmbeddingModelForTenant(ctx context.Context, modelId string, tenantID uint64) (embedding.Embedder, error)
 	// GetRerankModel gets a rerank model
 	GetRerankModel(ctx context.Context, modelId string) (rerank.Reranker, error)
 	// GetChatModel gets a chat model
@@ -55,19 +50,19 @@ type ModelRepository interface {
 	// Create creates a model
 	Create(ctx context.Context, model *types.Model) error
 	// GetByID gets a model by ID
-	GetByID(ctx context.Context, tenantID uint64, id string) (*types.Model, error)
+	GetByID(ctx context.Context, id string) (*types.Model, error)
 	// List lists all models
 	List(
 		ctx context.Context,
-		tenantID uint64,
+
 		modelType types.ModelType,
 		source types.ModelSource,
 	) ([]*types.Model, error)
 	// Update updates a model
 	Update(ctx context.Context, model *types.Model) error
 	// Delete deletes a model
-	Delete(ctx context.Context, tenantID uint64, id string) error
+	Delete(ctx context.Context, id string) error
 	// ClearDefaultByType clears the default flag for all models of a specific type
 	// optionally excluding a specific model ID.
-	ClearDefaultByType(ctx context.Context, tenantID uint, modelType types.ModelType, excludeID string) error
+	ClearDefaultByType(ctx context.Context, modelType types.ModelType, excludeID string) error
 }

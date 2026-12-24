@@ -29,8 +29,8 @@ const BuiltinModelManagedBy = "yaml"
 // BuiltinModelEntry mirrors one entry in builtin_models.yaml.
 // Each entry becomes a row in the models table with is_builtin=true.
 type BuiltinModelEntry struct {
-	ID          string          `yaml:"id"`
-	TenantID    uint64          `yaml:"tenant_id"`
+	ID string `yaml:"id"`
+
 	Name        string          `yaml:"name"`
 	Type        ModelType       `yaml:"type"`
 	Source      ModelSource     `yaml:"source"`
@@ -79,7 +79,7 @@ func interpolateBuiltinModelEnv(s string) string {
 //     therefore the supported way to retire a built-in model — no manual
 //     SQL needed.
 //   - If is_default=true is set on a YAML entry, the loader first clears
-//     is_default on any other rows in the same (tenant_id, type) bucket,
+//     is_default on any other rows in the same (type) bucket,
 //     mirroring the invariant enforced by the API path. Multiple entries
 //     with is_default=true for the same bucket result in last-one-wins with
 //     a warning.
@@ -154,24 +154,24 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			continue
 		}
 
-		// Mirror the API path's "single default per (tenant_id, type)"
+		// Mirror the API path's "single default per (type)"
 		// invariant: clear other defaults before promoting this one.
 		// Excluded our own id so we don't churn against ourselves.
 		if m.IsDefault {
 			if err := db.WithContext(ctx).
 				Model(&Model{}).
-				Where("tenant_id = ? AND type = ? AND id <> ? AND is_default = ?",
-					m.TenantID, m.Type, m.ID, true).
+				Where("type = ? AND id <> ? AND is_default = ?",
+					m.Type, m.ID, true).
 				Update("is_default", false).Error; err != nil {
-				log.Printf("[builtin-models] WARN: clear existing default for tenant=%d type=%s failed: %v; continuing",
-					m.TenantID, m.Type, err)
+				log.Printf("[builtin-models] WARN: clear existing default type=%s failed: %v; continuing",
+					m.Type, err)
 			}
 		}
 
 		res := db.WithContext(ctx).Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "id"}},
 			DoUpdates: clause.AssignmentColumns([]string{
-				"tenant_id", "name", "type", "source", "description",
+				"name", "type", "source", "description",
 				"parameters", "is_default", "status", "is_builtin",
 				"managed_by", "deleted_at", "updated_at",
 			}),
@@ -307,16 +307,8 @@ func errBuiltinModel(format string, args ...interface{}) error {
 	return fmt.Errorf(format, args...)
 }
 
-// toModel converts a YAML entry to a runtime Model with sensible defaults.
-// tenant_id defaults to DefaultBuiltinModelTenantID (10000, matching the
-// seed value of tenants_id_seq); source defaults to "remote"; status
-// defaults to "active". IsBuiltin and ManagedBy are always forced
-// regardless of YAML input.
 func (e *BuiltinModelEntry) toModel() Model {
-	tenantID := e.TenantID
-	if tenantID == 0 {
-		tenantID = DefaultBuiltinModelTenantID
-	}
+
 	source := e.Source
 	if source == "" {
 		source = ModelSourceRemote
@@ -326,8 +318,8 @@ func (e *BuiltinModelEntry) toModel() Model {
 		status = ModelStatusActive
 	}
 	return Model{
-		ID:          e.ID,
-		TenantID:    tenantID,
+		ID: e.ID,
+
 		Name:        e.Name,
 		Type:        e.Type,
 		Source:      source,

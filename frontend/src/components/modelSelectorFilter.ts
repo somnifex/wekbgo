@@ -7,5 +7,5 @@ export function filterModelsByType(
   allModels: ModelConfig[],
   modelType: ModelSelectorType,
 ): ModelConfig[] {
-  return allModels.filter((m) => modelSupportsType(m, modelType))
+  return allModels.filter((m) => (!m.status || m.status === 'active') && modelSupportsType(m, modelType))
 }

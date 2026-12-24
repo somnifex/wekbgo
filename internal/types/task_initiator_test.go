@@ -7,19 +7,15 @@ import (
 
 func TestTaskInitiatorRoundTrip(t *testing.T) {
 	requestCtx := context.WithValue(context.Background(), UserIDContextKey, "user-1")
-	requestCtx = context.WithValue(requestCtx, TenantRoleContextKey, TenantRoleAdmin)
 
 	initiator := TaskInitiatorFromContext(requestCtx)
-	if initiator.UserID != "user-1" || initiator.Role != TenantRoleAdmin {
+	if initiator.UserID != "user-1" {
 		t.Fatalf("TaskInitiatorFromContext() = %#v", initiator)
 	}
 
 	workerCtx := initiator.Apply(context.Background())
 	if userID, ok := UserIDFromContext(workerCtx); !ok || userID != "user-1" {
 		t.Fatalf("restored user = %q, %v", userID, ok)
-	}
-	if role := TenantRoleFromContext(workerCtx); role != TenantRoleAdmin {
-		t.Fatalf("restored role = %q", role)
 	}
 }
 
@@ -36,7 +32,7 @@ func TestTaskInitiatorOmitsSyntheticAndLegacyActors(t *testing.T) {
 }
 
 func TestTaskInitiatorSnapshotsAPIKeyWithoutRestoringScope(t *testing.T) {
-	requestCtx := WithTenantAPIKeyScope(context.Background(), TenantAPIKeyScope{
+	requestCtx := WithAPIKeyScope(context.Background(), APIKeyScope{
 		KeyID: 9, Name: "alice-mcp",
 	})
 	requestCtx = context.WithValue(requestCtx, UserIDContextKey, "system-7")
@@ -50,8 +46,8 @@ func TestTaskInitiatorSnapshotsAPIKeyWithoutRestoringScope(t *testing.T) {
 	}
 
 	workerCtx := initiator.Apply(context.Background())
-	if _, ok := TenantAPIKeyScopeFromContext(workerCtx); ok {
-		t.Fatal("Apply must not restore TenantAPIKeyScope")
+	if _, ok := APIKeyScopeFromContext(workerCtx); ok {
+		t.Fatal("Apply must not restore APIKeyScope")
 	}
 	got, ok := AuditAPIKeyFromContext(workerCtx)
 	if !ok || got.ID != 9 || got.Name != "alice-mcp" {
@@ -63,11 +59,10 @@ func TestTaskInitiatorSnapshotsAPIKeyWithoutRestoringScope(t *testing.T) {
 }
 
 func TestTaskInitiatorKeepsHumanActorAndAPIKey(t *testing.T) {
-	requestCtx := WithTenantAPIKeyScope(context.Background(), TenantAPIKeyScope{
+	requestCtx := WithAPIKeyScope(context.Background(), APIKeyScope{
 		KeyID: 3, Name: "bob-mcp",
 	})
 	requestCtx = context.WithValue(requestCtx, UserIDContextKey, "user-1")
-	requestCtx = context.WithValue(requestCtx, TenantRoleContextKey, TenantRoleAdmin)
 
 	initiator := TaskInitiatorFromContext(requestCtx)
 	if initiator.UserID != "user-1" || initiator.APIKeyID != 3 || initiator.APIKeyName != "bob-mcp" {
@@ -78,8 +73,8 @@ func TestTaskInitiatorKeepsHumanActorAndAPIKey(t *testing.T) {
 	if userID, ok := UserIDFromContext(workerCtx); !ok || userID != "user-1" {
 		t.Fatalf("restored user = %q, %v", userID, ok)
 	}
-	if _, ok := TenantAPIKeyScopeFromContext(workerCtx); ok {
-		t.Fatal("Apply must not restore TenantAPIKeyScope")
+	if _, ok := APIKeyScopeFromContext(workerCtx); ok {
+		t.Fatal("Apply must not restore APIKeyScope")
 	}
 	got, ok := AuditAPIKeyFromContext(workerCtx)
 	if !ok || got.Name != "bob-mcp" {

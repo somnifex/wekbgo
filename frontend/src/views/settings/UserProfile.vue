@@ -8,14 +8,14 @@
     <!-- Loading -->
     <div v-if="loading" class="loading-inline">
       <t-loading size="small" />
-      <span>{{ $t('tenant.loadingInfo') }}</span>
+      <span>{{ $t('userProfile.loadingInfo') }}</span>
     </div>
 
     <!-- Error -->
     <div v-else-if="error" class="error-inline">
       <t-alert theme="error" :message="error">
         <template #operation>
-          <t-button size="small" @click="loadInfo">{{ $t('tenant.retry') }}</t-button>
+          <t-button size="small" @click="loadInfo">{{ $t('userProfile.retry') }}</t-button>
         </template>
       </t-alert>
     </div>
@@ -25,8 +25,8 @@
       <!-- 用户 ID -->
       <div class="setting-row">
         <div class="setting-info">
-          <label>{{ $t('tenant.api.userIdLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.userIdDescription') }}</p>
+          <label>{{ $t('userProfile.userIdLabel') }}</label>
+          <p class="desc">{{ $t('userProfile.userIdDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ userInfo?.id || '-' }}</span>
@@ -36,8 +36,8 @@
       <!-- 用户名 -->
       <div class="setting-row">
         <div class="setting-info">
-          <label>{{ $t('tenant.api.usernameLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.usernameDescription') }}</p>
+          <label>{{ $t('userProfile.usernameLabel') }}</label>
+          <p class="desc">{{ $t('userProfile.usernameDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ userInfo?.username || '-' }}</span>
@@ -47,8 +47,8 @@
       <!-- 邮箱 -->
       <div class="setting-row">
         <div class="setting-info">
-          <label>{{ $t('tenant.api.emailLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.emailDescription') }}</p>
+          <label>{{ $t('userProfile.emailLabel') }}</label>
+          <p class="desc">{{ $t('userProfile.emailDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ userInfo?.email || '-' }}</span>
@@ -58,8 +58,8 @@
       <!-- 注册时间 -->
       <div class="setting-row">
         <div class="setting-info">
-          <label>{{ $t('tenant.api.createdAtLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.createdAtDescription') }}</p>
+          <label>{{ $t('userProfile.createdAtLabel') }}</label>
+          <p class="desc">{{ $t('userProfile.createdAtDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ formatDate(userInfo?.created_at) }}</span>
@@ -99,7 +99,7 @@
                 :aria-label="$t('userProfile.changePassword.label')"
               >
                 <template #icon>
-                  <t-icon name="edit" />
+                  <Pencil :size="16" />
                 </template>
               </t-button>
               <template #content>
@@ -165,11 +165,59 @@
           </template>
         </div>
       </div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <label>{{ t('userProfile.close.title') }}</label>
+          <p class="desc">{{ t('userProfile.close.warning') }}</p>
+        </div>
+        <t-button theme="danger" variant="outline" @click="closing = true">{{ t('userProfile.close.title') }}</t-button>
+      </div>
+      <t-dialog v-model:visible="closing" width="min(480px, calc(100vw - 32px))" :header="t('userProfile.close.title')" :footer="false"
+        :close-on-overlay-click="false" :close-btn="!busy" :close-on-esc-keydown="!busy" @close="resetClosure">
+        <p class="closure-account">{{ userInfo?.email }}</p>
+        <p>{{ t('userProfile.close.warning') }}</p>
+        <div v-if="blockers" role="alert" class="closure-blockers">
+          <template v-if="blockers.last_admin">
+            <p>{{ t('userProfile.close.admin') }}</p>
+            <router-link v-if="authStore.isSystemAdmin" :to="{ path: '/platform/settings', query: { section: 'system-global', panel: 'users' } }" @click="leaveForHandoff">
+              {{ t('system.globalSettings.userList.rowLabel') }}
+            </router-link>
+            <p v-else>{{ t('userProfile.close.contact') }}</p>
+          </template>
+          <p v-if="blockers.knowledge_base_ids?.length">{{ t('userProfile.close.owner') }}</p>
+          <div v-for="id in blockers.knowledge_base_ids" :key="id">
+            <router-link :to="{ path: '/platform/knowledge-bases', query: { permissions: id } }" @click="leaveForHandoff">
+              {{ libraryNames[id] || id }}
+            </router-link>
+          </div>
+          <template v-if="blockers.api_key_ids?.length">
+            <p>{{ t('userProfile.close.keys') }}</p>
+            <div v-for="id in blockers.api_key_ids" :key="id">
+              <router-link v-if="canManageKeys && keyNames[id]" :to="{ path: '/platform/settings', query: { section: 'integration-api' } }" @click="leaveForHandoff">
+                {{ keyNames[id] }} · #{{ id }}
+              </router-link>
+              <span v-else>#{{ id }} · {{ t('userProfile.close.contact') }}</span>
+            </div>
+          </template>
+        </div>
+        <template v-else>
+          <t-input v-if="!proof && !oidcOnlyLogin" v-model="password" type="password" autocomplete="current-password"
+            :placeholder="t('userProfile.changePassword.currentPlaceholder')" :disabled="busy" />
+          <t-alert v-if="proof" theme="warning" :message="t('userProfile.close.confirm')" />
+        </template>
+        <div class="closure-actions">
+          <t-button variant="outline" :disabled="busy" @click="resetClosure">{{ t('common.cancel') }}</t-button>
+          <t-button v-if="!blockers" theme="danger" :loading="busy" :disabled="!proof && !oidcOnlyLogin && !password" @click="submitClosure">
+            {{ proof ? t('userProfile.close.title') : t('userProfile.close.verify') }}
+          </t-button>
+        </div>
+      </t-dialog>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Pencil } from 'lucide-vue-next'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -182,6 +230,10 @@ import {
   type UserInfo,
 } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { useUIStore } from '@/stores/ui'
+import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
+import { listKnowledgeBases } from '@/api/knowledge-base'
+import { listKeys } from '@/api/keys'
 import { useI18n } from 'vue-i18n'
 import { newPasswordRules } from '@/utils/passwordPolicy'
 
@@ -255,17 +307,17 @@ const loadInfo = async () => {
     if ((resp as any).success && resp.data) {
       userInfo.value = resp.data.user
     } else {
-      error.value = resp.message || t('tenant.messages.fetchFailed')
+      error.value = resp.message || t('userProfile.loadFailed')
     }
   } catch (err: any) {
-    error.value = err?.message || t('tenant.messages.networkError')
+    error.value = err?.message || t('userProfile.loadFailed')
   } finally {
     loading.value = false
   }
 }
 
 const formatDate = (dateStr: string | undefined) => {
-  if (!dateStr) return t('tenant.unknown')
+  if (!dateStr) return t('userProfile.unknown')
   try {
     const d = new Date(dateStr)
     const fmt = new Intl.DateTimeFormat(locale.value || 'zh-CN', {
@@ -277,7 +329,7 @@ const formatDate = (dateStr: string | undefined) => {
     })
     return fmt.format(d)
   } catch {
-    return t('tenant.formatError')
+    return t('userProfile.formatError')
   }
 }
 
@@ -330,7 +382,82 @@ const submitPasswordChange = async () => {
   }
 }
 
-onMounted(loadInfo)
+import { consumeClosureCallback } from '@/utils/accountClosure'
+import { getApiBaseUrl } from '@/utils/api-base'
+
+const uiStore = useUIStore()
+const capabilities = useDeploymentCapabilitiesStore()
+const canManageKeys = computed(() => authStore.isSystemAdmin && capabilities.isSupported('integrations.api'))
+const libraryNames = ref<Record<string, string>>({})
+const keyNames = ref<Record<number, string>>({})
+const closing = ref(false)
+const busy = ref(false)
+const proof = ref('')
+const password = ref('')
+const blockers = ref<{last_admin: boolean; knowledge_base_ids: string[]; api_key_ids: number[]} | null>(null)
+function leaveForHandoff() {
+  resetClosure()
+  uiStore.closeSettings()
+}
+function resetClosure() {
+  libraryNames.value = {}
+  keyNames.value = {}
+  closing.value = false
+  blockers.value = null
+  proof.value = password.value = ''
+}
+async function submitClosure() {
+  const token = localStorage.getItem('wekbgo_token')
+  if (busy.value || blockers.value || !token) return
+  const final = Boolean(proof.value)
+  busy.value = true
+  try {
+    const body = final ? {proof: proof.value, confirm: true} : {password: password.value}
+    proof.value = password.value = ''
+    const res = await fetch(getApiBaseUrl() + '/api/v1/auth/me/close' + (final ? '' : '/verify'), {
+      method: 'POST', cache: 'no-store', redirect: 'error', body: JSON.stringify(body),
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    })
+    if (res.status === 409 && final) {
+      blockers.value = await res.json()
+      const current = blockers.value
+      if (current?.knowledge_base_ids?.length) {
+        void listKnowledgeBases().then(({ data }) => {
+          if (blockers.value === current) libraryNames.value = Object.fromEntries((data || []).map((kb: {id: string; name: string}) => [kb.id, kb.name]))
+        }).catch(() => { /* IDs remain available when names cannot be resolved. */ })
+      }
+      if (current?.api_key_ids?.length && canManageKeys.value) {
+        void listKeys().then(({ data }) => {
+          if (blockers.value === current) keyNames.value = Object.fromEntries((data || []).map(key => [key.id, key.name]))
+        }).catch(() => { /* An administrator with access to all targets must take over. */ })
+      }
+      return
+    }
+    if (final && res.status === 204) {
+      resetClosure()
+      authStore.logout()
+      window.location.replace(import.meta.env.BASE_URL + 'login')
+      return
+    }
+    if (final || !res.ok) throw new Error()
+    const challenge = await res.json()
+    if (challenge.authorization_url) window.location.assign(challenge.authorization_url)
+    else if (challenge.proof) proof.value = challenge.proof
+    else throw new Error()
+  } catch {
+    MessagePlugin.error(t('userProfile.close.failed'))
+  } finally {
+    busy.value = false
+  }
+}
+onMounted(async () => {
+  const callback = consumeClosureCallback()
+  await loadInfo()
+  if (callback && userInfo.value) {
+    proof.value = callback
+    closing.value = true
+  } else if (callback !== null) MessagePlugin.error(t('userProfile.close.failed'))
+})
 </script>
 
 <style lang="less" scoped>
@@ -431,6 +558,21 @@ onMounted(loadInfo)
   gap: 8px;
   margin-top: 16px;
 }
+.closure-account { overflow-wrap: anywhere; }
+.closure-blockers {
+  max-height: 36dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  p { margin: 12px 0 4px; }
+  a {
+    display: inline-block;
+    padding: 4px 0;
+    color: var(--td-brand-color);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.closure-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px; }
 </style>
 
 <style lang="less">

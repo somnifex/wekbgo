@@ -27,13 +27,13 @@
           <t-form-item :label="t('system.globalSettings.passwordReset.newPasswordLabel')" name="newPassword">
             <t-input v-model="form.newPassword" type="password" autocomplete="new-password" :disabled="submitting"
               :placeholder="t('system.globalSettings.passwordReset.newPasswordPlaceholder')">
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
           </t-form-item>
           <t-form-item :label="t('system.globalSettings.passwordReset.confirmPasswordLabel')" name="confirmPassword">
             <t-input v-model="form.confirmPassword" type="password" autocomplete="new-password" :disabled="submitting"
               :placeholder="t('system.globalSettings.passwordReset.confirmPasswordPlaceholder')" @enter="submit">
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
           </t-form-item>
         </t-form>

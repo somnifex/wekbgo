@@ -20,10 +20,11 @@ const compiled = ts.transpileModule(script, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
 
-function fixture() {
+function fixture(actions: string[] = ['content.edit'], confirm = false) {
   const requests: any[] = []
   const api = new Proxy({}, {
     get: (_, key) => async (...args: any[]) => {
+      if (key === 'getKnowledgeBaseById') return { data: { id: 'faq-kb', name: 'FAQ', type: 'faq', allowed_actions: actions } }
       if (key === 'upsertFAQEntries') requests.push(JSON.parse(JSON.stringify(args)))
       return { data: { items: [], list: [], total: 0 } }
     },
@@ -39,7 +40,6 @@ function fixture() {
       if (id === 'tdesign-vue-next') return { MessagePlugin: { warning() {}, error() {}, success() {} } }
       if (id === '@/api/knowledge-base') return api
       if (id === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => true }) }
-      if (id === '@/stores/organization') return { useOrganizationStore: () => ({ sharedKnowledgeBases: [] }) }
       if (id === '@/stores/chatResources') return { useChatResourcesStore: () => ({ rawKnowledgeBases: [] }) }
       if (id === '@/stores/ui') return { useUIStore: () => ({ clearSelectedTagIds() {} }) }
       if (id.includes('useConfirmDelete')) return { useConfirmDelete: () => ({}) }
@@ -47,7 +47,7 @@ function fixture() {
       return { default: {} }
     },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    window: { addEventListener() {}, removeEventListener() {} },
+    window: { confirm: () => confirm, addEventListener() {}, removeEventListener() {} },
     requestAnimationFrame: (callback: () => void) => { callback(); return 0 },
     setTimeout, clearTimeout, setInterval, clearInterval, console,
   })
@@ -100,3 +100,21 @@ for (const format of ['json', 'csv', 'xlsx']) {
     })
   }
 }
+
+test('替换导入需要同时具备编辑和删除权限并明确确认', async () => {
+  for (const actions of [[], ['content.edit'], ['content.delete'], ['content.edit', 'content.delete']]) {
+    for (const confirm of [true, false]) {
+      const f = fixture(actions, confirm)
+      try {
+        await new Promise(resolve => setImmediate(resolve))
+        f.vm.importState.file = { name: 'faq.json' }
+        f.vm.importState.preview = [{ standard_question: '问题', answers: ['答案'] }]
+        f.vm.importState.mode = 'replace'
+        await f.vm.handleImport()
+        const allowed = confirm && actions.length === 2
+        assert.equal(f.requests.length, allowed ? 1 : 0)
+        if (allowed) assert.equal(f.requests[0][1].mode, 'replace')
+      } finally { f.close() }
+    }
+  }
+})

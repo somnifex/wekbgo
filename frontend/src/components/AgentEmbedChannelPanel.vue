@@ -8,7 +8,7 @@
       </div>
 
       <t-loading :loading="loading" size="small" class="channels-loading-wrap">
-        <div v-if="!loading && channels.length === 0 && !authStore.hasRole('admin')" class="channels-empty">
+        <div v-if="!loading && channels.length === 0 && !authStore.isSystemAdmin" class="channels-empty">
           <t-empty :description="$t('embedPublish.empty')" />
         </div>
 
@@ -16,7 +16,7 @@
           <button v-for="ch in channels" :key="ch.id" type="button" class="channel-card channel-card--clickable"
             @click="openDrawer(ch)">
             <div class="channel-card__badge">
-              <t-icon name="code" size="22px" />
+              <AppIcon name="code" size="22px" />
             </div>
             <div class="channel-card__body">
               <div class="channel-card__header">
@@ -29,12 +29,12 @@
                 {{ agentDisplayName(ch) }}
               </span>
             </div>
-            <div v-if="authStore.hasRole('admin')" class="channel-card__actions" @click.stop>
+            <div v-if="authStore.isSystemAdmin" class="channel-card__actions" @click.stop>
               <t-dropdown trigger="click" placement="bottom-right" attach="body" :options="channelMenuOptions(ch)"
                 @click="handleChannelMenuClick($event, ch)">
                 <t-button variant="text" shape="square" size="small" class="channel-card__action-btn channel-card__more"
                   @click.stop>
-                  <template #icon><t-icon name="ellipsis" /></template>
+                  <template #icon><AppIcon name="ellipsis" /></template>
                 </t-button>
               </t-dropdown>
               <t-popconfirm :content="$t('embedPublish.deleteConfirm')"
@@ -44,17 +44,17 @@
                 <t-tooltip :content="$t('common.delete')" placement="top">
                   <t-button theme="danger" shape="square" variant="text" size="small"
                     class="channel-card__action-btn channel-card__delete" @click.stop>
-                    <template #icon><t-icon name="delete" /></template>
+                    <template #icon><AppIcon name="delete" /></template>
                   </t-button>
                 </t-tooltip>
               </t-popconfirm>
             </div>
           </button>
 
-          <button v-if="authStore.hasRole('admin')" type="button" class="channel-card channel-card--add"
+          <button v-if="authStore.isSystemAdmin" type="button" class="channel-card channel-card--add"
             @click="openCreate">
             <span class="channel-card__badge" aria-hidden="true">
-              <t-icon name="add" />
+              <AppIcon name="add" />
             </span>
             <div class="channel-card__body">
               <div class="channel-card__header">
@@ -81,7 +81,7 @@
         <button v-for="(title, i) in stepTitles" :key="i" type="button"
           :class="['im-step', { active: wizardStep === i, done: wizardStep > i }]" @click="goToWizardStep(i)">
           <span class="im-step-num">
-            <t-icon v-if="wizardStep > i" name="check" class="im-step-check" />
+            <AppIcon v-if="wizardStep > i" name="check" class="im-step-check" />
             <template v-else>{{ i + 1 }}</template>
           </span>
           <span class="im-step-title">{{ title }}</span>
@@ -244,7 +244,7 @@
               <div class="preview-surface">
                 <button type="button" class="preview-launcher"
                   :style="{ background: form.primary_color || defaultPrimaryColor }" aria-hidden="true">
-                  <t-icon name="chat" />
+                  <AppIcon name="chat" />
                 </button>
               </div>
             </div>
@@ -275,7 +275,7 @@
         </section>
 
         <div v-if="!editingId" class="deploy-hint" role="note">
-          <t-icon name="info-circle" class="deploy-hint__icon" />
+          <AppIcon name="info-circle" class="deploy-hint__icon" />
           <p>{{ $t('embedPublish.deployAfterSaveHint') }}</p>
         </div>
       </div>
@@ -304,7 +304,7 @@
             </p>
 
             <div v-if="drawerSnippetTab !== 'secure'" class="embed-token-warning" role="note">
-              <t-icon name="error-circle" class="embed-token-warning__icon" />
+              <AppIcon name="error-circle" class="embed-token-warning__icon" />
               <p>{{ $t('embedPublish.publishTokenWarning') }}</p>
             </div>
 
@@ -316,11 +316,11 @@
                 <div class="code-panel__actions">
                   <t-button v-if="drawerSnippetTab !== 'secure'" size="small" variant="text" :loading="previewLoading"
                     @click="openPreviewFromDrawer">
-                    <template #icon><t-icon name="browse" /></template>
+                    <template #icon><AppIcon name="browse" /></template>
                     {{ $t('embedPublish.preview') }}
                   </t-button>
                   <t-button size="small" variant="outline" @click="copyDrawerSnippet">
-                    <template #icon><t-icon name="file-copy" /></template>
+                    <template #icon><AppIcon name="file-copy" /></template>
                     {{ $t('embedPublish.copyCode') }}
                   </t-button>
                 </div>
@@ -339,7 +339,7 @@
                   <span class="code-panel__label">{{ secureServerCodeLabel }}</span>
                   <div class="code-panel__actions">
                     <t-button size="small" variant="outline" @click="copySecureServerExample">
-                      <template #icon><t-icon name="file-copy" /></template>
+                      <template #icon><AppIcon name="file-copy" /></template>
                       {{ $t('embedPublish.copyCode') }}
                     </t-button>
                   </div>
@@ -361,11 +361,11 @@
                 <t-button size="small" variant="text"
                   :title="revealedTokens[editingId] ? $t('embedPublish.hideKey') : $t('embedPublish.revealKey')"
                   @click="toggleReveal(editingId)">
-                  <t-icon :name="revealedTokens[editingId] ? 'browse-off' : 'browse'" />
+                  <AppIcon :name="revealedTokens[editingId] ? 'browse-off' : 'browse'" />
                 </t-button>
                 <t-button size="small" variant="text" :title="$t('embedPublish.copyChannelKeyTitle')"
                   @click="copyToken(drawerChannel)">
-                  <t-icon name="file-copy" />
+                  <AppIcon name="file-copy" />
                 </t-button>
               </template>
               <t-popconfirm v-if="isAdmin" theme="warning" :content="$t('embedPublish.resetKeyConfirmBody')"
@@ -373,7 +373,7 @@
                 :cancel-btn="{ content: $t('common.cancel') }" @confirm="performRotate(editingId)">
                 <t-button size="small" variant="text" theme="danger" :loading="rotating"
                   :title="$t('embedPublish.resetKeyTitle')">
-                  <t-icon name="refresh" />
+                  <AppIcon name="refresh" />
                 </t-button>
               </t-popconfirm>
             </div>
@@ -436,7 +436,7 @@ const filterAgentId = defineModel<string>('filterAgentId', { default: '' })
 const { t } = useI18n()
 const authStore = useAuthStore()
 const chatResources = useChatResourcesStore()
-const isAdmin = computed(() => authStore.hasRole('admin'))
+const isAdmin = computed(() => authStore.isSystemAdmin)
 
 const loading = ref(false)
 const saving = ref(false)

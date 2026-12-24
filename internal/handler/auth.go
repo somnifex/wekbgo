@@ -9,6 +9,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -40,20 +41,13 @@ const (
 // through the REST API endpoints
 type AuthHandler struct {
 	userService      interfaces.UserService
-	tenantService    interfaces.TenantService
 	configInfo       *config.Config
 	systemSettingSvc interfaces.SystemSettingService
-	// invitationSvc is required for the share-link registration path
-	// (POST /auth/register-by-invite). When nil — e.g. legacy test
-	// fixtures — the share-link endpoints respond 503 rather than
-	// blocking the rest of the auth surface.
-	invitationSvc interfaces.TenantInvitationService
 }
 
 // NewAuthHandler creates a new auth handler instance with the provided services
 // Parameters:
 //   - userService: An implementation of the UserService interface for business logic
-//   - tenantService: An implementation of the TenantService interface for tenant management
 //   - systemSettingSvc: 3-tier resolver for runtime-tunable settings such as
 //     auth.registration_mode (P3). When DB has a row, it overrides cfg's
 //     startup value; otherwise we fall back to cfg.Auth.RegistrationMode
@@ -63,12 +57,11 @@ type AuthHandler struct {
 //
 // Returns a pointer to the newly created AuthHandler
 func NewAuthHandler(configInfo *config.Config,
-	userService interfaces.UserService, tenantService interfaces.TenantService,
+	userService interfaces.UserService,
 	systemSettingSvc interfaces.SystemSettingService,
-	invitationSvc interfaces.TenantInvitationService,
 ) *AuthHandler {
 	// Boot-time guard: a nil-or-empty Auth section silently disables the
-	// invite_only gate (see Register below). Emit a loud one-shot log
+	// registration gate (see Register below). Emit a loud one-shot log
 	// pointing at the misconfiguration so operators notice on startup
 	// instead of discovering it the day someone hits /auth/register.
 	if configInfo == nil || configInfo.Auth == nil {
@@ -80,9 +73,7 @@ func NewAuthHandler(configInfo *config.Config,
 	return &AuthHandler{
 		configInfo:       configInfo,
 		userService:      userService,
-		tenantService:    tenantService,
 		systemSettingSvc: systemSettingSvc,
-		invitationSvc:    invitationSvc,
 	}
 }
 
@@ -93,8 +84,6 @@ func NewAuthHandler(configInfo *config.Config,
 // Centralised here so /auth/register and /auth/config stay in lock-step —
 // otherwise a SystemAdmin's UI edit could affect one path and not the other.
 func (h *AuthHandler) resolveRegistrationMode(ctx context.Context) string {
-	// cfg-derived default: empty is impossible after applyAuthAndTenantDefaults,
-	// but be defensive in case AuthHandler was constructed before that ran
 	// (the NewAuthHandler guard already logged in that case).
 	def := config.AuthRegistrationModeSelfServe
 	if h.configInfo != nil && h.configInfo.Auth != nil {
@@ -113,49 +102,18 @@ func (h *AuthHandler) resolveRegistrationMode(ctx context.Context) string {
 	return h.systemSettingSvc.GetString(ctx, "auth.registration_mode", "", def)
 }
 
-// resolveDefaultTenantMode returns the provisioning policy for a new
-// local user account.
-// Priority: DB system_settings > cfg.Auth > hard default (create_personal).
-// Shared by public registration and the SystemAdmin create-user endpoint.
-//
-// Invitation registration never uses this value: the invitation itself
-// supplies the target tenant.
-func resolveDefaultTenantMode(
-	ctx context.Context,
-	configInfo *config.Config,
-	systemSettingSvc interfaces.SystemSettingService,
-) types.TenantProvisioningMode {
-	def := config.AuthDefaultTenantModeCreatePersonal
-	if configInfo != nil && configInfo.Auth != nil {
-		if mode := strings.TrimSpace(configInfo.Auth.DefaultTenantMode); mode != "" {
-			def = mode
-		}
+// AllowAllUsers applies to existing grants as well as new ones.
+func (h *AuthHandler) AllowAllUsers(ctx context.Context) bool {
+	if h == nil {
+		return false
 	}
-	mode := def
-	if systemSettingSvc != nil {
-		mode = systemSettingSvc.GetString(
-			ctx,
-			"auth.default_tenant_mode",
-			"WEKBGO_AUTH_DEFAULT_TENANT_MODE",
-			def,
-		)
-	}
-	if mode == config.AuthDefaultTenantModeTenantless {
-		return types.TenantProvisioningTenantless
-	}
-	return types.TenantProvisioningCreatePersonal
+	_, effective := h.allUsersPolicy(ctx, h.resolveRegistrationMode(ctx))
+	return effective
 }
 
-// resolveDefaultTenantMode returns the provisioning policy for ordinary
-// public password registrations.
-func (h *AuthHandler) resolveDefaultTenantMode(ctx context.Context) types.TenantProvisioningMode {
-	return resolveDefaultTenantMode(ctx, h.configInfo, h.systemSettingSvc)
-}
-
-// resolveDefaultTenantMode resolves the same policy for users provisioned
-// by a SystemAdmin via POST /api/v1/system/admin/users/create.
-func (h *SystemHandler) resolveDefaultTenantMode(ctx context.Context) types.TenantProvisioningMode {
-	return resolveDefaultTenantMode(ctx, h.cfg, h.systemSettingSvc)
+func (h *AuthHandler) allUsersPolicy(ctx context.Context, mode string) (saved, effective bool) {
+	saved = h.systemSettingSvc != nil && h.systemSettingSvc.GetBool(ctx, "auth.allow_all_users", "", false)
+	return saved, mode == config.AuthRegistrationModeClosed || saved
 }
 
 func (h *AuthHandler) complexPasswordEnabled(ctx context.Context) bool {
@@ -182,7 +140,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	logger.Info(ctx, "Start user registration")
 
-	// Only self_serve permits registration without an invitation. Resolve
 	// each request so system-settings changes take effect immediately.
 	if h.resolveRegistrationMode(ctx) != config.AuthRegistrationModeSelfServe {
 		logger.Warn(ctx, "Public registration rejected by auth.registration_mode")
@@ -226,7 +183,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	req.Username = secutils.SanitizeForLog(req.Username)
 	req.Email = secutils.SanitizeForLog(req.Email)
-	req.TenantProvisioning = h.resolveDefaultTenantMode(ctx)
 	// Call service to register user
 	user, err := h.userService.Register(ctx, &req)
 	if err != nil {
@@ -459,9 +415,18 @@ func (h *AuthHandler) OIDCRedirectCallback(c *gin.Context) {
 		return
 	}
 
+	if decodedState.CloseSession != "" {
+		proof, err := h.userService.ConfirmOIDCClosure(ctx, state, code, decodedState.PKCEVerifier)
+		if err != nil {
+			c.Redirect(http.StatusFound, frontendRedirectURI+"#close_error=reauthentication")
+			return
+		}
+		c.Redirect(http.StatusFound, frontendRedirectURI+"#close_proof="+urlQueryEscape(proof))
+		return
+	}
 	resp, err := h.userService.LoginWithOIDC(
 		ctx, code, strings.TrimSpace(decodedState.RedirectURI),
-		h.resolveDefaultTenantMode(ctx), decodedState.PKCEVerifier,
+		h.resolveRegistrationMode(ctx) == config.AuthRegistrationModeSelfServe, decodedState.PKCEVerifier,
 	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to complete OIDC login via redirect callback: %v", err)
@@ -492,6 +457,7 @@ func encodeOIDCCallbackPayload(resp *types.OIDCCallbackResponse) (string, error)
 }
 
 type oidcStatePayload struct {
+	CloseSession string
 	Nonce        string
 	RedirectURI  string
 	PKCEVerifier string
@@ -517,7 +483,7 @@ func decodeOIDCState(raw string, req *http.Request) (*oidcStatePayload, error) {
 		}
 		verifier = cookie.Value
 	}
-	return &oidcStatePayload{
+	return &oidcStatePayload{CloseSession: payload.CloseSession,
 		Nonce:        payload.Nonce,
 		RedirectURI:  strings.TrimSpace(payload.RedirectURI),
 		PKCEVerifier: verifier,
@@ -655,50 +621,7 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		return
 	}
 
-	// Get tenant information for the *active* tenant (the one the
-	// auth middleware resolved against the X-Tenant-ID header), not
-	// the user's home tenant. user.TenantID is the row stored on the
-	// users table at signup time and never changes; reading it here
-	// would make /auth/me always return the home tenant even after
-	// the user switched into a peer tenant. The frontend then re-keys
-	// `authStore.tenant.id` to the home tenant, and every UI gate
-	// computed against it (currentTenantRole, isOwner, ...) leaks
-	// the wrong role. Pull the active tenant id from context instead.
-	var tenant *types.Tenant
-	activeTenantID, _ := types.TenantIDFromContext(ctx)
-	if activeTenantID == 0 {
-		activeTenantID = user.TenantID
-	}
-	if activeTenantID > 0 {
-		tenant, err = h.tenantService.GetTenantByID(ctx, activeTenantID)
-		if err != nil {
-			logger.Warnf(ctx, "Failed to get tenant info for user %s, tenant ID %d: %v", user.Email, activeTenantID, err)
-			// Don't fail the request if tenant info is not available
-		}
-	}
-	userInfo := user.ToUserInfo()
-	userInfo.CanAccessAllTenants = user.CanAccessAllTenants && h.configInfo.Tenant.EnableCrossTenantAccess
-	// 同步返回当前用户的 memberships，让前端在页面刷新（仅命中 /auth/me）
-	// 后也能恢复 currentTenantRole，避免角色信息只在 login 那一刻可用。
-	memberships := h.userService.BuildLoginMemberships(ctx, user, tenant)
-	canCreateTenant := user.CanAccessAllTenants ||
-		resolveTenantSelfServiceCreationEnabled(ctx, h.configInfo, h.systemSettingSvc)
-	autoAcceptInvitation := h.systemSettingSvc != nil &&
-		h.systemSettingSvc.GetBool(ctx, "tenant.auto_accept_invitation", "WEKBGO_TENANT_AUTO_ACCEPT_INVITATION", false)
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data": gin.H{
-			"user":                userInfo,
-			"preference_defaults": gin.H{"browser_search_instructions": types.DefaultBrowserSearchInstructions},
-			"tenant":              dto.NewTenantResponse(ctx, tenant),
-			"memberships":         memberships,
-			"tenant_required":     tenant == nil,
-			"capabilities": gin.H{
-				"can_create_tenant":      canCreateTenant,
-				"auto_accept_invitation": autoAcceptInvitation,
-			},
-		},
-	})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"user": user.ToUserInfo(), "preference_defaults": gin.H{"browser_search_instructions": types.DefaultBrowserSearchInstructions}}})
 }
 
 // updateMyPreferencesRequest is the body for PUT /auth/me/preferences.
@@ -707,14 +630,6 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 // types.UserPreferences for the persistence-layer counterpart.
 type updateMyPreferencesRequest struct {
 	BrowserSearchInstructions *string `json:"browser_search_instructions" binding:"omitempty,max=4000"`
-	// LastActiveTenantID lets clients persist "after a fresh login,
-	// drop me back into this workspace" across devices. The SPA sends
-	// this after every tenant switch; POST /auth/switch-tenant records
-	// the same preference server-side. Send a positive workspace id to
-	// set / replace, or 0 to clear. Membership is validated at next
-	// login, not here. Nil = field omitted from the PATCH and stays
-	// untouched.
-	LastActiveTenantID *uint64 `json:"last_active_tenant_id"`
 }
 
 // UpdateMyPreferences godoc
@@ -748,7 +663,6 @@ func (h *AuthHandler) UpdateMyPreferences(c *gin.Context) {
 	}
 
 	patch := types.UserPreferences{
-		LastActiveTenantID:        req.LastActiveTenantID,
 		BrowserSearchInstructions: req.BrowserSearchInstructions,
 	}
 	prefs, err := h.userService.UpdateUserPreferences(ctx, user.ID, patch)
@@ -855,6 +769,7 @@ func (h *AuthHandler) GetAuthConfig(c *gin.Context) {
 	// Same source-of-truth as Register's gate, so the UI hide-the-button
 	// signal can never disagree with the API enforcement signal.
 	mode := h.resolveRegistrationMode(c.Request.Context())
+	saved, effective := h.allUsersPolicy(c.Request.Context(), mode)
 
 	complexPasswordEnabled := service.ResolveComplexPasswordEnabled(
 		c.Request.Context(),
@@ -862,63 +777,16 @@ func (h *AuthHandler) GetAuthConfig(c *gin.Context) {
 		h.systemSettingSvc,
 	)
 	c.JSON(http.StatusOK, gin.H{
-		"success":                  true,
-		"registration_mode":        mode,
-		"complex_password_enabled": complexPasswordEnabled,
+		"success":                   true,
+		"registration_mode":         mode,
+		"allow_all_users":           saved,
+		"allow_all_users_effective": effective,
+		"complex_password_enabled":  complexPasswordEnabled,
 	})
 }
 
-// SwitchTenant godoc
-// @Summary      切换激活空间
-// @Description  为当前用户在目标空间重新签发访问令牌；要求该用户在目标空间存在 active 成员关系（跨租户超级用户除外）。
-// @Description  成功换签会把目标空间写入「最近活跃租户」偏好，下次登录与 refresh 都落在该空间（refresh JWT 不含 tenant_id）。
-// @Description  该偏好是账号级的：一次换签会改变该用户所有设备的下次登录/refresh 落点。偏好写入失败则整次换签失败，不会发出新 token。
-// @Tags         认证
-// @Accept       json
-// @Produce      json
-// @Param        request  body      object{tenant_id=integer,refresh_token=string}  true  "切换请求"
-// @Success      200      {object}  types.LoginResponse
-// @Failure      400      {object}  errors.AppError  "参数错误"
-// @Failure      403      {object}  errors.AppError  "无该空间成员关系或偏好写入失败"
-// @Security     Bearer
-// @Router       /auth/switch-tenant [post]
-//
-// SwitchTenant is the v1 backend hook for the tenant-switcher UI added
-// in PR 3. The current PR ships the endpoint so multi-tenant tests can
-// exercise the membership flow end-to-end before the frontend lands.
-func (h *AuthHandler) SwitchTenant(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	var req struct {
-		TenantID     uint64 `json:"tenant_id"     binding:"required"`
-		RefreshToken string `json:"refresh_token"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		appErr := errors.NewValidationError("Invalid workspace switch request").WithDetails(err.Error())
-		c.Error(appErr)
-		return
-	}
-
-	user, err := h.userService.GetCurrentUser(ctx)
-	if err != nil || user == nil {
-		appErr := errors.NewUnauthorizedError("not authenticated")
-		c.Error(appErr)
-		return
-	}
-
-	resp, err := h.userService.SwitchTenant(ctx, user, req.TenantID, req.RefreshToken)
-	if err != nil {
-		logger.Errorf(ctx, "SwitchTenant failed user=%s target=%d: %v", user.ID, req.TenantID, err)
-		appErr := errors.NewForbiddenError("workspace switch failed").WithDetails(err.Error())
-		c.Error(appErr)
-		return
-	}
-
-	c.JSON(http.StatusOK, dto.NewAuthLoginResponse(resp))
-}
-
 // @Summary      自动初始化（Lite 桌面版）
-// @Description  Lite 版专用：首次启动时自动创建默认用户和空间并返回令牌，首次及后续启动均须通过桌面原生凭据认证，免除手动注册/登录流程
+// @Description  Lite 版专用：首次启动时自动创建默认用户并返回令牌，首次及后续启动均须通过桌面原生凭据认证，免除手动注册/登录流程
 // @Tags         认证
 // @Accept       json
 // @Produce      json
@@ -944,7 +812,7 @@ func (h *AuthHandler) AutoSetup(c *gin.Context) {
 
 	user, _ := h.userService.GetUserByEmail(ctx, defaultEmail)
 	if user == nil {
-		logger.Info(ctx, "Auto-setup: creating default user and tenant for lite edition")
+		logger.Info(ctx, "Auto-setup: creating default user for lite edition")
 
 		randomBytes := make([]byte, 24)
 		if _, err := rand.Read(randomBytes); err != nil {
@@ -982,32 +850,14 @@ func (h *AuthHandler) AutoSetup(c *gin.Context) {
 		return
 	}
 
-	tenant, _ := h.tenantService.GetTenantByID(ctx, user.TenantID)
-
 	logger.Info(ctx, "Auto-setup: completed successfully")
 	c.JSON(http.StatusOK, dto.NewAuthLoginResponse(&types.LoginResponse{
 		Success:      true,
 		Message:      "Auto-setup successful",
 		User:         user,
-		ActiveTenant: tenant,
-		Memberships: []types.Membership{{
-			TenantID:   user.TenantID,
-			TenantName: tenantNameOrEmpty(tenant),
-			Role:       types.TenantRoleOwner,
-		}},
 		Token:        accessToken,
 		RefreshToken: refreshToken,
 	}))
-}
-
-// tenantNameOrEmpty returns t.Name when t is non-nil, "" otherwise.
-// Used by AutoSetup to populate Membership.TenantName without crashing
-// if the tenant lookup failed.
-func tenantNameOrEmpty(t *types.Tenant) string {
-	if t == nil {
-		return ""
-	}
-	return t.Name
 }
 
 // ValidateToken godoc
@@ -1046,7 +896,7 @@ func (h *AuthHandler) ValidateToken(c *gin.Context) {
 	token := tokenParts[1]
 
 	// Validate token
-	user, _, err := h.userService.ValidateToken(ctx, token)
+	user, err := h.userService.ValidateToken(ctx, token)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to validate token: %v", err)
 		appErr := errors.NewUnauthorizedError("Token validation failed").WithDetails(err.Error())
@@ -1060,4 +910,15 @@ func (h *AuthHandler) ValidateToken(c *gin.Context) {
 		"message": "Token is valid",
 		"user":    user.ToUserInfo(),
 	})
+}
+
+func frontendBaseURLFor(cfg *config.Config) string {
+	candidate := ""
+	if cfg != nil {
+		candidate = strings.TrimSpace(cfg.FrontendBaseURL)
+	}
+	if candidate == "" {
+		candidate = strings.TrimSpace(os.Getenv("FRONTEND_BASE_URL"))
+	}
+	return strings.TrimRight(candidate, "/")
 }

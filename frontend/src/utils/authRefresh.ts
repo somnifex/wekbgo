@@ -12,12 +12,6 @@ const AUTH_STORAGE_KEYS = [
   'wekbgo_token',
   'wekbgo_refresh_token',
   'wekbgo_user',
-  'wekbgo_tenant',
-  'wekbgo_knowledge_bases',
-  'wekbgo_current_kb',
-  'wekbgo_selected_tenant_id',
-  'wekbgo_selected_tenant_name',
-  'wekbgo_memberships',
 ] as const
 
 type AuthSession = {

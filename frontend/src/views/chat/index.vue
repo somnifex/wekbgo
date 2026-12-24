@@ -78,7 +78,7 @@
                                                 :title="t('chat.refreshSuggestedQuestions')"
                                                 :aria-label="t('chat.refreshSuggestedQuestions')"
                                                 @click="fetchSuggestedQuestions">
-                                                <t-icon :name="suggestedQuestionsLoading ? 'loading' : 'refresh'"
+                                                <AppIcon :name="suggestedQuestionsLoading ? 'loading' : 'refresh'"
                                                     :class="{ 'sq-refresh-spin': suggestedQuestionsLoading }" />
                                             </button>
                                         </p>
@@ -172,12 +172,12 @@
                 <div class="input-container" :class="{ 'is-embedded': embeddedMode }">
                     <transition name="scroll-btn-fade">
                         <div v-show="userHasScrolledUp" class="scroll-to-bottom-btn" @click="onClickScrollToBottom">
-                            <t-icon name="chevron-down" size="18px" />
+                            <AppIcon name="chevron-down" size="18px" />
                         </div>
                     </transition>
                     <PendingPromptDock :embedded-mode="embeddedMode" />
                     <div v-if="isAutomationSession" class="automation-session-notice" role="note">
-                        <t-icon name="time" size="14px" />
+                        <AppIcon name="time" size="14px" />
                         <span>{{ t('automation.conversationNotice') }}</span>
                     </div>
                     <InputField v-else-if="embeddedMode || currentSession" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
@@ -220,7 +220,6 @@
     <ChatAttachmentPreviewDrawer />
     <SandboxSidePanel v-if="!embeddedMode" :session-id="session_id"
         :agent-id="useSettingsStoreInstance.selectedAgentId"
-        :agent-source-tenant-id="useSettingsStoreInstance.selectedAgentSourceTenantId"
         :shifted="referencesDrawerVisible"
         :shift-width="referencesPanelWidth"
         :artifacts="sessionArtifacts" :artifacts-collecting="sessionArtifactsCollecting"
@@ -1587,9 +1586,6 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     isReplying.value = true;
     loading.value = true;
     const selectedAgentId = props.embeddedMode ? props.agentId : (useSettingsStoreInstance.selectedAgentId || '');
-    const selectedAgentSourceTenantId = props.embeddedMode
-        ? undefined
-        : (useSettingsStoreInstance.selectedAgentSourceTenantId || undefined);
 
     // Images are unified with the attachment pipeline: on the authenticated web
     // client they upload as temporary documents (understood in the background by
@@ -1617,7 +1613,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
             }
             try {
                 const upload = await uploadTemporaryAttachment(
-                    session_id.value, file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
+                    session_id.value, file, selectedAgentId, 'auto'
                 );
                 imageAttachmentIds.push(upload.data.id);
             } catch (e) {
@@ -1638,7 +1634,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
             await Promise.all(localAttachments.map(async (attachment) => {
                 attachment.status = 'uploading';
                 const upload = await uploadTemporaryAttachment(
-                    session_id.value, attachment.file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
+                    session_id.value, attachment.file, selectedAgentId, 'auto'
                 );
                 attachment.documentId = upload.data.id;
                 attachment.status = upload.data.status;
@@ -1748,7 +1744,6 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         knowledge_ids: knowledgeIds,
         agent_enabled: agentEnabled,
         agent_id: selectedAgentId,
-        agent_source_tenant_id: selectedAgentSourceTenantId,
         web_search_enabled: webSearchEnabled,
         local_browser_enabled: !props.embeddedMode && agentEnabled && useSettingsStoreInstance.isLocalBrowserEnabled && !useBrowserConnectionStore().knownOffline,
         summary_model_id: modelId,
@@ -1940,13 +1935,10 @@ const handleSessionMutation = (event) => {
 onBeforeMount(async () => {
     // 嵌入式的 agent / 知识库由宿主随请求传入，不能写进主对话的 settings store。
     if (props.embeddedMode) return;
-    // 若从智能体列表点击共享智能体进入，URL 带 agent_id 与 source_tenant_id，同步到 store
+
     const agentIdFromQuery = route.query.agent_id && String(route.query.agent_id);
-    const sourceTenantIdFromQuery = route.query.source_tenant_id && String(route.query.source_tenant_id);
-    if (agentIdFromQuery && sourceTenantIdFromQuery) {
-        useSettingsStoreInstance.selectAgent(agentIdFromQuery, sourceTenantIdFromQuery);
-    } else if (agentIdFromQuery) {
-        useSettingsStoreInstance.selectAgent(agentIdFromQuery, null);
+    if (agentIdFromQuery) {
+        useSettingsStoreInstance.selectAgent(agentIdFromQuery);
     }
 
     // 必须在 Input-field onMounted 之前完成：按 session.last_request_state 恢复输入栏

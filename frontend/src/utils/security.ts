@@ -480,7 +480,7 @@ const protectedFileBlobCache = protectedFileCacheState.blobByRequest;
 // can emit the blob src / card HTML directly instead of the placeholder.
 const protectedFileBySource = protectedFileCacheState.fileBySource;
 // A 404 may mean a temporary message ID was not found, not that the resource
-// is missing in every message/workspace. Cache it only under that request.
+
 const protectedFileMissingRequests = protectedFileCacheState.missingRequests;
 // Throttle retries of failed file fetches. During streaming the same markdown
 // is re-rendered on every chunk, producing brand-new <img> elements (so the
@@ -511,8 +511,8 @@ export function clearProtectedFileFailureCache(): void {
 }
 
 /**
- * 登出或切换工作空间时清空受保护文件缓存并释放 blob URL，
- * 避免 SPA 导航下后续账号/工作空间复用上一身份的缓存字节。
+ * 登出时清空受保护文件缓存并释放 blob URL，
+ * 避免 SPA 导航下后续账号复用上一身份的缓存字节。
  */
 export function clearProtectedFileCache(): void {
   protectedFileCacheState.retryGeneration++;

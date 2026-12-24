@@ -31,13 +31,13 @@ export interface VoiceTranscription {
 export async function transcribeVoice(
   audio: Blob,
   agentId: string,
-  agentSourceTenantId?: string,
+
   locale?: string,
 ): Promise<{ success: boolean; data: VoiceTranscription }> {
   const form = new FormData();
   form.append("file", audio, "voice.wav");
   form.append("agent_id", agentId);
-  if (agentSourceTenantId) form.append("agent_source_tenant_id", agentSourceTenantId);
+
   // The backend turns the UI locale into the ASR language hint (zh-CN -> zh).
   if (locale) form.append("locale", locale);
   // Upstream ASR services can take a while on long clips.

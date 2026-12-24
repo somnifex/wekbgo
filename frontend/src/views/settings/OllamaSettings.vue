@@ -19,7 +19,7 @@
               theme="default"
               variant="light"
             >
-              <t-icon name="loading" class="status-icon spinning" />
+              <AppIcon name="loading" class="status-icon spinning" />
               {{ $t('ollamaSettings.status.testing') }}
             </t-tag>
             <t-tag 
@@ -27,7 +27,7 @@
               theme="success"
               variant="light"
             >
-              <t-icon name="check-circle-filled" />
+              <AppIcon name="check-circle-filled" />
               {{ $t('ollamaSettings.status.available') }}
             </t-tag>
             <t-tag 
@@ -35,7 +35,7 @@
               theme="danger"
               variant="light"
             >
-              <t-icon name="close-circle-filled" />
+              <AppIcon name="close-circle-filled" />
               {{ $t('ollamaSettings.status.unavailable') }}
             </t-tag>
             <t-tag 
@@ -43,7 +43,7 @@
               theme="default"
               variant="light"
             >
-              <t-icon name="help-circle" />
+              <AppIcon name="help-circle" />
               {{ $t('ollamaSettings.status.untested') }}
             </t-tag>
             <t-button 
@@ -53,7 +53,7 @@
               @click="testConnection"
             >
               <template #icon>
-                <t-icon name="refresh" />
+                <AppIcon name="refresh" />
               </template>
               {{ $t('ollamaSettings.status.retest') }}
             </t-button>
@@ -96,7 +96,7 @@
             {{ $t('ollamaSettings.download.descPrefix') }}
             <a href="https://ollama.com/search" target="_blank" rel="noopener noreferrer" class="doc-link">
               {{ $t('ollamaSettings.download.browse') }}
-              <t-icon name="link" class="link-icon" />
+              <AppIcon name="link" class="link-icon" />
             </a>
           </p>
         </div>
@@ -118,7 +118,7 @@
             :disabled="!downloadModelName.trim()"
             @click="downloadModel"
           >
-            <template #icon><t-icon name="download" /></template>
+            <template #icon><AppIcon name="download" /></template>
             {{ $t('ollamaSettings.download.download') }}
           </t-button>
         </div>
@@ -147,7 +147,7 @@
           @click="refreshModels"
         >
           <template #icon>
-            <t-icon name="refresh" />
+            <AppIcon name="refresh" />
           </template>
           {{ $t('common.refresh') }}
         </t-button>

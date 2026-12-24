@@ -2,59 +2,22 @@ package dto
 
 import (
 	"encoding/json"
-	"testing"
-
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"testing"
 )
 
-func TestAuthLoginResponse_ViewerOmitsActiveTenantSecrets(t *testing.T) {
-	tenant := sampleSecretTenant()
-	resp := NewAuthLoginResponse(&types.LoginResponse{
-		Success:      true,
-		ActiveTenant: tenant,
-		Memberships: []types.Membership{{
-			TenantID: tenant.ID,
-			Role:     types.TenantRoleViewer,
-		}},
-	})
-	body, err := json.Marshal(resp)
-	require.NoError(t, err)
-	s := string(body)
-	assert.NotContains(t, s, "tenant-api-key-123")
-	assert.NotContains(t, s, "parser-secret-123")
-}
-
-func TestAuthLoginResponse_OwnerOmitsLegacyTenantAPIKey(t *testing.T) {
-	tenant := sampleSecretTenant()
-	resp := NewAuthLoginResponse(&types.LoginResponse{
-		Success:      true,
-		ActiveTenant: tenant,
-		Memberships: []types.Membership{{
-			TenantID: tenant.ID,
-			Role:     types.TenantRoleOwner,
-		}},
-	})
-	body, err := json.Marshal(resp)
-	require.NoError(t, err)
-	s := string(body)
-	assert.NotContains(t, s, `"api_key"`)
-	assert.NotContains(t, s, "legacy-search-secret-999")
-	assert.Contains(t, s, "web_search_config")
-}
-
-func TestAuthOIDCCallbackResponse_ViewerOmitsTenantSecrets(t *testing.T) {
-	tenant := sampleSecretTenant()
-	resp := NewAuthOIDCCallbackResponse(&types.OIDCCallbackResponse{
-		Success: true,
-		Tenant:  tenant,
-		Memberships: []types.Membership{{
-			TenantID: tenant.ID,
-			Role:     types.TenantRoleViewer,
-		}},
-	})
-	body, err := json.Marshal(resp)
-	require.NoError(t, err)
-	assert.NotContains(t, string(body), "tenant-api-key-123")
+func TestLoginResponsesOnlyExposeAccountAndTokens(t *testing.T) {
+	u := &types.User{ID: "u", Username: "first"}
+	for _, resp := range []any{NewAuthLoginResponse(&types.LoginResponse{Success: true, Token: "t", RefreshToken: "r", User: u}), NewAuthOIDCCallbackResponse(&types.OIDCCallbackResponse{Success: true, Token: "t", RefreshToken: "r", User: u})} {
+		data, err := json.Marshal(resp)
+		require.NoError(t, err)
+		var actual map[string]any
+		require.NoError(t, json.Unmarshal(data, &actual))
+		require.Len(t, actual, 4)
+		require.Equal(t, "u", actual["user"].(map[string]any)["id"])
+		require.Equal(t, "t", actual["token"])
+		require.Equal(t, "r", actual["refresh_token"])
+		require.NotContains(t, actual["user"], "password")
+	}
 }

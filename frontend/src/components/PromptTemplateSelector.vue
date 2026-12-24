@@ -9,7 +9,7 @@
         :loading="resettingDefault"
         @click="handleResetToDefault"
       >
-        <t-icon name="rollback" />
+        <AppIcon name="rollback" />
         <span>{{ $t('promptTemplate.resetDefault') }}</span>
       </t-button>
       <!-- 选择模板按钮 -->
@@ -44,11 +44,11 @@
                     {{ $t('promptTemplate.default') }}
                   </span>
                   <span v-if="template.has_knowledge_base" class="template-tag kb-tag">
-                    <t-icon name="folder" size="12px" />
+                    <AppIcon name="folder" size="12px" />
                     {{ $t('promptTemplate.withKnowledgeBase') }}
                   </span>
                   <span v-if="template.has_web_search" class="template-tag web-tag">
-                    <t-icon name="internet" size="12px" />
+                    <AppIcon name="internet" size="12px" />
                     {{ $t('promptTemplate.withWebSearch') }}
                   </span>
                 </div>
@@ -63,7 +63,7 @@
           class="template-trigger-btn"
           :loading="loading"
         >
-          <t-icon name="view-module" />
+          <AppIcon name="view-module" />
           <span>{{ $t('promptTemplate.useTemplate') }}</span>
         </t-button>
       </t-popup>

@@ -18,7 +18,7 @@
         <button type="button" role="switch" class="assistant-context-menu__access"
           :aria-label="t('assistant.access.page.label')" :aria-checked="assistant.pageAccess"
           @click="assistant.setPageAccess(!assistant.pageAccess)">
-          <t-icon name="window" class="assistant-context-menu__icon" aria-hidden="true" />
+          <AppIcon name="window" class="assistant-context-menu__icon" aria-hidden="true" />
           <span class="assistant-context-menu__text">
             <span class="assistant-context-menu__label">{{ t('assistant.access.page.label') }}</span>
             <span class="assistant-context-menu__desc">{{ t('assistant.access.page.desc') }}</span>

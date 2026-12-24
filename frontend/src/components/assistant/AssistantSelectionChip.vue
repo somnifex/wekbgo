@@ -1,7 +1,7 @@
 <template>
   <t-tooltip v-if="selection" placement="top" :content="tooltip" :overlay-inner-style="{ maxWidth: '360px' }">
     <span class="assistant-selection-chip">
-      <t-icon name="cursor" class="assistant-selection-chip__icon" />
+      <AppIcon name="cursor" class="assistant-selection-chip__icon" />
       <span class="assistant-selection-chip__label">{{ label }}</span>
       <span class="assistant-selection-chip__text">{{ excerpt }}</span>
       <span class="assistant-selection-chip__remove" role="button" :aria-label="t('assistant.selection.detach')"

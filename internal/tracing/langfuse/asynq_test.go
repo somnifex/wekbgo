@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/hibiken/asynq"
+	"github.com/somnifex/wekbgo/internal/types"
 )
 
 // dummyPayload is a minimal payload that embeds TracingContext, mirroring

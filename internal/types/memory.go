@@ -175,8 +175,6 @@ func MemoryAllowedForAgent(ctx context.Context) bool {
 	return !(ok && disabled)
 }
 
-// ApplyAgentMemoryPreference threads an agent's memory switch into ctx. A nil
-// preference inherits the workspace setting.
 func ApplyAgentMemoryPreference(ctx context.Context, enabled *bool) context.Context {
 	if enabled != nil && !*enabled {
 		return WithMemoryDisabled(ctx)
@@ -184,21 +182,16 @@ func ApplyAgentMemoryPreference(ctx context.Context, enabled *bool) context.Cont
 	return ctx
 }
 
-// MemorySubject is one memory space: a single principal inside a single
-// workspace. Scope is always derived from the request context, never from a
-// client-supplied id.
 type MemorySubject struct {
 	ID string `json:"id" gorm:"primaryKey;type:varchar(36)"`
 	// The scope is declared as a unique index on the model, not only in the
 	// migration, so EnsureSubject's upsert has a constraint to target on every
 	// database the model is auto-migrated onto.
-	TenantID uint64 `json:"tenant_id" gorm:"column:tenant_id;not null;uniqueIndex:idx_memory_subjects_scope,priority:1"`
+
 	// SubjectID is Principal.StorageID(), so IM users, embed visitors and API
 	// external users each get their own space without needing an account.
 	SubjectID string `json:"subject_id" gorm:"type:varchar(512);not null;uniqueIndex:idx_memory_subjects_scope,priority:2"`
-	// Enabled is the per-user opt out. The workspace switch lives on
-	// Tenant.MemoryConfig and takes precedence over it.
-	Enabled bool `json:"enabled" gorm:"not null;default:true"`
+	Enabled   bool   `json:"enabled" gorm:"not null;default:true"`
 	// BlockText is the rendered profile/preference block. It is recomputed on
 	// write so the read path never has to assemble or rank anything.
 	BlockText       string     `json:"block_text"        gorm:"column:block_text"`
@@ -285,8 +278,8 @@ func (MemorySubject) TableName() string { return "memory_subjects" }
 
 // MemoryItem is a single remembered statement.
 type MemoryItem struct {
-	ID        string `json:"id"         gorm:"primaryKey;type:varchar(36)"`
-	TenantID  uint64 `json:"tenant_id"  gorm:"column:tenant_id;not null"`
+	ID string `json:"id"         gorm:"primaryKey;type:varchar(36)"`
+
 	SubjectID string `json:"subject_id" gorm:"column:subject_id;type:varchar(512);not null"`
 	Kind      string `json:"kind"       gorm:"type:varchar(32);not null"`
 	Content   string `json:"content"    gorm:"not null"`
@@ -326,12 +319,7 @@ type MemoryItem struct {
 
 func (MemoryItem) TableName() string { return "memory_items" }
 
-// MemoryConfig is the workspace-level memory switch, stored as JSONB on
-// tenants. It is deliberately small: everything a workspace admin can decide
-// fits in four fields.
 type MemoryConfig struct {
-	// Enabled defaults to false. Memory retains user statements across
-	// sessions, so a workspace admin has to turn it on deliberately.
 	Enabled bool `json:"enabled"`
 	// WriteMode is MemoryWriteExplicitOnly or MemoryWriteAuto.
 	WriteMode string `json:"write_mode"`
@@ -350,21 +338,13 @@ type MemoryConfig struct {
 	// the same person, and exists purely to bound cost. It never drops a turn:
 	// a turn arriving inside the interval is queued and picked up by the next
 	// run. 0 means the default.
-	ExtractMinIntervalSeconds int `json:"extract_min_interval_seconds"`
-	// ExtractInstructions are workspace-specific rules appended to the
-	// distillation prompt, for policies the product cannot guess ("never record
-	// customer names", "always note the environment a question is about").
-	ExtractInstructions string `json:"extract_instructions"`
+	ExtractMinIntervalSeconds int    `json:"extract_min_interval_seconds"`
+	ExtractInstructions       string `json:"extract_instructions"`
 	// InterestThreshold is how many separate conversations must touch a topic
 	// before it becomes a stored interest. 0 means the default. Setting it to 1
 	// records every topic on first sight, which is usually too noisy.
-	InterestThreshold int `json:"interest_threshold"`
-	// EmbeddingModelID is the single model used to score memory against a
-	// question. It is pinned per workspace: knowledge bases each have their
-	// own embedding model, and grabbing whichever one happens to be listed
-	// first would mix incomparable vector spaces. Blank means semantic recall
-	// is off and matching stays lexical.
-	EmbeddingModelID string `json:"embedding_model_id"`
+	InterestThreshold int    `json:"interest_threshold"`
+	EmbeddingModelID  string `json:"embedding_model_id"`
 	// VectorRecall adds semantic similarity to memory recall. Nil means on
 	// when an embedding model is reachable.
 	//
@@ -419,8 +399,6 @@ func (c *MemoryConfig) EffectiveInterestThreshold() int {
 	return c.InterestThreshold
 }
 
-// MaxMemoryExtractInstructionsRunes bounds the custom prompt so one workspace
-// cannot turn every distillation call into a large prompt.
 const MaxMemoryExtractInstructionsRunes = 1000
 
 func (c MemoryConfig) Value() (driver.Value, error) { return json.Marshal(c) }
@@ -534,7 +512,6 @@ func (c *MemoryConfig) AutoExtractEnabled() bool {
 	return c != nil && c.Enabled && c.WriteMode == MemoryWriteAuto
 }
 
-// MemoryEnabled reports whether the workspace switch is on.
 func (c *MemoryConfig) MemoryEnabled() bool {
 	return c != nil && c.Enabled
 }
@@ -704,8 +681,8 @@ func MemoryFingerprint(content string) string {
 // is the reason a knowledge-base question can produce memory at all without
 // producing a memory every time.
 type MemoryTopicStat struct {
-	ID            string `json:"id"         gorm:"primaryKey;type:varchar(36)"`
-	TenantID      uint64 `json:"tenant_id"  gorm:"not null;uniqueIndex:idx_mem_topic_scope,priority:1"`
+	ID string `json:"id"         gorm:"primaryKey;type:varchar(36)"`
+
 	SubjectID     string `json:"subject_id" gorm:"type:varchar(512);not null;uniqueIndex:idx_mem_topic_scope,priority:2"`
 	NormalizedKey string `json:"normalized_key" gorm:"type:varchar(255);not null;uniqueIndex:idx_mem_topic_scope,priority:3"`
 	Topic         string `json:"topic"      gorm:"type:varchar(255);not null;default:''"`
@@ -781,8 +758,8 @@ func (a MemoryTopicAliases) Has(surface string) bool {
 // that all filtered it out, so the rule now is that this table ships with the
 // code that reads it or not at all.
 type MemoryDocAffinity struct {
-	ID              string    `json:"id"         gorm:"primaryKey;type:varchar(36)"`
-	TenantID        uint64    `json:"tenant_id"  gorm:"not null;uniqueIndex:idx_mem_affinity_scope,priority:1"`
+	ID string `json:"id"         gorm:"primaryKey;type:varchar(36)"`
+
 	SubjectID       string    `json:"subject_id" gorm:"type:varchar(512);not null;uniqueIndex:idx_mem_affinity_scope,priority:2"`
 	KnowledgeID     string    `json:"knowledge_id" gorm:"type:varchar(36);not null;uniqueIndex:idx_mem_affinity_scope,priority:3"`
 	KnowledgeBaseID string    `json:"knowledge_base_id" gorm:"type:varchar(36);not null;default:''"`
@@ -811,7 +788,7 @@ type MemoryTombstone struct {
 	// the migration, so the upsert has a constraint to target on every database
 	// the model is auto-migrated onto. The index name is kept short because a
 	// struct tag cannot be wrapped across lines.
-	TenantID  uint64 `json:"tenant_id"  gorm:"not null;uniqueIndex:idx_mem_tomb_fp,priority:1"`
+
 	SubjectID string `json:"subject_id" gorm:"type:varchar(512);not null;uniqueIndex:idx_mem_tomb_fp,priority:2"`
 	// Topic is kept because it is a short subject name rather than content, and
 	// telling the extraction model which topics were rejected is what stops a
@@ -968,20 +945,10 @@ func WrapMemoryForPrompt(block, recall string) string {
 	)
 }
 
-// MemorySettings is the effective, already-merged memory state for one user.
-// The UI renders this directly rather than merging a workspace setting with a
-// user setting itself, so "why is my memory off" has exactly one answer.
 type MemorySettings struct {
-	// WorkspaceEnabled is the admin switch on the workspace.
-	WorkspaceEnabled bool `json:"workspace_enabled"`
-	// UserEnabled is the caller's own opt out. Meaningless while the
-	// workspace switch is off, but still reported so the toggle keeps its
-	// position when an admin turns the workspace back on.
-	UserEnabled bool `json:"user_enabled"`
-	// Effective is what actually happens: WorkspaceEnabled && UserEnabled.
-	Effective bool `json:"effective"`
-	// WriteMode is the workspace write mode.
-	WriteMode string `json:"write_mode"`
+	UserEnabled bool   `json:"user_enabled"`
+	Effective   bool   `json:"effective"`
+	WriteMode   string `json:"write_mode"`
 	// ItemCount is how many active memories the caller currently has.
 	ItemCount int `json:"item_count"`
 	// MaxItems is the capacity cap after which the lowest ranked are archived.
@@ -1024,9 +991,6 @@ type MemoryConsolidationResult struct {
 	Skipped string `json:"skipped,omitempty"`
 }
 
-// MemoryTopicView is the topic-counter shape shown in the memory manager.
-// Tenant and subject stay off the wire: the row is already scoped to the
-// caller, and those ids are not something the UI should have to ignore.
 type MemoryTopicView struct {
 	ID         string    `json:"id"`
 	Topic      string    `json:"topic"`
@@ -1369,8 +1333,8 @@ type MemoryItemEmbedding struct {
 	SourceContent string `json:"-" gorm:"-"`
 	SourceTopic   string `json:"-" gorm:"-"`
 	ItemID        string `json:"item_id"   gorm:"primaryKey;type:varchar(36)"`
-	TenantID      uint64 `json:"tenant_id" gorm:"not null;index:idx_mem_emb_scope,priority:1"`
-	SubjectID     string `json:"subject_id" gorm:"type:varchar(512);not null;index:idx_mem_emb_scope,priority:2"`
+
+	SubjectID string `json:"subject_id" gorm:"type:varchar(512);not null;index:idx_mem_emb_scope,priority:2"`
 	// ModelID records which model produced this vector. Vectors from different
 	// models are not comparable, so a model change has to invalidate them
 	// rather than silently score nonsense.

@@ -1,6 +1,5 @@
 import { get, put } from '@/utils/request'
 
-// DefaultSettings is the workspace's default model choice per slot. An empty
 // ID leaves the slot to the deployment default.
 export interface DefaultSettings {
   chat_model_id: string
@@ -11,10 +10,10 @@ export interface DefaultSettings {
   asr_model_id: string
 }
 
-export function getTenantDefaultSettings() {
-  return get<{ success: boolean; data: DefaultSettings }>('/api/v1/tenants/kv/default-settings')
+export function getModelDefaults() {
+  return get<{ success: boolean; data: DefaultSettings }>('/api/v1/system/model-defaults')
 }
 
-export function updateTenantDefaultSettings(settings: DefaultSettings) {
-  return put<{ success: boolean; data: DefaultSettings }>('/api/v1/tenants/kv/default-settings', settings)
+export function updateModelDefaults(settings: DefaultSettings) {
+  return put<{ success: boolean; data: DefaultSettings }>('/api/v1/system/admin/model-defaults', settings)
 }

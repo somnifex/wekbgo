@@ -14,6 +14,7 @@ import (
 )
 
 // ListDocumentProgress godoc
+// @Description Web system administrators only. Results are restricted to libraries granting task.view.
 // @Summary List document ingestion and durable Wiki progress
 // @Description SystemAdmin metadata view with separate current attempts and historical failures. No raw payloads.
 // @Tags System Admin
@@ -53,6 +54,7 @@ func (h *SystemHandler) ListDocumentProgress(c *gin.Context) {
 }
 
 // GetDocumentProgress godoc
+// @Description Requires a web system administrator and task.view on the parent library.
 // @Summary Read a document's current stages and historical failures
 // @Description Returns up to 50 original failures with bounded error previews. Excludes bodies and task payloads.
 // @Tags System Admin
@@ -86,6 +88,7 @@ func (h *SystemHandler) GetDocumentProgress(c *gin.Context) {
 }
 
 // StartDocumentWiki godoc
+// @Description Web system administrators only. Only libraries granting task.view and index.rebuild are eligible.
 // @Summary Request immediate Wiki work for existing durable document operations
 // @Description Schedules up to 100 eligible documents, oldest first, under existing worker claims and limits.
 // @Description Ingestion and failure history are retained. Partial handoff errors include accepted counts.

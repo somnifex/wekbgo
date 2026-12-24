@@ -31,38 +31,36 @@ type RouterParams struct {
 	dig.In
 	DB *gorm.DB
 
-	Config                       *config.Config
-	UserService                  interfaces.UserService
-	KBService                    interfaces.KnowledgeBaseService
-	KnowledgeService             interfaces.KnowledgeService
-	ChunkService                 interfaces.ChunkService
-	ModelService                 interfaces.ModelService
-	KBShareService               interfaces.KBShareService
-	KBHandler                    *handler.KnowledgeBaseHandler
-	GraphSearchHandler           *handler.GraphSearchHandler
-	KnowledgeHandler             *handler.KnowledgeHandler
-	TenantHandler                *handler.TenantHandler
-	TenantService                interfaces.TenantService
-	TenantAPIKeyService          interfaces.TenantAPIKeyService
-	TenantMemberService          interfaces.TenantMemberService
-	TenantMemberHandler          *handler.TenantMemberHandler
-	TenantInvitationHandler      *handler.TenantInvitationHandler
-	AuditLogHandler              *handler.AuditLogHandler
-	AuditLogService              interfaces.AuditLogService
-	ChunkHandler                 *handler.ChunkHandler
-	ModelHandler                 *handler.ModelHandler
-	ModelCredentialsHandler      *handler.ModelCredentialsHandler
-	AuthHandler                  *handler.AuthHandler
-	InitializationHandler        *handler.InitializationHandler
-	SystemHandler                *handler.SystemHandler
-	VectorStoreHandler           *handler.VectorStoreHandler
-	StorageBackendHandler        *handler.StorageBackendHandler
-	StorageBackendResolver       interfaces.StorageBackendResolver
-	ResourceCatalog              interfaces.ResourceCatalog
-	FAQHandler                   *handler.FAQHandler
-	TagHandler                   *handler.TagHandler
-	UserFavoriteHandler          *handler.UserResourceFavoriteHandler
-	OrganizationHandler          *handler.OrganizationHandler
+	Config           *config.Config
+	UserService      interfaces.UserService
+	KBService        interfaces.KnowledgeBaseService
+	KnowledgeService interfaces.KnowledgeService
+	ChunkService     interfaces.ChunkService
+	ModelService     interfaces.ModelService
+
+	KBHandler          *handler.KnowledgeBaseHandler
+	GraphSearchHandler *handler.GraphSearchHandler
+	KnowledgeHandler   *handler.KnowledgeHandler
+	Settings           interfaces.SystemSettingRepository
+
+	APIKeyService interfaces.APIKeyService
+
+	AuditLogHandler         *handler.AuditLogHandler
+	AuditLogService         interfaces.AuditLogService
+	ChunkHandler            *handler.ChunkHandler
+	ModelHandler            *handler.ModelHandler
+	ModelCredentialsHandler *handler.ModelCredentialsHandler
+	AuthHandler             *handler.AuthHandler
+	InitializationHandler   *handler.InitializationHandler
+	SystemHandler           *handler.SystemHandler
+	VectorStoreHandler      *handler.VectorStoreHandler
+	StorageBackendHandler   *handler.StorageBackendHandler
+	StorageBackendResolver  interfaces.StorageBackendResolver
+	ResourceCatalog         interfaces.ResourceCatalog
+	FAQHandler              *handler.FAQHandler
+	TagHandler              *handler.TagHandler
+	UserFavoriteHandler     *handler.UserResourceFavoriteHandler
+
 	MCPEndpointHandler           *handler.MCPEndpointHandler
 	MCPEndpointService           interfaces.MCPEndpointService
 	MCPServer                    *mcpserver.Server
@@ -86,7 +84,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		AllowOrigins: []string{"*"},
 		AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders: []string{
-			"Origin", "Content-Type", "Accept", "Authorization", "X-API-Key", "X-Request-ID", "X-Tenant-ID",
+			"Origin", "Content-Type", "Accept", "Authorization", "X-API-Key", "X-Request-ID", "X-External-User-Token",
 			"MCP-Protocol-Version", "Mcp-Method", "Mcp-Name", "Mcp-Session-Id", "Last-Event-ID",
 		},
 		ExposeHeaders:    []string{"Content-Length", "Access-Control-Allow-Origin", "Mcp-Session-Id"},
@@ -117,21 +115,20 @@ func NewRouter(params RouterParams) *gin.Engine {
 		serveFrontendStatic(r)
 	}
 
-	store := access.PermissionStore{DB: params.DB}
+	store := access.PermissionStore{DB: params.DB, AllowAllUsers: params.AuthHandler.AllowAllUsers}
 	r.Use(permissionContext(store))
-	// Workspace MCP server surface (/mcp/:endpoint_id)
-	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService, params.TenantService)
+	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService)
 
 	// Short-lived capability URLs for resource access
-	serveResourceGrants(r, params.ResourceCatalog, params.TenantService, params.StorageBackendResolver)
+	serveResourceGrants(r, params.ResourceCatalog, params.StorageBackendResolver)
 
 	// Global authentication middleware
-	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
+	r.Use(middleware.Auth(params.UserService, params.APIKeyService, params.Settings))
 
 	// File proxy and presigned URLs
 	serveFilesWithResources(r, params.StorageBackendResolver, params.ResourceCatalog)
-	servePresignedFiles(r, params.TenantService, params.StorageBackendResolver)
-	servePresignedPreview(r, params.Config, params.StorageBackendResolver, params.ResourceCatalog)
+	servePresignedFiles(r, params.StorageBackendResolver)
+	servePresignedPreview(r, params.StorageBackendResolver, params.ResourceCatalog)
 
 	r.Use(langfuse.GinMiddleware())
 	r.Use(middleware.AuditServiceProvider(params.AuditLogService))
@@ -139,32 +136,25 @@ func NewRouter(params RouterParams) *gin.Engine {
 	v1 := r.Group("/api/v1")
 	{
 		rbacGuards := newRBACGuards(
-			params.Config,
-			params.KBHandler,
-			params.KnowledgeHandler,
-			params.ChunkHandler,
-			params.WikiPageHandler,
 			params.KBService,
 			params.KnowledgeService,
 			params.ChunkService,
-			params.KBShareService,
 		)
 
 		v1.Use(rbacGuards.apiKeyAuthorizer.Middleware())
 
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
-		RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)
-		RegisterMyInvitationRoutes(v1, params.TenantInvitationHandler)
 
 		RegisterKnowledgeBaseRoutes(v1, params.KBHandler, rbacGuards)
-		v1.GET("/knowledge-bases/:id/permissions", rbacGuards.Viewer(), getPermissionSettings(store))
-		v1.PUT("/knowledge-bases/:id/permissions", rbacGuards.Viewer(), permissionSettings(store))
+		v1.GET("/knowledge-bases/:id/permissions", getPermissionSettings(store))
+		v1.GET("/knowledge-bases/:id/permissions/users", permissionUsers(store))
+		v1.PUT("/knowledge-bases/:id/permissions", permissionSettings(store))
 		RegisterImageAttrRoutes(v1, params.KBHandler, rbacGuards)
 		RegisterKnowledgeBaseActivityRoutes(v1, params.AuditLogHandler, rbacGuards)
 		serveKBScopedFiles(
 			v1,
 			rbacGuards,
-			params.TenantService,
+
 			params.StorageBackendResolver,
 			params.ResourceCatalog,
 		)
@@ -185,7 +175,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterVectorStoreRoutes(v1, params.VectorStoreHandler, rbacGuards)
 		RegisterStorageBackendRoutes(v1, params.StorageBackendHandler, rbacGuards)
 		RegisterUserFavoriteRoutes(v1, params.UserFavoriteHandler, rbacGuards)
-		RegisterOrganizationRoutes(v1, params.OrganizationHandler, rbacGuards)
 		RegisterMCPEndpointRoutes(v1, params.MCPEndpointHandler, rbacGuards)
 		RegisterDataSourceRoutes(v1, params.DataSourceHandler, params.DataSourceCredentialsHandler, rbacGuards)
 

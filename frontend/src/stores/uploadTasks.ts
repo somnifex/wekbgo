@@ -43,6 +43,6 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
     emitListRefresh: (kbId, settled) => {
       window.dispatchEvent(new CustomEvent('knowledgeFileUploaded', { detail: { kbId, settled } }))
     },
-    owner: [() => auth.user?.id, () => auth.effectiveTenantId],
+    owner: [() => auth.user?.id],
   })
 })

@@ -62,7 +62,7 @@
                 :content="t('knowledgeEditor.wikiBrowser.revertConfirm', { ver: selectedRevision.version })"
                 @confirm="doRevert">
                 <t-button size="small" variant="text" theme="warning" :loading="reverting">
-                  <template #icon><t-icon name="rollback" /></template>
+                  <template #icon><AppIcon name="rollback" /></template>
                   {{ t('knowledgeEditor.wikiBrowser.revertBtn') }}
                 </t-button>
               </t-popconfirm>
@@ -496,6 +496,7 @@ async function selectRevision(rev: WikiPageRevision) {
 }
 
 async function doRevert() {
+  if (!props.canEdit) return
   if (!selectedRevision.value) return
   reverting.value = true
   try {

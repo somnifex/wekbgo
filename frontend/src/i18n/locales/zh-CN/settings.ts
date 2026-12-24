@@ -152,7 +152,7 @@ export default {
   memorySettings: {
     title: '我的记忆',
     description: '这里是助手跨会话记住的关于你的内容。你可以随时查看、修改和删除，删除后不会再被使用。',
-    workspaceDisabled: '当前空间尚未开启长期记忆，管理员开启后这里的开关才会生效。',
+    disabled: '系统尚未开启长期记忆，管理员开启后这里的开关才会生效。',
     enableLabel: '为我启用长期记忆',
     enableDescription: '关闭后助手不再读取或新增你的记忆，已有记忆会保留，重新开启即可继续使用。',
     agentDisabledHint: '单个智能体也可以单独关闭长期记忆。被关闭的智能体在对话中既不会读取你的记忆，也不会新增记忆；换用其他智能体不受影响。',
@@ -330,20 +330,20 @@ export default {
     description: '给技能和沙箱用的个人密钥，不是 WeKBGo 的系统或部署配置。',
     helpAria: '沙箱密钥说明',
     introPersonalTitle: '只属于你',
-    introPersonalBody: '只注入到你自己的对话和执行里，空间里的其他人看不到，也不会改成他们的值。',
+    introPersonalBody: '只注入到你自己的对话和执行里，系统里的其他人看不到，也不会改成他们的值。',
     introRuntimeTitle: '用的时候才带上',
     introRuntimeBody: '技能运行或在沙箱里执行命令时才会注入；对话里也可以当场提供。保存后不再显示明文。',
     loading: '加载中…',
     loadFailed: '沙箱密钥加载失败。',
     retry: '重试',
     noConfigTitle: '还没有沙箱',
-    noConfigDescription: '这个空间还没有配置沙箱后端，暂时没有可设置的密钥。',
+    noConfigDescription: '系统还没有配置沙箱后端，暂时没有可设置的密钥。',
     sandboxTitle: '某个沙箱里始终带上的值',
     sandboxHint: '只带给你在那个沙箱里跑的命令。多数情况用不到；需要时再加，对话里也可以当场提供。',
     sandboxEmpty: '还没有添加过。',
     sandboxPick: '用在哪个沙箱',
     skillTitle: '技能要用的密钥',
-    skillHint: '技能声明需要的值。可以预先保存在这里，也可以在对话里当场提供。空间管理员还可以在技能卡上填空间共用值。',
+    skillHint: '技能声明需要的值。可以预先保存在这里，也可以在对话里当场提供。系统管理员还可以在技能卡上填系统共用值。',
     skillEmptyTitle: '还没有技能需要密钥',
     skillEmptyDesc: '安装会声明凭据的技能后，要填的项会出现在这里。',
     skillOnSandbox: '用于沙箱「{name}」',
@@ -351,7 +351,7 @@ export default {
     skillReady: '此页已保存',
     requiredTag: '必填',
     statusUnset: '未设置',
-    statusWorkspace: '正在使用空间共用值',
+    statusSystem: '正在使用系统共用值',
     statusUser: '你已设置',
     setValue: '设置',
     replaceValue: '更换',
@@ -372,106 +372,53 @@ export default {
     deleteConfirm: '删除 {name}？之后在这个沙箱上运行的东西都不会再带上它。',
     deleteSuccess: '变量已删除。',
     clear: '清除我的值',
-    clearConfirm: '清除你为 {name} 设置的值？之后会重新使用空间共用值（如果有）。',
+    clearConfirm: '清除你为 {name} 设置的值？之后会重新使用系统共用值（如果有）。',
     clearSuccess: '已清除你的值。',
     updatedAt: '你于 {time} 设置'
   },
   defaultSettings: {
     loadFailed: '默认设置加载失败，请重试后再编辑。',
     title: '默认配置',
-    description: '集中管理本空间各项功能默认使用的模型和搜索引擎。',
-    introTitle: '资源未单独指定时使用这里的默认值',
-    introDescription: '智能体、知识库或单次对话明确选择的模型优先；没有选择时使用这里的空间默认；空间也没设置时，使用部署内置的默认模型。',
-    readOnly: '仅空间管理员可以修改，你可以查看当前生效的默认值。',
+    readOnly: '仅系统管理员可以修改，你可以查看当前生效的默认值。',
     modelGroup: '模型',
-    webSearchGroup: '网络搜索',
     unsetPlaceholder: '未设置（使用系统默认）',
-    followChatPlaceholder: '未设置（跟随默认对话模型）',
+    followChatPlaceholder: "跟随默认生成模型",
     slots: {
       chat: {
-        label: '默认对话模型',
-        description: '新建智能体和问答默认使用，也作为后台任务的兜底模型。',
-        none: '空间内没有可用的对话模型，问答和后台生成将无法使用。'
+        label: "默认生成模型",
+        none: "暂无可用的生成模型"
       },
       utility: {
         label: '轻量生成模型',
-        description: '用于生成会话标题、MCP 服务使用说明、记忆提取等短文本任务，可选更快更便宜的模型。',
-        none: '空间内没有可用的对话模型，标题和说明生成将无法使用。'
+        none: "暂无可用的生成模型"
       },
       embedding: {
         label: '默认 Embedding 模型',
-        description: '新建知识库时默认选用。已有知识库不受影响。',
-        none: '空间内没有可用的 Embedding 模型，无法新建知识库。'
+        none: '系统内没有可用的 Embedding 模型，无法新建知识库。'
       },
       rerank: {
         label: '默认 Rerank 模型',
-        description: '未单独配置重排模型的检索和内置智能体使用。',
-        none: '空间内没有可用的 Rerank 模型，检索将按召回顺序返回。'
+        none: '系统内没有可用的 Rerank 模型，检索将按召回顺序返回。'
       },
       vlm: {
         label: '默认视觉模型',
-        description: '用于图片理解和多模态解析的默认选择。',
-        none: '空间内没有可用的视觉模型，图片理解不可用。'
+        none: '系统内没有可用的视觉模型，图片理解不可用。'
       },
       asr: {
         label: '默认语音识别模型',
-        description: '用于音视频转写的默认选择。',
-        none: '空间内没有可用的语音识别模型，音视频转写不可用。'
+        none: '系统内没有可用的语音识别模型，音视频转写不可用。'
       }
     },
     hints: {
-      workspace: '使用空间设置。',
+      configured: '使用系统设置。',
       system: '未设置，当前使用系统默认：{name}',
       auto: '未设置，当前自动使用首个可用模型：{name}',
-      followChat: '未设置，跟随默认对话模型：{name}',
+      followChat: "跟随默认生成模型 · {name}",
       staleFallback: '所选模型已删除或不可用，当前回退到：{name}',
       staleNone: '所选模型已删除或不可用，且没有可回退的模型。'
     },
-    webSearch: {
-      label: '默认搜索引擎',
-      description: '未单独指定搜索引擎的智能体开启联网搜索时使用。',
-      unset: '未设置默认搜索引擎，未单独指定搜索引擎的智能体将无法联网搜索。',
-      placeholder: '选择搜索引擎'
-    },
     toasts: {
       saveSuccess: '默认配置已保存',
-      saveFailed: '保存失败：{message}'
-    }
-  },
-  memoryWorkspaceSettings: {
-    title: '长期记忆',
-    description: '让助手跨会话记住成员说过的个人信息、偏好、事实与在办事项。',
-    introTitle: '默认关闭，需要你显式开启',
-    introDescription: '长期记忆会保留成员在对话中说过的内容，因此默认不开启。开启后每位成员的记忆彼此隔离，成员可以在「我的记忆」里随时查看、修改、删除或整体关闭。生效中的个人信息与偏好会进入之后的每一轮对话；事实和在办事项只在相关问题时召回。',
-    enableLabel: '在本空间启用长期记忆',
-    enableDescription: '关闭后本空间的所有会话都不会读取或写入记忆。',
-    writeModeLabel: '记忆写入方式',
-    writeModeDescription: '决定什么内容会被记住。',
-    writeModeExplicit: '仅显式记录',
-    writeModeAuto: '自动提炼',
-    writeModeExplicitHint: '只记录成员明确说「记住：……」的内容，以及在记忆页手动添加的条目，不额外调用模型。',
-    writeModeAutoHint: '在此基础上，会话结束后在后台调用一次模型，从成员自己说过的话里提炼值得长期保留的内容。',
-    extractModelLabel: '提炼模型',
-    extractModelDescription: '留空则使用该次会话所用的模型。',
-    extractDelayLabel: '挖掘延迟',
-    extractDelayDescription: '一轮对话结束后等待多久再挖掘。等一等可以让一次模型调用覆盖用户连着发的几条消息。',
-    extractMinIntervalLabel: '两次挖掘的最小间隔',
-    extractMinIntervalDescription: '同一个人两次挖掘之间至少间隔多久，用来控制成本。间隔内产生的消息不会被丢弃，会顺延到下一次挖掘一并处理。',
-    vectorRecallLabel: '按语义召回记忆',
-    vectorRecallDescription: '除了字面匹配，再按含义匹配。用户换个说法之后，原来那条记忆仍然能被找到——而多数记忆迟早会被换说法。每轮问答多一次向量调用，超时会自动退回字面匹配。',
-    embeddingModelLabel: '记忆 Embedding 模型',
-    embeddingModelDescription: '语义召回只使用这一个模型，与各知识库绑定的 Embedding 无关。不选则只按字面匹配。换模型后，新写入立刻用新模型；旧记忆在补上新向量之前，语义召回找不到它们，只靠字面匹配。',
-    conditioningLabel: '让记忆参与检索',
-    conditioningDescription: '开启后，记忆会参与查询改写和文档排序，而不只是附加到回答提示里。这是记忆在知识库产品里真正起作用的地方。',
-    interestThresholdLabel: '成为长期关注的次数',
-    interestThresholdDescription: '同一个主题被问到这么多次后，才会作为长期关注记下来。设为 1 会把每个一次性问题都记下来，通常太吵。',
-    instructionsLabel: '自定义挖掘规则',
-    instructionsDescription: '追加到挖掘提示词里的空间规则，用来表达产品猜不到的策略，例如「永远不要记录客户姓名」。',
-    instructionsPlaceholder: '一行一条规则，例如：永远不要记录客户姓名',
-    maxItemsLabel: '每人记忆上限',
-    maxItemsDescription: '超出后按重要度与使用时间归档最低的若干条，归档的记忆仍可在「我的记忆」里查看。',
-    toasts: {
-      saveSuccess: '长期记忆配置已保存',
       saveFailed: '保存失败：{message}'
     }
   },
@@ -488,9 +435,9 @@ export default {
     statsNotConfigured: '消息索引未配置',
     statsNotConfiguredDesc: '启用并选择 Embedding 模型后，对话消息将自动向量化索引',
     clearIndexLabel: '清空消息索引',
-    clearIndexDescription: '暂停消息索引，并清空当前空间的消息检索索引。原始会话和消息会保留。',
+    clearIndexDescription: '暂停消息索引，并清空系统的消息检索索引。原始会话和消息会保留。',
     clearIndexButton: '清空索引',
-    clearIndexConfirm: '确定清空当前空间所有成员的消息索引吗？消息索引将暂停，原始会话和消息不会删除，历史消息也不会自动重新索引。此操作不可撤销。',
+    clearIndexConfirm: '确定清空系统所有成员的消息索引吗？消息索引将暂停，原始会话和消息不会删除，历史消息也不会自动重新索引。此操作不可撤销。',
     toasts: {
       saveSuccess: '消息管理配置已保存',
       saveFailed: '保存配置失败: {message}',
@@ -592,8 +539,8 @@ export default {
       title: '沙箱配置',
       description: '配置智能体运行技能脚本的隔离环境。每个智能体选择一份配置。',
       pageHintTitle: '什么是沙箱？',
-      pageHint: '沙箱是智能体执行技能脚本的隔离环境。一个空间可以添加多份配置（Docker、E2B、CubeSandbox），每个智能体选择一份。技能安装在「技能管理」页，写入所选配置的镜像；未选择沙箱时不会执行技能脚本。',
-      editorDescription: '配置空间运行环境，Docker、CubeSandbox 和 E2B 使用同一套管理流程。',
+      pageHint: '沙箱是智能体执行技能脚本的隔离环境。一个系统可以添加多份配置（Docker、E2B、CubeSandbox），每个智能体选择一份。技能安装在「技能管理」页，写入所选配置的镜像；未选择沙箱时不会执行技能脚本。',
+      editorDescription: '配置系统运行环境，Docker、CubeSandbox 和 E2B 使用同一套管理流程。',
       stepConnection: '连接',
       stepTemplate: '模板',
       stepRuntime: '运行配置',
@@ -613,8 +560,6 @@ export default {
       backend: '沙箱',
       backendType: '沙箱类型',
       backendTypePlaceholder: '选择沙箱类型',
-      scriptPolicyLabel: '允许在沙箱中执行技能脚本',
-      scriptPolicyDesc: '关闭后本空间所有智能体只能阅读技能内容，不再执行脚本；已在运行的远端沙箱需结束会话后才释放。',
       backendDescriptions: {
         cube: '适合私有化或内网部署的自建 MicroVM 集群',
         e2b: 'E2B 托管服务或兼容 E2B 的集群',
@@ -623,7 +568,7 @@ export default {
       dockerDisabledAlert: '当前部署未启用 Docker 沙箱',
       dockerDisabledHint: '本机 docker.sock 等同宿主机 root。仅私有化单机需要时，由系统管理员在「设置 → 系统设置 → 网络安全」中打开。',
       dockerDisabledCard: '部署未启用 Docker 沙箱，此配置不会再创建容器',
-      dockerHostRisk: '留空或 unix:// 会使用 WeKBGo 所在机器的 Docker 守护进程，权限等同该机 root，只适合私有化单机。多套空间共用同一主机时请改用 Cube 或 E2B。远程 tcp:// 必须填写 TLS 证书目录。',
+      dockerHostRisk: '留空或 unix:// 会使用 WeKBGo 所在机器的 Docker 守护进程，权限等同该机 root，只适合私有化单机。多套系统共用同一主机时请改用 Cube 或 E2B。远程 tcp:// 必须填写 TLS 证书目录。',
       addConfig: '添加沙箱',
       viewClusterGuide: '集群搭建指南',
       configName: '配置名称',
@@ -678,7 +623,7 @@ export default {
       addRule: '添加规则',
       addHeader: '添加 Header',
       removeRule: '删除该规则',
-      noConfigs: '还没有沙箱配置。智能体未选择空间配置时不会执行技能脚本。',
+      noConfigs: '还没有沙箱配置。智能体未选择系统配置时不会执行技能脚本。',
       identityFieldHint: '该配置下有沙箱运行时，以下项无法修改：后端类型、API 端点、API Key、沙箱域名、Proxy 端点。',
       connectionLockedBySkills: '该沙箱已安装 Skill。连接地址、凭据和 DNS 会改变技能快照所属环境，且 DNS 需重建模板才能生效；请新建一份沙箱。',
       connectionLockedByInFlight: '该沙箱正在安装或移除 Skill，完成前不能更换连接、凭据或 DNS。',
@@ -707,14 +652,9 @@ export default {
       forceDeleteTitle: '无法核实沙箱占用',
       forceDeleteConfirm: '无法连接该后端核实是否仍有沙箱。若该后端已废弃，可强制删除这份配置；若只是暂时不可达，强制删除会让残留沙箱无人回收。仍要强制删除吗？',
       forceDelete: '强制删除',
-      disableScripts: '禁用沙箱执行',
-      enableScripts: '启用沙箱执行',
-      disableScriptsConfirm: '禁用后，本空间内所有智能体将无法在沙箱中执行技能脚本；仍可阅读技能内容。已在运行中的远端沙箱不会自动销毁，需结束或删除相关会话后才会释放。是否继续？',
-      scriptsDisabled: '已禁用本空间沙箱执行',
-      scriptsEnabled: '已恢复本空间沙箱执行',
       policySaveFailed: '更新沙箱执行策略失败',
       legacyConfig: '已废弃',
-      namedBackendHint: '空间配置是唯一运行时来源；智能体没有选择配置时不会执行技能脚本。',
+      namedBackendHint: '系统配置是唯一运行时来源；智能体没有选择配置时不会执行技能脚本。',
       wekbgoTemplateTitle: 'WeKBGo 标准模板',
       wekbgoDockerImage: 'WeKBGo 标准镜像',
       wekbgoDockerImageHint: '每次会话独占一个长驻容器，脚本、shell 命令与文件都在同一个容器内，会话结束或空闲超时后回收。',
@@ -893,7 +833,7 @@ export default {
       userSandboxesInInventory: '其中 {count} 台是用户共用沙箱，影响该用户在此配置下的全部会话。',
       userSandboxesTitle: '用户共用沙箱',
       userSandboxOwner: '用户',
-      userSandboxOwnerOtherWorkspace: '其他空间的用户',
+      unknownUser: "未知用户",
       userSandboxLiveSessions: '会话数',
       userSandboxEmptySince: '空置起点',
       userSandboxReclaimAfter: '预计回收',
@@ -904,7 +844,7 @@ export default {
       skillInstalledGroup: '已安装',
       skillUploadClick: '点击上传 zip 压缩包',
       skillUploadDrag: '或将文件拖到此处',
-      skillUploadHint: '安装会在当前镜像上生成新快照，可能需要数分钟。当前这一轮对话不会中断；下一轮提问时才会按新镜像重建沙箱，会话工作区草稿会在那时清空。',
+      skillUploadHint: '安装会在当前镜像上生成新快照，可能需要数分钟。当前这一轮对话不会中断；下一轮提问时才会按新镜像重建沙箱，会话系统草稿会在那时清空。',
       skillUploadHintNewSession: '安装会在当前镜像上生成新快照，可能需要数分钟。已打开的会话继续使用原沙箱，直到该会话结束；只有新打开的会话才会带上这次安装的技能。',
       skillUploadHintShared: '安装会生成新镜像，可能需要数分钟。已有共用沙箱保持不变，新镜像只用于之后新建的沙箱。',
       skillSourceSection: '从来源安装',
@@ -927,7 +867,7 @@ export default {
       skillStatusRemoving: '删除中',
       skillStatusLabel: '状态',
       skillDisableHint: '禁用后该技能对智能体不可见，文件仍保留在镜像中。变更将在会话下一次执行时生效。',
-      skillDeleteHint: '删除会从镜像中移除该技能目录并生成新快照。当前这一轮对话不会中断；下一轮提问时才会按新镜像重建沙箱，会话工作区草稿会在那时清空。',
+      skillDeleteHint: '删除会从镜像中移除该技能目录并生成新快照。当前这一轮对话不会中断；下一轮提问时才会按新镜像重建沙箱，会话系统草稿会在那时清空。',
       skillDeleteHintNewSession: '删除会从镜像中移除该技能目录并生成新快照。已打开的会话继续使用原沙箱，直到该会话结束；只有新打开的会话才会去掉该技能。',
       skillDeleteHintShared: '删除会从镜像中移除技能并生成新镜像。已有共用沙箱中的文件保持不变，新镜像只用于之后新建的沙箱。',
       skillRemoveInProgress: '正在卸载',
@@ -1000,29 +940,29 @@ export default {
         toggle: '环境变量',
         toggleHide: '收起环境变量',
         none: '这个技能没有声明环境变量。',
-        workspaceTitle: '空间共用值',
-        workspaceHint: '所有没有填写自己值的成员都会用这里的值。成员可以在「设置 → 沙箱密钥」里填自己的值。',
+        systemTitle: '系统共用值',
+        systemHint: '所有没有填写自己值的成员都会用这里的值。成员可以在「设置 → 沙箱密钥」里填自己的值。',
         required: '必填',
         isSet: '已设置',
         notSet: '未设置',
         placeholderSet: '已存值，填入新值即替换',
         placeholderUnset: '填入值',
         save: '保存',
-        saveSuccess: '空间共用值已保存',
-        saveFailed: '空间共用值保存失败。',
+        saveSuccess: '系统共用值已保存',
+        saveFailed: '系统共用值保存失败。',
         clear: '清除',
-        clearConfirm: '清除 {name} 的空间共用值？声明会保留，没有自己值的成员之后会缺少这个值。',
-        clearSuccess: '已清除空间共用值。',
+        clearConfirm: '清除 {name} 的系统共用值？声明会保留，没有自己值的成员之后会缺少这个值。',
+        clearSuccess: '已清除系统共用值。',
         valueTooLong: '单个值不能超过 {max} 字节。'
       }
     },
     skills: {
       title: '技能管理',
-      description: '技能属于空间目录，可以只登记，也可以装到一份或多份沙箱。智能体只能启用当前沙箱里已就绪的技能。',
+      description: '技能属于系统目录，可以只登记，也可以装到一份或多份沙箱。智能体只能启用当前沙箱里已就绪的技能。',
       helpTooltip: '目录里的技能可以不装任何沙箱。脚本要跑起来，必须装进智能体所用的那份沙箱镜像。Docker、Cube、E2B 互不通用，装到几份就要装几次。',
       hostTarget: '本机',
       host: {
-        description: '技能属于空间目录。装到这台电脑上之后，智能体才能启用。',
+        description: '技能属于系统目录。装到这台电脑上之后，智能体才能启用。',
         helpTooltip: '目录里的技能可以先只登记。脚本要跑起来，需要装到这台电脑上。',
         emptyDesc: '还没有技能。添加后会装到这台电脑上。',
         addStepInstallDesc: '确认解析结果后选择安装模型。技能会装到这台电脑上。',
@@ -1042,7 +982,7 @@ export default {
         removeWaiting: '已开始卸载，正在等待进度…',
         removeSandboxReady: '正在准备本机目录',
         removeRemoved: '文件已删除',
-        envWorkspaceHint: '所有没有填写自己值的成员都会用这里的值。成员可以在「设置 → 环境变量」里填自己的值。'
+        envSystemHint: '所有没有填写自己值的成员都会用这里的值。成员可以在「设置 → 环境变量」里填自己的值。'
       },
       goSandboxSettings: '去配置沙箱',
       noConfigsDesc: '还没有沙箱，技能需要先有一份可写入的镜像。',
@@ -1051,7 +991,7 @@ export default {
       addProgress: '添加进度',
       addStepRegister: '登记',
       addStepInstall: '安装',
-      addStepRegisterDesc: '粘贴来源或上传 zip，先登记到空间目录。',
+      addStepRegisterDesc: '粘贴来源或上传 zip，先登记到系统目录。',
       addStepInstallDesc: '确认解析结果后，选择要写入的沙箱。也可以跳过，稍后在列表里安装。',
       addFinish: '完成',
       addRegisteredAs: '已登记为「{name}」',
@@ -1109,8 +1049,6 @@ export default {
     mcpService: 'MCP服务',
     versionInfo: '版本信息',
     taskQueue: '任务队列',
-    tenantInfo: '空间信息',
-    workspaceSettings: '空间设置',
     system: '系统设置',
     storage: {
       title: '存储引擎',
@@ -1230,6 +1168,7 @@ export default {
       deleteFailed: '删除失败'
     },
     parser: {
+      checking: "正在测试连接",
       title: '解析引擎',
       description: '文档解析引擎状态及配置。此处设置优先于服务端环境变量，留空则使用环境变量默认值。',
       supportedFileTypes: '支持文件类型',
@@ -1296,12 +1235,11 @@ export default {
     },
     roleDenied: {
       title: '权限不足',
-      desc: '你当前的角色无权访问此设置项。请联系本空间的管理员获取所需角色。'
+      desc: '你当前的角色无权访问此设置项。请联系系统的管理员获取所需角色。'
     },
     capabilityUnavailable: '当前部署不支持此功能，已返回可用页面。',
     navGroups: {
       account: '账户',
-      workspace: '空间',
       modelsRuntime: '模型',
       dataExtensions: '数据与扩展',
       systemAdministration: '系统管理',
@@ -1309,7 +1247,7 @@ export default {
     },
     hostApprovalDefault: {
       title: '默认执行权限审批',
-      description: '智能体要删除文件，或写入工作区以外时，用这里决定是每次问你，还是由模型替你审批。新会话按这个开始；当前会话可在输入框左侧切换。'
+      description: '智能体要删除文件，或写入工作目录以外时，用这里决定是每次问你，还是由模型替你审批。新会话按这个开始；当前会话可在输入框左侧切换。'
     }
   }
 }

@@ -81,10 +81,9 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     'tdesign-vue-next': { MessagePlugin: messages },
     '@/hooks/useKnowledgeBase': () => hook,
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
-      fetchKnowledgeBaseById: async (id: string) => ({ id, type: 'document' }),
+      fetchKnowledgeBaseById: async (id: string) => ({ id, type: 'document', allowed_actions: ['asset.convert'] }),
       rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
@@ -92,7 +91,7 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
-    '@/utils/kbPermission': { permissionCanEditKB: () => true, permissionCanManageKB: () => true },
+
     '@/utils/knowledgeDeletion': {}, '@/utils/knowledgeTrace': {},
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {

@@ -4,9 +4,6 @@ package handler
 // shapes with gin.H; the structs exist so the documented JSON matches.
 
 import (
-	"time"
-
-	"github.com/somnifex/wekbgo/internal/handler/dto"
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
@@ -22,6 +19,8 @@ type RefreshTokenResponse struct {
 type GetAuthConfigResponse struct {
 	Success                bool   `json:"success" example:"true"`
 	RegistrationMode       string `json:"registration_mode"`
+	AllowAllUsers          bool   `json:"allow_all_users"`
+	AllowAllUsersEffective bool   `json:"allow_all_users_effective"`
 	ComplexPasswordEnabled bool   `json:"complex_password_enabled"`
 }
 
@@ -109,31 +108,6 @@ type ExportResponse struct {
 	Truncated bool               `json:"truncated"`
 }
 
-// SearchOrganizationsResponse is the JSON body written by this handler.
-type SearchOrganizationsResponse struct {
-	Success bool                               `json:"success" example:"true"`
-	Data    []types.SearchableOrganizationItem `json:"data"`
-	Total   int                                `json:"total"`
-}
-
-// ListSharedKnowledgeBasesResponse is the JSON body written by this handler.
-type ListSharedKnowledgeBasesResponse struct {
-	Total   int                      `json:"total" extensions:"x-agent"`
-	Success bool                     `json:"success" example:"true"`
-	Data    []SharedKnowledgeBaseRow `json:"data"`
-}
-
-// SharedKnowledgeBaseRow is the row sharedKBRow builds.
-type SharedKnowledgeBaseRow struct {
-	KnowledgeBase  KnowledgeBaseView   `json:"knowledge_base" extensions:"x-agent"`
-	ShareID        string              `json:"share_id"`
-	OrganizationID string              `json:"organization_id"`
-	OrgName        string              `json:"org_name" extensions:"x-agent"`
-	Permission     types.OrgMemberRole `json:"permission" extensions:"x-agent"`
-	SourceTenantID uint64              `json:"source_tenant_id"`
-	SharedAt       time.Time           `json:"shared_at"`
-}
-
 // FAQEntryPage is the page of entries the FAQ list writes.
 type FAQEntryPage struct {
 	Total    int64            `json:"total"`
@@ -148,27 +122,6 @@ type TagPageResult struct {
 	Page     int                           `json:"page" extensions:"x-agent"`
 	PageSize int                           `json:"page_size" extensions:"x-agent"`
 	Data     []types.KnowledgeTagWithStats `json:"data"`
-}
-
-// ListSharedAgentsResponse is the JSON body written by this handler.
-type ListSharedAgentsResponse struct {
-	Success bool                    `json:"success" example:"true"`
-	Data    []types.SharedAgentInfo `json:"data"`
-	Total   int                     `json:"total"`
-}
-
-// ListOrganizationSharedKnowledgeBasesResponse is the JSON body written by this handler.
-type ListOrganizationSharedKnowledgeBasesResponse struct {
-	Success bool             `json:"success" example:"true"`
-	Data    []map[string]any `json:"data"`
-	Total   int              `json:"total"`
-}
-
-// ListOrganizationSharedAgentsResponse is the JSON body written by this handler.
-type ListOrganizationSharedAgentsResponse struct {
-	Success bool                                `json:"success" example:"true"`
-	Data    []types.OrganizationSharedAgentItem `json:"data"`
-	Total   int                                 `json:"total"`
 }
 
 // ListResponse is the JSON body written by this handler.
@@ -210,13 +163,6 @@ type ResetUserPasswordResponse struct {
 type PurgeArchivedRuntimeTasksResponse struct {
 	Success bool `json:"success" example:"true"`
 	Deleted int  `json:"deleted"`
-}
-
-// ApplyDefaultStorageQuotaToAllTenantsResponse is the JSON body written by this handler.
-type ApplyDefaultStorageQuotaToAllTenantsResponse struct {
-	Affected   int `json:"affected"`
-	QuotaBytes int `json:"quota_bytes"`
-	QuotaGb    int `json:"quota_gb"`
 }
 
 // TestStoreByIDResponse is the JSON body written by this handler.
@@ -300,31 +246,7 @@ type PreferenceDefaults struct {
 	BrowserSearchInstructions string `json:"browser_search_instructions"`
 }
 
-// CurrentUserCapabilities is the capabilities object on GET /auth/me.
-type CurrentUserCapabilities struct {
-	CanCreateTenant      bool `json:"can_create_tenant"`
-	AutoAcceptInvitation bool `json:"auto_accept_invitation"`
-}
-
-// CurrentUserData is the data object of GET /auth/me.
 type CurrentUserData struct {
-	User               types.UserInfo          `json:"user"`
-	PreferenceDefaults PreferenceDefaults      `json:"preference_defaults"`
-	Tenant             *dto.TenantResponse     `json:"tenant"`
-	Memberships        []types.Membership      `json:"memberships"`
-	TenantRequired     bool                    `json:"tenant_required"`
-	Capabilities       CurrentUserCapabilities `json:"capabilities"`
-}
-
-// TenantListData is the data object of tenant list endpoints.
-type TenantListData struct {
-	Items []*dto.TenantResponse `json:"items"`
-}
-
-// TenantSearchData is the data object of GET /tenants/search.
-type TenantSearchData struct {
-	Items    []*dto.TenantResponse `json:"items"`
-	Total    int64                 `json:"total"`
-	Page     int                   `json:"page"`
-	PageSize int                   `json:"page_size"`
+	User               types.UserInfo     `json:"user"`
+	PreferenceDefaults PreferenceDefaults `json:"preference_defaults"`
 }

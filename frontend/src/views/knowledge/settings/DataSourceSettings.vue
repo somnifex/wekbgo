@@ -18,15 +18,10 @@ import DataSourceTypeIcon from './DataSourceTypeIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 
-const props = defineProps<{ kbId: string }>()
+const props = defineProps<{ kbId: string; canManage?: boolean }>()
 const emit = defineEmits<{ (e: 'count', value: number): void }>()
 const { t } = useI18n()
-const authStore = useAuthStore()
-
-// 后端 /datasource 的 list/logs 是 Viewer+，但所有写操作（POST/PUT/DELETE
-// 以及 sync/pause/resume/validate）都是 Admin+。低权限用户保留只读视图，
-// 增删改和触发同步全部隐藏，而不是按下去再撞 403。
-const canManageDataSource = computed(() => authStore.hasRole('admin'))
+const canManageDataSource = computed(() => props.canManage)
 
 const dataSources = ref<DataSource[]>([])
 const loading = ref(false)
@@ -233,35 +228,35 @@ onBeforeUnmount(stopPolling)
                     class="ds-card__action-btn"
                     @click.stop
                   >
-                    <template #icon><t-icon name="ellipsis" /></template>
+                    <template #icon><AppIcon name="ellipsis" /></template>
                   </t-button>
                   <template #dropdown>
                     <t-dropdown-menu>
                       <t-dropdown-item v-if="canManageDataSource" @click="openEdit(ds)">
-                        <t-icon name="edit" /> {{ t('datasource.edit') }}
+                        <AppIcon name="edit" /> {{ t('datasource.edit') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-if="canManageDataSource"
                         :disabled="isSyncRunning(ds)"
                         @click="handleSync(ds)"
                       >
-                        <t-icon name="refresh" :class="{ 'ds-icon-spin': isSyncRunning(ds) }" />
+                        <AppIcon name="refresh" :class="{ 'ds-icon-spin': isSyncRunning(ds) }" />
                         {{ isSyncRunning(ds) ? t('datasource.logStatus.running') : t('datasource.syncNow') }}
                       </t-dropdown-item>
                       <t-dropdown-item @click="openLogs(ds)">
-                        <t-icon name="root-list" /> {{ t('datasource.logs') }}
+                        <AppIcon name="root-list" /> {{ t('datasource.logs') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-if="canManageDataSource && ds.status === 'active'"
                         @click="handlePause(ds)"
                       >
-                        <t-icon name="pause-circle" /> {{ t('datasource.pause') }}
+                        <AppIcon name="pause-circle" /> {{ t('datasource.pause') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-else-if="canManageDataSource && ds.status === 'paused'"
                         @click="handleResume(ds)"
                       >
-                        <t-icon name="play-circle" /> {{ t('datasource.resume') }}
+                        <AppIcon name="play-circle" /> {{ t('datasource.resume') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-if="canManageDataSource"
@@ -277,7 +272,7 @@ onBeforeUnmount(stopPolling)
                           @confirm="removeDataSource(ds)"
                         >
                           <span class="ds-dropdown-delete-trigger" @click.stop>
-                            <t-icon name="delete" />
+                            <AppIcon name="delete" />
                             <span>{{ t('datasource.delete') }}</span>
                           </span>
                         </t-popconfirm>
@@ -317,7 +312,7 @@ onBeforeUnmount(stopPolling)
               </template>
             </p>
             <div v-if="ds.error_message" class="ds-card__error">
-              <t-icon name="error-circle-filled" size="14px" />
+              <AppIcon name="error-circle-filled" size="14px" />
               <span>{{ ds.error_message }}</span>
             </div>
           </div>
@@ -330,7 +325,7 @@ onBeforeUnmount(stopPolling)
           @click="openCreate"
         >
           <span class="ds-card--add__icon" aria-hidden="true">
-            <t-icon name="add" />
+            <AppIcon name="add" />
           </span>
           <span class="ds-card--add__label">{{ t('datasource.add') }}</span>
         </button>

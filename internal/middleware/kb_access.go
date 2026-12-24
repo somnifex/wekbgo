@@ -4,28 +4,20 @@ import (
 	"context"
 	stderrors "errors"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	apprepo "github.com/somnifex/wekbgo/internal/application/repository"
-	"github.com/somnifex/wekbgo/internal/config"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
-// KBAccess aliases the shared policy result. This adapter resolves route
-// parameters, applies the RBAC rollout switch, and scopes downstream services
-// to the resource tenant. Gin's tenant key retains the authenticated caller.
 type KBAccess = access.KBAccess
 
 // KBAccessContextKey is the gin.Context key under which a successful
 // KB access resolution is stored.
 const KBAccessContextKey = "rbac.kb_access"
 
-// KBAccessFromContext returns the KBAccess stashed by the guard, if
-// any. Handlers that don't care can just rely on the rewritten
-// c.Request.Context() for tenant scoping.
 func KBAccessFromContext(c *gin.Context) (*KBAccess, bool) {
 	v, ok := c.Get(KBAccessContextKey)
 	if !ok {
@@ -151,44 +143,14 @@ func isResourceNotFound(err error) bool {
 	// only on the repository package (KB / Knowledge / Chunk are all here).
 	return stderrors.Is(err, apprepo.ErrKnowledgeBaseNotFound) ||
 		stderrors.Is(err, apprepo.ErrKnowledgeNotFound) ||
-		stderrors.Is(err, apprepo.ErrChunkNotFound) ||
-		stderrors.Is(err, ErrResourceNotFound)
+		stderrors.Is(err, apprepo.ErrChunkNotFound)
 }
-
-// RequireKBAccess returns a gin.HandlerFunc that resolves KB access
-// (own / org-shared / via shared agent), enforces the minimum required
-// org-level permission, and on success stores the result under
-// KBAccessContextKey AND rewrites c.Request.Context() to carry the
-// effective tenant ID. Handlers downstream just read tenant from
-// context as before.
-//
-// On failure the guard aborts with the appropriate HTTP status (400 /
-// 401 / 404 / 403 / 503). Behaviour matches what each handler's
-// effectiveCtxForKB helper used to do; the guard is what consolidates
-// the repetition so a fix in the resolution order propagates to every
-// gated route at once.
-//
-// Required permission semantics:
-//   - OrgRoleViewer -> read-only routes (the agent-share fallback path
-//     activates only at this level)
-//   - OrgRoleEditor -> mutating routes (org-shared editor or own KB)
-//   - OrgRoleAdmin  -> share-management routes (only the original
-//     sharer / KB owner / Org admin should pass)
-//
-// The EnableRBAC rollout switch does not apply here. It relaxes the role
-// checks inside a workspace, while ResolveKB always grants a KB's own
-// workspace, so a denial from it means another workspace's KB without a
-// share. Handlers behind this guard load KBs, chunks and wiki pages by ID
-// without a tenant filter, so letting a denial through would lift
-// workspace isolation for the whole rollout window.
 func RequireKBAccess(
 	resolveKBID KBIDResolver,
-	requiredPermission types.OrgMemberRole,
+	requiredPermission types.KBPermission,
 	kbService KBLookup,
-	kbShareService interfaces.KBShareService,
-	cfg *config.Config,
+
 ) gin.HandlerFunc {
-	warnOnNilConfig(cfg)
 	return func(c *gin.Context) {
 		kbID, err := resolveKBID(c)
 		if err != nil {
@@ -198,13 +160,13 @@ func RequireKBAccess(
 		}
 
 		ctx := c.Request.Context()
-		if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID); err != nil {
+		if err := types.AuthorizeAPIKeyKnowledgeBases(ctx, kbID); err != nil {
 			_ = c.Error(err)
 			c.Abort()
 			return
 		}
 
-		grant, err := resolveKBAccess(ctx, c, kbID, requiredPermission, kbService, kbShareService)
+		grant, err := resolveKBAccess(ctx, kbID, requiredPermission, kbService)
 		switch {
 		case stderrors.Is(err, access.ErrUnauthorized):
 			_ = c.Error(apperrors.NewUnauthorizedError("Unauthorized"))
@@ -218,10 +180,6 @@ func RequireKBAccess(
 			_ = c.Error(apperrors.NewForbiddenError("Permission denied to access this knowledge base"))
 			c.Abort()
 			return
-		case stderrors.Is(err, access.ErrInvalidAgentSource):
-			_ = c.Error(apperrors.NewBadRequestError("invalid agent_source_tenant_id"))
-			c.Abort()
-			return
 		case err != nil:
 			logger.ErrorWithFields(ctx, err, nil)
 			// Transient/internal -> 503 so monitoring catches the
@@ -230,11 +188,6 @@ func RequireKBAccess(
 			c.Abort()
 			return
 		}
-
-		// Stash the resolution and rewrite the request to carry the
-		// effective tenant id. Handlers reading tenant from context now
-		// see the source-tenant for shared KBs (so retrieval queries
-		// hit the right embedding store) without having to know.
 		c.Set(KBAccessContextKey, grant)
 		newCtx := grant.Context(ctx)
 		c.Request = c.Request.WithContext(newCtx)
@@ -242,41 +195,13 @@ func RequireKBAccess(
 	}
 }
 
-// KBAccessRequest captures caller identity before a guard scopes the request
-// context to a shared resource. The stored grant also supports nested guards.
-func KBAccessRequest(c *gin.Context) access.KBRequest {
-	ctx := c.Request.Context()
-	caller := types.CallerFromContext(ctx)
-	if _, captured := ctx.Value(types.CallerContextKey).(types.Caller); !captured {
-		// Compatibility for direct handler invocations that only seed Gin.
-		if tenantID, ok := c.Get(types.TenantIDContextKey.String()); ok {
-			caller.TenantID, _ = tenantID.(uint64)
-		} else if grant, found := KBAccessFromContext(c); found {
-			caller = grant.Caller
-		}
-		if userID, ok := c.Get(types.UserIDContextKey.String()); ok {
-			caller.UserID, _ = userID.(string)
-		}
-	}
-	return access.KBRequest{
-		Caller:              caller,
-		AgentID:             c.Query("agent_id"),
-		AgentSourceTenantID: c.Query(types.AgentSourceTenantIDParam),
-	}
-}
-
 func resolveKBAccess(
 	ctx context.Context,
-	c *gin.Context,
 	kbID string,
-	requiredPermission types.OrgMemberRole,
+	requiredPermission types.KBPermission,
 	kbService KBLookup,
-	kbShareService interfaces.KBShareService,
+
 ) (*KBAccess, error) {
-	request := KBAccessRequest(c)
-	if request.Caller.TenantID == 0 {
-		return nil, access.ErrUnauthorized
-	}
 	kb, err := kbService.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		if stderrors.Is(err, apprepo.ErrKnowledgeBaseNotFound) {
@@ -284,5 +209,8 @@ func resolveKBAccess(
 		}
 		return nil, err
 	}
-	return access.ResolveKB(ctx, request, kb, requiredPermission, kbShareService, nil)
+	if kb == nil || kb.ID != kbID {
+		return nil, access.ErrNotFound
+	}
+	return access.ResolveKB(ctx, kb, requiredPermission)
 }

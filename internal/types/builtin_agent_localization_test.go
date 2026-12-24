@@ -25,7 +25,6 @@ func TestApplyBuiltinAgentLocalizationOverlaysYAMLLocale(t *testing.T) {
 		Description: "中文 RAG",
 		Avatar:      "",
 		IsBuiltin:   true,
-		TenantID:    1,
 	}
 	ctx := context.WithValue(context.Background(), LanguageContextKey, "en-US")
 	ApplyBuiltinAgentLocalization(ctx, agent)

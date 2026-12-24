@@ -97,8 +97,6 @@ func AgentRoundMaxCompletionTokensFor(configured int, sandboxConfigID string) in
 // that omit the field keep their current behaviour.
 const UnlimitedMaxIterations = -1
 
-// AgentConfig represents the full agent configuration (used at tenant level and runtime)
-// This includes all configuration parameters for agent execution
 type AgentConfig struct {
 	// MaxIterations caps ReAct rounds. Zero is unset (filled with a default);
 	// a negative value is unlimited — the loop runs until the model stops,
@@ -118,8 +116,8 @@ type AgentConfig struct {
 	WebSearchMaxResults     int           `json:"web_search_max_results"`               // Maximum number of web search results (default: 5)
 	WebSearchProviderID     string        `json:"web_search_provider_id,omitempty"`     // WebSearchProviderEntity ID (resolved from agent config)
 	MultiTurnEnabled        bool          `json:"multi_turn_enabled"`                   // Whether multi-turn conversation is enabled
-	MemoryEnabled           *bool         `json:"memory_enabled,omitempty"`             // nil inherits workspace
-	SearchTargets           SearchTargets `json:"-"`                                    // Pre-computed unified search targets (runtime only)
+	MemoryEnabled           *bool         `json:"memory_enabled,omitempty"`
+	SearchTargets           SearchTargets `json:"-"` // Pre-computed unified search targets (runtime only)
 	// MCP service selection
 	MCPSelectionMode string   `json:"mcp_selection_mode"` // MCP selection mode: "all", "selected", "none"
 	MCPServices      []string `json:"mcp_services"`       // Selected MCP service IDs (when mode is "selected")
@@ -153,12 +151,7 @@ type AgentConfig struct {
 	// Runtime-only fields (not persisted)
 	ChatModelSupportsVision bool   `json:"-"` // Resolved model capability, never supplied by tool input.
 	VLMModelID              string `json:"-"` // VLM model ID for tool images, resolved from CustomAgent config.
-	SandboxConfigID         string `json:"-"` // Workspace sandbox config ID for skill execution.
-	// TenantSkills are the skills installed into the selected sandbox config's
-	// snapshot image, already narrowed to the ones this run can actually
-	// invoke. Runtime only: it is derived per turn from the config the agent
-	// selected, never stored on the agent record.
-	TenantSkills []*TenantSkillEntity `json:"-"`
+	SandboxConfigID         string `json:"-"`
 	// Per-request @mention pins (runtime only; injected as <must_use> in the user message).
 	PinnedMCPServiceIDs []string `json:"-"`
 	PinnedSkillNames    []string `json:"-"`
@@ -168,29 +161,12 @@ type AgentConfig struct {
 	QuestionOrigin *QuestionOrigin `json:"-"`
 	// PageContext is the page the user has open, already narrowed to this
 	// turn's search targets (runtime only; rendered into runtime_context).
-	PageContext *PageContext `json:"-"`
-	// SharedAgentReadOnly prevents a shared agent from mutating resources in
-	// its source workspace. It is set from the verified share relation, never
-	// inferred from a client-provided tenant ID.
-	SharedAgentReadOnly bool `json:"-"`
-	// OperationsAgentID, when set, grants this run the WeKBGo operation
-	// catalog (find_operations / run_operation) and attributes its changes to
-	// that agent. It is set server-side for built-in management agents only,
-	// never read from an agent record, so a tenant cannot opt a custom agent
-	// into it. Runtime only.
-	OperationsAgentID string `json:"-"`
-	// AssistantAccess is how far an OperationsAgentID run may act without
-	// asking, already capped by the workspace. Runtime only.
-	AssistantAccess AssistantAccessLevel `json:"-"`
-	// AssistantName is what the workspace calls the assistant; empty keeps
-	// the system prompt's. Runtime only.
-	AssistantName string `json:"-"`
+	PageContext       *PageContext         `json:"-"`
+	OperationsAgentID string               `json:"-"`
+	AssistantAccess   AssistantAccessLevel `json:"-"`
+	AssistantName     string               `json:"-"`
 	// ProductDocs grants the bundled WeKBGo documentation tools (runtime only).
-	ProductDocs bool `json:"-"`
-	// WritableKBIDs are the SearchTargets KBs this caller may modify (its own
-	// workspace's, or shared to it as editor+). Search targets only need read
-	// access, so tools that write (wiki pages and issues) are limited to this
-	// set; empty means read-only. Runtime only, derived per turn.
+	ProductDocs   bool     `json:"-"`
 	WritableKBIDs []string `json:"-"`
 	// LLM call timeout in seconds (default: 120). Controls the maximum time for a single LLM call.
 	LLMCallTimeout int `json:"llm_call_timeout,omitempty"`
@@ -235,11 +211,6 @@ type AgentConfig struct {
 	// every agent except the built-in skill installer.
 	skillInstallMode bool
 
-	// skillInstallDir is the one skill directory this install owns. The skill
-	// file tools are scoped to it, so an installer cannot write a neighbouring
-	// skill in the shared image. Unexported for the same reason as
-	// skillInstallMode: the scope of a privilege must not be settable by
-	// anything a tenant can store or send.
 	skillInstallDir string
 }
 
@@ -286,8 +257,6 @@ func (c *AgentConfig) CitationsEnabled() bool {
 	return c == nil || c.CitationEnabled == nil || *c.CitationEnabled
 }
 
-// SessionAgentConfig represents session-level agent configuration
-// Sessions only store Enabled and KnowledgeBases; other configs are read from Tenant at runtime
 type SessionAgentConfig struct {
 	AgentModeEnabled bool     `json:"agent_mode_enabled"` // Whether agent mode is enabled for this session
 	WebSearchEnabled bool     `json:"web_search_enabled"` // Whether web search is enabled for this session

@@ -19,10 +19,11 @@ const oidcStateMaxAge = 10 * time.Minute
 // OIDCStatePayload is the signed OIDC authorization state carried in the
 // redirect URL and validated on callback.
 type OIDCStatePayload struct {
-	Nonce       string `json:"nonce"`
-	RedirectURI string `json:"redirect_uri,omitempty"`
-	IssuedAt    int64  `json:"iat"`
-	PKCEEnabled bool   `json:"pkce,omitempty"`
+	CloseSession string `json:"close_session,omitempty"`
+	Nonce        string `json:"nonce"`
+	RedirectURI  string `json:"redirect_uri,omitempty"`
+	IssuedAt     int64  `json:"iat"`
+	PKCEEnabled  bool   `json:"pkce,omitempty"`
 }
 
 var (

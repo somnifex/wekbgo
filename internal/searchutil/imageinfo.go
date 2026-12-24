@@ -56,18 +56,14 @@ const HTMLImageSrcURLGroup = 2
 func CollectImageInfoByChunkIDs(
 	ctx context.Context,
 	chunkRepo interfaces.ChunkRepository,
-	tenantID uint64,
+
 	chunkIDs []string,
 ) map[string]string {
 	return collectImageInfoByChunkIDs(chunkIDs, func(parentIDs []string) ([]*types.Chunk, error) {
-		return chunkRepo.ListChunksByParentIDs(ctx, tenantID, parentIDs)
+		return chunkRepo.ListChunksByParentIDs(ctx, parentIDs)
 	})
 }
 
-// CollectImageInfoByChunkIDsOnly is the shared-KB variant of
-// CollectImageInfoByChunkIDs: the chunk IDs can belong to an org-shared KB
-// owned by another workspace, so the child lookup must not filter by the
-// caller's tenant (#3342).
 func CollectImageInfoByChunkIDsOnly(
 	ctx context.Context,
 	chunkRepo interfaces.ChunkRepository,
@@ -225,18 +221,14 @@ func collectChildEvidence(
 func EnrichSearchResultsImageInfo(
 	ctx context.Context,
 	chunkRepo interfaces.ChunkRepository,
-	tenantID uint64,
+
 	results []*types.SearchResult,
 ) {
 	enrichSearchResultsImageInfo(results, func(parentIDs []string) ([]*types.Chunk, error) {
-		return chunkRepo.ListChunksByParentIDs(ctx, tenantID, parentIDs)
+		return chunkRepo.ListChunksByParentIDs(ctx, parentIDs)
 	})
 }
 
-// EnrichSearchResultsImageInfoOnly is the shared-KB variant of
-// EnrichSearchResultsImageInfo for results that may come from an org-shared
-// KB owned by another workspace. The result IDs must already be authorized
-// (they come from retrieval over KBs the caller may read).
 func EnrichSearchResultsImageInfoOnly(
 	ctx context.Context,
 	chunkRepo interfaces.ChunkRepository,

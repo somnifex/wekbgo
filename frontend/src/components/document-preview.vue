@@ -515,11 +515,11 @@ async function hydratePreviewMarkdownImages(sourceKey: string, generation: numbe
     return;
   }
   await hydrateProtectedFileImages(previewContent.value, access);
-  // Markdown artifacts can embed same-workspace images that appear only inside
+
   // the artifact body (not in message.Content / AgentSteps). The message proxy
   // rejects those with 403; retry only still-unhydrated nodes against the
-  // default tenant-scoped /files proxy so owners keep access without weakening
-  // cross-tenant or embed isolation.
+
+
   if (
     access?.mode === 'message' &&
     resolveProtectedFileAccess(access).mode === 'message' &&
@@ -681,7 +681,7 @@ async function loadPreview() {
         await renderMarkdown(blob, generation, sourceKey);
         if (isStaleLoad()) return;
         // Markdown 里的 resource:// 等受保护图片需要按知识库/消息作用域带鉴权换 blob，
-        // 避免跨空间共享知识库退回租户级 /files 返回 403。已换过的元素幂等跳过。
+
         await hydratePreviewMarkdownImages(sourceKey, generation);
         break;
       }
@@ -1137,13 +1137,13 @@ onUnmounted(() => {
             :aria-label="htmlViewMode === 'render' ? $t('preview.htmlSource') : $t('preview.htmlRendered')"
             @click="htmlViewMode = htmlViewMode === 'render' ? 'source' : 'render'"
           >
-            <template #icon><t-icon :name="htmlViewMode === 'render' ? 'code' : 'browse'" /></template>
+            <template #icon><AppIcon :name="htmlViewMode === 'render' ? 'code' : 'browse'" /></template>
           </t-button>
           <t-button theme="default" variant="text" size="small" shape="square" :aria-pressed="isFullscreen"
             :title="isFullscreen ? $t('preview.exitFullscreen') : $t('preview.fullscreen')"
             :aria-label="isFullscreen ? $t('preview.exitFullscreen') : $t('preview.fullscreen')"
             @click="toggleFullscreen">
-            <template #icon><t-icon :name="isFullscreen ? 'fullscreen-exit' : 'fullscreen'" /></template>
+            <template #icon><AppIcon :name="isFullscreen ? 'fullscreen-exit' : 'fullscreen'" /></template>
           </t-button>
         </div>
       </div>
@@ -1157,7 +1157,7 @@ onUnmounted(() => {
 
     <!-- Error -->
     <div v-else-if="error" class="preview-error">
-      <t-icon name="error-circle" size="48px" />
+      <AppIcon name="error-circle" size="48px" />
       <p>{{ error }}</p>
       <t-button theme="primary" size="small" @click="loadedForId = ''; loadPreview()">
         {{ $t('preview.retry') }}
@@ -1166,7 +1166,7 @@ onUnmounted(() => {
 
     <!-- Unsupported -->
     <div v-else-if="previewType === 'unsupported'" class="preview-unsupported">
-      <t-icon name="file-unknown" size="48px" />
+      <AppIcon name="file-unknown" size="48px" />
       <p>{{ $t('preview.unsupported') }}</p>
       <p class="unsupported-hint">{{ $t('preview.unsupportedHint') }}</p>
     </div>
@@ -1251,7 +1251,7 @@ onUnmounted(() => {
     <!-- Audio -->
     <div v-else-if="previewType === 'audio' && blobUrl" class="preview-audio">
       <div class="audio-wrapper">
-        <t-icon name="sound" size="48px" />
+        <AppIcon name="sound" size="48px" />
         <p class="audio-filename">{{ fileName }}</p>
         <audio ref="previewContent" controls :src="blobUrl" class="audio-element">
           {{ $t('preview.audioNotSupported') }}

@@ -25,12 +25,7 @@ type EngineRegistration interface {
 	NewReader(ctx context.Context, deps ReaderDeps) (interfaces.DocReader, error)
 }
 
-// ReaderDeps carries everything an engine may need to build its reader but
-// cannot construct itself: tenant configuration, tenant credentials, and the
-// shared docreader connection.
 type ReaderDeps struct {
-	// Overrides holds tenant-level engine configuration (service endpoints,
-	// API keys), as produced by ParserEngineConfig.ToOverridesMap.
 	Overrides map[string]string
 	// Remote is the docreader client. Nil when the service is not connected.
 	Remote interfaces.DocReader
@@ -167,8 +162,6 @@ func ListAllEngines(
 	return result
 }
 
-// errEngineUnavailable reports an engine that is registered but cannot run for
-// this tenant or this build.
 func errEngineUnavailable(engine, reason string) error {
 	return fmt.Errorf("parser engine %q is unavailable: %s", engine, reason)
 }

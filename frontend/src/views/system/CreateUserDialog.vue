@@ -1,8 +1,8 @@
 <!--
   CreateUserDialog: SystemAdmin "Create user" in-place popup.
 
-  Anchors to the page action via the default slot, matching TenantMembers
-  invite and UserProfile password popups. Form (username + email +
+  Anchors to the page action via the default slot, matching account management
+  UserProfile password popups. Form (username + email +
   auto-generate toggle) and, when the server mints a one-time password, a
   reveal view that must be acknowledged before the popup can close. Esc is
   captured on window so the parent Settings modal cannot unmount this and
@@ -81,14 +81,14 @@
               <t-form-item :label="t('system.globalSettings.createUser.newPasswordLabel')" name="newPassword">
                 <t-input v-model="form.newPassword" type="password" autocomplete="new-password" :disabled="submitting"
                   :placeholder="t('system.globalSettings.createUser.newPasswordPlaceholder')">
-                  <template #prefix-icon><t-icon name="lock-on" /></template>
+                  <template #prefix-icon><AppIcon name="lock-on" /></template>
                 </t-input>
               </t-form-item>
               <t-form-item :label="t('system.globalSettings.createUser.confirmPasswordLabel')" name="confirmPassword">
                 <t-input v-model="form.confirmPassword" type="password" autocomplete="new-password"
                   :disabled="submitting" :placeholder="t('system.globalSettings.createUser.confirmPasswordPlaceholder')"
                   @enter="submit">
-                  <template #prefix-icon><t-icon name="lock-on" /></template>
+                  <template #prefix-icon><AppIcon name="lock-on" /></template>
                 </t-input>
               </t-form-item>
             </template>

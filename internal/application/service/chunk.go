@@ -34,7 +34,7 @@ type chunkService struct {
 	kbRepository    interfaces.KnowledgeBaseRepository
 	modelService    interfaces.ModelService
 	retrieveEngine  interfaces.RetrieveEngineRegistry
-	ownership       retriever.TenantStoreOwnership
+	ownership       retriever.StoreAvailability
 	task            interfaces.TaskEnqueuer
 	spanTracker     SpanTracker
 }
@@ -52,7 +52,7 @@ func NewChunkService(
 	kbRepository interfaces.KnowledgeBaseRepository,
 	modelService interfaces.ModelService,
 	retrieveEngine interfaces.RetrieveEngineRegistry,
-	ownership retriever.TenantStoreOwnership,
+	ownership retriever.StoreAvailability,
 	task interfaces.TaskEnqueuer,
 	spanTracker SpanTracker,
 ) interfaces.ChunkService {
@@ -104,24 +104,12 @@ func (s *chunkService) CreateChunks(ctx context.Context, chunks []*types.Chunk) 
 	return nil
 }
 
-// GetChunkByID retrieves a chunk by its ID
-// This method fetches a specific chunk using its ID and validates tenant access
-// Parameters:
-//   - ctx: Context with authentication and request information
-//   - knowledgeID: ID of the knowledge document containing the chunk
-//   - id: ID of the chunk to retrieve
-//
-// Returns:
-//   - *types.Chunk: Retrieved chunk if found
-//   - error: Any error encountered during retrieval
 func (s *chunkService) GetChunkByID(ctx context.Context, id string) (*types.Chunk, error) {
-	tenantID := types.MustTenantIDFromContext(ctx)
-	logger.Infof(ctx, "Getting chunk by ID, ID: %s, tenant ID: %d", id, tenantID)
-	chunk, err := s.chunkRepository.GetChunkByID(ctx, tenantID, id)
+
+	logger.Infof(ctx, "Getting chunk by ID, ID: %s", id)
+	chunk, err := s.chunkRepository.GetChunkByID(ctx, id)
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"tenant_id": tenantID,
-		})
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{})
 		return nil, err
 	}
 
@@ -129,7 +117,6 @@ func (s *chunkService) GetChunkByID(ctx context.Context, id string) (*types.Chun
 	return chunk, nil
 }
 
-// GetChunkByIDOnly retrieves a chunk by ID without tenant filter (for permission resolution).
 func (s *chunkService) GetChunkByIDOnly(ctx context.Context, id string) (*types.Chunk, error) {
 	chunk, err := s.chunkRepository.GetChunkByIDOnly(ctx, id)
 	if err != nil {
@@ -157,14 +144,10 @@ func (s *chunkService) ListChunksByKnowledgeID(ctx context.Context, knowledgeID 
 	logger.Info(ctx, "Start listing chunks by knowledge ID")
 	logger.Infof(ctx, "Knowledge ID: %s", knowledgeID)
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-	logger.Infof(ctx, "Tenant ID: %d", tenantID)
-
-	chunks, err := s.chunkRepository.ListChunksByKnowledgeID(ctx, tenantID, knowledgeID)
+	chunks, err := s.chunkRepository.ListChunksByKnowledgeID(ctx, knowledgeID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": knowledgeID,
-			"tenant_id":    tenantID,
 		})
 		return nil, err
 	}
@@ -186,10 +169,10 @@ func (s *chunkService) ListChunksByKnowledgeID(ctx context.Context, knowledgeID 
 func (s *chunkService) ListPagedChunksByKnowledgeID(ctx context.Context,
 	knowledgeID string, page *types.Pagination, chunkType []types.ChunkType,
 ) (*types.PageResult, error) {
-	tenantID := types.MustTenantIDFromContext(ctx)
+
 	chunks, total, err := s.chunkRepository.ListPagedChunksByKnowledgeID(
 		ctx,
-		tenantID,
+
 		knowledgeID,
 		page,
 		chunkType,
@@ -203,7 +186,6 @@ func (s *chunkService) ListPagedChunksByKnowledgeID(ctx context.Context,
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": knowledgeID,
-			"tenant_id":    tenantID,
 		})
 		return nil, err
 	}
@@ -223,11 +205,10 @@ func (s *chunkService) ListImagesByKnowledgeBaseID(
 	page *types.Pagination,
 	filter *types.ImageListFilter,
 ) (*types.PageResult, error) {
-	tenantID := types.MustTenantIDFromContext(ctx)
 
-	rows, total, err := s.chunkRepository.ListImageAssets(ctx, tenantID, kbID, buildImageAssetQuery(filter, page))
+	rows, total, err := s.chunkRepository.ListImageAssets(ctx, kbID, buildImageAssetQuery(filter, page))
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{"kb_id": kbID, "tenant_id": tenantID})
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{"kb_id": kbID})
 		return nil, err
 	}
 
@@ -261,7 +242,7 @@ func (s *chunkService) ListImagesByKnowledgeBaseID(
 
 	// Resolve the human-readable name of each source knowledge item in one
 	// batch so the viewer can show "来源" without a per-image round trip.
-	sourceNames := resolveImageAssetSourceNames(ctx, s, tenantID, assets)
+	sourceNames := resolveImageAssetSourceNames(ctx, s, assets)
 	for i := range assets {
 		assets[i].SourceName = sourceNames[assets[i].KnowledgeID]
 	}
@@ -274,7 +255,7 @@ func (s *chunkService) ListImagesByKnowledgeBaseID(
 func resolveImageAssetSourceNames(
 	ctx context.Context,
 	s *chunkService,
-	tenantID uint64,
+
 	assets []types.ImageAsset,
 ) map[string]string {
 	names := make(map[string]string)
@@ -290,7 +271,7 @@ func resolveImageAssetSourceNames(
 	if len(ids) == 0 || s.knowledgeRepo == nil {
 		return names
 	}
-	items, err := s.knowledgeRepo.GetKnowledgeBatch(ctx, tenantID, ids)
+	items, err := s.knowledgeRepo.GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		logger.WarnWithFields(ctx, logger.Fields{
 			"knowledge_ids": ids,
@@ -369,12 +350,10 @@ func (s *chunkService) DeleteChunk(ctx context.Context, id string) error {
 	if _, err := s.writableChunk(ctx, id); err != nil {
 		return err
 	}
-	tenantID := types.MustTenantIDFromContext(ctx)
-	err := s.chunkRepository.DeleteChunk(ctx, tenantID, id)
+
+	err := s.chunkRepository.DeleteChunk(ctx, id)
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"tenant_id": tenantID,
-		})
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{})
 		return err
 	}
 	logger.Info(ctx, "Chunk deleted successfully")
@@ -401,14 +380,11 @@ func (s *chunkService) DeleteChunks(ctx context.Context, ids []string) error {
 		return err
 	}
 	ids = checkedIDs
-	tenantID := types.MustTenantIDFromContext(ctx)
-	logger.Infof(ctx, "Tenant ID: %d", tenantID)
 
-	err = s.chunkRepository.DeleteChunks(ctx, tenantID, ids)
+	err = s.chunkRepository.DeleteChunks(ctx, ids)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"chunk_ids": ids,
-			"tenant_id": tenantID,
 		})
 		return err
 	}
@@ -432,14 +408,10 @@ func (s *chunkService) DeleteChunksByKnowledgeID(ctx context.Context, knowledgeI
 	logger.Info(ctx, "Start deleting all chunks by knowledge ID")
 	logger.Infof(ctx, "Knowledge ID: %s", knowledgeID)
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-	logger.Infof(ctx, "Tenant ID: %d", tenantID)
-
-	err := s.chunkRepository.DeleteChunksByKnowledgeID(ctx, tenantID, knowledgeID)
+	err := s.chunkRepository.DeleteChunksByKnowledgeID(ctx, knowledgeID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": knowledgeID,
-			"tenant_id":    tenantID,
 		})
 		return err
 	}
@@ -455,14 +427,10 @@ func (s *chunkService) DeleteByKnowledgeList(ctx context.Context, ids []string) 
 	logger.Info(ctx, "Start deleting all chunks by knowledge IDs")
 	logger.Infof(ctx, "Knowledge IDs: %v", ids)
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-	logger.Infof(ctx, "Tenant ID: %d", tenantID)
-
-	err := s.chunkRepository.DeleteByKnowledgeList(ctx, tenantID, ids)
+	err := s.chunkRepository.DeleteByKnowledgeList(ctx, ids)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_id": ids,
-			"tenant_id":    tenantID,
 		})
 		return err
 	}
@@ -473,17 +441,16 @@ func (s *chunkService) DeleteByKnowledgeList(ctx context.Context, ids []string) 
 
 func (s *chunkService) ListChunkByParentID(
 	ctx context.Context,
-	tenantID uint64,
+
 	parentID string,
 ) ([]*types.Chunk, error) {
 	logger.Info(ctx, "Start listing chunk by parent ID")
 	logger.Infof(ctx, "Parent ID: %s", parentID)
 
-	chunks, err := s.chunkRepository.ListChunkByParentID(ctx, tenantID, parentID)
+	chunks, err := s.chunkRepository.ListChunkByParentID(ctx, parentID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"parent_id": parentID,
-			"tenant_id": tenantID,
 		})
 		return nil, err
 	}
@@ -509,7 +476,7 @@ func (s *chunkService) UpdateDocumentChunk(
 		return nil, fmt.Errorf("only text, image OCR and image caption chunks can be edited")
 	}
 	saveIndexStatus := func() error {
-		return s.chunkRepository.UpdateChunkFieldsByIDs(ctx, chunk.TenantID, []string{chunk.ID},
+		return s.chunkRepository.UpdateChunkFieldsByIDs(ctx, []string{chunk.ID},
 			map[string]interface{}{"index_status": chunk.IndexStatus})
 	}
 
@@ -570,7 +537,7 @@ func (s *chunkService) UpdateDocumentChunk(
 	now := time.Now()
 	oldRevision := chunk.ContentRevision
 	revision := &types.ChunkRevision{
-		ID: uuid.NewString(), TenantID: chunk.TenantID,
+		ID:              uuid.NewString(),
 		KnowledgeBaseID: chunk.KnowledgeBaseID, KnowledgeID: chunk.KnowledgeID,
 		ChunkID: chunk.ID, Revision: oldRevision, Content: chunk.Content,
 		IsEnabled: chunk.IsEnabled, EditorID: chunk.LastEditorID,
@@ -628,7 +595,7 @@ func (s *chunkService) UpdateDocumentChunk(
 		}
 	}
 	if bodyChanged || newEnabled != revision.IsEnabled {
-		knowledge, getErr := s.knowledgeRepo.GetKnowledgeByID(ctx, chunk.TenantID, chunk.KnowledgeID)
+		knowledge, getErr := s.knowledgeRepo.GetKnowledgeByID(ctx, chunk.KnowledgeID)
 		if getErr == nil {
 			if err := enqueueSummaryRefresh(
 				ctx, s.knowledgeRepo, s.task, s.kbRepository, s.spanTracker, knowledge,
@@ -673,7 +640,7 @@ func imageChildMatchesContent(child *types.Chunk, contentURLs map[string]bool) b
 // when their Markdown image was deleted. Rows are disabled rather than hard
 // deleted so reverting to a historical chunk revision can re-enable them.
 func (s *chunkService) syncEditedChunkImages(ctx context.Context, chunk *types.Chunk) error {
-	children, err := s.chunkRepository.ListChunkByParentID(ctx, chunk.TenantID, chunk.ID)
+	children, err := s.chunkRepository.ListChunkByParentID(ctx, chunk.ID)
 	if err != nil {
 		return err
 	}
@@ -689,18 +656,18 @@ func (s *chunkService) syncEditedChunkImages(ctx context.Context, chunk *types.C
 		child.IsEnabled = desiredEnabled
 		child.IndexStatus = "processing"
 		child.UpdatedAt = time.Now()
-		if err := s.chunkRepository.UpdateChunkFieldsByIDs(ctx, child.TenantID, []string{child.ID},
+		if err := s.chunkRepository.UpdateChunkFieldsByIDs(ctx, []string{child.ID},
 			map[string]interface{}{"is_enabled": child.IsEnabled, "index_status": child.IndexStatus}); err != nil {
 			return err
 		}
 		if err := s.syncEditedChunkIndex(ctx, child); err != nil {
 			child.IndexStatus = "failed"
-			_ = s.chunkRepository.UpdateChunkFieldsByIDs(ctx, child.TenantID, []string{child.ID},
+			_ = s.chunkRepository.UpdateChunkFieldsByIDs(ctx, []string{child.ID},
 				map[string]interface{}{"index_status": child.IndexStatus})
 			return err
 		}
 		child.IndexStatus = "ready"
-		if err := s.chunkRepository.UpdateChunkFieldsByIDs(ctx, child.TenantID, []string{child.ID},
+		if err := s.chunkRepository.UpdateChunkFieldsByIDs(ctx, []string{child.ID},
 			map[string]interface{}{"index_status": child.IndexStatus}); err != nil {
 			return err
 		}
@@ -709,13 +676,13 @@ func (s *chunkService) syncEditedChunkImages(ctx context.Context, chunk *types.C
 }
 
 func (s *chunkService) ListChunkRevisions(ctx context.Context, chunkID string) ([]*types.ChunkRevision, error) {
-	return s.chunkRepository.ListChunkRevisions(ctx, types.MustTenantIDFromContext(ctx), chunkID)
+	return s.chunkRepository.ListChunkRevisions(ctx, chunkID)
 }
 
 func (s *chunkService) RevertDocumentChunk(
 	ctx context.Context, chunkID string, revision int, expectedRevision *int,
 ) (*types.Chunk, error) {
-	item, err := s.chunkRepository.GetChunkRevision(ctx, types.MustTenantIDFromContext(ctx), chunkID, revision)
+	item, err := s.chunkRepository.GetChunkRevision(ctx, chunkID, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -728,11 +695,11 @@ func (s *chunkService) RevertDocumentChunk(
 // parent source. Applying replacements in reverse offset order preserves the
 // parser coordinate system even when edited text changes length.
 func (s *chunkService) rebuildParentContent(ctx context.Context, edited *types.Chunk) error {
-	parent, err := s.chunkRepository.GetChunkByID(ctx, edited.TenantID, edited.ParentChunkID)
+	parent, err := s.chunkRepository.GetChunkByID(ctx, edited.ParentChunkID)
 	if err != nil {
 		return err
 	}
-	children, err := s.chunkRepository.ListChunkByParentID(ctx, edited.TenantID, parent.ID)
+	children, err := s.chunkRepository.ListChunkByParentID(ctx, parent.ID)
 	if err != nil {
 		return err
 	}
@@ -789,7 +756,7 @@ func (s *chunkService) rebuildParentContent(ctx context.Context, edited *types.C
 		parent.Content = searchutil.JoinChunkContent(parent.Content, conflict.content, "\n\n")
 	}
 	parent.UpdatedAt = time.Now()
-	return s.chunkRepository.UpdateChunkFieldsByIDs(ctx, parent.TenantID, []string{parent.ID},
+	return s.chunkRepository.UpdateChunkFieldsByIDs(ctx, []string{parent.ID},
 		map[string]interface{}{
 			"content": parent.Content, "source_content": parent.SourceContent,
 			"source_locators": parent.SourceLocators,
@@ -801,14 +768,14 @@ func (s *chunkService) rebuildParentContent(ctx context.Context, edited *types.C
 // reporting ready. Sustained edits stay visibly failed and can be retried.
 func (s *chunkService) syncEditedChunkIndex(ctx context.Context, chunk *types.Chunk) error {
 	for range 3 {
-		current, err := s.chunkRepository.GetChunkByID(ctx, chunk.TenantID, chunk.ID)
+		current, err := s.chunkRepository.GetChunkByID(ctx, chunk.ID)
 		if err != nil {
 			return err
 		}
 		if err := s.syncChunkIndex(ctx, current); err != nil {
 			return err
 		}
-		latest, err := s.chunkRepository.GetChunkByID(ctx, chunk.TenantID, chunk.ID)
+		latest, err := s.chunkRepository.GetChunkByID(ctx, chunk.ID)
 		if err != nil {
 			return err
 		}
@@ -832,7 +799,7 @@ func (s *chunkService) syncChunkIndex(ctx context.Context, chunk *types.Chunk) e
 	if err != nil {
 		return err
 	}
-	engine, err := retriever.CreateRetrieveEngineForKB(ctx, s.retrieveEngine, s.ownership, chunk.TenantID, kb.VectorStoreID)
+	engine, err := retriever.CreateRetrieveEngineForKB(ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 	if err != nil {
 		return err
 	}
@@ -847,7 +814,7 @@ func (s *chunkService) syncChunkIndex(ctx context.Context, chunk *types.Chunk) e
 	if !chunk.IsEnabled {
 		return nil
 	}
-	knowledge, err := s.knowledgeRepo.GetKnowledgeByID(ctx, chunk.TenantID, chunk.KnowledgeID)
+	knowledge, err := s.knowledgeRepo.GetKnowledgeByID(ctx, chunk.KnowledgeID)
 	if err != nil {
 		return err
 	}
@@ -937,14 +904,11 @@ func (s *chunkService) UpsertGeneratedQuestion(
 func (s *chunkService) DeleteGeneratedQuestion(ctx context.Context, chunkID string, questionID string) error {
 	logger.Infof(ctx, "Deleting generated question, chunk ID: %s, question ID: %s", chunkID, questionID)
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-
 	// 1. Get the chunk
 	chunk, err := s.writableChunk(ctx, chunkID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"chunk_id":  chunkID,
-			"tenant_id": tenantID,
+			"chunk_id": chunkID,
 		})
 		return fmt.Errorf("failed to get chunk: %w", err)
 	}
@@ -989,7 +953,7 @@ func (s *chunkService) DeleteGeneratedQuestion(ctx context.Context, chunkID stri
 	sourceID := types.GeneratedQuestionSourceID(chunkID, questionID)
 
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
+		ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"chunk_id": chunkID,

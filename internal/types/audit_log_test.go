@@ -15,16 +15,7 @@ import (
 func TestAuditAction_DotNamespaceConvention(t *testing.T) {
 	all := []AuditAction{
 		// RBAC namespace (Phase 2 PR 5 / #1427)
-		AuditActionMemberAdded,
-		AuditActionMemberRemoved,
-		AuditActionMemberRoleChanged,
-		AuditActionMemberLeft,
 		AuditActionAccessDenied,
-		AuditActionInvitationSent,
-		AuditActionInvitationAccepted,
-		AuditActionInvitationDeclined,
-		AuditActionInvitationRevoked,
-		AuditActionInvitationExpired,
 		// VectorStore namespace (Phase 3 PR 1 / #1440)
 		AuditActionVectorStoreCreated,
 		AuditActionVectorStoreUpdated,
@@ -105,16 +96,7 @@ func TestAuditAction_NoCollisionsAcrossNamespaces(t *testing.T) {
 		}
 		seen[a] = name
 	}
-	register("AuditActionMemberAdded", AuditActionMemberAdded)
-	register("AuditActionMemberRemoved", AuditActionMemberRemoved)
-	register("AuditActionMemberRoleChanged", AuditActionMemberRoleChanged)
-	register("AuditActionMemberLeft", AuditActionMemberLeft)
 	register("AuditActionAccessDenied", AuditActionAccessDenied)
-	register("AuditActionInvitationSent", AuditActionInvitationSent)
-	register("AuditActionInvitationAccepted", AuditActionInvitationAccepted)
-	register("AuditActionInvitationDeclined", AuditActionInvitationDeclined)
-	register("AuditActionInvitationRevoked", AuditActionInvitationRevoked)
-	register("AuditActionInvitationExpired", AuditActionInvitationExpired)
 	register("AuditActionVectorStoreCreated", AuditActionVectorStoreCreated)
 	register("AuditActionVectorStoreUpdated", AuditActionVectorStoreUpdated)
 	register("AuditActionVectorStoreDeleted", AuditActionVectorStoreDeleted)
@@ -133,12 +115,6 @@ func TestAuditAction_NoCollisionsAcrossNamespaces(t *testing.T) {
 	register("AuditActionSystemQueueArchivedPurged", AuditActionSystemQueueArchivedPurged)
 }
 
-// TestAuditAction_SystemNamespacePrefix pins the system.* actions
-// added in this PR to their shared area prefix. The prefix is the
-// contract by which the platform audit log endpoint
-// (GET /system/admin/audit-log) filters out per-tenant rbac.* rows —
-// any drift here would either leak per-tenant events into the
-// platform feed or silently hide platform events from SystemAdmin.
 func TestAuditAction_SystemNamespacePrefix(t *testing.T) {
 	cases := []AuditAction{
 		AuditActionSystemSettingChanged,

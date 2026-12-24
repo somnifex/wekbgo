@@ -29,29 +29,19 @@ func writeResourceIDs(ids []string) ([]string, error) {
 	return result, nil
 }
 
-func writeExecutionTenant(ctx context.Context) (uint64, error) {
-	tenant, ok := types.TenantIDFromContext(ctx)
-	if !ok || tenant == 0 {
-		return 0, apperrors.NewUnauthorizedError("workspace context unavailable")
-	}
-	return tenant, nil
-}
-
-// Resolve persisted bindings before consuming grants. An input object's KB or
-// tenant must never select the scope used to authorize an existing resource.
 func knowledgeWriteKB(
 	ctx context.Context,
 	lookup knowledgeBaseWriteLookup,
 	knowledge *types.Knowledge,
 ) (*types.KnowledgeBase, error) {
-	if knowledge == nil || knowledge.ID == "" || knowledge.KnowledgeBaseID == "" || knowledge.TenantID == 0 {
+	if knowledge == nil || knowledge.ID == "" || knowledge.KnowledgeBaseID == "" {
 		return nil, apperrors.NewNotFoundError("knowledge not found")
 	}
 	kb, err := lookup.GetKnowledgeBaseByID(ctx, knowledge.KnowledgeBaseID)
 	if err != nil {
 		return nil, err
 	}
-	if kb == nil || kb.ID != knowledge.KnowledgeBaseID || kb.TenantID != knowledge.TenantID {
+	if kb == nil || kb.ID != knowledge.KnowledgeBaseID {
 		return nil, apperrors.NewForbiddenError("knowledge does not belong to its knowledge base")
 	}
 	return kb, nil
@@ -63,15 +53,11 @@ func loadKnowledgeWrite(
 	lookup knowledgeBaseWriteLookup,
 	id string,
 ) (*types.Knowledge, *types.KnowledgeBase, error) {
-	tenant, err := writeExecutionTenant(ctx)
+	knowledge, err := repo.GetKnowledgeByID(ctx, id)
 	if err != nil {
 		return nil, nil, err
 	}
-	knowledge, err := repo.GetKnowledgeByID(ctx, tenant, id)
-	if err != nil {
-		return nil, nil, err
-	}
-	if knowledge == nil || knowledge.ID != id || knowledge.TenantID != tenant {
+	if knowledge == nil || knowledge.ID != id {
 		return nil, nil, apperrors.NewNotFoundError("knowledge not found")
 	}
 	if err := access.RejectMovingKnowledge(knowledge); err != nil {
@@ -100,17 +86,13 @@ func loadKnowledgeWriteBatch(
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
-	tenant, err := writeExecutionTenant(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := repo.GetKnowledgeBatch(ctx, tenant, ids)
+	rows, err := repo.GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	byID := make(map[string]*types.Knowledge, len(rows))
 	for _, row := range rows {
-		if row != nil && row.TenantID == tenant {
+		if row != nil {
 			byID[row.ID] = row
 		}
 	}

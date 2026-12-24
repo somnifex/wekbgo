@@ -3,7 +3,7 @@ import { resolveEmbedBaseUrl } from '@/utils/embedBaseUrl'
 
 export interface EmbedChannel {
   id: string
-  tenant_id: number
+
   agent_id: string
   name: string
   enabled: boolean
@@ -708,8 +708,7 @@ export function buildSecureServerNodeExample(channelId: string, opts?: { baseUrl
     `// Node/Express — keep WEKBGO_PUBLISH_TOKEN only on the server (env var).`,
     `// Use your own auth middleware (requireAuth) to authenticate the request first.`,
     `app.get('/weknora/embed-token', requireAuth, async (req, res) => {`,
-    `  // Derive a channel-unique ID (e.g. "<host_tenant_id>:<host_user_id>"); fail closed if unauthenticated.`,
-    `  const visitorId = req.user?.tenantId ? \`\${req.user.tenantId}:\${req.user.id}\` : req.user?.id`,
+    `  const visitorId = req.user?.id`,
     `  if (!visitorId) {`,
     `    return res.status(401).json({ error: 'unauthorized' })`,
     `  }`,
@@ -736,7 +735,6 @@ export function buildSecureServerGoExample(channelId: string, opts?: { baseUrl?:
     `// Go net/http — keep WEKBGO_PUBLISH_TOKEN only on the server (env var).`,
     `func embedTokenHandler(w http.ResponseWriter, r *http.Request) {`,
     `  // Authenticate via your session/JWT middleware and build a channel-unique ID`,
-    `  // (e.g. "<host_tenant_id>:<host_user_id>"); fail closed if unauthenticated.`,
     `  visitorID, ok := authenticatedVisitorID(r.Context())`,
     `  if !ok || visitorID == "" {`,
     `    http.Error(w, \`{"error":"unauthorized"}\`, http.StatusUnauthorized)`,

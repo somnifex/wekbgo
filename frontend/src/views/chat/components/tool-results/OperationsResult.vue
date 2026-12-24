@@ -1,7 +1,7 @@
 <template>
   <div class="catalog-result">
     <div v-if="plainError" class="catalog-error" role="alert">
-      <t-icon name="error-circle" />
+      <AppIcon name="error-circle" />
       <pre>{{ plainError }}</pre>
     </div>
 

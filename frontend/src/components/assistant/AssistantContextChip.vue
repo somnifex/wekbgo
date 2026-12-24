@@ -1,6 +1,6 @@
 <template>
   <div class="assistant-context-chip" :class="{ 'is-detached': !assistant.contextAttached }">
-    <t-icon name="window" class="assistant-context-chip__icon" aria-hidden="true" />
+    <AppIcon name="window" class="assistant-context-chip__icon" aria-hidden="true" />
     <span class="assistant-context-chip__label">{{ t(segments.length && !assistant.contextAttached
       ? 'assistant.context.detachedLabel' : 'assistant.context.currentPage') }}</span>
     <span class="assistant-context-chip__sep" aria-hidden="true">·</span>
@@ -11,7 +11,7 @@
       :aria-label="assistant.contextAttached ? t('assistant.context.detach') : tooltip"
       :title="assistant.contextAttached ? t('assistant.context.detach') : tooltip"
       @click.stop="assistant.contextAttached ? assistant.dismissPageContext() : assistant.restorePageContext()">
-      <t-icon :name="assistant.contextAttached ? 'close' : 'add'" size="12px" />
+      <AppIcon :name="assistant.contextAttached ? 'close' : 'add'" size="12px" />
     </button>
   </div>
 </template>

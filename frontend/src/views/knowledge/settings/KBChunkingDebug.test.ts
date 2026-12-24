@@ -28,7 +28,7 @@ function mount(t: TestContext, previewChunking: (input: PreviewChunkingRequest) 
   const { vm } = fixture(t).component(new URL('./KBChunkingDebug.vue', import.meta.url), {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { error: errors } },
-    'tdesign-icons-vue-next': {},
+    'lucide-vue-next': {},
     '@/api/chunker': { previewChunking },
     './chunkingSamples': { CHUNKING_SAMPLES: [{ id: 'preset', text: 'Preset text' }], DEFAULT_SAMPLE_ID: 'preset' },
   }, { config })

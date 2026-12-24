@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/google/uuid"
+	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	sdk "github.com/weaviate/weaviate-go-client/v5/weaviate"

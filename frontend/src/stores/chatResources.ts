@@ -6,7 +6,6 @@ import { listAgents, type CustomAgent } from '@/api/agent'
 import { listModels, type ModelConfig } from '@/api/model'
 import { listWebSearchProviders, type WebSearchProviderEntity } from '@/api/web-search-provider'
 import { isNamedSandboxBackend, listSandboxConfigs, type SandboxConfigRecord } from '@/api/system'
-import { useOrganizationStore } from '@/stores/organization'
 import { getCurrentLanguage } from '@/utils/request'
 import { isLocalizedSnapshotUsable, shouldForceLocalizedRefetch } from './localizedResourceCache'
 import { createCachedResource, createKeyedSnapshotCache } from './resourceCache'
@@ -24,7 +23,7 @@ function isKbModelReady(kb: any): boolean {
 }
 
 /**
- * 空间级资源（知识库 / 智能体 / 模型 / 联网搜索 / 沙箱后端）的共享快照。
+ * 当前账号可用资源（知识库 / 智能体 / 模型 / 联网搜索 / 沙箱后端）的共享快照。
  *
  * 没有 TTL：每次 `ensureX()` 都会发请求（同一时刻只有一个在飞行，挂载突发共用它），
  * 写操作之后由调用方 `ensureX(true)`、`replaceModels()` 或 `invalidate()` 显式刷新。
@@ -130,10 +129,9 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   // 智能体可见知识库、单个知识库详情：拿到过就一直用，直到显式失效。
   // @ 提及列表会逐条补 count，这类按 key 的读取不能每次都打接口。
   const agentKbCache = createKeyedSnapshotCache(async (cacheKey: string) => {
-    const [agentId, sourceTenantId] = cacheKey.split(':')
+    const agentId = cacheKey
     const res: any = await listKnowledgeBases({
       agent_id: agentId,
-      agent_source_tenant_id: sourceTenantId === 'current' ? undefined : sourceTenantId,
     })
     return res?.data && Array.isArray(res.data) ? (res.data as any[]) : []
   })
@@ -155,7 +153,7 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   }
 
   /**
-   * 知识库列表（支持 creator 筛选）。creator=all 走共享快照供对话页复用。
+   * 知识库列表（支持 creator 筛选）。默认复用全部可访问库的快照。
    */
   async function fetchKnowledgeBasesForList(
     params?: { creator?: ListCreatorFilter },
@@ -163,7 +161,7 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   ): Promise<any[]> {
     const creator = params?.creator ?? 'all'
     // 带 creator 过滤的列表是列表页专用、不进快照，直接透传请求。
-    // 写操作后的强刷同时把全量快照刷一遍，否则对话输入栏会看到已删除的知识库。
+    // 写操作后的强刷同时把全量快照刷一遍，避免继续展示已删除的知识库。
     if (creator !== 'all') {
       if (force) void ensureKnowledgeBases(true).catch(() => {})
       const res: any = await listKnowledgeBases({ creator })
@@ -173,17 +171,8 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     return rawKnowledgeBases.value
   }
 
-  // 共享资源是附带刷新：它的接口挂了不能连坐自己的列表，否则调用方的 catch
-  // 会把已经拿到的自己的知识库 / 智能体一起清掉（手动文档编辑器、API 集成页）。
-  // 共享列表失败时保留上一次快照，由页面自己决定要不要单独强刷。
-  const swallow = (p: Promise<unknown>) => p.catch(() => undefined)
-
   async function ensureKnowledgeBases(force = false): Promise<void> {
-    const orgStore = useOrganizationStore()
-    await Promise.all([
-      knowledgeBasesResource.ensure(force),
-      swallow(orgStore.fetchSharedKnowledgeBases({ force })),
-    ])
+    await knowledgeBasesResource.ensure(force)
   }
 
   /**
@@ -194,14 +183,11 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     force = false,
   ): Promise<{ data: CustomAgent[]; disabled_own_agent_ids: string[] }> {
     const creator = params?.creator ?? 'all'
-    const orgStore = useOrganizationStore()
 
-    // 带 creator 过滤的列表不进快照，但仍需刷新共享智能体（与全量路径保持一致）。
     if (creator !== 'all') {
       if (force) void ensureAgents(true).catch(() => {})
       const [agentsRes] = await Promise.all([
         listAgents({ creator }),
-        orgStore.fetchSharedAgents({ force }),
       ])
       const res = agentsRes as { data?: CustomAgent[]; disabled_own_agent_ids?: string[] }
       return { data: res.data || [], disabled_own_agent_ids: res.disabled_own_agent_ids || [] }
@@ -212,7 +198,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   }
 
   async function ensureAgents(force = false): Promise<void> {
-    const orgStore = useOrganizationStore()
     const locale = getCurrentLanguage()
     // 飞行中的请求是用另一种语言发起的：不能复用它，排在它后面再发一次。
     const mustForce =
@@ -220,7 +205,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
       shouldForceLocalizedRefetch(agentsResource.hasInFlightRequest(), agentsInflightLocale, locale)
     await Promise.all([
       agentsResource.ensure(mustForce),
-      swallow(orgStore.fetchSharedAgents({ force })),
     ])
   }
 
@@ -251,20 +235,18 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     return sandboxConfigsResource.ensure(force)
   }
 
-  /** 并行预取对话输入栏及列表页常用的空间级资源 */
+  /** 并行预取对话输入栏及列表页常用的当前账号可用资源 */
   async function prefetchChatInput(force = false): Promise<void> {
-    const orgStore = useOrganizationStore()
     await Promise.all([
       ensureKnowledgeBases(force),
       ensureAgents(force),
       ensureModels(force),
       ensureWebSearchProviders(force),
-      orgStore.fetchOrganizations({ force }),
     ])
   }
 
-  async function ensureAgentKnowledgeBases(agentId: string, sourceTenantId?: string, force = false): Promise<any[]> {
-    return agentKbCache.ensure(`${agentId}:${sourceTenantId || 'current'}`, force)
+  async function ensureAgentKnowledgeBases(agentId: string, force = false): Promise<any[]> {
+    return agentKbCache.ensure(agentId, force)
   }
 
   /** 单个知识库详情（侧栏 + 详情页共用，去重并发请求） */

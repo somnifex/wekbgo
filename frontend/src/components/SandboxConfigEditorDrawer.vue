@@ -47,7 +47,7 @@
           @click="goToStep(index)"
         >
           <span class="sandbox-step__marker">
-            <t-icon v-if="wizardStep > index" name="check" />
+            <AppIcon v-if="wizardStep > index" name="check" />
             <template v-else>{{ index + 1 }}</template>
           </span>
           <span class="sandbox-step__title">{{ item.title }}</span>
@@ -155,7 +155,7 @@
                   : $t('settings.sandbox.cubeApiKeyOptional') }}
               </p>
               <a class="inline-guide-link" :href="clusterGuideUrl" target="_blank" rel="noopener noreferrer">
-                <t-icon name="link" />
+                <AppIcon name="link" />
                 {{ $t('settings.sandbox.cubeApiKeyWhere') }}
               </a>
             </div>
@@ -179,7 +179,7 @@
                   : $t('settings.sandbox.e2bApiKeyHelp') }}
               </p>
               <a class="inline-guide-link" :href="e2bApiKeysUrl" target="_blank" rel="noopener noreferrer">
-                <t-icon name="link" />
+                <AppIcon name="link" />
                 {{ $t('settings.sandbox.e2bApiKeyWhere') }}
               </a>
             </div>
@@ -261,7 +261,7 @@
         <div class="section-title-row">
           <h4 class="setting-drawer__section-title">{{ $t('settings.sandbox.sectionTemplate') }}</h4>
           <t-button variant="text" size="small" :loading="templatesLoading" @click="loadTemplates()">
-            <template #icon><t-icon name="refresh" /></template>
+            <template #icon><AppIcon name="refresh" /></template>
             {{ $t('settings.sandbox.refreshTemplates') }}
           </t-button>
         </div>
@@ -379,7 +379,7 @@
         </div>
         <t-alert v-if="templatesError" theme="warning" class="compact-alert" :message="templatesError" />
         <a class="inline-guide-link" :href="clusterGuideUrl" target="_blank" rel="noopener noreferrer">
-          <t-icon name="link" />
+          <AppIcon name="link" />
           {{ $t('settings.sandbox.howToBuildTemplate') }}
         </a>
       </section>
@@ -414,7 +414,7 @@
               Docker has no provider-side timeout at all: an abandoned container
               keeps its memory and CPU share on the daemon host until WeKnora
               reclaims it, so the idle TTL and the resource caps are the only
-              things bounding what one workspace can hold.
+              things bounding the supported configuration.
             -->
             <template v-if="backend === 'docker'">
               <t-form-item :label="$t('settings.sandbox.dockerIdleTtl')"
@@ -483,7 +483,7 @@
             <div class="section-title-row">
               <span class="net-list__title">{{ $t('settings.sandbox.allowOut') }}</span>
               <t-button variant="text" size="small" @click="allowOutRows.push('')">
-                <template #icon><t-icon name="add" /></template>
+                <template #icon><AppIcon name="add" /></template>
                 {{ $t('settings.sandbox.addTarget') }}
               </t-button>
             </div>
@@ -492,7 +492,7 @@
                 :placeholder="$t('settings.sandbox.allowOutPlaceholder')" />
               <t-button variant="text" shape="square" size="small"
                 :aria-label="$t('common.delete')" @click="allowOutRows.splice(index, 1)">
-                <t-icon name="close" />
+                <AppIcon name="close" />
               </t-button>
             </div>
             <p class="section-help">{{ $t('settings.sandbox.allowOutHelp') }}</p>
@@ -504,7 +504,7 @@
             <div class="section-title-row">
               <span class="net-list__title">{{ $t('settings.sandbox.denyOut') }}</span>
               <t-button variant="text" size="small" @click="denyOutRows.push('')">
-                <template #icon><t-icon name="add" /></template>
+                <template #icon><AppIcon name="add" /></template>
                 {{ $t('settings.sandbox.addTarget') }}
               </t-button>
             </div>
@@ -513,7 +513,7 @@
                 :placeholder="$t('settings.sandbox.denyOutPlaceholder')" />
               <t-button variant="text" shape="square" size="small"
                 :aria-label="$t('common.delete')" @click="denyOutRows.splice(index, 1)">
-                <t-icon name="close" />
+                <AppIcon name="close" />
               </t-button>
             </div>
             <p class="section-help">{{ $t('settings.sandbox.denyOutHelp') }}</p>
@@ -524,7 +524,7 @@
           <div class="section-title-row">
             <span class="net-list__title">{{ $t('settings.sandbox.cubeL7Rules') }}</span>
             <t-button variant="text" size="small" @click="addCubeRule()">
-              <template #icon><t-icon name="add" /></template>
+              <template #icon><AppIcon name="add" /></template>
               {{ $t('settings.sandbox.addRule') }}
             </t-button>
           </div>
@@ -541,7 +541,7 @@
                   : $t('settings.sandbox.expandRule')"
                 @click="rule.expanded = !rule.expanded"
               >
-                <t-icon :name="rule.expanded ? 'chevron-down' : 'chevron-right'" size="14px" />
+                <AppIcon :name="rule.expanded ? 'chevron-down' : 'chevron-right'" size="14px" />
                 <span class="net-rule__name" :class="{ 'is-empty': !rule.name.trim() }">
                   {{ rule.name.trim() || $t('settings.sandbox.ruleUntitled') }}
                 </span>
@@ -551,17 +551,17 @@
                   :disabled="index === 0"
                   :aria-label="$t('settings.sandbox.moveRuleUp')"
                   @click="moveCubeRule(index, -1)">
-                  <t-icon name="chevron-up" size="14px" />
+                  <AppIcon name="chevron-up" size="14px" />
                 </button>
                 <button type="button" class="net-rule__move"
                   :disabled="index === cubeRules.length - 1"
                   :aria-label="$t('settings.sandbox.moveRuleDown')"
                   @click="moveCubeRule(index, 1)">
-                  <t-icon name="chevron-down" size="14px" />
+                  <AppIcon name="chevron-down" size="14px" />
                 </button>
                 <button type="button" class="net-rule__remove"
                   :aria-label="$t('common.delete')" @click="cubeRules.splice(index, 1)">
-                  <t-icon name="close" size="14px" />
+                  <AppIcon name="close" size="14px" />
                 </button>
               </div>
             </div>
@@ -620,12 +620,12 @@
                   <t-input v-model="inject.format" placeholder="Bearer ${SECRET}" />
                   <t-button variant="text" shape="square" size="small"
                     :aria-label="$t('common.delete')" @click="rule.inject.splice(injectIndex, 1)">
-                    <t-icon name="close" />
+                    <AppIcon name="close" />
                   </t-button>
                 </div>
                 <t-button variant="text" size="small"
                   @click="rule.inject.push({ header: '', secret: '', format: '' })">
-                  <template #icon><t-icon name="add" /></template>
+                  <template #icon><AppIcon name="add" /></template>
                   {{ $t('settings.sandbox.addHeader') }}
                 </t-button>
               </div>
@@ -637,7 +637,7 @@
           <div class="section-title-row">
             <span class="net-list__title">{{ $t('settings.sandbox.e2bHostRules') }}</span>
             <t-button variant="text" size="small" @click="addE2BHostRule()">
-              <template #icon><t-icon name="add" /></template>
+              <template #icon><AppIcon name="add" /></template>
               {{ $t('settings.sandbox.addRule') }}
             </t-button>
           </div>
@@ -654,14 +654,14 @@
                   : $t('settings.sandbox.expandRule')"
                 @click="rule.expanded = !rule.expanded"
               >
-                <t-icon :name="rule.expanded ? 'chevron-down' : 'chevron-right'" size="14px" />
+                <AppIcon :name="rule.expanded ? 'chevron-down' : 'chevron-right'" size="14px" />
                 <span class="net-rule__name" :class="{ 'is-empty': !rule.host.trim() }">
                   {{ rule.host.trim() || $t('settings.sandbox.ruleUntitled') }}
                 </span>
               </button>
               <button type="button" class="net-rule__remove"
                 :aria-label="$t('common.delete')" @click="e2bHostRules.splice(index, 1)">
-                <t-icon name="close" size="14px" />
+                <AppIcon name="close" size="14px" />
               </button>
             </div>
             <div v-if="rule.expanded" class="net-rule__body">
@@ -683,12 +683,12 @@
                     : $t('settings.sandbox.headerValue')" />
                 <t-button variant="text" shape="square" size="small"
                   :aria-label="$t('common.delete')" @click="rule.headers.splice(headerIndex, 1)">
-                  <t-icon name="close" />
+                  <AppIcon name="close" />
                 </t-button>
               </div>
               <t-button variant="text" size="small"
                 @click="rule.headers.push({ name: '', value: '' })">
-                <template #icon><t-icon name="add" /></template>
+                <template #icon><AppIcon name="add" /></template>
                 {{ $t('settings.sandbox.addHeader') }}
               </t-button>
             </div>
@@ -700,7 +700,7 @@
         <div class="section-title-row">
           <h4 class="setting-drawer__section-title">{{ $t('settings.sandbox.sectionEnvironment') }}</h4>
           <t-button variant="text" size="small" @click="envRows.push({ key: '', value: '' })">
-            <template #icon><t-icon name="add" /></template>
+            <template #icon><AppIcon name="add" /></template>
             {{ $t('settings.sandbox.addRow') }}
           </t-button>
         </div>
@@ -713,7 +713,7 @@
               class="env-value" />
             <t-button variant="text" shape="square" size="small" :aria-label="$t('common.delete')"
               @click="envRows.splice(index, 1)">
-              <t-icon name="close" />
+              <AppIcon name="close" />
             </t-button>
           </div>
         </div>
@@ -756,13 +756,13 @@
       class="check-result"
     >
       <p :class="['check-result__title', checkResult.ok ? 'is-success' : 'is-error']">
-        <t-icon :name="checkResult.ok ? 'check-circle-filled' : 'close-circle-filled'" />
+        <AppIcon :name="checkResult.ok ? 'check-circle-filled' : 'close-circle-filled'" />
         {{ checkResult.ok ? $t('settings.sandbox.checkPassed') : $t('settings.sandbox.checkFailed') }}
       </p>
       <p class="check-result__subtitle">{{ checkScopeHint }}</p>
       <ul class="check-list">
         <li v-for="item in reportedChecks" :key="item.name" class="check-item">
-          <t-icon :name="item.ok === true ? 'check-circle-filled'
+          <AppIcon :name="item.ok === true ? 'check-circle-filled'
             : item.ok === false ? 'close-circle-filled' : 'minus-circle'"
             :class="item.ok === true ? 'ok' : item.ok === false ? 'err' : 'skip'" />
           <span class="check-name">{{ checkLabel(item.name) }}</span>
@@ -838,7 +838,7 @@ const secretPlaceholder = '***'
 const isMaskedSecret = (value?: string) => value === secretPlaceholder
 
 // Mirrors DefaultDockerImage on the server, including why it tracks main
-// instead of latest: the latest tag still carries an image whose /workspace
+
 // the sandbox account cannot write.
 const defaultDockerImage = 'wechatopenai/weknora-sandbox:main'
 
@@ -872,7 +872,7 @@ const allowPrivateEndpoints = ref(false)
 const cube = reactive<SandboxCubeConfig>({})
 const e2b = reactive<SandboxE2BConfig>({})
 const docker = reactive<SandboxDockerConfig>({})
-// Tracks which secrets the tenant already has stored, so an empty input can
+
 // mean "keep the saved key" instead of "no key configured".
 const storedSecrets = reactive({ cube: false, e2b: false })
 const envRows = ref<{ key: string; value: string; stored?: boolean }[]>([])

@@ -19,27 +19,26 @@ const maxRerankImageBytes = 32 << 20
 
 // knowledgeImageReader 通过资源登记或知识库绑定选择图片所属的具体实例。
 type knowledgeImageReader struct {
-	tenantRepo      interfaces.TenantRepository
 	storageResolver interfaces.StorageBackendResolver
 	resourceCatalog interfaces.ResourceCatalog
 }
 
 // fileService 仅在文件路径没有指定实例时加载知识库。
 func (r knowledgeImageReader) fileService(
-	ctx context.Context, tenantID uint64, kb func() *types.KnowledgeBase, imageURL string,
+	ctx context.Context, kb func() *types.KnowledgeBase, imageURL string,
 ) (interfaces.FileService, error) {
-	storage := knowledgeStorage{tenantRepo: r.tenantRepo, resolver: r.storageResolver, catalog: r.resourceCatalog}
+	storage := knowledgeStorage{resolver: r.storageResolver, catalog: r.resourceCatalog}
 	if _, resource := types.ParseResourcePath(imageURL); resource {
 		return storage.forPath(ctx, nil, imageURL)
 	}
 	if backendID, _, scoped := types.ParseStorageBackendPath(imageURL); scoped {
-		return storage.resolve(ctx, tenantID, backendID, types.ParseProviderScheme(imageURL))
+		return storage.resolve(ctx, backendID, types.ParseProviderScheme(imageURL))
 	}
 	if kb == nil {
 		return nil, fmt.Errorf("图片未指定存储实例，且知识库不可用")
 	}
 	owner := kb()
-	if owner == nil || owner.TenantID != tenantID {
+	if owner == nil {
 		return nil, fmt.Errorf("图片所属知识库不可用")
 	}
 	return storage.forPath(ctx, owner, imageURL)
@@ -56,9 +55,9 @@ func isStoredImageURL(imageURL string) bool {
 // readStored reads a stored image. maxBytes, when positive, refuses a larger
 // one instead of reading it whole.
 func (r knowledgeImageReader) readStored(
-	ctx context.Context, tenantID uint64, kb func() *types.KnowledgeBase, imageURL string, maxBytes int64,
+	ctx context.Context, kb func() *types.KnowledgeBase, imageURL string, maxBytes int64,
 ) ([]byte, error) {
-	fileSvc, err := r.fileService(ctx, tenantID, kb, imageURL)
+	fileSvc, err := r.fileService(ctx, kb, imageURL)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +82,7 @@ func (r knowledgeImageReader) readStored(
 
 func (s *knowledgeBaseService) imageReader() knowledgeImageReader {
 	return knowledgeImageReader{
-		tenantRepo:      s.tenantRepo,
+
 		storageResolver: s.storageResolver,
 		resourceCatalog: s.resourceCatalog,
 	}
@@ -121,6 +120,6 @@ func (s *knowledgeBaseService) ReadChunkImage(ctx context.Context, result *types
 	if err != nil || kb == nil {
 		return nil, fmt.Errorf("knowledge base %s of chunk %s: %w", result.KnowledgeBaseID, result.ID, err)
 	}
-	return s.imageReader().readStored(ctx, kb.TenantID, func() *types.KnowledgeBase { return kb }, imageURL,
+	return s.imageReader().readStored(ctx, func() *types.KnowledgeBase { return kb }, imageURL,
 		maxRerankImageBytes)
 }

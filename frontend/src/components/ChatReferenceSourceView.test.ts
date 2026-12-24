@@ -132,7 +132,7 @@ function nodeText(root: any): string {
 }
 
 test('citation header shows the source knowledge base name', async t => {
-  // 多库/跨租户检索的溯源: 引用卡头部应显示被引文档所属知识库。
+  // 多库检索的溯源: 引用卡头部应显示被引文档所属知识库。
   const kbTarget = { ...target, knowledgeBaseId: 'kb-77' }
   const f = await fixture({ target: kbTarget }); t.after(f.dispose)
   await flush()

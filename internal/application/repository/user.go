@@ -43,14 +43,6 @@ func NewUserRepository(db *gorm.DB) interfaces.UserRepository {
 
 // CreateUser creates a user
 func (r *userRepository) CreateUser(ctx context.Context, user *types.User) error {
-	// users.tenant_id is nullable in both PostgreSQL and SQLite. GORM would
-	// otherwise serialise the uint64 zero value as 0, which violates the
-	// PostgreSQL FK and loses the distinction between "not provisioned yet"
-	// and a real tenant. Omitting the column stores SQL NULL; reads hydrate it
-	// back as zero, the domain sentinel used by tenantless auth flows.
-	if user != nil && user.TenantID == 0 {
-		return r.db.WithContext(ctx).Omit("tenant_id").Create(user).Error
-	}
 	return r.db.WithContext(ctx).Create(user).Error
 }
 
@@ -69,8 +61,6 @@ func (r *userRepository) GetUserByID(ctx context.Context, id string) (*types.Use
 // GetUsersByIDs batch-fetches users by id with a single SELECT … WHERE id IN (…)
 // and projects the result into a map keyed by user id. Returns an empty
 // map for an empty input slice. Missing ids are silently absent from
-// the result (consistent with the interface contract used by tenant
-// member hydration).
 func (r *userRepository) GetUsersByIDs(ctx context.Context, ids []string) (map[string]*types.User, error) {
 	out := make(map[string]*types.User, len(ids))
 	if len(ids) == 0 {
@@ -110,41 +100,32 @@ func (r *userRepository) GetUserByUsername(ctx context.Context, username string)
 	return &user, nil
 }
 
-// GetUserByTenantID gets the first user (owner) of a tenant
-func (r *userRepository) GetUserByTenantID(ctx context.Context, tenantID uint64) (*types.User, error) {
-	var user types.User
-	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenantID).Order("created_at ASC").First(&user).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrUserNotFound
-		}
-		return nil, err
-	}
-	return &user, nil
-}
-
 // UpdateUser updates user data while preserving account status. Status changes
 // must go through SetUserActive so stale profile/password writes cannot undo
 // an administrator's enable/disable action.
 func (r *userRepository) UpdateUser(ctx context.Context, user *types.User) error {
-	if user != nil && user.TenantID == 0 {
-		return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			// Keep status and the nullable tenant column out of the struct
-			// write, then explicitly store NULL for the tenant.
-			// Writing uint64(0) would violate the PostgreSQL tenant FK.
-			if err := tx.Omit("tenant_id", "is_active").Save(user).Error; err != nil {
-				return err
-			}
-			return tx.Model(&types.User{}).
-				Where("id = ?", user.ID).
-				UpdateColumn("tenant_id", nil).Error
-		})
+	if user == nil || user.ID == "" {
+		return ErrUserNotFound
 	}
-	return r.db.WithContext(ctx).Omit("is_active").Save(user).Error
+	result := r.db.WithContext(ctx).Model(&types.User{}).Where("id=?", user.ID).Select("username", "email", "password_hash", "avatar", "preferences", "updated_at").Updates(user)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrUserNotFound
+	}
+	return nil
 }
 
-// DeleteUser deletes a user
-func (r *userRepository) DeleteUser(ctx context.Context, id string) error {
-	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&types.User{}).Error
+func (r *userRepository) GrantSystemAdmin(ctx context.Context, id string) error {
+	result := r.db.WithContext(ctx).Model(&types.User{}).Where("id=? AND is_active", id).Update("is_system_admin", true)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrUserNotFound
+	}
+	return nil
 }
 
 // applyUserKeywordFilter adds a dialect-aware, LIKE-escaped substring match

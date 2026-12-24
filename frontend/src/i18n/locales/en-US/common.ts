@@ -15,7 +15,6 @@ export default {
     awaitingReply: 'Waiting for your reply',
     title: 'Notifications',
     markAllRead: 'Mark all read',
-    pendingInvitations: '{count} pending invitations',
     empty: 'No notifications',
     kinds: {
       automation_succeeded: 'Automation finished',
@@ -27,7 +26,7 @@ export default {
   toolbox: {
     title: 'Toolbox',
     description: 'Manage skills, external tools, and browser connections for your agents.',
-    unavailable: 'No tools are available in the current workspace.'
+    unavailable: 'No tools are available in the current system.'
   },
   resourceSort: {
     title: 'Sort',
@@ -51,7 +50,6 @@ export default {
     agents: 'Agents',
     automations: 'Automations',
     artifacts: 'Artifacts',
-    organizations: 'Shared Spaces',
     newChat: 'New Chat',
     settings: 'System Settings',
     logout: 'Logout',
@@ -88,37 +86,25 @@ export default {
     done: 'Done',
     reopen: 'Product tour',
     steps: {
-      assistant: {
-        title: 'Meet the WeKBGo Assistant',
-        desc: 'Ask about WeKBGo versions, features and setup. Using the current page as context, the assistant can create agents, schedule tasks and organize knowledge on your behalf, within your permissions.'
-      },
       welcome: {
         title: 'Welcome to WeKBGo',
-        desc: 'Learn how to create a knowledge base, search documents and manage shared spaces.'
+        desc: "Create knowledge bases, search documents and manage access.",
       },
       knowledge: {
         title: 'Create your knowledge base',
-        desc: 'Everything starts here: upload documents, web pages or FAQs and WeKBGo parses and indexes them automatically. Click here to open knowledge bases.'
-      },
-      chat: {
-        title: 'Start an AI chat',
-        desc: 'Ask questions grounded in your knowledge base and get accurate answers with cited sources. Click here to start a new chat.'
-      },
-      agents: {
-        title: 'Build dedicated agents',
-        desc: 'Combine knowledge bases, prompts and tools into reusable agents that capture your expertise.'
+        desc: 'Open or create a knowledge base to upload and index files. Contact a system administrator if no model is available.',
       },
       settings: {
         title: 'Account & settings',
-        desc: 'Open this to manage your account, members and system settings. You can reopen this tour from the help button next to your name at the top of this menu.'
+        desc: 'Manage your profile, sign-in methods and preferences here. Authorized users manage members in each knowledge base.',
       },
       models: {
         title: 'Configure your models',
-        desc: 'A key step: add chat, embedding and other models in Model Management so knowledge bases and chat can work. Click "Add model" to get started.'
+        desc: 'Add a language model and an embedding model. Test each connection before saving.',
       },
       done: {
         title: 'You are all set',
-        desc: 'You now know the essentials — start building your knowledge assistant! Revisit this tour anytime from the help button next to your name in this menu.'
+        desc: 'You can now upload and search documents in your knowledge base.',
       }
     }
   },
@@ -137,7 +123,7 @@ export default {
         }
       }
     },
-    tenantModels: {
+    modelSetup: {
       needChatModelFirst: 'Add a chat model (KnowledgeQA) before creating an agent.',
       steps: {
         intro: {
@@ -204,7 +190,7 @@ export default {
         },
         storage: {
           title: 'Storage (optional)',
-          desc: 'Where raw files are stored (local or object storage). The workspace default is usually fine.'
+          desc: 'Where raw files are stored (local or object storage). The system default is usually fine.'
         },
         navMultimodal: {
           title: 'Multimodal / images (optional)',
@@ -335,26 +321,18 @@ export default {
     deleteSuccess: 'Deleted successfully',
     deleteFailed: 'Delete failed, please try again later'
   },
-  listSpaceSidebar: {
+  resourceFilter: {
+    mine: "Created by me",
+    direct: "Granted to me",
+    allUsers: "All users",
+    pinned: "Pinned",
+    access: "Access permissions",
     all: 'All',
-    workspace: 'Workspace',
-    spaces: 'Shared with me',
     favorites: 'Starred',
     recents: 'Recent'
   },
-  resourceOrigin: {
-    mine: 'Mine',
-    mineTooltip: 'Created by you',
-    tenant: 'Workspace',
-    tenantTooltip: 'Created by another member of this workspace',
-    tenantTooltipWithCreator: 'Created by {creator}',
-    space: 'Space',
-    spaceTooltip: 'Shared via space "{space}"',
-    spaceTooltipWithTenant: 'Shared via space "{space}" · from {tenant}',
-    shared: 'External',
-    sharedTooltip: 'Accessed from an external workspace via a shared space'
-  },
   common: {
+    search: 'Search',
     add: 'Add',
     me: 'Me',
     confirm: 'Confirm',
@@ -440,7 +418,6 @@ export default {
       loginFailed: 'Login failed',
       registerFailed: 'Registration failed',
       getUserFailed: 'Failed to get user info',
-      getTenantFailed: 'Failed to get workspace info',
       updatePreferencesFailed: 'Failed to update preferences',
       refreshTokenFailed: 'Token refresh failed',
       logoutFailed: 'Logout failed',
@@ -451,15 +428,6 @@ export default {
       getFailed: 'Failed to get model',
       updateFailed: 'Failed to update model',
       deleteFailed: 'Failed to delete model'
-    },
-    tenant: {
-      listFailed: 'Failed to list workspaces',
-      searchFailed: 'Failed to search workspaces',
-      getApiPrincipalConfigFailed: 'Failed to get API principal config',
-      updateApiPrincipalConfigFailed: 'Failed to update API principal config',
-      createApiPrincipalTestTokenFailed: 'Failed to create API test token',
-      updateFailed: 'Failed to update workspace information',
-      deleteFailed: 'Failed to delete workspace'
     },
     initialization: {
       checkFailed: 'Check failed',
@@ -541,7 +509,6 @@ export default {
     multimodalParsing: 'Multimodal Document Parsing',
     hybridSearchEngine: 'Hybrid Search + Knowledge Graph',
     ragQandA: 'ReAct Agent Q&A',
-    independentTenant: 'Independent Workspace',
     fullApiAccess: 'Full API Access',
     knowledgeBaseManagement: 'Knowledge Base Management',
     carousel: {
@@ -591,24 +558,30 @@ export default {
     videoNotSupported: 'Your browser does not support video playback'
   },
   commandPalette: {
-    placeholder: 'Search knowledge bases, files, conversations…',
+    placeholder: 'Search knowledge bases and files…',
     clearRecent: 'Clear',
     retrieval: 'Retrieval settings',
-    untitledSession: 'Untitled conversation',
     errors: {
+      retrieval: 'Could not load retrieval settings. Try again.',
       knowledge: 'Could not search knowledge bases. Please try again.',
-      messages: 'Could not search conversation content. Please try again.'
     },
     scope: {
+      label: 'Search scope',
+      count: '{count} of {total} selected',
+      filter: 'Filter by knowledge base name',
+      group: 'Model group {id}',
+      choose: 'Select 1 to {limit} knowledge bases.',
+      limit: 'Select up to {limit} knowledge bases per search.',
+      incompatible: 'These embedding models are incompatible. Select knowledge bases from the same model group.',
+      changed: 'Search scope changed. Confirm your selection again.',
+      empty: 'No searchable knowledge bases. Create one or ask an owner for access.',
+      unavailable: 'This knowledge base is unavailable. Contact its owner.',
+      failed: 'Could not load the search scope. Try again.',
       placeholder: 'Search within this knowledge base…',
-      remove: 'Remove scope (Backspace)'
     },
     group: {
       chunks: 'Files',
-      messages: 'Messages',
       kbs: 'Knowledge bases',
-      agents: 'Agents',
-      sessionsByTitle: 'Chats (by title)',
       commands: 'Commands',
       recent: 'Recent',
       quickActions: 'Quick actions'
@@ -618,24 +591,20 @@ export default {
       keyword: 'Keyword'
     },
     quick: {
-      newChat: 'New conversation',
       knowledgeBases: 'Open knowledge bases',
-      agents: 'Open agents',
-      organizations: 'Open shared spaces',
       settings: 'Open settings',
       productTour: 'Product tour',
-      assistant: 'Open {name}'
     },
     empty: {
+      tryKeyword: 'Try a different keyword.',
+      tryScope: 'Try a different keyword or change the search scope.',
       noResults: 'No matches found',
-      askAi: 'Ask the AI directly',
       adjustRetrieval: 'Adjust retrieval'
     },
     hotkey: {
       select: 'Navigate',
       enter: 'Open',
       cmdNumber: 'Jump to',
-      cmdEnter: 'Start chat',
       esc: 'Close'
     }
   },

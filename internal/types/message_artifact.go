@@ -108,11 +108,8 @@ func (r MessageArtifactRecord) Artifact() MessageArtifact {
 	}
 }
 
-// ArtifactLibraryQuery lists the artifacts across every session the caller can
-// see. TenantID and UserID are filled by the service from the request context.
 type ArtifactLibraryQuery struct {
-	TenantID uint64
-	UserID   string
+	UserID string
 	// Keyword matches the file name, case-insensitively.
 	Keyword string
 	// FileTypes restricts results to these extensions (".pdf", ".pptx", ...).
@@ -162,15 +159,6 @@ type ArtifactDeleteRequest struct {
 	AllVersions bool
 }
 
-// ArtifactBlobRef is one stored object the delete orphaned. The caller resolves
-// the owning tenant's file service and releases the resource binding before
-// removing the bytes, so a blob another message or knowledge entry still claims
-// survives.
-//
-// MessageIDs is every deleted message that owned this object: a later answer
-// that re-attaches an earlier file stores its own row and its own binding, so
-// one delete can retire several claims on the same bytes and all of them have
-// to be released before the object counts as unreferenced.
 type ArtifactBlobRef struct {
 	URL        string
 	MessageIDs []string

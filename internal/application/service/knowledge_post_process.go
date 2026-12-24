@@ -88,7 +88,6 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 
 	logger.Infof(ctx, "[KnowledgePostProcess] Orchestrating post processing for knowledge: %s", payload.KnowledgeID)
 
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
@@ -104,7 +103,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	}
 
 	if err := validateProcessingKnowledge(knowledge,
-		payload.TenantID,
+
 		payload.KnowledgeBaseID,
 		payload.KnowledgeID); err != nil {
 		return err
@@ -114,10 +113,10 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		return fmt.Errorf("get knowledge base %s: %w", payload.KnowledgeBaseID, err)
 	}
 
-	if kb.ID != payload.KnowledgeBaseID || kb.TenantID != payload.TenantID {
+	if kb.ID != payload.KnowledgeBaseID {
 		return fmt.Errorf("postprocess task KB owner changed: %w", asynq.SkipRetry)
 	}
-	ctx, err = access.WithKBTaskWrite(ctx, kb, payload.TenantID)
+	ctx, err = access.WithKBTaskWrite(ctx, kb)
 	if err != nil {
 		return fmt.Errorf("invalid postprocess scope: %v: %w", err, asynq.SkipRetry)
 	}
@@ -175,14 +174,14 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	//    multimodal parsing adds for scanned PDFs — leaving graph extraction
 	//    with nothing but image-link placeholders. Ask the repository for the
 	//    exact chunk types we enrich instead.
-	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, payload.TenantID, payload.KnowledgeID,
+	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, payload.KnowledgeID,
 		[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeImageOCR, types.ChunkTypeImageCaption})
 	if err != nil {
 		return fmt.Errorf("list chunks for knowledge %s: %w", payload.KnowledgeID, err)
 	}
 
 	for _, chunk := range chunks {
-		if chunk == nil || chunk.TenantID != payload.TenantID || chunk.KnowledgeID != payload.KnowledgeID ||
+		if chunk == nil || chunk.KnowledgeID != payload.KnowledgeID ||
 			chunk.KnowledgeBaseID != payload.KnowledgeBaseID {
 			return fmt.Errorf("postprocess chunk binding changed: %w", asynq.SkipRetry)
 		}
@@ -273,7 +272,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		// A previous delivery may have persisted the Wiki op but failed to
 		// enqueue its KB-scoped trigger. Retry only the trigger: appending a
 		// second pending op would duplicate durable work and its finalizer.
-		if err := enqueueWikiIngestTrigger(ctx, s.taskEnqueuer, payload.TenantID, payload.KnowledgeBaseID); err != nil {
+		if err := enqueueWikiIngestTrigger(ctx, s.taskEnqueuer, payload.KnowledgeBaseID); err != nil {
 			s.tracker().FailSpanRetryable(ctx, postSpan, "WIKI_TRIGGER_ENQUEUE_FAILED", err.Error(), err)
 			return fmt.Errorf("retry wiki ingest trigger: %w", err)
 		}
@@ -323,7 +322,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 				return errors.New("wiki post-process requires atomic finalizing handoff")
 			}
 			pendingOp, buildErr := newWikiIngestPendingOp(
-				withAttempt(ctx, attempt), payload.TenantID, payload.KnowledgeBaseID, payload.KnowledgeID,
+				withAttempt(ctx, attempt), payload.KnowledgeBaseID, payload.KnowledgeID,
 			)
 			if buildErr != nil {
 				return buildErr
@@ -424,7 +423,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 			"[KnowledgePostProcess] Spawning Graph RAG extract tasks for %d text/OCR chunks (of %d text-like)",
 			len(graphChunks), len(textChunks))
 		for i, chunk := range graphChunks {
-			ok, err := NewChunkExtractTask(ctx, s.taskEnqueuer, payload.TenantID, chunk.ID, kb.SummaryModelID,
+			ok, err := NewChunkExtractTask(ctx, s.taskEnqueuer, chunk.ID, kb.SummaryModelID,
 				payload.KnowledgeID, attempt, i)
 			if err != nil {
 				logger.Errorf(ctx, "[KnowledgePostProcess] Failed to create chunk extract task for %s: %v", chunk.ID, err)
@@ -442,7 +441,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	var wikiEnqueueErr error
 	if willSpawnWiki {
 		wikiEnqueueErr = enqueueWikiIngestTrigger(
-			ctx, s.taskEnqueuer, payload.TenantID, payload.KnowledgeBaseID,
+			ctx, s.taskEnqueuer, payload.KnowledgeBaseID,
 		)
 		if wikiEnqueueErr != nil {
 			logger.Warnf(ctx, "[KnowledgePostProcess] Failed to enqueue wiki ingest for %s: %v",
@@ -542,7 +541,7 @@ func (s *KnowledgePostProcessService) enqueueAutoTagTask(
 		return false
 	}
 	taskPayload := types.KnowledgeAutoTagPayload{
-		TenantID:        payload.TenantID,
+
 		KnowledgeBaseID: payload.KnowledgeBaseID,
 		KnowledgeID:     payload.KnowledgeID,
 		Language:        payload.Language,
@@ -573,7 +572,7 @@ func (s *KnowledgePostProcessService) enqueueSummaryGenerationTask(ctx context.C
 	}
 
 	taskPayload := types.SummaryGenerationPayload{
-		TenantID:        payload.TenantID,
+
 		KnowledgeBaseID: payload.KnowledgeBaseID,
 		KnowledgeID:     payload.KnowledgeID,
 		Language:        payload.Language,
@@ -657,7 +656,7 @@ func (s *KnowledgePostProcessService) enqueueQuestionGenerationTasks(
 		}
 
 		taskPayload := types.QuestionGenerationPayload{
-			TenantID:        payload.TenantID,
+
 			KnowledgeBaseID: payload.KnowledgeBaseID,
 			KnowledgeID:     payload.KnowledgeID,
 			QuestionCount:   questionCount,

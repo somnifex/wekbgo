@@ -14,12 +14,12 @@ import (
 // reused across all users of that service, avoiding a registration round-trip
 // on every authorization.
 //
-// One row per (tenant_id, service_id). The client_secret is encrypted at rest
+// One row per (service_id). The client_secret is encrypted at rest
 // (AES-256-GCM) when SYSTEM_AES_KEY is configured.
 type MCPOAuthClient struct {
-	ID           string    `json:"id"            gorm:"type:varchar(36);primaryKey"`
-	TenantID     uint64    `json:"tenant_id"     gorm:"not null;uniqueIndex:idx_mcp_oauth_clients_tenant_svc"`
-	ServiceID    string    `json:"service_id"    gorm:"type:varchar(36);not null;uniqueIndex:idx_mcp_oauth_clients_tenant_svc;index"`
+	ID string `json:"id"            gorm:"type:varchar(36);primaryKey"`
+
+	ServiceID    string    `json:"service_id"    gorm:"type:varchar(36);not null;uniqueIndex:idx_mcp_oauth_clients_svc;index"`
 	ClientID     string    `json:"client_id"     gorm:"type:varchar(512);not null"`
 	ClientSecret string    `json:"-"             gorm:"type:text"`
 	RedirectURI  string    `json:"redirect_uri"  gorm:"type:varchar(1024)"`
@@ -70,17 +70,17 @@ func (m *MCPOAuthClient) encryptSecret() {
 
 // MCPOAuthToken stores a per-principal OAuth token for an MCP service. The
 // agent connects to the MCP server on behalf of the invoking principal, so
-// tokens are isolated by (tenant_id, principal_type, principal_id, service_id).
+// tokens are isolated by (principal_type, principal_id, service_id).
 //
 // AccessToken and RefreshToken are encrypted at rest (AES-256-GCM) when
 // SYSTEM_AES_KEY is configured.
 type MCPOAuthToken struct {
-	ID            string    `json:"id"            gorm:"type:varchar(36);primaryKey"`
-	TenantID      uint64    `json:"tenant_id"     gorm:"not null;uniqueIndex:idx_mcp_oauth_tokens_tenant_principal_svc"`
+	ID string `json:"id"            gorm:"type:varchar(36);primaryKey"`
+
 	UserID        string    `json:"user_id"       gorm:"type:varchar(512);not null;index"`
-	PrincipalType string    `json:"principal_type" gorm:"type:varchar(32);not null;uniqueIndex:idx_mcp_oauth_tokens_tenant_principal_svc;index"`
-	PrincipalID   string    `json:"principal_id"   gorm:"type:varchar(512);not null;uniqueIndex:idx_mcp_oauth_tokens_tenant_principal_svc;index"`
-	ServiceID     string    `json:"service_id"    gorm:"type:varchar(36);not null;uniqueIndex:idx_mcp_oauth_tokens_tenant_principal_svc;index"`
+	PrincipalType string    `json:"principal_type" gorm:"type:varchar(32);not null;uniqueIndex:idx_mcp_oauth_tokens_principal_svc;index"`
+	PrincipalID   string    `json:"principal_id"   gorm:"type:varchar(512);not null;uniqueIndex:idx_mcp_oauth_tokens_principal_svc;index"`
+	ServiceID     string    `json:"service_id"    gorm:"type:varchar(36);not null;uniqueIndex:idx_mcp_oauth_tokens_principal_svc;index"`
 	AccessToken   string    `json:"-"             gorm:"type:text"`
 	RefreshToken  string    `json:"-"             gorm:"type:text"`
 	TokenType     string    `json:"token_type"    gorm:"type:varchar(32)"`

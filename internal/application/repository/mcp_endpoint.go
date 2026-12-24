@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -50,23 +51,34 @@ func (r *mcpEndpointRepository) GetByTokenHash(ctx context.Context, tokenHash st
 	return &ep, nil
 }
 
-func (r *mcpEndpointRepository) ListByTenant(ctx context.Context, tenantID uint64) ([]*types.MCPEndpoint, error) {
+func (r *mcpEndpointRepository) ListAll(ctx context.Context) ([]*types.MCPEndpoint, error) {
 	var rows []*types.MCPEndpoint
 	err := r.db.WithContext(ctx).
-		Where("tenant_id = ?", tenantID).
 		Order("created_at DESC").
 		Find(&rows).Error
 	return rows, err
 }
 
 func (r *mcpEndpointRepository) Update(ctx context.Context, ep *types.MCPEndpoint) error {
-	return r.db.WithContext(ctx).Save(ep).Error
+	return endpointWriteResult(r.db.WithContext(ctx).Model(ep).
+		Where("id = ? AND updated_at = ?", ep.ID, ep.UpdatedAt).
+		Select("Name", "Description", "Enabled", "TokenHash", "TokenHint", "KnowledgeBaseIDs", "Tools", "DefaultAgentID", "RateLimitPerMinute", "UpdatedAt").Updates(ep))
 }
 
-func (r *mcpEndpointRepository) Delete(ctx context.Context, tenantID uint64, id string) error {
-	return r.db.WithContext(ctx).
-		Where("tenant_id = ? AND id = ?", tenantID, id).
-		Delete(&types.MCPEndpoint{}).Error
+func (r *mcpEndpointRepository) Delete(ctx context.Context, ep *types.MCPEndpoint) error {
+	return endpointWriteResult(r.db.WithContext(ctx).
+		Where("id = ? AND updated_at = ?", ep.ID, ep.UpdatedAt).
+		Delete(&types.MCPEndpoint{}))
+}
+
+func endpointWriteResult(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return apperrors.NewConflictError("endpoint changed, reload and retry")
+	}
+	return nil
 }
 
 func (r *mcpEndpointRepository) TouchLastUsed(ctx context.Context, id string) error {

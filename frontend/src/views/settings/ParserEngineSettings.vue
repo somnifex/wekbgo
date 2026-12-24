@@ -98,7 +98,7 @@
       v-model:visible="drawerVisible"
       :title="drawerTitle"
       :class="currentEngine ? `parser-engine-drawer parser-engine-drawer--${currentEngine.Name}` : 'parser-engine-drawer'"
-      :hide-footer="!authStore.hasRole('admin') && !needsTestButton"
+      :hide-footer="!authStore.isSystemAdmin && !needsTestButton"
       :confirm-loading="saving"
       @confirm="onSave"
       @cancel="drawerVisible = false"
@@ -126,7 +126,7 @@
           class="doc-link doc-link--inline"
         >
           {{ engineDocLabel(currentEngine.Name) }}
-          <t-icon name="link" class="link-icon" />
+          <AppIcon name="link" class="link-icon" />
         </a>
       </template>
       <!--
@@ -137,9 +137,9 @@
       <template v-if="needsTestButton" #footer-left>
         <t-button variant="outline" :loading="checking" @click="onCheck">
           <template #icon>
-            <t-icon v-if="!checking && saveSuccess && checkMessage" name="check-circle-filled"
+            <AppIcon v-if="!checking && saveSuccess && checkMessage" name="check-circle-filled"
               class="status-icon available" />
-            <t-icon v-else-if="!checking && checkMessage && !saveSuccess" name="close-circle-filled"
+            <AppIcon v-else-if="!checking && checkMessage && !saveSuccess" name="close-circle-filled"
               class="status-icon unavailable" />
           </template>
           {{ checking ? $t('settings.parser.checking', $t('settings.parser.testConnection')) : $t('settings.parser.testConnection') }}
@@ -217,7 +217,7 @@
               :placeholder="$t('settings.parser.mineruServerApiKeyPlaceholder')"
               clearable
             >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
             <p class="form-desc">{{ $t('settings.parser.mineruServerApiKeyHint') }}</p>
           </div>
@@ -302,7 +302,7 @@
               :placeholder="$t('settings.parser.mineruCloudApiKeyPlaceholder')"
               clearable
             >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
           </div>
           <div class="form-item">
@@ -365,7 +365,7 @@
               :placeholder="$t('settings.parser.paddleocrVlCloudTokenPlaceholder')"
               clearable
             >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><AppIcon name="lock-on" /></template>
             </t-input>
           </div>
           <div class="form-item">

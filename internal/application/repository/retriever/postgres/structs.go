@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/pgvector/pgvector-go"
 	"github.com/somnifex/wekbgo/internal/common"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/pgvector/pgvector-go"
 )
 
 // pgVector defines the database model for vector embeddings storage

@@ -8,7 +8,7 @@
       <header v-if="sessionId" class="embed-header">
         <span class="embed-header__badge" :style="badgeStyle">
           <span v-if="config.agent_avatar" class="embed-header__avatar">{{ config.agent_avatar }}</span>
-          <t-icon v-else :name="headerIcon" size="18px" />
+          <AppIcon v-else :name="headerIcon" size="18px" />
         </span>
         <div class="embed-header__text">
           <h1 class="embed-header__title">{{ headerTitle }}</h1>
@@ -23,7 +23,7 @@
           :aria-label="$t('embedPublish.history')"
           @click="historyVisible = true"
         >
-          <template #icon><t-icon name="history" /></template>
+          <template #icon><AppIcon name="history" /></template>
         </t-button>
         <t-button
           variant="text"
@@ -35,7 +35,7 @@
           :aria-label="$t('embedPublish.newChat')"
           @click="handleNewChat"
         >
-          <template #icon><t-icon name="add" /></template>
+          <template #icon><AppIcon name="add" /></template>
         </t-button>
       </header>
 
@@ -139,7 +139,6 @@ const {
   setSessionHasMessages,
 } = useEmbedBridge(channelId)
 
-// An embed visitor has no Bearer/tenant credentials, so every protected file in
 // this document must go through the channel-scoped proxy. Registering the plane
 // once here keeps deeply nested renderers (agent stream, references, wiki
 // drawer) from having to thread the channel/token down as props.

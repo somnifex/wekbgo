@@ -12,7 +12,6 @@ const noTimers: Timers = { setTimer: () => ({}), clearTimer: () => {} }
 
 function setup() {
   const user = ref<{ id: string; nickname?: string } | null>({ id: 'u1' })
-  const tenant = ref(1)
   const calls: Call[] = []
   const tasks = createUploadTasks({
     upload: (batch, payload, _progress, signal) => new Promise((resolve, reject) => {
@@ -21,16 +20,16 @@ function setup() {
     }),
     queryStatus: async () => [],
     emitListRefresh: () => {},
-    owner: [() => user.value?.id, () => tenant.value],
+    owner: [() => user.value?.id],
     timers: noTimers,
   })
   const enqueue = (name: string, size = 100) =>
     tasks.enqueue({ kbId: 'kb1', kbName: 'KB', uploads: [{ file: file(name, size) }] })
-  return { user, tenant, calls, tasks, enqueue }
+  return { user, calls, tasks, enqueue }
 }
 
 test('replacing the user object for the same person keeps uploads running', () => {
-  const { user, tenant, calls, tasks, enqueue } = setup()
+  const { user, calls, tasks, enqueue } = setup()
   enqueue('a')
   // What setUser() does on every /auth/me refresh.
   user.value = { id: 'u1', nickname: 'refreshed' }
@@ -38,7 +37,7 @@ test('replacing the user object for the same person keeps uploads running', () =
   assert.equal(calls[0].signal.aborted, false)
   assert.equal(tasks.visible.value, true)
 
-  tenant.value = 2
+  user.value = { id: 'u2' }
   assert.equal(tasks.items.length, 0)
   assert.equal(calls[0].signal.aborted, true)
   assert.equal(tasks.visible.value, false)

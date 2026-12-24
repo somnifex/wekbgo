@@ -10,11 +10,11 @@
         <button v-if="!(status.needs_help && status.action === 'tab_borrow')" class="preview-popout"
           :disabled="!status.connected || !status.task_id || busy || status.stopping"
           :title="t('localBrowser.locateWindow')" :aria-label="t('localBrowser.locateWindow')"
-          @pointerdown.stop @click="act('focus')"><t-icon name="jump" size="15px" /></button>
+          @pointerdown.stop @click="act('focus')"><AppIcon name="jump" size="15px" /></button>
         <button v-if="pipSupported" class="preview-popout" :disabled="pipOpening"
           :title="t(pipTarget ? 'localBrowser.pipReturn' : 'localBrowser.pipOpen')"
           :aria-label="t(pipTarget ? 'localBrowser.pipReturn' : 'localBrowser.pipOpen')"
-          @pointerdown.stop @click="togglePictureInPicture"><t-icon :name="pipTarget ? 'fullscreen-exit' : 'fullscreen'" size="15px" /></button>
+          @pointerdown.stop @click="togglePictureInPicture"><AppIcon :name="pipTarget ? 'fullscreen-exit' : 'fullscreen'" size="15px" /></button>
       </div>
       <section v-if="status.needs_help" class="preview-handoff" role="status" aria-live="polite">
         <strong>{{ t('localBrowser.needHelp') }}</strong>
@@ -22,7 +22,7 @@
         <p>{{ t(status.action === 'tab_borrow' ? 'localBrowser.borrowHint' : 'localBrowser.helpHint') }}</p>
         <t-button v-if="status.action !== 'tab_borrow'" class="handoff-locate" theme="default" variant="outline" size="small"
           :disabled="!status.connected || !status.task_id || busy || status.stopping" @click="act('focus')">
-          <t-icon name="jump" />{{ t('localBrowser.locateWindow') }}
+          <AppIcon name="jump" />{{ t('localBrowser.locateWindow') }}
         </t-button>
       </section>
       <button v-if="!(status.needs_help && status.action === 'tab_borrow')" class="preview-image" :class="{ 'is-empty': !preview }"
@@ -42,11 +42,11 @@
             :aria-label="t(status.paused ? 'localBrowser.resume' : 'localBrowser.pause')"
             :title="t(status.paused ? 'localBrowser.resume' : 'localBrowser.pauseHint')"
             :disabled="busy || status.stopping" @click="act(status.paused ? 'resume' : 'pause')">
-            <t-icon :name="status.paused ? 'play' : 'pause'" size="14px" />{{ t(status.paused ? 'localBrowser.resumeShort' : 'localBrowser.pauseShort') }}
+            <AppIcon :name="status.paused ? 'play' : 'pause'" size="14px" />{{ t(status.paused ? 'localBrowser.resumeShort' : 'localBrowser.pauseShort') }}
           </button>
           <button v-else class="preview-control" @click="openBrowserSettings">{{ t('localBrowser.settingsTitle') }}</button>
           <button class="preview-control" :title="t('localBrowser.stopHint')" :aria-label="t('localBrowser.stop')"
-            :disabled="busy || status.stopping" @click="act('stop')"><t-icon name="stop" size="14px" />{{ t('localBrowser.stopShort') }}</button>
+            :disabled="busy || status.stopping" @click="act('stop')"><AppIcon name="stop" size="14px" />{{ t('localBrowser.stopShort') }}</button>
         </div>
       </div>
     </aside>

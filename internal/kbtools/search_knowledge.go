@@ -316,17 +316,13 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 
 	// Enrich image info for search results (lazy-loaded from child image chunks)
 	if t.chunkService != nil && len(final) > 0 {
-		byTenant := make(map[uint64][]*types.SearchResult)
+		batch := make([]*types.SearchResult, 0, len(final))
 		for _, r := range final {
-			tid := t.searchTargets.GetTenantIDForKB(r.KnowledgeBaseID)
-			if tid == 0 {
-				continue
+			if t.searchTargets.ContainsKB(r.KnowledgeBaseID) {
+				batch = append(batch, r.SearchResult)
 			}
-			byTenant[tid] = append(byTenant[tid], r.SearchResult)
 		}
-		for tid, batch := range byTenant {
-			searchutil.EnrichSearchResultsImageInfo(ctx, t.chunkService.GetRepository(), tid, batch)
-		}
+		searchutil.EnrichSearchResultsImageInfo(ctx, t.chunkService.GetRepository(), batch)
 	}
 
 	result, omitted := t.formatWithinBudget(ctx, final, kbIDs, query, mode)
@@ -627,8 +623,6 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 	}
 	searchTargets = filteredTargets
 
-	// Resolve actual model identities (name + endpoint + configured dimension)
-	// for cross-tenant grouping
 	modelKeyMap := t.knowledgeBaseService.ResolveEmbeddingModelKeys(ctx, kbList)
 
 	groups := make(map[string][]*types.SearchTarget)
@@ -894,11 +888,6 @@ func (t *SearchKnowledgeTool) rerankResults(
 	return reranked, nil
 }
 
-// faqMetadataFromResult parses FAQ metadata carried on the search result.
-// Retrieval already loaded the chunk, including its metadata; re-reading it
-// per hit cost one query each and, being tenant scoped, failed for FAQ KBs
-// shared from another workspace, which then rendered as plain chunks without
-// their answers.
 func faqMetadataFromResult(result *types.SearchResult) (*types.FAQChunkMetadata, error) {
 	if result == nil || len(result.ChunkMetadata) == 0 {
 		return nil, nil

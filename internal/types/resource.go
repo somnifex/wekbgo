@@ -46,9 +46,9 @@ const (
 // is deliberately internal: API responses, persisted rich text and LLM prompts
 // use resource://<handle> instead.
 type StoredResource struct {
-	ID               string         `json:"id" gorm:"type:varchar(36);primaryKey"`
-	Handle           string         `json:"handle" gorm:"type:varchar(22);not null;uniqueIndex"`
-	TenantID         uint64         `json:"tenant_id" gorm:"not null;index"`
+	ID     string `json:"id" gorm:"type:varchar(36);primaryKey"`
+	Handle string `json:"handle" gorm:"type:varchar(22);not null;uniqueIndex"`
+
 	StorageBackendID string         `json:"storage_backend_id,omitempty" gorm:"type:varchar(36);index"`
 	Provider         string         `json:"provider" gorm:"type:varchar(32);not null"`
 	PhysicalPath     string         `json:"-" gorm:"type:text;not null"`
@@ -73,8 +73,8 @@ func (StoredResource) TableName() string { return "resources" }
 func (r StoredResource) StoragePath() (string, error) {
 	backendID := strings.TrimSpace(r.StorageBackendID)
 	provider := strings.ToLower(strings.TrimSpace(r.Provider))
-	if r.TenantID == 0 || backendID == "" || strings.Contains(backendID, "/") || provider == "" {
-		return "", errors.New("资源缺少租户、存储实例或提供商绑定")
+	if backendID == "" || strings.Contains(backendID, "/") || provider == "" {
+		return "", errors.New("资源缺少存储实例或提供商绑定")
 	}
 	physical := r.PhysicalPath
 	if id, inner, scoped := ParseStorageBackendPath(physical); scoped {
@@ -115,13 +115,13 @@ type MessageFileBindings struct {
 
 // ResourceBinding connects a resource to a domain object that owns or uses it.
 type ResourceBinding struct {
-	ID         string    `json:"id" gorm:"type:varchar(36);primaryKey"`
-	ResourceID string    `json:"resource_id" gorm:"type:varchar(36);not null;index"`
-	TenantID   uint64    `json:"tenant_id" gorm:"not null;index"`
-	OwnerType  string    `json:"owner_type" gorm:"type:varchar(32);not null"`
-	OwnerID    string    `json:"owner_id" gorm:"type:varchar(64);not null"`
-	Relation   string    `json:"relation" gorm:"type:varchar(32);not null;default:'attachment'"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         string `json:"id" gorm:"type:varchar(36);primaryKey"`
+	ResourceID string `json:"resource_id" gorm:"type:varchar(36);not null;index"`
+
+	OwnerType string    `json:"owner_type" gorm:"type:varchar(32);not null"`
+	OwnerID   string    `json:"owner_id" gorm:"type:varchar(64);not null"`
+	Relation  string    `json:"relation" gorm:"type:varchar(32);not null;default:'attachment'"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // TableName returns the resource binding table name.

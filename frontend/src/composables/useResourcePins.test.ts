@@ -17,8 +17,8 @@ const flush = () => new Promise(resolve => setImmediate(resolve))
 const rows = (id: string, type = 'kb') => ({ success: true, data: [{ resource_type: type, resource_id: id }] })
 
 function fixture() {
-  const auth = vue.reactive({ effectiveTenantId: 'a', user: { id: 'user-a' } })
-  const reads: Array<{ tenant: string; type: string; resolve: (value: any) => void; reject: (error: Error) => void }> = []
+  const auth = vue.reactive({ user: { id: 'user-a' } })
+  const reads: Array<{ user: string; type: string; resolve: (value: any) => void; reject: (error: Error) => void }> = []
   const writes: Array<ReturnType<typeof deferred<void>>> = []
   const exports: any = {}
   const scopes: vue.EffectScope[] = []
@@ -32,7 +32,7 @@ function fixture() {
       if (name === '@/stores/auth') return { useAuthStore: () => auth }
       if (name === './preferenceStorage') return { safeGetItem: () => null, safeSetItem() {}, readUserId: () => auth.user.id }
       if (name === '@/api/user-favorites') return {
-        listFavorites(type: string) { const call = deferred<any>(); reads.push({ ...call, tenant: auth.effectiveTenantId, type }); return call.promise },
+        listFavorites(type: string) { const call = deferred<any>(); reads.push({ ...call, user: auth.user.id, type }); return call.promise },
         addFavorite() { const call = deferred<void>(); writes.push(call); return call.promise },
         removeFavorite() { const call = deferred<void>(); writes.push(call); return call.promise },
       }
@@ -48,14 +48,14 @@ function fixture() {
   return { auth, reads, writes, mount, dispose: () => scopes.forEach(scope => scope.stop()) }
 }
 
-test('switching workspaces while reads are pending starts fresh reads and ignores old completions', async () => {
+test('switching accounts while reads are pending starts fresh reads and ignores old completions', async () => {
   const f = fixture()
   try {
     const { pins } = f.mount()
     assert.equal(f.reads.length, 1)
-    f.auth.effectiveTenantId = 'b'
+    f.auth.user.id = 'b'
     await vue.nextTick()
-    assert.equal(f.reads.length, 2, 'workspace B must not join workspace A requests')
+    assert.equal(f.reads.length, 2, 'account B must not join account A requests')
     f.reads[1].resolve(rows('b-kb'))
     await flush()
     f.reads[0].resolve(rows('a-kb'))
@@ -66,7 +66,7 @@ test('switching workspaces while reads are pending starts fresh reads and ignore
   } finally { f.dispose() }
 })
 
-test('the shared workspace watcher survives the first list view unmounting', async () => {
+test('the shared account watcher survives the first list view unmounting', async () => {
   const f = fixture()
   try {
     const first = f.mount()
@@ -74,7 +74,7 @@ test('the shared workspace watcher survives the first list view unmounting', asy
     await flush()
     first.unmount()
     const second = f.mount()
-    f.auth.effectiveTenantId = 'b'
+    f.auth.user.id = 'b'
     await vue.nextTick()
     assert.equal(f.reads.length, 2)
     assert.equal(second.pins.isFavorite('kb', 'a-kb'), false)
@@ -84,7 +84,7 @@ test('the shared workspace watcher survives the first list view unmounting', asy
   } finally { f.dispose() }
 })
 
-test('changing users within the same workspace invalidates cached favorites', async () => {
+test('changing users invalidates cached favorites', async () => {
   const f = fixture()
   try {
     const { pins } = f.mount()
@@ -98,14 +98,14 @@ test('changing users within the same workspace invalidates cached favorites', as
 })
 
 for (const remove of [true, false]) {
-  test(`late ${remove ? 'remove' : 'add'} rollback cannot change the new workspace favorites`, async () => {
+  test(`late ${remove ? 'remove' : 'add'} rollback cannot change the new account favorites`, async () => {
     const f = fixture()
     try {
       const { pins } = f.mount()
       f.reads[0].resolve(remove ? rows('shared-id') : { success: true, data: [] })
       await flush()
       const toggling = pins.toggleFavorite('kb', 'shared-id')
-      f.auth.effectiveTenantId = 'b'
+      f.auth.user.id = 'b'
       await vue.nextTick()
       assert.equal(f.reads.length, 2)
       f.reads[1].resolve(remove ? { success: true, data: [] } : rows('shared-id'))
@@ -117,7 +117,7 @@ for (const remove of [true, false]) {
   })
 }
 
-test('multiple list views still share a request in the same workspace', async () => {
+test('multiple list views still share a request in the same account', async () => {
   const f = fixture()
   try {
     const first = f.mount()
@@ -130,11 +130,11 @@ test('multiple list views still share a request in the same workspace', async ()
   } finally { f.dispose() }
 })
 
-test('an old read completion cannot release the newer workspace single-flight guard', async () => {
+test('an old read completion cannot release the newer account single-flight guard', async () => {
   const f = fixture()
   try {
     f.mount()
-    f.auth.effectiveTenantId = 'b'
+    f.auth.user.id = 'b'
     await vue.nextTick()
     assert.equal(f.reads.length, 2)
     f.reads[0].resolve(rows('a-kb'))
@@ -147,7 +147,7 @@ test('an old read completion cannot release the newer workspace single-flight gu
 })
 
 for (const remove of [true, false]) {
-  test(`a failed ${remove ? 'remove' : 'add'} still rolls back within its own workspace`, async () => {
+  test(`a failed ${remove ? 'remove' : 'add'} still rolls back within its own account`, async () => {
     const f = fixture()
     try {
       const { pins } = f.mount()

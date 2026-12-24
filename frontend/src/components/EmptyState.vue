@@ -3,7 +3,7 @@
     <div v-if="$slots.icon || icon || image" class="wk-empty-state__icon">
       <slot name="icon">
         <img v-if="image" :src="image" alt="" aria-hidden="true" />
-        <t-icon v-else :name="icon" />
+        <AppIcon v-else :name="icon" />
       </slot>
     </div>
     <div class="wk-empty-state__title">{{ title }}</div>

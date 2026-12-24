@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"strings"
 
-	elasticsearchRetriever "github.com/somnifex/wekbgo/internal/application/repository/retriever/elasticsearch"
-	"github.com/somnifex/wekbgo/internal/config"
-	"github.com/somnifex/wekbgo/internal/logger"
-	typesLocal "github.com/somnifex/wekbgo/internal/types"
-	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"github.com/elastic/go-elasticsearch/v8"
 	"github.com/elastic/go-elasticsearch/v8/typedapi/core/bulk"
 	"github.com/elastic/go-elasticsearch/v8/typedapi/core/search"
 	"github.com/elastic/go-elasticsearch/v8/typedapi/types"
 	"github.com/elastic/go-elasticsearch/v8/typedapi/types/enums/scriptlanguage"
 	"github.com/google/uuid"
+	elasticsearchRetriever "github.com/somnifex/wekbgo/internal/application/repository/retriever/elasticsearch"
+	"github.com/somnifex/wekbgo/internal/config"
+	"github.com/somnifex/wekbgo/internal/logger"
+	typesLocal "github.com/somnifex/wekbgo/internal/types"
+	"github.com/somnifex/wekbgo/internal/types/interfaces"
 )
 
 // elasticsearchRepository implements the RetrieveEngineRepository interface for Elasticsearch v8

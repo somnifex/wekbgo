@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hibiken/asynq"
+	"github.com/robfig/cron/v3"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/runtime"
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/hibiken/asynq"
-	"github.com/robfig/cron/v3"
 )
 
 var syncScheduleParser = cron.NewParser(
@@ -168,10 +168,9 @@ func (s *Scheduler) addEntry(ds *types.DataSource) error {
 
 func (s *Scheduler) addEntryLocked(ds *types.DataSource) error {
 	dsID := ds.ID
-	tenantID := ds.TenantID
 
 	entryID, err := s.cron.AddFunc(ds.SyncSchedule, func() {
-		s.triggerSync(dsID, tenantID)
+		s.triggerSync(dsID)
 	})
 	if err != nil {
 		return fmt.Errorf("invalid cron expression %q: %w", ds.SyncSchedule, err)
@@ -189,7 +188,7 @@ func (s *Scheduler) addEntryLocked(ds *types.DataSource) error {
 // Layer 2 — Redis: deterministic asynq.TaskID = "dssync:<dsID>:<minute>".
 // Since robfig/cron fires at absolute wall-clock times, all instances trigger
 // at the same minute. The first Enqueue wins; others get ErrTaskIDConflict.
-func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
+func (s *Scheduler) triggerSync(dataSourceID string) {
 	ctx := context.Background()
 
 	ds, err := s.dsRepo.FindByID(ctx, dataSourceID)
@@ -206,9 +205,9 @@ func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
 
 	syncLog := &types.SyncLog{
 		DataSourceID: dataSourceID,
-		TenantID:     tenantID,
-		Status:       types.SyncLogStatusRunning,
-		StartedAt:    time.Now().UTC(),
+
+		Status:    types.SyncLogStatusRunning,
+		StartedAt: time.Now().UTC(),
 	}
 	if err := s.syncLogRepo.Create(ctx, syncLog); err != nil {
 		logger.Errorf(ctx, "[Scheduler] failed to create sync log for ds=%s: %v", dataSourceID, err)
@@ -217,10 +216,10 @@ func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
 
 	payload := &types.DataSourceSyncPayload{
 		DataSourceID: dataSourceID,
-		TenantID:     tenantID,
-		SyncLogID:    syncLog.ID,
-		ForceFull:    false,
-		Trigger:      "schedule",
+
+		SyncLogID: syncLog.ID,
+		ForceFull: false,
+		Trigger:   "schedule",
 	}
 	langfuse.InjectTracing(ctx, payload)
 	payloadJSON, _ := json.Marshal(payload)

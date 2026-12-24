@@ -126,7 +126,7 @@ onUnmounted(() => {
     <template #header>
       <div class="chat-attachment-drawer-header">
         <div class="chat-attachment-drawer-header-icon">
-          <t-icon name="file" />
+          <AppIcon name="file" />
         </div>
         <div class="chat-attachment-drawer-header-text">
           <div class="chat-attachment-drawer-header-title">{{ target?.fileName || '' }}</div>

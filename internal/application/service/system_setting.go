@@ -127,22 +127,16 @@ var registry = map[string]settingSpec{
 			"修改后立即生效。SSRF_WHITELIST_EXTRA 环境变量仍由部署方维护，不在此处覆盖。",
 	},
 	"auth.registration_mode": {
-		Type:     "string",
-		EnvName:  "", // No env fallback — handler passes cfg.Auth.RegistrationMode as default
-		Default:  "self_serve",
-		Enum:     []string{"self_serve", "invite_register", "invite_only"},
-		Category: "auth",
-		Description: "注册模式。self_serve = 开放注册；invite_register = 仅持有效邀请链接的新用户可注册；" +
-			"invite_only = 禁止注册，邀请仅供已有账号加入空间。保存后立即生效。",
+		Type:        "string",
+		EnvName:     "", // No env fallback — handler passes cfg.Auth.RegistrationMode as default
+		Default:     "self_serve",
+		Enum:        []string{"self_serve", "closed"},
+		Category:    "auth",
+		Description: "注册模式。self_serve 允许自行注册，closed 仅允许管理员创建账号。",
 	},
-	"auth.default_tenant_mode": {
-		Type:     "string",
-		EnvName:  "WEKBGO_AUTH_DEFAULT_TENANT_MODE",
-		Default:  "create_personal",
-		Enum:     []string{"create_personal", "tenantless"},
-		Category: "auth",
-		Description: "公开注册成功后的默认空间策略。create_personal = 自动创建个人空间并设为 Owner；" +
-			"tenantless = 仅创建用户，等待接受邀请或主动创建空间。修改后只影响新注册用户。",
+	"storage.quota_mb": {Type: "int", Default: int64(0), Category: "storage", Description: "部署存储上限（MiB）。按物理对象和索引计量，0 表示不限。"},
+	"auth.allow_all_users": {
+		Type: "bool", Default: false, Category: "auth", Description: "开放注册时允许全员可见的知识库向现有和未来注册账号开放。关闭后仅保留直接授权。",
 	},
 	"auth.complex_password_enabled": {
 		Type:     "bool",
@@ -169,80 +163,6 @@ var registry = map[string]settingSpec{
 			"（overrides，字段级：in_filter / in_searchfield / in_sortfield），例如：" +
 			"{\"overrides\":{\"system:contain.text\":{\"in_searchfield\":true}}}。" +
 			"留空 = 完全使用来源端声明。修改后立即生效，刷新图库页可见。",
-	},
-	// tenant.max_owned_per_user caps how many tenants a single non-superuser
-	// can create (and Own) via self-service POST /tenants. Read on every
-	// request — UI edits take effect immediately, no restart required. The
-	// EnvName is the same WEKBGO_TENANT_MAX_OWNED_PER_USER that
-	// applyAuthAndTenantDefaults parses at boot, so a deployment that
-	// hasn't created a DB row keeps reading from env exactly as before.
-	// 0 = use the in-code default (10); negative = disable the cap entirely.
-	"tenant.max_owned_per_user": {
-		Type:     "int",
-		EnvName:  "WEKBGO_TENANT_MAX_OWNED_PER_USER",
-		Default:  int64(10),
-		Category: "tenant",
-		Description: "每个非超管用户通过自助创建可拥有的最大空间数。每次创建空间时实时读取，" +
-			"修改后立即生效。0 表示使用内置默认值 10；负数表示完全关闭限制（不建议在公开部署使用）。",
-	},
-	"tenant.self_service_creation_enabled": {
-		Type:     "bool",
-		EnvName:  "WEKBGO_TENANT_SELF_SERVICE_CREATION_ENABLED",
-		Default:  true,
-		Category: "tenant",
-		Description: "是否允许非超管用户主动创建空间。关闭后，普通用户只能通过邀请加入已有空间；" +
-			"跨空间超管仍可创建。修改后立即生效。",
-	},
-	// tenant.default_storage_quota_gb is the default storage quota (in GB)
-	// applied to a newly-created tenant when the caller doesn't specify
-	// one explicitly. Read at create time only — changing the value does
-	// NOT retroactively resize already-existing tenants (they keep the
-	// quota stored on their row at creation; superusers can edit
-	// individual tenants via the existing tenant-update path).
-	// 0 or negative = use the in-code default (10 GB).
-	"tenant.default_storage_quota_gb": {
-		Type:     "int",
-		EnvName:  "WEKBGO_TENANT_DEFAULT_STORAGE_QUOTA_GB",
-		Default:  int64(10),
-		Category: "tenant",
-		Description: "新建空间时默认分配的存储配额（GB），包含向量、原文、文本、索引等。" +
-			"仅在创建时读取，修改后只对之后新建的空间生效，不会回写已存在的空间。" +
-			"0 或负数表示使用内置默认值 10GB。",
-	},
-	"tenant.default_storage_quota_mb": {
-		Type:     "int",
-		EnvName:  "WEKBGO_TENANT_DEFAULT_STORAGE_QUOTA_MB",
-		Default:  int64(0),
-		Category: "tenant",
-		Description: "新空间默认存储配额（MB），包括注册自动创建的个人空间。" +
-			"正数优先于 GB 配额；0 或负数沿用 GB 设置。仅新建空间时读取，不自动修改现有空间。",
-	},
-	// tenant.auto_create_api_key restores the legacy behaviour where creating
-	// a tenant also minted a full-access API key and returned its plaintext
-	// token in the create response. Newer versions stopped doing this (keys
-	// are created explicitly via tenant_api_keys), which is a breaking change
-	// for integrations that relied on the create response carrying a key.
-	// Deployments that need the old behaviour set this to true (or the
-	// WEKBGO_TENANT_AUTO_CREATE_API_KEY env var). Default false keeps the
-	// current, safer no-implicit-key behaviour. Read at create time only.
-	"tenant.auto_create_api_key": {
-		Type:     "bool",
-		EnvName:  "WEKBGO_TENANT_AUTO_CREATE_API_KEY",
-		Default:  false,
-		Category: "tenant",
-		Description: "创建空间时是否自动生成一个全量权限（full_access）的 API Key，并在创建接口的响应中返回其明文 token。" +
-			"用于兼容旧版本「创建空间即下发默认 API Key」的行为（属于破坏性变更的回退开关）。" +
-			"每次创建空间时实时读取，修改后立即生效。默认 false（不自动创建，需通过 API Key 管理显式创建）。",
-	},
-	// tenant.auto_accept_invitation: invite = auto-join switch (default false).
-	"tenant.auto_accept_invitation": {
-		Type:     "bool",
-		EnvName:  "WEKBGO_TENANT_AUTO_ACCEPT_INVITATION",
-		Default:  false,
-		Category: "tenant",
-		Description: "全局开关：开启后，空间管理员通过邮箱邀请已注册用户加入空间时，" +
-			"被邀请人将被立即自动加入（直接写入成员关系），无需在收件箱手动接受，也不再生成待接受的邀请记录。" +
-			"关闭时保持原有「发出邀请 → 被邀请人收件箱确认」流程。每次邀请时实时读取，修改后立即生效。默认 false。",
 	},
 	"asynq.core_concurrency": {
 		Type:            "int",
@@ -365,11 +285,6 @@ type systemSettingService struct {
 	subOnce sync.Once
 }
 
-// NewSystemSettingService is the dig provider. audit may be nil
-// (matches the tenantMemberService convention — tests that don't care
-// about audit can pass nil and emitAudit no-ops). rdb may also be nil
-// when REDIS_ADDR is unset — the service still uses its local cache,
-// but skips cross-replica pubsub invalidation.
 func NewSystemSettingService(
 	repo interfaces.SystemSettingRepository,
 	audit interfaces.AuditLogService,
@@ -577,16 +492,6 @@ func (s *systemSettingService) publishChange(ctx context.Context, key string) {
 		logger.Warnf(ctx, "[system_settings] publish %q: %v", key, err)
 	}
 }
-
-// NewSystemSettingService is the dig provider. audit may be nil
-// (matches the tenantMemberService convention — tests that don't care
-// about audit can pass nil and emitAudit no-ops).
-//
-// Compatibility shim: the real ctor lives above (with rdb). Keeping this
-// alternate signature would break dig (two providers for one type), so
-// it is intentionally NOT exported separately. Tests that don't have a
-// Redis client should pass nil — the service detects nil and degrades
-// to the P1 "no cache, no pubsub" path.
 
 // resolveRaw runs the 3-tier fallback ladder for an arbitrary key and
 // returns either the raw DB value bytes (when present), or nil with
@@ -796,6 +701,9 @@ func (s *systemSettingService) List(ctx context.Context) ([]*types.SystemSetting
 	byKey := make(map[string]*types.SystemSetting, len(rows))
 	out := make([]*types.SystemSetting, 0, len(rows)+len(registry))
 	for _, row := range rows {
+		if row.IsSecret || row.ValueType == "object" {
+			continue
+		}
 		byKey[row.Key] = row
 	}
 	// asynq.concurrency was the old fixed-ratio aggregate. Keeping an old DB
@@ -1221,10 +1129,6 @@ func (s *systemSettingService) consumeMessages(ctx context.Context, ch <-chan *r
 	}
 }
 
-// emitChangeAudit writes one audit row per successful Update. Best-
-// effort — a nil audit service or a write failure does not bubble up.
-// This mirrors tenantMemberService.emitAudit's failure semantics: the
-// business op (config update) succeeds even if audit is broken.
 func (s *systemSettingService) emitChangeAudit(
 	ctx context.Context, key, valueType string, oldValue, newValue types.JSON,
 ) {
@@ -1238,10 +1142,7 @@ func (s *systemSettingService) emitChangeAudit(
 		"new_value":  json.RawMessage(newValue),
 	})
 	_ = s.audit.Log(ctx, &types.AuditLog{
-		// tenant_id=0 marks the row as system-scope (the audit_logs
-		// table itself is tenant-scoped; 0 is the convention for
-		// platform-wide events).
-		TenantID:    0,
+
 		ActorUserID: auditActor(ctx),
 		ActorRole:   "system_admin",
 		Action:      types.AuditActionSystemSettingChanged,
@@ -1361,6 +1262,11 @@ func encodeForType(declared string, rawValue any) (types.JSON, error) {
 //     400 body verbatim).
 func validateRegistryEntry(key string, rawValue any) error {
 	switch key {
+	case "storage.quota_mb":
+		n, err := coerceToPositiveInt64(rawValue)
+		if err != nil || n < 0 || n > 8796093022207 {
+			return errors.New("invalid storage quota")
+		}
 	case "asynq.core_concurrency", "asynq.postprocess_concurrency",
 		"asynq.enrichment_concurrency", "asynq.maintenance_concurrency",
 		"asynq.shared_concurrency", "asynq.wiki_concurrency":

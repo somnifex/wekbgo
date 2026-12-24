@@ -35,11 +35,11 @@ function integrationMenu(visibleKeys: string[]): string[] {
 
 const integrationKeys = INTEGRATION_PREVIEW_ITEMS.map((item) => integrationSectionKey(item.key))
 
-test('settings sidebar includes every registered integration, including CLI, in navigation order', () => {
+test('settings sidebar includes every registered integration, in navigation order', () => {
   assert.deepEqual(integrationMenu(['general', ...integrationKeys]), integrationKeys)
 })
 
-test('settings sidebar preserves visibility filtering without hiding CLI', () => {
+test('settings sidebar preserves visibility filtering', () => {
   const visible = integrationKeys.filter((key) => key !== 'integration-api' && key !== 'integration-im')
   assert.deepEqual(integrationMenu(visible), visible)
   assert.deepEqual(integrationMenu(['general']), [])
@@ -98,4 +98,44 @@ test('closing system settings retains its explicit knowledge-base destination', 
 
 test('closing an overlaid settings panel leaves the underlying route alone', () => {
   assert.deepEqual(closeSettings(null, 'general', '/platform/chat/session-123'), ['blur', 'close'])
+})
+
+const select = ast.statements.find((statement) =>
+  ts.isFunctionDeclaration(statement) && statement.name?.text === 'selectSection',
+)
+assert.ok(select)
+const compiledSelect = ts.transpileModule(select.getText(ast), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText
+
+function openSection(requested: unknown, admin = false, loaded = true) {
+  const registered = ['general', 'userprofile', 'system', 'models', 'storage']
+  const visibleKeys = admin ? registered.slice(0, -1) : registered.slice(0, 3)
+  const items = (keys: string[]) => ({ value: keys.map(key => ({ key })) })
+  const changed: string[] = []
+  const warnings: string[] = []
+  const currentSection = { value: '' }
+  runInNewContext(compiledSelect + '\nselectSection(requested)', {
+    requested, currentSection, currentSubSection: { value: '' },
+    authStore: { user: loaded ? { id: 'test' } : null }, visible: { value: true },
+    registeredItems: items(registered), navItems: items(visibleKeys),
+    MessagePlugin: { warning: (key: string) => warnings.push(key) },
+    t: (key: string) => key,
+    canSeeSection: () => admin,
+    syncSettingsRoute: (key: string) => changed.push(key),
+  })
+  return { section: currentSection.value, changed, warnings }
+}
+
+test('retired, unknown and repeated settings parameters open the first accessible section', () => {
+  for (const section of ['tenant', 'members', 'unknown', 'integration-missing', '', null, ['models', 'general']]) {
+    assert.deepEqual(openSection(section), { section: 'general', changed: ['general'], warnings: [] })
+  }
+})
+
+test('settings navigation waits for identity, distinguishes permission and capability, and preserves valid destinations', () => {
+  assert.deepEqual(openSection('models', false, false), { section: '', changed: [], warnings: [] })
+  assert.deepEqual(openSection('models'), { section: 'general', changed: ['general'], warnings: ['settings.roleDenied.title'] })
+  assert.deepEqual(openSection('storage', true), { section: 'general', changed: ['general'], warnings: ['settings.capabilityUnavailable'] })
+  assert.deepEqual(openSection('models', true), { section: 'models', changed: ['models'], warnings: [] })
 })

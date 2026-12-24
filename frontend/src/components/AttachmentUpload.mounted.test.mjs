@@ -30,7 +30,7 @@ async function fixture() {
       if (name === '@/utils') return { MAX_FILE_SIZE_MB: 20 }
       if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => ({ parserEngines: [], ensureParserEngines: async () => {} }) }
       if (name === '@/api/chat/temporary-attachments') return {
-        uploadTemporaryAttachment: (id, file, agent, tenant, parser, progress) => { const req = { ...deferred(), id, file, progress }; uploads.push(req); return req.promise },
+        uploadTemporaryAttachment: (id, file, agent, parser, progress) => { const req = { ...deferred(), id, file, progress }; uploads.push(req); return req.promise },
         getTemporaryAttachment: (id, document) => { const req = { ...deferred(), id, document }; polls.push(req); return req.promise },
         deleteTemporaryAttachment: async (...args) => { deletes.push(args) },
       }

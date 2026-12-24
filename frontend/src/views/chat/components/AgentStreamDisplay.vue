@@ -561,7 +561,7 @@
                     :title="hasArtifacts ? $t('agent.artifactDrawer.buttonTitle') : $t('agent.artifactDrawer.collecting')"
                     :aria-label="hasArtifacts ? $t('agent.artifactDrawer.buttonTitle') : $t('agent.artifactDrawer.collecting')"
                     @click.stop="openArtifactDrawer()">
-                    <t-icon v-if="artifactButtonCollecting" name="loading" class="answer-toolbar__artifact-spinner" />
+                    <AppIcon v-if="artifactButtonCollecting" name="loading" class="answer-toolbar__artifact-spinner" />
                     <ChatActionIcon v-else name="folder" />
                   </t-button>
                   <span v-if="hasArtifacts" class="answer-toolbar__artifact-count" aria-hidden="true">{{ artifactCount }}</span>
@@ -581,7 +581,7 @@
                 <transition name="follow-up-toolbar-loading">
                   <span v-if="!embeddedMode && followUpLoading" class="answer-toolbar__follow-up-loading" role="status"
                     aria-live="polite">
-                    <t-icon name="lightbulb" />
+                    <AppIcon name="lightbulb" />
                     <span class="answer-toolbar__follow-up-label">{{ t('chat.followUpQuestionsLoading') }}</span>
                   </span>
                 </transition>
@@ -764,7 +764,7 @@
           target="_blank"
           rel="noopener noreferrer"
         >
-          <template #prefixIcon><t-icon name="chart-bubble" /></template>
+          <template #prefixIcon><AppIcon name="chart-bubble" /></template>
           {{ $t('knowledgeEditor.wikiBrowser.viewInGraph') }}
         </t-link>
       </div>
@@ -1328,7 +1328,7 @@ const resolveAssistantMessageId = (session?: SessionData) =>
 // Agent answers embed exported charts and knowledge-base images as
 // `resource://` handles. Embed visitors use the channel-scoped proxy. Logged-in
 // users use the persisted assistant message as the authorization anchor, which
-// also covers resources owned by a shared agent's source workspace.
+
 const protectedFileAccess = computed<ProtectedFileAccessContext | undefined>(() => {
   if (props.embeddedMode && props.embedChannelId && props.embedToken) {
     return { mode: 'embed', channelId: props.embedChannelId, token: props.embedToken };

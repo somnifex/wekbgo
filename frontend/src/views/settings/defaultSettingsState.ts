@@ -4,10 +4,10 @@ export type DefaultModelType = 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' |
 
 export type DefaultModelLike = ModelDefaultCandidate
 
-// workspace: the slot's own choice. system: the deployment default (a
+// configured: the slot's own choice. system: the deployment default (a
 // built-in model's is_default). auto: nothing chosen, the first usable model.
 // chat: the utility slot following the chat default.
-export type DefaultSource = 'workspace' | 'system' | 'auto' | 'chat' | 'none'
+export type DefaultSource = 'configured' | 'system' | 'auto' | 'chat' | 'none'
 
 export interface EffectiveDefault<M extends DefaultModelLike> {
   model: M | null
@@ -20,7 +20,7 @@ function usable<M extends DefaultModelLike>(model: M, type: DefaultModelType) {
   return Boolean(model.id?.trim()) && modelSupportsType(model, type) && (!model.status || model.status === 'active')
 }
 
-// Mirrors the backend: the model list already marks the workspace choice as
+// Mirrors the backend: the model list already marks the configured choice as
 // is_default when it is usable, so the fallback only runs for empty or stale
 // slots, where is_default is the deployment default.
 export function effectiveModelDefault<M extends DefaultModelLike>(
@@ -30,7 +30,7 @@ export function effectiveModelDefault<M extends DefaultModelLike>(
 ): EffectiveDefault<M> {
   const id = configuredId.trim()
   const chosen = id ? models.find((m) => m.id === id && usable(m, type)) : undefined
-  if (chosen) return { model: chosen, source: 'workspace', stale: false }
+  if (chosen) return { model: chosen, source: 'configured', stale: false }
   const stale = id !== ''
   const candidates = models.filter((m) => usable(m, type))
   const flagged = candidates.find((m) => m.default_for?.includes(type))
@@ -46,7 +46,7 @@ export function effectiveUtilityDefault<M extends DefaultModelLike>(
   chatId: string,
 ): EffectiveDefault<M> {
   const own = effectiveModelDefault(models, 'KnowledgeQA', utilityId)
-  if (own.source === 'workspace') return own
+  if (own.source === 'configured') return own
   const chat = effectiveModelDefault(models, 'KnowledgeQA', chatId)
   return { model: chat.model, source: chat.model ? 'chat' : 'none', stale: own.stale }
 }

@@ -80,7 +80,7 @@ func matchesTransfer(
 }
 
 func validateTransferKnowledge(k *types.Knowledge, kb *types.KnowledgeBase) error {
-	if k == nil || k.ID == "" || k.TenantID != kb.TenantID || k.KnowledgeBaseID != kb.ID {
+	if k == nil || k.ID == "" || k.KnowledgeBaseID != kb.ID {
 		return fmt.Errorf("knowledge binding does not match the transfer scope")
 	}
 	return nil
@@ -100,22 +100,22 @@ func (s *knowledgeService) transferChunks(
 	var all []*types.Chunk
 	seen := map[string]bool{}
 	tags := map[string]string{}
-	chunks, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, k.TenantID, k.ID)
+	chunks, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, k.ID)
 	if err != nil {
 		return nil, err
 	}
 	for _, c := range chunks {
-		if c == nil || c.ID == "" || seen[c.ID] || c.TenantID != k.TenantID || c.KnowledgeID != k.ID ||
+		if c == nil || c.ID == "" || seen[c.ID] || c.KnowledgeID != k.ID ||
 			!allowed[c.KnowledgeBaseID] {
 			return nil, fmt.Errorf("chunk binding does not match the transfer scope")
 		}
 		seen[c.ID] = true
 		if c.TagID != "" && tags[c.TagID] != c.KnowledgeBaseID {
-			tag, err := s.tagRepo.GetByID(ctx, k.TenantID, c.TagID)
+			tag, err := s.tagRepo.GetByID(ctx, c.TagID)
 			if err != nil {
 				return nil, err
 			}
-			if tag == nil || tag.ID != c.TagID || tag.TenantID != k.TenantID ||
+			if tag == nil || tag.ID != c.TagID ||
 				tag.KnowledgeBaseID != c.KnowledgeBaseID {
 				return nil, fmt.Errorf("chunk tag belongs to another knowledge base")
 			}
@@ -151,7 +151,7 @@ func (s *knowledgeService) planKnowledgeMove(
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("knowledge IDs cannot be empty")
 	}
-	rows, err := s.repo.GetKnowledgeBatch(ctx, source.TenantID, ids)
+	rows, err := s.repo.GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -165,8 +165,8 @@ func (s *knowledgeService) planKnowledgeMove(
 	result := make([]*types.Knowledge, 0, len(ids))
 	for _, id := range ids {
 		row := byID[id]
-		if row == nil || row.TenantID != source.TenantID {
-			return nil, fmt.Errorf("knowledge %s not found in transfer tenant", id)
+		if row == nil {
+			return nil, fmt.Errorf("knowledge %s not found for transfer", id)
 		}
 		if err := validateMoveItem(ctx, row, source, target, mode); err != nil {
 			return nil, err
@@ -189,7 +189,7 @@ func (s *knowledgeService) planKnowledgeMove(
 					ctx,
 					s.retrieveEngine,
 					s.ownership,
-					source.TenantID,
+
 					source.VectorStoreID,
 				)
 				if err != nil {
@@ -208,7 +208,7 @@ func (s *knowledgeService) planKnowledgeMove(
 }
 
 func validateMoveItem(ctx context.Context, k *types.Knowledge, source, target *types.KnowledgeBase, mode string) error {
-	if k == nil || k.TenantID != source.TenantID {
+	if k == nil {
 		return access.ErrForbidden
 	}
 	state, err := transferState(k)
@@ -222,7 +222,7 @@ func validateMoveItem(ctx context.Context, k *types.Knowledge, source, target *t
 				(k.ParseStatus == types.ParseStatusProcessing || k.ParseStatus == types.ParseStatusFailed) {
 				return nil
 			}
-		case "reparse_pending", "done":
+		case "reparse_cleanup", "reparse_pending", "done":
 			if k.KnowledgeBaseID == target.ID {
 				return nil
 			}
@@ -260,11 +260,11 @@ func (s *knowledgeService) planKnowledgeClone(
 	if err := access.RequireKBTransfer(ctx, source, target, access.KBTransferClone); err != nil {
 		return nil, err
 	}
-	src, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, source.TenantID, source.ID)
+	src, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, source.ID)
 	if err != nil {
 		return nil, err
 	}
-	dst, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, target.TenantID, target.ID)
+	dst, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, target.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -382,7 +382,7 @@ func (s *knowledgeService) acknowledgeMovedReparse(
 	// retry the CAS checkpoint if the worker concurrently advanced parse_status.
 	var lastErr error
 	for range 5 {
-		current, err := s.repo.GetKnowledgeByID(ctx, knowledge.TenantID, knowledge.ID)
+		current, err := s.repo.GetKnowledgeByID(ctx, knowledge.ID)
 		if err != nil {
 			return err
 		}
@@ -422,7 +422,7 @@ func (s *knowledgeService) preflightFAQClone(
 	}
 	maps := []map[string]*types.Chunk{{}, {}}
 	for i, kb := range []*types.KnowledgeBase{source, target} {
-		rows, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, kb.TenantID, kb.ID)
+		rows, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, kb.ID)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -461,8 +461,8 @@ func (s *knowledgeService) markMoveItemFailed(
 	if access.RequireKBTransfer(ctx, source, target, access.KBTransferMove) != nil {
 		return
 	}
-	row, err := s.repo.GetKnowledgeByID(ctx, source.TenantID, id)
-	if err != nil || row == nil || row.ID != id || row.TenantID != source.TenantID {
+	row, err := s.repo.GetKnowledgeByID(ctx, id)
+	if err != nil || row == nil || row.ID != id {
 		return
 	}
 	state, err := transferState(row)
@@ -473,7 +473,8 @@ func (s *knowledgeService) markMoveItemFailed(
 		row.ParseStatus == types.ParseStatusProcessing
 	enqueueFailed := row.KnowledgeBaseID == target.ID && state.Phase == "reparse_pending" &&
 		row.ParseStatus == types.ParseStatusPending
-	if !sourceFailed && !enqueueFailed {
+	cleanupFailed := row.KnowledgeBaseID == target.ID && state.Phase == "reparse_cleanup" && row.ParseStatus == types.ParseStatusProcessing
+	if !sourceFailed && !enqueueFailed && !cleanupFailed {
 		return
 	}
 	before, after := *row, *row
@@ -488,8 +489,8 @@ func (s *knowledgeService) markMoveItemFailed(
 // A stale parser must not start after a move has claimed a completed document,
 // including the interval before its knowledge_base_id changes. Reparse tasks
 // emitted by the move are admitted only once the destination checkpoint exists.
-func validateProcessingKnowledge(knowledge *types.Knowledge, tenant uint64, kbID, knowledgeID string) error {
-	if knowledge == nil || tenant == 0 || kbID == "" || knowledge.ID != knowledgeID || knowledge.TenantID != tenant ||
+func validateProcessingKnowledge(knowledge *types.Knowledge, kbID, knowledgeID string) error {
+	if knowledge == nil || kbID == "" || knowledge.ID != knowledgeID ||
 		knowledge.KnowledgeBaseID != kbID {
 		return fmt.Errorf("processing task binding changed: %w", asynq.SkipRetry)
 	}
@@ -497,7 +498,7 @@ func validateProcessingKnowledge(knowledge *types.Knowledge, tenant uint64, kbID
 	if err != nil {
 		return fmt.Errorf("invalid processing metadata: %v: %w", err, asynq.SkipRetry)
 	}
-	if state != nil && state.Operation == access.KBTransferMove && state.Phase == "moving" {
+	if state != nil && state.Operation == access.KBTransferMove && (state.Phase == "moving" || state.Phase == "reparse_cleanup") {
 		return fmt.Errorf("knowledge is being moved: %w", asynq.SkipRetry)
 	}
 	// Under Lite mode's SyncTaskExecutor, the target reparse worker can load

@@ -81,7 +81,7 @@ func TestKBModelBindings(t *testing.T) {
 
 func TestCreateRejectsInvalidBindingsBeforePersistence(t *testing.T) {
 	s := knowledgeBaseService{modelService: settingsModels{}}
-	ctx := types.WithExecutionTenant(t.Context(), 7)
+	ctx := t.Context()
 	for _, kb := range []types.KnowledgeBase{
 		{SummaryModelID: "embedding"}, {EmbeddingModelID: "ok"},
 		{ASRConfig: types.ASRConfig{Enabled: true, ModelID: "embedding"}},

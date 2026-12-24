@@ -5,34 +5,18 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/gin-gonic/gin"
+	"github.com/somnifex/wekbgo/internal/types"
 )
 
-var errTenantAPIKeyScopeForbidden = stderrors.New("workspace API key scope forbidden")
+var errAPIKeyScopeForbidden = stderrors.New("API key scope forbidden")
 
 // APIKeyRoutePolicy declares how an X-API-Key caller may use a single route.
 //
-// Design: API-key authorization is a SEPARATE authority from the JWT
-// role/ownership guards. Ownership ("creator OR Admin+") is a human concept
-// and never applies to a machine principal; instead every API-key-accessible
-// route declares one policy here, and the APIKeyGate is the single place that
-// enforces it. Routes that declare no policy are denied for API keys by
-// default (fail-closed), which removes the old "remember to add APIKeyDeny"
-// footgun.
+// API keys use explicit route policies, independent of the user role.
+// APIKeyGate denies access by default when a route has no policy.
 type APIKeyRoutePolicy struct {
-	// PlatformOnly rejects workspace-bound keys even when they are full-access.
-	// It is used for control-plane routes under /system/admin and cross-workspace
-	// tenant lifecycle APIs.
 	PlatformOnly bool
-	// RequireFullAccess admits only full-access tenant API keys unless one of
-	// the listed capabilities also matches. Routes with neither full-access
-	// requirement nor capabilities are open to any valid API key.
-	RequireFullAccess bool
-
-	// Capabilities is an any-of allow-list for scoped API keys. A capability
-	// never widens which knowledge bases a key may touch; KB scoping is
-	// enforced downstream by KBAccess guards and handler scope checks.
 	Capabilities []types.APIKeyCapability
 }
 
@@ -110,7 +94,7 @@ func (a *APIKeyRouteAuthorizer) RegisteredRoutes() map[string][]string {
 // from the declared policy table.
 func (a *APIKeyRouteAuthorizer) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		scope, ok := types.TenantAPIKeyScopeFromContext(c.Request.Context())
+		scope, ok := types.APIKeyScopeFromContext(c.Request.Context())
 		if !ok {
 			c.Next()
 			return
@@ -127,29 +111,23 @@ func (a *APIKeyRouteAuthorizer) Middleware() gin.HandlerFunc {
 
 // authorize applies the declared policy to an API-key scope. Absent policy =>
 // default deny.
-func (a *APIKeyRouteAuthorizer) authorize(scope types.TenantAPIKeyScope, method, fullPath string) error {
+func (a *APIKeyRouteAuthorizer) authorize(scope types.APIKeyScope, method, fullPath string) error {
 	policy, ok := a.Lookup(method, fullPath)
 	if !ok {
-		return errTenantAPIKeyScopeForbidden
+		return errAPIKeyScopeForbidden
 	}
-	if policy.PlatformOnly && !scope.IsPlatform() {
-		return errTenantAPIKeyScopeForbidden
+	if policy.PlatformOnly != scope.IsPlatform() || (!scope.IsPlatform() && (scope.ScopeType != types.APIKeyScopeApplication || len(scope.KnowledgeBaseIDs) == 0)) {
+		return errAPIKeyScopeForbidden
 	}
 	if policy.PlatformOnly && len(policy.Capabilities) == 0 {
-		return errTenantAPIKeyScopeForbidden
-	}
-	if scope.FullAccess {
-		return nil
+		return errAPIKeyScopeForbidden
 	}
 	for _, cap := range policy.Capabilities {
 		if cap != "" && scope.HasCapability(cap) {
 			return nil
 		}
 	}
-	if !policy.RequireFullAccess && len(policy.Capabilities) == 0 {
-		return nil
-	}
-	return errTenantAPIKeyScopeForbidden
+	return errAPIKeyScopeForbidden
 }
 
 // DenyAPIKeyPrincipal returns a middleware that rejects any X-API-Key
@@ -161,7 +139,7 @@ func (a *APIKeyRouteAuthorizer) authorize(scope types.TenantAPIKeyScope, method,
 // otherwise let any valid key through. JWT sessions pass straight through.
 func DenyAPIKeyPrincipal() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if _, ok := types.TenantAPIKeyScopeFromContext(c.Request.Context()); ok {
+		if _, ok := types.APIKeyScopeFromContext(c.Request.Context()); ok {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"error": "Forbidden: API keys cannot access this endpoint",
 			})
@@ -170,29 +148,14 @@ func DenyAPIKeyPrincipal() gin.HandlerFunc {
 		c.Next()
 	}
 }
-
-// AllowFileServeAPIKey guards the tenant-scoped file-proxy routes (/files and
-// the KB-scoped image proxy) for X-API-Key callers. Those routes serve an
-// arbitrary storage path that only carries a tenant segment — there is no KB
-// id in the path a KB-restricted key's allow-list could be checked against —
-// so a KB-restricted key is denied outright (it must download KB content via
-// the KB-scoped routes such as /knowledge/:id/download, which DO enforce the
-// allow-list). A key passes when it is full-access, or when it is NOT
-// KB-restricted and carries the retrieve capability: that is exactly the class
-// of key that can already read any of the tenant's KB content, so exposing the
-// tenant-bounded raw file path (the handler still enforces
-// ValidateStoragePathTenant / the KB owner tenant) grants it nothing new. JWT
-// sessions carry no API-key scope and pass straight through.
 func AllowFileServeAPIKey() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		scope, ok := types.TenantAPIKeyScopeFromContext(c.Request.Context())
+		scope, ok := types.APIKeyScopeFromContext(c.Request.Context())
 		if !ok {
 			c.Next()
 			return
 		}
-		if scope.FullAccess ||
-			(!scope.IsKnowledgeBaseRestricted() &&
-				scope.HasCapability(types.APIKeyCapabilityRetrieve)) {
+		if !scope.IsPlatform() && len(scope.KnowledgeBaseIDs) > 0 && scope.HasCapability(types.APIKeyCapabilityRetrieve) {
 			c.Next()
 			return
 		}

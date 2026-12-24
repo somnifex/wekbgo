@@ -19,7 +19,12 @@ func NewResourceRepository(db *gorm.DB) interfaces.ResourceRepository {
 }
 
 func (r *resourceRepository) Create(ctx context.Context, resource *types.StoredResource) error {
-	return r.db.WithContext(ctx).Create(resource).Error
+	err := r.db.WithContext(ctx).Create(resource).Error
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) && state.SQLState() == "P5070" {
+		return types.NewStorageQuotaExceededError()
+	}
+	return err
 }
 
 func (r *resourceRepository) GetByID(ctx context.Context, id string) (*types.StoredResource, error) {
@@ -42,16 +47,16 @@ func (r *resourceRepository) GetByHandle(ctx context.Context, handle string) (*t
 	return &resource, err
 }
 
-func (r *resourceRepository) GetByTenantLocation(
+func (r *resourceRepository) GetByLocation(
 	ctx context.Context,
-	tenantID uint64,
+
 	locationHash string,
 ) (*types.StoredResource, error) {
 	var resource types.StoredResource
 	err := r.db.WithContext(ctx).
 		Where(
-			"tenant_id = ? AND location_hash = ? AND state = ?",
-			tenantID,
+			"location_hash = ? AND state = ?",
+
 			locationHash,
 			types.ResourceStateActive,
 		).
@@ -65,15 +70,15 @@ func (r *resourceRepository) GetByTenantLocation(
 // GetActiveByContentHash 只在指定实例内复用最早登记的有效持久文件。
 func (r *resourceRepository) GetActiveByContentHash(
 	ctx context.Context,
-	tenantID uint64,
+
 	backendID, contentHash string,
 ) (*types.StoredResource, error) {
 	var resource types.StoredResource
 	err := r.db.WithContext(ctx).
 		Where(
-			"tenant_id = ? AND storage_backend_id = ? AND lifecycle = ? AND content_hash = ? AND content_hash <> '' "+
+			"storage_backend_id = ? AND lifecycle = ? AND content_hash = ? AND content_hash <> '' "+
 				"AND state = ? AND deleted_at IS NULL",
-			tenantID, backendID, types.ResourceLifecyclePersistent,
+			backendID, types.ResourceLifecyclePersistent,
 			contentHash,
 			types.ResourceStateActive,
 		).
@@ -91,14 +96,14 @@ func (r *resourceRepository) MarkDeleted(ctx context.Context, id string) error {
 }
 
 func (r *resourceRepository) CreateBinding(ctx context.Context, binding *types.ResourceBinding) error {
-	if binding == nil || binding.TenantID == 0 || binding.ResourceID == "" {
-		return errors.New("资源绑定缺少租户或资源标识")
+	if binding == nil || binding.ResourceID == "" {
+		return errors.New("资源绑定缺少资源标识")
 	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var resource types.StoredResource
 		// 与资源清理共用行锁，禁止在检查引用后又给已删除文件添加所有者。
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND tenant_id = ? AND state = ?", binding.ResourceID, binding.TenantID, types.ResourceStateActive).
+			Where("id = ? AND state = ?", binding.ResourceID, types.ResourceStateActive).
 			First(&resource).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return types.ErrStoredResourceNotFound
@@ -169,4 +174,18 @@ func (r *resourceRepository) DeleteExpiredGrants(ctx context.Context, before tim
 	return r.db.WithContext(ctx).
 		Where("expires_at <= ?", before).
 		Delete(&types.ResourceAccessGrant{}).Error
+}
+
+func (r *resourceRepository) CheckCapacity(ctx context.Context, delta int64) error {
+	if delta <= 0 || r.db.Dialector.Name() != "postgres" {
+		return nil
+	}
+	var allowed bool
+	if err := r.db.WithContext(ctx).Raw(`SELECT coalesce(quota,0)=0 OR object_bytes+index_bytes<=quota-? FROM storage_usage LEFT JOIN (SELECT (value::text)::bigint*1048576 AS quota FROM system_settings WHERE key='storage.quota_mb') q ON true`, delta).Scan(&allowed).Error; err != nil {
+		return err
+	}
+	if !allowed {
+		return types.NewStorageQuotaExceededError()
+	}
+	return nil
 }

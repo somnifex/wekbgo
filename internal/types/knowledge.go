@@ -168,8 +168,7 @@ func (order KnowledgeListSortOrder) Valid() bool {
 type Knowledge struct {
 	// Unique identifier of the knowledge
 	ID string `json:"id"                 gorm:"type:varchar(36);primaryKey" extensions:"x-agent=knowledge_id"`
-	// Workspace ID
-	TenantID uint64 `json:"tenant_id"`
+
 	// ID of the knowledge base
 	KnowledgeBaseID string `json:"knowledge_base_id" extensions:"x-agent"`
 	// Tags holds the tags associated with this knowledge (populated on query, not persisted directly).
@@ -339,10 +338,8 @@ type ManualKnowledgePayload struct {
 	ProcessConfig *KnowledgeProcessOverrides `json:"process_config,omitempty"`
 }
 
-// KnowledgeSearchScope defines a (tenant_id, knowledge_base_id) scope for knowledge search (e.g. own KBs + shared KBs).
 type KnowledgeSearchScope struct {
-	TenantID uint64
-	KBID     string
+	KBID string
 }
 
 // NewManualKnowledgeMetadata creates a new ManualKnowledgeMetadata instance.

@@ -15,7 +15,7 @@ export type ContextualGuideTourId =
   | 'kbCreate'
   | 'kbDetail'
   | 'chat'
-  | 'tenantModels'
+  | 'modelSetup'
   | 'agentList'
   | 'agentCreate'
 
@@ -66,9 +66,9 @@ export const CONTEXTUAL_GUIDE_TOURS: Record<ContextualGuideTourId, ContextualGui
     alsoCompleteTours: ['kbList'],
     steps: [],
   },
-  tenantModels: {
-    storageKey: 'wekbgo:contextual-guide-tenant-models:v1',
-    stepI18nPrefix: 'contextualGuide.tenantModels.steps',
+  modelSetup: {
+    storageKey: 'wekbgo:contextual-guide-model-setup:v1',
+    stepI18nPrefix: 'contextualGuide.modelSetup.steps',
     openDelayMs: 500,
     steps: [],
   },

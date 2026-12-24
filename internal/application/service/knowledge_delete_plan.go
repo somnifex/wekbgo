@@ -15,18 +15,16 @@ type knowledgeCleanupKey struct{}
 // references. It never grants general KB write access to a session owner.
 type knowledgeCleanupScope struct {
 	caller   types.Caller
-	tenant   uint64
 	bindings map[string]string // knowledge ID -> KB ID, copied when admitted
 }
 
-func withKnowledgeCleanup(ctx context.Context, tenant uint64, bindings map[string]string) context.Context {
-	ctx = types.WithExecutionTenant(ctx, tenant)
+func withKnowledgeCleanup(ctx context.Context, bindings map[string]string) context.Context {
 	copyOfBindings := make(map[string]string, len(bindings))
 	for id, kb := range bindings {
 		copyOfBindings[id] = kb
 	}
 	return context.WithValue(ctx, knowledgeCleanupKey{}, knowledgeCleanupScope{
-		caller: types.CallerFromContext(ctx), tenant: tenant, bindings: copyOfBindings,
+		caller: types.CallerFromContext(ctx), bindings: copyOfBindings,
 	})
 }
 
@@ -39,15 +37,11 @@ func deleteReferencedKnowledge(
 	expectedKB string,
 	ids []string,
 ) error {
-	tenant, err := writeExecutionTenant(ctx)
-	if err != nil {
-		return err
-	}
-	ids, err = writeResourceIDs(ids)
+	ids, err := writeResourceIDs(ids)
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	rows, err := svc.GetRepository().GetKnowledgeBatch(ctx, tenant, ids)
+	rows, err := svc.GetRepository().GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		return err
 	}
@@ -58,7 +52,7 @@ func deleteReferencedKnowledge(
 	bindings := make(map[string]string, len(rows))
 	remaining := make([]string, 0, len(rows))
 	for _, row := range rows {
-		if row == nil || !wanted[row.ID] || row.TenantID != tenant || row.KnowledgeBaseID == "" ||
+		if row == nil || !wanted[row.ID] || row.KnowledgeBaseID == "" ||
 			(expectedKB != "" && row.KnowledgeBaseID != expectedKB) {
 			return apperrors.NewForbiddenError("cleanup resource binding changed")
 		}
@@ -68,7 +62,7 @@ func deleteReferencedKnowledge(
 	if len(remaining) == 0 {
 		return nil
 	}
-	return svc.DeleteKnowledgeList(withKnowledgeCleanup(ctx, tenant, bindings), remaining)
+	return svc.DeleteKnowledgeList(withKnowledgeCleanup(ctx, bindings), remaining)
 }
 
 type knowledgeDeletePlan struct {
@@ -95,13 +89,9 @@ func (s *knowledgeService) planKnowledgeDelete(ctx context.Context, ids []string
 	if len(ids) == 0 {
 		return plan, nil
 	}
-	tenant, err := writeExecutionTenant(ctx)
-	if err != nil {
-		return nil, err
-	}
 	cleanup, isCleanup := ctx.Value(knowledgeCleanupKey{}).(knowledgeCleanupScope)
 	if isCleanup {
-		if cleanup.tenant != tenant || cleanup.caller != types.CallerFromContext(ctx) {
+		if cleanup.caller != types.CallerFromContext(ctx) {
 			return nil, apperrors.NewForbiddenError("invalid cleanup scope")
 		}
 		for _, id := range ids {
@@ -110,13 +100,13 @@ func (s *knowledgeService) planKnowledgeDelete(ctx context.Context, ids []string
 			}
 		}
 	}
-	rows, err := s.repo.GetKnowledgeBatch(ctx, tenant, ids)
+	rows, err := s.repo.GetKnowledgeBatch(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	byID := make(map[string]*types.Knowledge, len(rows))
 	for _, row := range rows {
-		if row != nil && row.TenantID == tenant {
+		if row != nil {
 			byID[row.ID] = row
 		}
 	}
@@ -155,10 +145,6 @@ func (s *knowledgeService) planKnowledgeDelete(ctx context.Context, ids []string
 		return plan, nil
 	}
 	// Resolve owner storage/index context and all KB routing before mutations.
-	ctx, err = withKBWriteTenantInfo(ctx, plan.kbs[plan.knowledge[0].KnowledgeBaseID], s.tenantRepo)
-	if err != nil {
-		return nil, err
-	}
 	plan.ctx = ctx
 	for id, kb := range plan.kbs {
 		plan.files[id], err = s.resolveFileService(ctx, kb)
@@ -166,7 +152,7 @@ func (s *knowledgeService) planKnowledgeDelete(ctx context.Context, ids []string
 			return nil, err
 		}
 	}
-	plan.imageInfo, err = s.chunkRepo.ListImageInfoByKnowledgeIDs(ctx, tenant, plan.ids)
+	plan.imageInfo, err = s.chunkRepo.ListImageInfoByKnowledgeIDs(ctx, plan.ids)
 	if err != nil {
 		return nil, err
 	}

@@ -19,8 +19,8 @@ import (
 // authenticate. The subresource therefore exposes only one logical field,
 // "credentials", with PUT replacing the whole map and DELETE wiping it.
 type DataSourceResponse struct {
-	ID                   string               `json:"id" extensions:"x-agent=data_source_id"`
-	TenantID             uint64               `json:"tenant_id"`
+	ID string `json:"id" extensions:"x-agent=data_source_id"`
+
 	KnowledgeBaseID      string               `json:"knowledge_base_id" extensions:"x-agent"`
 	Name                 string               `json:"name" extensions:"x-agent"`
 	Type                 string               `json:"type" extensions:"x-agent"`
@@ -70,8 +70,8 @@ func NewDataSourceResponse(ds *types.DataSource) *DataSourceResponse {
 		configured = parsed.HasConfiguredCredentials(ds.Type)
 	}
 	return &DataSourceResponse{
-		ID:                   ds.ID,
-		TenantID:             ds.TenantID,
+		ID: ds.ID,
+
 		KnowledgeBaseID:      ds.KnowledgeBaseID,
 		Name:                 ds.Name,
 		Type:                 ds.Type,

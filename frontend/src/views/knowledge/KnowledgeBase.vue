@@ -11,13 +11,11 @@ import ContextualGuide from '@/components/ContextualGuide.vue';
 import KBInfoPopover from '@/components/KBInfoPopover.vue';
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue';
 import { useUIStore } from '@/stores/ui';
-import { useOrganizationStore } from '@/stores/organization';
 import { useAuthStore } from '@/stores/auth';
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { useEditorResourcesStore } from '@/stores/editorResources';
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue';
 const uiStore = useUIStore();
-const orgStore = useOrganizationStore();
 const authStore = useAuthStore();
 const chatResources = useChatResourcesStore();
 const editorResources = useEditorResourcesStore();
@@ -262,10 +260,9 @@ const goToParserSettings = () => {
   }
 }
 
-// 只使用当前知识库返回的动作，并叠加租户角色下限。
-const docPermissions = computed(() => documentPermissions(kbInfo.value?.allowed_actions, authStore.hasRole('contributor')));
+const docPermissions = computed(() => documentPermissions(kbInfo.value?.allowed_actions));
 const canEdit = computed(() => docPermissions.value.edit);
-const canManage = computed(() => authStore.hasRole('contributor') && !!kbInfo.value?.allowed_actions?.includes('space.key.manage'));
+const canManage = computed(() => !!kbInfo.value?.allowed_actions?.includes('kb.key.manage'));
 const canUpload = computed(() => docPermissions.value.upload);
 const canMutateKnowledge = computed(() => docPermissions.value.remove);
 const canDownloadKnowledge = computed(() => docPermissions.value.download);
@@ -356,7 +353,9 @@ const moveSelectedTargetId = ref('');
 const moveSelectedTargetName = ref('');
 const moveMode = ref<'reuse_vectors' | 'reparse'>('reuse_vectors');
 const moveSubmitting = ref(false);
-let movePollTimer: ReturnType<typeof setInterval> | null = null;
+let movePollTimer: ReturnType<typeof setTimeout> | null = null;
+let moveGeneration = 0;
+const pausedMoveTaskId = ref('');
 
 // View mode (grid / list) — persisted per browser
 type DocViewMode = 'grid' | 'list';
@@ -385,6 +384,7 @@ const MAX_BATCH_DOWNLOAD_FILES = 200;
 const MAX_BATCH_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 
 const handleBatchDownload = async () => {
+  if (!docPermissions.value.download) return;
   if (batchDownloading.value || batchDeleting.value || batchReparsing.value || batchTagging.value || selectedIds.value.size === 0) return;
   const selected = Array.from(selectedIds.value);
   const itemsById = new Map((cardList.value || []).map((item) => [item.id, item]));
@@ -502,6 +502,7 @@ const resetStatusPolling = () => {
 };
 
 const confirmBatchReparse = async () => {
+  if (!docPermissions.value.convert) return;
   if (batchReparsing.value || batchDeleting.value || batchDownloading.value || selectedIds.value.size === 0) return;
   const allIds = Array.from(selectedIds.value);
   const ids = allIds.filter((id) => {
@@ -906,6 +907,7 @@ const folderOptions = computed(() => {
 });
 
 const moveKnowledgeIntoFolder = async (ids: string[], folderPath: string) => {
+  if (!docPermissions.value.edit) return;
   if (!kbId.value || ids.length === 0) return;
   try {
     await moveKnowledgeToFolder(kbId.value, ids, folderPath);
@@ -921,6 +923,7 @@ const moveKnowledgeIntoFolder = async (ids: string[], folderPath: string) => {
 };
 
 const handleFolderRename = async ({ from, to }: { from: string; to: string }) => {
+  if (!docPermissions.value.edit) return;
   if (!kbId.value || !to || from === to) return;
   if (!canMoveFolderTo(from, to)) {
     MessagePlugin.warning(t('knowledgeBase.folderTree.renameInvalid'));
@@ -1091,21 +1094,7 @@ const loadKnowledgeList = async () => {
       name: item.name,
       type: item.type || 'document',
     }));
-
-    // Also include shared knowledge bases from orgStore
-    const sharedKbs = (orgStore.sharedKnowledgeBases || [])
-      .filter(s => s.knowledge_base != null)
-      .map(s => ({
-        id: String(s.knowledge_base.id),
-        name: s.knowledge_base.name,
-        type: s.knowledge_base.type || 'document',
-      }));
-
-    // Merge and deduplicate by id (my KBs take precedence)
-    const myKbIds = new Set(myKbs.map(kb => kb.id));
-    const uniqueSharedKbs = sharedKbs.filter(kb => !myKbIds.has(kb.id));
-
-    knowledgeList.value = [...myKbs, ...uniqueSharedKbs];
+    knowledgeList.value = myKbs;
   } catch (error) {
     console.error('Failed to load knowledge list:', error);
   }
@@ -1262,7 +1251,7 @@ const handleOpenURLImportDialog = (event: CustomEvent) => {
 const handleKnowledgeFileDrop = (event: CustomEvent) => {
   const eventKbId = event.detail?.kbId;
   const files = Array.isArray(event.detail?.files) ? event.detail.files : [];
-  if (eventKbId !== kbId.value || isFAQ.value || files.length === 0) return;
+  if (!canUpload.value || eventKbId !== kbId.value || isFAQ.value || files.length === 0) return;
   handleUploadSourceFiles(files);
 };
 
@@ -1628,6 +1617,7 @@ const onReparseMenuClick = (index: number, item: KnowledgeCard) => {
 };
 
 const handleMoveKnowledge = async (item: KnowledgeCard) => {
+  if (!docPermissions.value.move) return;
   moveKnowledgeId.value = item.id;
   moveMenuMode.value = 'targets';
   moveTargetsLoading.value = true;
@@ -1658,7 +1648,11 @@ const handleMoveBack = () => {
 };
 
 const handleMoveConfirm = async () => {
-  if (!moveSelectedTargetId.value || moveSubmitting.value) return;
+  if (!docPermissions.value.move || !moveSelectedTargetId.value || moveSubmitting.value) return;
+  const target = moveTargetKbs.value.find(kb => kb.id === moveSelectedTargetId.value);
+  if (!target) return;
+  const generation = ++moveGeneration;
+  pausedMoveTaskId.value = '';
   moveSubmitting.value = true;
   try {
     const res: any = await moveKnowledge({
@@ -1667,6 +1661,7 @@ const handleMoveConfirm = async () => {
       target_kb_id: moveSelectedTargetId.value,
       mode: moveMode.value,
     });
+    if (generation !== moveGeneration) return;
     const taskId = res.data?.task_id;
     MessagePlugin.info(t('knowledgeBase.moveStarted'));
     // Close the card menu
@@ -1674,7 +1669,8 @@ const handleMoveConfirm = async () => {
     cardList.value.forEach(c => { c.isMore = false; });
 
     if (taskId) {
-      startMovePoll(taskId);
+      if (docPermissions.value.task && target.allowed_actions?.includes('task.view')) startMovePoll(taskId);
+      else moveSubmitting.value = false;
     } else {
       moveSubmitting.value = false;
       resetPage(); // Reset page counter when reloading files after move
@@ -1682,47 +1678,67 @@ const handleMoveConfirm = async () => {
       void loadFolderTree(kbId.value);
     }
   } catch (e: any) {
+    if (generation !== moveGeneration) return;
     MessagePlugin.error(e?.message || t('knowledgeBase.moveFailed'));
     moveSubmitting.value = false;
   }
 };
 
 const startMovePoll = (taskId: string) => {
-  if (movePollTimer) clearInterval(movePollTimer);
-  movePollTimer = setInterval(async () => {
+  if (!taskId || !docPermissions.value.task) return;
+  const generation = ++moveGeneration;
+  pausedMoveTaskId.value = '';
+  moveSubmitting.value = true;
+  let failures = 0;
+  const poll = async () => {
     try {
       const res: any = await getKnowledgeMoveProgress(taskId);
+      if (generation !== moveGeneration) return;
       const data = res.data;
-      if (!data) return;
+      if (!data) return stopMovePoll();
+      failures = 0;
       if (data.status === 'completed') {
         stopMovePoll();
-        moveSubmitting.value = false;
         const failed = data.failed || 0;
         if (failed > 0) {
           MessagePlugin.warning(t('knowledgeBase.moveCompletedWithErrors', { success: (data.processed || 0) - failed, failed }));
         } else {
           MessagePlugin.success(t('knowledgeBase.moveCompleted'));
         }
-        resetPage(); // Reset page counter when reloading files after move completion
+        resetPage();
         loadKnowledgeFiles(kbId.value);
         void loadFolderTree(kbId.value);
-      } else if (data.status === 'failed') {
-        stopMovePoll();
-        moveSubmitting.value = false;
-        MessagePlugin.error(t('knowledgeBase.moveFailed'));
+        return;
       }
-    } catch {
-      // ignore poll errors
+      if (['failed', 'cancelled', 'canceled'].includes(data.status)) {
+        stopMovePoll();
+        MessagePlugin.error(t('knowledgeBase.moveFailed'));
+        return;
+      }
+    } catch (error: any) {
+      if (generation !== moveGeneration) return;
+      const status = error?.status || error?.response?.status;
+      if (status >= 400 && status < 500) return stopMovePoll();
+      if (++failures > 3) {
+        stopMovePoll();
+        pausedMoveTaskId.value = taskId;
+        return;
+      }
     }
-  }, 2000);
+    movePollTimer = setTimeout(poll, 2000 * (1 + failures));
+  };
+  movePollTimer = setTimeout(poll, 2000);
 };
 
 const stopMovePoll = () => {
-  if (movePollTimer) {
-    clearInterval(movePollTimer);
-    movePollTimer = null;
-  }
+  moveGeneration++;
+  moveSubmitting.value = false;
+  pausedMoveTaskId.value = '';
+  if (movePollTimer) clearTimeout(movePollTimer);
+  movePollTimer = null;
 };
+
+watch([kbId, () => authStore.currentUserId, () => docPermissions.value.task], stopMovePoll);
 
 const manualEditorSuccess = ({ kbId: savedKbId }: { kbId: string; knowledgeId: string; status: 'draft' | 'publish' }) => {
   if (savedKbId === kbId.value && !isFAQ.value) {
@@ -1733,6 +1749,7 @@ const manualEditorSuccess = ({ kbId: savedKbId }: { kbId: string; knowledgeId: s
 };
 
 const ensureDocumentKbReady = () => {
+  if (!canUpload.value) return false;
   if (isFAQ.value) {
     MessagePlugin.warning(t('knowledgeBase.operationNotSupportedForType'));
     return false;
@@ -1742,14 +1759,14 @@ const ensureDocumentKbReady = () => {
     return false;
   }
   if (!kbInfo.value || !kbInfo.value.summary_model_id) {
-    MessagePlugin.warning(t('knowledgeBase.notInitialized'));
+    MessagePlugin.warning(t(canManage.value ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
     return false;
   }
   // Embedding model only required when RAG indexing is enabled
   const strategy = (kbInfo.value as any).indexing_strategy
   const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled
   if (needsEmbedding && !kbInfo.value.embedding_model_id) {
-    MessagePlugin.warning(t('knowledgeBase.notInitialized'));
+    MessagePlugin.warning(t(canManage.value ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
     return false;
   }
   if (missingStorageEngine.value) {
@@ -1850,13 +1867,16 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
     });
   }
 
+  const targetKbId = kbId.value;
   for (const url of urls) {
+    if (!canUpload.value || !isCurrentKb(targetKbId)) break;
     await executeUrlImport(url, processConfig, tagIds);
   }
 };
 
 const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
-  if (!kbInfo.value) return;
+  if (!canUpload.value || !kbInfo.value) return;
+  const targetKbId = kbId.value;
   if (files.length === 0 && urls.length === 0) return;
   try {
     const result = await uploadConfirmStore.open({
@@ -1872,7 +1892,7 @@ const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
       targetFolder: selectedFolderPath.value,
       folderOptions: folderOptions.value,
     });
-    await handleUploadConfirmResult(result);
+    if (canUpload.value && isCurrentKb(targetKbId)) await handleUploadConfirmResult(result);
   } catch {
     // cancelled
   }
@@ -1924,6 +1944,7 @@ const handleKnowledgeDropdownSelect = (data: { value: string }) => {
 };
 
 const handleManualEdit = (index: number, item: KnowledgeCard) => {
+  if (!docPermissions.value.edit) return;
   if (isFAQ.value) return;
   if (cardList.value[index]) {
     cardList.value[index].isMore = false;
@@ -1946,6 +1967,7 @@ const handleManualEdit = (index: number, item: KnowledgeCard) => {
 // would otherwise prevent the drawer from mounting.
 const docContentRef = ref<any>(null);
 const handleViewTrace = (index: number, item: KnowledgeCard) => {
+  if (!docPermissions.value.task) return;
   if (cardList.value[index]) {
     cardList.value[index].isMore = false;
   }
@@ -2182,6 +2204,7 @@ const deleteKnowledgeDocuments = async (
   submit: () => Promise<any>,
   batch: boolean,
 ) => {
+  if (!docPermissions.value.remove) return;
   if (batchDeleting.value || batchReparsing.value || batchDownloading.value || ids.length === 0) return;
   const targetKbId = kbId.value;
   const generation = ++deleteGeneration;
@@ -2249,12 +2272,13 @@ const confirmBatchDelete = () => {
 };
 
 const handleBatchTag = () => {
+  if (!docPermissions.value.metadata) return;
   if (batchDeleting.value || batchReparsing.value || batchTagging.value || batchDownloading.value || selectedIds.value.size === 0) return;
   batchTagDialogVisible.value = true;
 };
 
 const onBatchTagConfirm = async (tagIds: string[]) => {
-  if (batchTagging.value || selectedIds.value.size === 0) return;
+  if (!docPermissions.value.metadata || batchTagging.value || selectedIds.value.size === 0) return;
   const ids = Array.from(selectedIds.value);
   const updateMap: Record<string, string[]> = {};
   for (const id of ids) {
@@ -2278,6 +2302,7 @@ const onBatchTagConfirm = async (tagIds: string[]) => {
 };
 
 const confirmCancelParseKnowledge = async (item: KnowledgeCard) => {
+  if (!docPermissions.value.cancel) return;
   if (!item?.id) return;
   try {
     await cancelKnowledgeParse(item.id);
@@ -2289,6 +2314,7 @@ const confirmCancelParseKnowledge = async (item: KnowledgeCard) => {
 };
 
 const downloadKnowledge = async (item: KnowledgeCard) => {
+  if (!docPermissions.value.download) return;
   if (!item?.id) return;
   try {
     const file = await downKnowledgeDetails(item.id);
@@ -2305,7 +2331,7 @@ const downloadKnowledge = async (item: KnowledgeCard) => {
       URL.revokeObjectURL(objectUrl);
     });
   } catch {
-    MessagePlugin.error(t('file.downloadFailed'));
+    MessagePlugin.error(t('knowledgeBase.downloadFailed'));
   }
 };
 
@@ -2390,7 +2416,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
               <button type="button" class="breadcrumb-link" @click="handleNavigateToKbList">
                 {{ $t('menu.knowledgeBase') }}
               </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
+              <AppIcon name="chevron-right" class="breadcrumb-separator" />
               <KBSwitcherDropdown v-if="knowledgeList.length" :kb-list="knowledgeList" :current-kb-id="kbId"
                 @select="(id) => handleKnowledgeDropdownSelect({ value: id })">
                 <button type="button" class="breadcrumb-link dropdown" :disabled="!kbId">
@@ -2399,7 +2425,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </template>
                   <template v-else>
                     <span>{{ kbInfo.name }}</span>
-                    <t-icon name="chevron-down" />
+                    <AppIcon name="chevron-down" />
                   </template>
                 </button>
               </KBSwitcherDropdown>
@@ -2411,14 +2437,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   {{ kbInfo.name }}
                 </template>
               </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
+              <AppIcon name="chevron-right" class="breadcrumb-separator" />
               <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
                 <t-tooltip v-for="tab in kbViewTabs" :key="tab.key" :content="tab.tip" placement="bottom">
                   <button type="button" role="tab" class="kb-view-tab"
                     :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
                     :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
                     <t-loading v-if="tab.indexing" size="small" class="kb-view-tab__indicator" />
-                    <t-icon v-else :name="tab.icon" size="16px" />
+                    <AppIcon v-else :name="tab.icon" size="16px" />
                     <span>{{ tab.label }}</span>
                   </button>
                 </t-tooltip>
@@ -2430,14 +2456,17 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                 :supported-file-types="[...supportedFileTypes]" />
               <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
                 <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
-                  <t-icon name="setting" size="16px" />
+                  <AppIcon name="setting" size="16px" />
                 </button>
               </t-tooltip>
             </div>
           </div>
           <p v-if="kbInfo?.description" class="document-subtitle">{{ kbInfo.description }}</p>
+          <t-link v-if="pausedMoveTaskId && docPermissions.task" theme="primary" @click="startMovePoll(pausedMoveTaskId)">
+            {{ t('knowledgeBase.refreshProgress') }}
+          </t-link>
           <p v-if="canEdit && unsupportedFileTypes.length" class="parser-hint" :style="{ cursor: canManage ? 'pointer' : 'default' }" @click="goToParserSettings">
-            <t-icon name="info-circle" class="parser-hint-icon" />
+            <AppIcon name="info-circle" class="parser-hint-icon" />
             <span>{{$t('knowledgeBase.unsupportedTypesHint', {
               types: unsupportedFileTypes.map(t => '.' + t).join('、')
             })
@@ -2445,7 +2474,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
             <span v-if="canManage" class="parser-hint-link">{{ $t('knowledgeBase.goToParserSettings') }} →</span>
           </p>
           <p v-if="missingStorageEngine && canManage" class="storage-engine-warning" @click="handleOpenKBSettings">
-            <t-icon name="info-circle" class="warning-icon" />
+            <AppIcon name="info-circle" class="warning-icon" />
             <span>{{ $t('knowledgeBase.missingStorageEngine') }}</span>
             <span class="warning-link">{{ $t('knowledgeBase.goToStorageSettings') }} →</span>
           </p>
@@ -2454,13 +2483,15 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
       <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
-        <WikiBrowser v-if="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
+        <WikiBrowser v-if="kbId" :key="kbId" :can-delete="docPermissions.remove" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
           :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange"
           @view-graph="onViewWikiInGraph" />
       </div>
 
       <!-- Image Gallery (4th tab) -->
-      <ImageGallery v-if="activeKbTab === 'gallery' && kbId" :knowledge-base-id="kbId" :can-edit="canEdit" @open-source-doc="openSourceDoc" />
+      <ImageGallery v-if="activeKbTab === 'gallery' && kbId && kbInfo" :key="kbId + ':' + docPermissions.preview"
+        :knowledge-base-id="kbId" :can-edit="canEdit" :can-preview="docPermissions.preview"
+        :can-download="docPermissions.download" @open-source-doc="openSourceDoc" />
 
       <!-- wiki/graph tabs only exist on wiki KBs; a stale tab (?tab= or one
            carried over from a previous KB) falls back to documents. -->
@@ -2478,14 +2509,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     :aria-expanded="false" :title="$t('knowledgeBase.folderTree.expand')"
                     :aria-label="$t('knowledgeBase.folderTree.expand')"
                     @click="handleFolderTreeCollapsedChange(false)">
-                    <t-icon name="view-list" size="16px" />
+                    <AppIcon name="view-list" size="16px" />
                   </button>
                   <button v-if="folderBreadcrumbs.length" type="button" class="doc-folder-path__crumb" :title="kbInfo?.name" @click="handleFolderSelect('')">
                     {{ kbInfo?.name }}
                   </button>
                   <span v-else class="doc-folder-path__crumb is-current" :title="kbInfo?.name" aria-current="page">{{ kbInfo?.name }}</span>
                   <template v-for="(crumb, index) in folderBreadcrumbs" :key="crumb.path">
-                    <t-icon name="chevron-right" class="doc-folder-path__sep" />
+                    <AppIcon name="chevron-right" class="doc-folder-path__sep" />
                     <span v-if="index === folderBreadcrumbs.length - 1" class="doc-folder-path__crumb is-current" :title="crumb.name" aria-current="page">{{ crumb.name }}</span>
                     <button v-else type="button" class="doc-folder-path__crumb" :title="crumb.name" @click="handleFolderSelect(crumb.path)">{{ crumb.name }}</button>
                   </template>
@@ -2495,7 +2526,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     <template v-else>{{ $t('knowledgeBase.documentCount', { count: folderContentsCount.documents }) }}</template>
                   </span>
                   <t-tooltip v-if="showFolderTree && isFiltering" :content="$t('knowledgeBase.folderTree.searchingSubtree')">
-                    <t-icon name="info-circle" class="doc-folder-path__sep" />
+                    <AppIcon name="info-circle" class="doc-folder-path__sep" />
                   </t-tooltip>
                 </nav>
                 <div class="doc-filter-bar__trailing">
@@ -2503,14 +2534,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     :aria-label="$t('knowledgeBase.docSearchPlaceholder')" clearable class="doc-search-input" @clear="loadKnowledgeFiles(kbId)"
                     @enter="loadKnowledgeFiles(kbId)">
                     <template #prefix-icon>
-                      <t-icon name="search" size="16px" />
+                      <AppIcon name="search" size="16px" />
                     </template>
                   </t-input>
                   <t-popup v-model:visible="filtersExpanded" trigger="click" placement="bottom-right"
                     overlay-class-name="document-filter-popup" :overlay-inner-style="{ padding: 0 }">
                     <button type="button" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
                       :aria-expanded="filtersExpanded" aria-controls="document-filters">
-                      <t-icon name="filter" size="16px" />
+                      <AppIcon name="filter" size="16px" />
                       {{ $t('knowledgeBase.filters') }}
                       <span v-if="activeFilterCount" class="doc-filter-count">{{ activeFilterCount }}</span>
                     </button>
@@ -2545,7 +2576,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                             <span>{{ $t('knowledgeBase.columnTag') }}<span v-if="selectedTagIds.length" class="doc-filter-tags__count">{{ selectedTagIds.length }}</span></span>
                           </div>
                           <t-input v-model.trim="tagSearchQuery" :placeholder="$t('knowledgeBase.tagSearchPlaceholder')" clearable>
-                            <template #prefix-icon><t-icon name="search" size="14px" /></template>
+                            <template #prefix-icon><AppIcon name="search" size="14px" /></template>
                           </t-input>
                           <div class="doc-filter-tags__list">
                             <t-loading v-if="tagLoading && !tagList.length" size="small" />
@@ -2556,7 +2587,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                             </t-checkbox>
                             <span v-if="!tagLoading && !filterTagOptions.length" class="doc-filter-tags__empty">{{ $t(tagSearchQuery ? 'knowledgeBase.tagEmptyResult' : 'knowledgeBase.noTags') }}</span>
                           </div>
-                          <t-button v-if="tagHasMore" variant="text" size="small" :loading="tagLoadingMore" @click="kbId && loadTags(kbId)">{{ $t('tenant.loadMore') }}</t-button>
+                          <t-button v-if="tagHasMore" variant="text" size="small" :loading="tagLoadingMore" @click="kbId && loadTags(kbId)">{{ $t('common.loadMore') }}</t-button>
                         </div>
                       </section>
                     </template>
@@ -2565,7 +2596,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     type="button" class="doc-filter-toggle doc-batch-toggle" :class="{ active: batchMode }" :aria-pressed="batchMode"
                     :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading"
                     @click="toggleBatchMode">
-                    <t-icon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" />
+                    <AppIcon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" />
                     {{ $t(batchMode ? 'common.cancel' : 'menu.batchManage') }}
                   </button>
                   <t-popup v-model:visible="documentSortPanelVisible" trigger="click" placement="bottom-right"
@@ -2584,7 +2615,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                               role="menuitemradio" :aria-checked="selectedDocumentSort === option.value"
                               @click.stop="handleDocumentSortSelect(option.value)">
                               <span>{{ documentSortOptionLabel(option) }}</span>
-                              <t-icon v-if="selectedDocumentSort === option.value" name="check" size="14px" />
+                              <AppIcon v-if="selectedDocumentSort === option.value" name="check" size="14px" />
                             </button>
                           </div>
                         </section>
@@ -2593,11 +2624,11 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     <button type="button" class="doc-sort-trigger" :class="{ active: documentSortPanelVisible }"
                       :title="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`"
                       :aria-label="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`">
-                      <t-icon name="filter-sort" size="16px" />
+                      <AppIcon name="filter-sort" size="16px" />
                       <span class="doc-sort-trigger__label">
                         {{ $t('knowledgeBase.sort.title') }} · {{ activeDocumentSortLabel }}
                       </span>
-                      <t-icon name="chevron-down" size="14px" class="doc-sort-trigger__caret"
+                      <AppIcon name="chevron-down" size="14px" class="doc-sort-trigger__caret"
                         :class="{ open: documentSortPanelVisible }" />
                       </button>
                     </t-popup>
@@ -2605,13 +2636,13 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
                       <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'grid' }"
                         :aria-label="$t('knowledgeBase.viewModeGrid')" @click="viewMode = 'grid'" :aria-pressed="viewMode === 'grid'">
-                        <t-icon name="view-module" size="16px" />
+                        <AppIcon name="view-module" size="16px" />
                       </button>
                     </t-tooltip>
                     <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
                       <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'list' }"
                         :aria-label="$t('knowledgeBase.viewModeList')" @click="viewMode = 'list'" :aria-pressed="viewMode === 'list'">
-                        <t-icon name="view-list" size="16px" />
+                        <AppIcon name="view-list" size="16px" />
                       </button>
                     </t-tooltip>
                   </div>
@@ -2742,15 +2773,15 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       </template>
 
       <!-- DocContent drawer (shared by documents tab and wiki source refs) -->
-      <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEdit" :permissions="docPermissions"
-        :canDownloadKB="canDownloadKnowledge" :canPreviewKB="kbInfo?.allowed_actions?.includes('asset.preview')" :kbId="kbId"
+      <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :permissions="docPermissions"
+        :canDownloadKB="canDownloadKnowledge" :canPreviewKB="docPermissions.preview" :kbId="kbId"
         @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState">
       </DocContent>
     </div>
   </template>
   <template v-else>
     <div class="faq-manager-wrapper">
-      <FAQEntryManager v-if="kbId" :kb-id="kbId" />
+      <FAQEntryManager v-if="kbId" :key="kbId" :kb-id="kbId" />
     </div>
   </template>
 

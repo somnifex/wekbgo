@@ -18,7 +18,7 @@ func (s *knowledgeTagService) requireTagWrite(
 	if err != nil {
 		return nil, ctx, err
 	}
-	if kb == nil || kb.ID != tag.KnowledgeBaseID || kb.TenantID != tag.TenantID {
+	if kb == nil || kb.ID != tag.KnowledgeBaseID {
 		return nil, ctx, apperrors.NewForbiddenError("标签不属于当前知识库")
 	}
 	ctx, err = requireKBWrite(ctx, kb)
@@ -40,7 +40,7 @@ func (s *knowledgeTagService) validateTagDeleteExclusions(
 	for _, id := range ids {
 		wanted[id] = true
 	}
-	chunks, err := s.chunkRepo.ListChunksByID(ctx, kb.TenantID, ids)
+	chunks, err := s.chunkRepo.ListChunksByID(ctx, ids)
 	if err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func (s *knowledgeTagService) validateTagDeleteExclusions(
 		if chunk == nil || !wanted[chunk.ID] {
 			continue
 		}
-		if chunk.TenantID != kb.TenantID || chunk.KnowledgeBaseID != kb.ID || chunk.ChunkType != types.ChunkTypeFAQ {
+		if chunk.KnowledgeBaseID != kb.ID || chunk.ChunkType != types.ChunkTypeFAQ {
 			return apperrors.NewForbiddenError("排除条目不属于当前知识库")
 		}
 		delete(wanted, chunk.ID)

@@ -42,7 +42,7 @@ func TestAgentGrantLapseReasons(t *testing.T) {
 func TestAutomationBindingHash(t *testing.T) {
 	base := AutomationBinding{
 		AgentID: "a", Tools: []string{"x", "y"}, MCPServiceIDs: []string{"m1", "m2"},
-		SystemPrompt: "p", OwnerRole: TenantRoleContributor, Ceiling: AssistantAccessAutoWrite,
+		SystemPrompt: "p", Ceiling: AssistantAccessAutoWrite,
 	}
 	reordered := base
 	reordered.Tools = []string{"y", "x"}
@@ -54,7 +54,6 @@ func TestAutomationBindingHash(t *testing.T) {
 		"tools":   func(b *AutomationBinding) { b.Tools = []string{"x"} },
 		"mcp":     func(b *AutomationBinding) { b.MCPServiceIDs = []string{"m1", "m3"} },
 		"prompt":  func(b *AutomationBinding) { b.SystemPrompt = "q" },
-		"role":    func(b *AutomationBinding) { b.OwnerRole = TenantRoleViewer },
 		"ceiling": func(b *AutomationBinding) { b.Ceiling = AssistantAccessReadOnly },
 	} {
 		changed := base

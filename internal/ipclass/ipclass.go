@@ -5,9 +5,9 @@
 //
 //   - internal/utils guards URLs an end user submits, so it refuses every
 //     class except Public.
-//   - internal/sandbox guards cluster endpoints a workspace admin configures,
+//   - internal/sandbox guards cluster endpoints a system admin configures,
 //     so it has to tell "never routable" apart from "private, which this
-//     workspace may have opted into".
+//     deployment may have opted into".
 //
 // Sharing the classification while keeping the policy at each call site is
 // what stops the two from drifting. The drift is not hypothetical: net.IP's

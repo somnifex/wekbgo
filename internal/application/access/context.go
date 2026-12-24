@@ -3,96 +3,65 @@ package access
 import (
 	"context"
 
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
-// Context grants contain values, not mutable KB objects. Deriving a context
-// copies the grant slice so parallel search branches cannot widen each other.
 type kbGrant struct {
 	caller     types.Caller
 	kbID       string
-	tenantID   uint64
-	permission types.OrgMemberRole
+	permission types.KBPermission
 	task       bool
 }
 
-type agentGrant struct {
-	caller types.Caller
-	scope  types.SharedAgentKBScope
-}
-
-// WithSharedAgent scopes execution after the caller has authorized this exact
-// agent. Only its configured KBs receive read access; other source-tenant KBs
-// and the source tenant's organization memberships are not inherited.
-func WithSharedAgent(ctx context.Context, agent *types.CustomAgent) context.Context {
-	grant := agentGrant{caller: types.CallerFromContext(ctx), scope: types.NewSharedAgentKBScope(agent)}
-	ctx = context.WithValue(ctx, types.SharedAgentGrantContextKey, grant)
-	if agent == nil {
-		return ctx
-	}
-	return types.WithExecutionTenant(ctx, agent.TenantID)
-}
-
-// HasKBGrant checks only previously resolved resource access. It never infers
-// ownership from the execution tenant, and always reapplies API-key scope.
-func HasKBGrant(ctx context.Context, kbID string, tenantID uint64, required types.OrgMemberRole) bool {
-	if !required.IsValid() || types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID) != nil {
+func HasKBGrant(ctx context.Context, kbID string, required types.KBPermission) bool {
+	if kbID == "" || !required.IsValid() || types.AuthorizeAPIKeyKnowledgeBases(ctx, kbID) != nil {
 		return false
 	}
 	caller := types.CallerFromContext(ctx)
-	if kbID == "" || tenantID == 0 {
-		return false
-	}
 	grants, _ := ctx.Value(types.KBGrantsContextKey).([]kbGrant)
-	for _, grant := range grants {
-		if (caller.TenantID != 0 || grant.task) && grant.caller == caller && grant.kbID == kbID &&
-			grant.tenantID == tenantID &&
-			grant.permission.HasPermission(required) {
+	for _, g := range grants {
+		if g.caller == caller && g.kbID == kbID && g.permission.HasPermission(required) {
 			return true
 		}
 	}
-	grant, ok := ctx.Value(types.SharedAgentGrantContextKey).(agentGrant)
-	return ok && caller.TenantID != 0 && required == types.OrgRoleViewer && grant.caller == caller &&
-		grant.scope.Allows(kbID, tenantID)
+	return false
 }
-
-// KBPermissions combines caller ownership, exact context grants and organization
-// shares for one service operation. Pass nil shares when that entry point does
-// not permit organization expansion (for example, a caller without a user).
-type KBPermissions struct {
-	ctx    context.Context
-	caller types.Caller
-	shares *KBSharePermissions
-}
-
-// NewKBPermissions resolves reads for one caller and operation.
-func NewKBPermissions(ctx context.Context, shares KBShareLookup) *KBPermissions {
-	caller := types.CallerFromContext(ctx)
-	return &KBPermissions{
-		ctx:    ctx,
-		caller: caller,
-		shares: NewKBSharePermissions(ctx, shares, caller.TenantID, caller.Role),
+func taskAllows(ctx context.Context, kbID string, action policy.Action) bool {
+	if kbID == "" || authenticatedRequest(ctx) {
+		return false
 	}
+	grants, _ := ctx.Value(types.KBGrantsContextKey).([]kbGrant)
+	for _, g := range grants {
+		if !g.task || g.kbID != kbID || g.caller != types.CallerFromContext(ctx) {
+			continue
+		}
+		switch action {
+		case "", policy.KBView, policy.AssetView:
+			return true
+		case policy.ContentEdit, policy.IndexRebuild, policy.AssetConvert, policy.AssetMetadata, policy.AssetUpload:
+			return g.permission.HasPermission(types.KBWrite)
+		}
+	}
+	return false
 }
 
-// Check combines caller ownership, exact grants and organization sharing.
-func (p *KBPermissions) Check(kbID string, ownerTenantID uint64, required types.OrgMemberRole) (bool, error) {
-	if kbID == "" || ownerTenantID == 0 || !required.IsValid() {
+type KBPermissions struct{ ctx context.Context }
+
+func NewKBPermissions(ctx context.Context) *KBPermissions { return &KBPermissions{ctx: ctx} }
+func (p *KBPermissions) Check(id string, required types.KBPermission) (bool, error) {
+	if id == "" || !required.IsValid() {
 		return false, nil
 	}
-	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(p.ctx, kbID); err != nil {
+	if err := types.AuthorizeAPIKeyKnowledgeBases(p.ctx, id); err != nil {
 		return false, err
 	}
-	if (p.caller.TenantID == ownerTenantID && required == types.OrgRoleViewer) ||
-		HasKBGrant(p.ctx, kbID, ownerTenantID, required) {
-		return CheckPolicy(p.ctx, kbID, ownerTenantID, "", required)
+	var action policy.Action
+	switch required {
+	case types.KBWrite:
+		action = policy.ContentEdit
+	case types.KBManage:
+		action = policy.KBKeyManage
 	}
-	if p.caller.TenantID == 0 || p.caller.TenantID == ownerTenantID {
-		return false, nil
-	}
-	role, shared, err := p.shares.Permission(kbID)
-	if err != nil || !shared || !role.HasPermission(required) {
-		return false, err
-	}
-	return CheckPolicy(p.ctx, kbID, ownerTenantID, "", role)
+	return CheckPolicy(p.ctx, id, action)
 }

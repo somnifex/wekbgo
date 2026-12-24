@@ -21,20 +21,18 @@ const (
 // Descriptions live with the document, inherit its retention/deletion policy,
 // and do not depend on a sandbox or introduce a second document lifecycle.
 type attachmentDescriptionRepository struct {
-	db       *gorm.DB
-	tenantID uint64
+	db *gorm.DB
 }
 
-// NewAttachmentDescriptionRepository binds the observation cache to its owning tenant.
-func NewAttachmentDescriptionRepository(db *gorm.DB, tenantID uint64) attachment.DescriptionCache {
-	return &attachmentDescriptionRepository{db: db, tenantID: tenantID}
+func NewAttachmentDescriptionRepository(db *gorm.DB) attachment.DescriptionCache {
+	return &attachmentDescriptionRepository{db: db}
 }
 
 func (r *attachmentDescriptionRepository) loadMetadata(
 	ctx context.Context, id string,
 ) (*types.TemporaryDocument, error) {
 	var doc types.TemporaryDocument
-	err := r.db.WithContext(ctx).Select("metadata").Where("tenant_id = ? AND id = ?", r.tenantID, id).First(&doc).Error
+	err := r.db.WithContext(ctx).Select("metadata").Where("id = ?", id).First(&doc).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -128,7 +126,7 @@ func (r *attachmentDescriptionRepository) Put(ctx context.Context, id, key strin
 			cast = "CAST(metadata AS CHAR)"
 		}
 		query := r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
-			Where("tenant_id = ? AND id = ?", r.tenantID, id)
+			Where("id = ?", id)
 		if len(doc.Metadata) == 0 {
 			query = query.Where("metadata IS NULL")
 		} else {

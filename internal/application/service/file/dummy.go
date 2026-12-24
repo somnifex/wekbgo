@@ -29,9 +29,9 @@ func NewDummyFileService() interfaces.FileService {
 // SaveFile pretends to save a file but just returns a random UUID
 // This is useful for testing without actual file operations
 func (s *DummyFileService) SaveFile(ctx context.Context,
-	file *multipart.FileHeader, tenantID uint64, knowledgeID string,
+	file *multipart.FileHeader, knowledgeID string,
 ) (string, error) {
-	return fmt.Sprintf("dummy://%d/%s", tenantID, uuid.New().String()), nil
+	return fmt.Sprintf("dummy://objects/%s", uuid.New().String()), nil
 }
 
 // GetFile always returns an error as dummy service doesn't store files
@@ -45,13 +45,13 @@ func (s *DummyFileService) DeleteFile(ctx context.Context, filePath string) erro
 }
 
 // SaveBytes pretends to save bytes but just returns a random UUID
-func (s *DummyFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
-	return fmt.Sprintf("dummy://%d/%s", tenantID, uuid.New().String()), nil
+func (s *DummyFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
+	return fmt.Sprintf("dummy://objects/%s", uuid.New().String()), nil
 }
 
 // CopyFile is a no-op for the dummy service: it logs a warning and returns the
 // source path unchanged (the shared reference is intentional in this stub).
-func (s *DummyFileService) CopyFile(ctx context.Context, srcPath string, tenantID uint64, knowledgeID string) (string, error) {
+func (s *DummyFileService) CopyFile(ctx context.Context, srcPath string, knowledgeID string) (string, error) {
 	logger.Warnf(ctx, "[dummy] CopyFile no-op: returning source path %q unchanged (no real copy performed)", srcPath)
 	return srcPath, nil
 }

@@ -24,9 +24,6 @@ import (
 //     lock. This is what lets the wiki pipeline drop its exclusive per-KB
 //     batch lock and spread one KB's backlog across the whole worker pool.
 type TaskPendingOpsRepository interface {
-	// Enqueue inserts a single op. The caller fills in TenantID, TaskType,
-	// Scope, ScopeID, Op, DedupKey, Payload; ID, FailCount, EnqueuedAt
-	// are server-side defaults.
 	Enqueue(ctx context.Context, op *types.TaskPendingOp) error
 
 	// PeekBatch returns up to `limit` rows for the given queue tuple,
@@ -135,21 +132,8 @@ type TaskPendingOpsKnowledgeBaseGuard interface {
 	EnqueueIfKnowledgeBaseActive(ctx context.Context, op *types.TaskPendingOp) (accepted bool, err error)
 }
 
-// TaskPendingOpsKnowledgeBaseBatchGuard persists one queue lane atomically,
-// checking knowledge-base and tenant liveness once for the entire batch.
-// A failed insert must roll back every row in the batch.
 type TaskPendingOpsKnowledgeBaseBatchGuard interface {
 	EnqueueBatchIfKnowledgeBaseActive(ctx context.Context, ops []*types.TaskPendingOp) (accepted bool, err error)
-}
-
-// TaskPendingOpsTenantLiveness reports whether a tenant is still alive (not
-// soft-deleted). Wiki task consumers use it to guarantee a deleted tenant
-// never triggers new model requests: the check runs at task entry (ingest
-// and finalize) and inside the guarded enqueue, alongside the KB-active
-// check — tenant soft-deletion removes the workspace without touching its
-// knowledge bases or durable pending ops.
-type TaskPendingOpsTenantLiveness interface {
-	HasActiveTenant(ctx context.Context, tenantID uint64) (bool, error)
 }
 
 // TaskPendingOpsFinalizingSeeder atomically hands a processing knowledge row

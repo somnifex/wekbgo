@@ -102,8 +102,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	}
 
 	// Check if file already exists
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	logger.Infof(ctx, "Checking if file exists, tenant ID: %d", tenantID)
+
 	checkParams := &types.KnowledgeCheckParams{
 		Type:     "file",
 		FileName: fileName,
@@ -118,7 +117,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		checkParams.DataSourceID = metadata["datasource_id"]
 		checkParams.ExternalID = metadata["external_id"]
 	}
-	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, tenantID, kbID, replacement, checkParams)
+	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, kbID, replacement, checkParams)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to check knowledge existence: %v", err)
 		return nil, err
@@ -131,13 +130,6 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 			return nil, err
 		}
 		return existingKnowledge, types.NewDuplicateFileError(existingKnowledge)
-	}
-
-	// Check storage quota
-	tenantInfo := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
-	if tenantInfo.StorageQuota > 0 && knowledgeCreationStorageUsed(tenantInfo, replacement) >= tenantInfo.StorageQuota {
-		logger.Error(ctx, "Storage quota exceeded")
-		return nil, types.NewStorageQuotaExceededError()
 	}
 
 	// Convert metadata to JSON format if provided
@@ -177,8 +169,8 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	// Prepare knowledge record
 	logger.Info(ctx, "Preparing knowledge record")
 	knowledge := &types.Knowledge{
-		ID:               uuid.New().String(),
-		TenantID:         tenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID:  kbID,
 		Type:             "file",
 		Channel:          defaultChannel(channel),
@@ -209,7 +201,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	filePath, err := fileSvc.SaveFile(ctx, file, knowledge.TenantID, knowledge.ID)
+	filePath, err := fileSvc.SaveFile(ctx, file, knowledge.ID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to save file, knowledge ID: %s, error: %v", knowledge.ID, err)
 		return nil, err
@@ -246,7 +238,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 
 	lang := types.LanguageFromContextOrDefault(ctx)
 	taskPayload := types.DocumentProcessPayload{
-		TenantID:                 tenantID,
+
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		FilePath:                 filePath,
@@ -263,7 +255,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	if err != nil {
 		logger.Errorf(ctx, "Failed to marshal document process task payload: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
-		recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "file", "file_type": knowledge.FileType,
 				"processing_status": "failed", "failure_stage": "enqueue",
@@ -281,7 +273,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue document process task: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
-		recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "file", "file_type": knowledge.FileType,
 				"processing_status": "failed", "failure_stage": "enqueue",
@@ -289,7 +281,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		// 即使入队失败，也返回knowledge，因为文件已保存
 		return knowledge, nil
 	}
-	recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+	recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 		"knowledge", knowledge.ID, types.AuditOutcomeAccepted, map[string]any{
 			"title": knowledge.Title, "source_type": "file", "file_type": knowledge.FileType,
 			"processing_status": "pending", "task_id": info.ID, "trigger": kbActivityTrigger(ctx),
@@ -302,7 +294,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		knowledge.ID,
 	)
 
-	enqueueDataTableSummaryIfNeeded(ctx, s.task, tenantID, knowledge.ID, safeFilename, getFileType(safeFilename), kb.SummaryModelID, kb.EmbeddingModelID)
+	enqueueDataTableSummaryIfNeeded(ctx, s.task, knowledge.ID, safeFilename, getFileType(safeFilename), kb.SummaryModelID, kb.EmbeddingModelID)
 
 	logger.Infof(ctx, "Knowledge from file created successfully, ID: %s", knowledge.ID)
 	return knowledge, nil
@@ -378,10 +370,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	}
 
 	// Check if URL already exists in the knowledge base
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	logger.Infof(ctx, "Checking if URL exists, tenant ID: %d", tenantID)
+
 	fileHash := calculateStr(url)
-	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, tenantID, kbID, replacement,
+	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, kbID, replacement,
 		&types.KnowledgeCheckParams{
 			Type:     "url",
 			URL:      url,
@@ -403,18 +394,11 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		return existingKnowledge, types.NewDuplicateURLError(existingKnowledge)
 	}
 
-	// Check storage quota
-	tenantInfo := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
-	if tenantInfo.StorageQuota > 0 && knowledgeCreationStorageUsed(tenantInfo, replacement) >= tenantInfo.StorageQuota {
-		logger.Error(ctx, "Storage quota exceeded")
-		return nil, types.NewStorageQuotaExceededError()
-	}
-
 	// Create knowledge record
 	logger.Info(ctx, "Creating knowledge record")
 	knowledge := &types.Knowledge{
-		ID:               uuid.New().String(),
-		TenantID:         tenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID:  kbID,
 		Type:             "url",
 		Channel:          defaultChannel(channel),
@@ -457,7 +441,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 
 	lang := types.LanguageFromContextOrDefault(ctx)
 	taskPayload := types.DocumentProcessPayload{
-		TenantID:                 tenantID,
+
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		URL:                      url,
@@ -472,7 +456,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	if err != nil {
 		logger.Errorf(ctx, "Failed to marshal URL process task payload: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
-		recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "url", "file_type": knowledge.FileType,
 				"processing_status": "failed", "failure_stage": "enqueue",
@@ -489,14 +473,14 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue URL process task: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
-		recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "url", "file_type": knowledge.FileType,
 				"processing_status": "failed", "failure_stage": "enqueue",
 			})
 		return knowledge, nil
 	}
-	recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+	recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 		"knowledge", knowledge.ID, types.AuditOutcomeAccepted, map[string]any{
 			"title": knowledge.Title, "source_type": "url", "file_type": knowledge.FileType,
 			"processing_status": "pending", "task_id": info.ID, "trigger": kbActivityTrigger(ctx),
@@ -616,9 +600,9 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	}
 
 	// Check for duplicate (by URL hash)
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
+
 	fileHash := calculateStr(fileURL)
-	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, tenantID, kbID, replacement,
+	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, kbID, replacement,
 		&types.KnowledgeCheckParams{
 			Type:     "file_url",
 			URL:      fileURL,
@@ -639,17 +623,10 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		return existingKnowledge, types.NewDuplicateURLError(existingKnowledge)
 	}
 
-	// Check storage quota
-	tenantInfo := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
-	if tenantInfo.StorageQuota > 0 && knowledgeCreationStorageUsed(tenantInfo, replacement) >= tenantInfo.StorageQuota {
-		logger.Error(ctx, "Storage quota exceeded")
-		return nil, types.NewStorageQuotaExceededError()
-	}
-
 	// Create knowledge record
 	knowledge := &types.Knowledge{
-		ID:               uuid.New().String(),
-		TenantID:         tenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID:  kbID,
 		Type:             "file_url",
 		Channel:          defaultChannel(channel),
@@ -699,7 +676,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 
 	lang := types.LanguageFromContextOrDefault(ctx)
 	taskPayload := types.DocumentProcessPayload{
-		TenantID:                 tenantID,
+
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		FileURL:                  fileURL,
@@ -716,7 +693,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	if err != nil {
 		logger.Errorf(ctx, "Failed to marshal file URL process task payload: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
-		recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "file_url", "file_type": knowledge.FileType,
 				"processing_status": "failed", "failure_stage": "enqueue",
@@ -733,21 +710,21 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue file URL process task: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
-		recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "file_url", "file_type": knowledge.FileType,
 				"processing_status": "failed", "failure_stage": "enqueue",
 			})
 		return knowledge, nil
 	}
-	recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+	recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 		"knowledge", knowledge.ID, types.AuditOutcomeAccepted, map[string]any{
 			"title": knowledge.Title, "source_type": "file_url", "file_type": knowledge.FileType,
 			"processing_status": "pending", "task_id": info.ID, "trigger": kbActivityTrigger(ctx),
 		})
 	logger.Infof(ctx, "Enqueued file URL process task: id=%s queue=%s knowledge_id=%s", info.ID, info.Queue, knowledge.ID)
 
-	enqueueDataTableSummaryIfNeeded(ctx, s.task, tenantID, knowledge.ID, fileName, fileType, kb.SummaryModelID, kb.EmbeddingModelID)
+	enqueueDataTableSummaryIfNeeded(ctx, s.task, knowledge.ID, fileName, fileType, kb.SummaryModelID, kb.EmbeddingModelID)
 
 	logger.Infof(ctx, "Knowledge from file URL created successfully, ID: %s", knowledge.ID)
 	return knowledge, nil
@@ -808,7 +785,6 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		return nil, err
 	}
 
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	now := time.Now()
 	title := safeTitle
 	if title == "" {
@@ -819,7 +795,7 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 	meta := types.NewManualKnowledgeMetadata(cleanContent, status, 1)
 
 	knowledge := &types.Knowledge{
-		TenantID:         tenantID,
+
 		KnowledgeBaseID:  kbID,
 		Type:             types.KnowledgeTypeManual,
 		Channel:          defaultChannel(channel),
@@ -855,7 +831,7 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		return nil, err
 	}
 	// Set tag relations
-	if err := s.setAndAttachKnowledgeTags(ctx, tenantID, kbID, knowledge, payload.TagIDs); err != nil {
+	if err := s.setAndAttachKnowledgeTags(ctx, kbID, knowledge, payload.TagIDs); err != nil {
 		logger.Errorf(ctx, "Failed to set knowledge tags, knowledge ID: %s, error: %v", knowledge.ID, err)
 		return nil, err
 	}
@@ -863,7 +839,7 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 	// Claim the body's files immediately, before publishing. A draft saved from
 	// a chat answer must already own them: the message it came from could be
 	// deleted while the draft is still unpublished.
-	s.bindContentResources(ctx, tenantID, knowledge.ID, cleanContent)
+	s.bindContentResources(ctx, knowledge.ID, cleanContent)
 
 	if status == types.ManualKnowledgeStatusPublish {
 		logger.Infof(ctx, "Manual knowledge created, enqueuing async processing task, ID: %s", knowledge.ID)
@@ -874,20 +850,20 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 			knowledge.ParseStatus = "failed"
 			knowledge.ErrorMessage = "Failed to enqueue processing task"
 			s.repo.UpdateKnowledge(ctx, knowledge)
-			recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+			recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 				"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 					"title": knowledge.Title, "source_type": "manual", "status": status,
 					"processing_status": "failed", "failure_stage": "enqueue",
 				})
 		} else {
-			recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+			recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 				"knowledge", knowledge.ID, types.AuditOutcomeAccepted, map[string]any{
 					"title": knowledge.Title, "source_type": "manual", "status": status,
 					"processing_status": "pending", "task_id": taskID, "trigger": kbActivityTrigger(ctx),
 				})
 		}
 	} else {
-		recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeSuccess, map[string]any{
 				"title": knowledge.Title, "source_type": "manual", "status": status,
 			})
@@ -934,8 +910,8 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		logger.Info(ctx, "Creating knowledge record")
 	}
 	knowledge := &types.Knowledge{
-		ID:               uuid.New().String(),
-		TenantID:         ctx.Value(types.TenantIDContextKey).(uint64),
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID:  kbID,
 		Type:             "passage",
 		Channel:          defaultChannel(channel),
@@ -956,14 +932,14 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 	if syncMode {
 		logger.Info(ctx, "Processing passage synchronously")
 		if err := s.processDocumentFromPassage(ctx, kb, knowledge, safePassages); err != nil {
-			recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+			recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 				"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 					"title": knowledge.Title, "source_type": "passage",
 					"processing_status": knowledge.ParseStatus, "failure_stage": "processing",
 				})
 			return knowledge, err
 		}
-		recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeSuccess, map[string]any{
 				"title": knowledge.Title, "source_type": "passage", "processing_status": knowledge.ParseStatus,
 			})
@@ -971,7 +947,6 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 	} else {
 		// Enqueue passage processing task to Asynq
 		logger.Info(ctx, "Enqueuing passage processing task to Asynq")
-		tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 		// Check question generation config
 		enableQuestionGeneration := false
@@ -985,7 +960,7 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 
 		lang := types.LanguageFromContextOrDefault(ctx)
 		taskPayload := types.DocumentProcessPayload{
-			TenantID:                 tenantID,
+
 			KnowledgeID:              knowledge.ID,
 			KnowledgeBaseID:          kbID,
 			Passages:                 safePassages,
@@ -1000,7 +975,7 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		if err != nil {
 			logger.Errorf(ctx, "Failed to marshal passage process task payload: %v", err)
 			s.markKnowledgeEnqueueFailed(ctx, knowledge)
-			recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+			recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 				"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 					"title": knowledge.Title, "source_type": "passage",
 					"processing_status": "failed", "failure_stage": "enqueue",
@@ -1018,14 +993,14 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		if err != nil {
 			logger.Errorf(ctx, "Failed to enqueue passage process task: %v", err)
 			s.markKnowledgeEnqueueFailed(ctx, knowledge)
-			recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+			recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 				"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 					"title": knowledge.Title, "source_type": "passage",
 					"processing_status": "failed", "failure_stage": "enqueue",
 				})
 			return knowledge, nil
 		}
-		recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeAccepted, map[string]any{
 				"title": knowledge.Title, "source_type": "passage", "processing_status": "pending",
 				"task_id": info.ID, "trigger": kbActivityTrigger(ctx),
@@ -1075,11 +1050,6 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	if !existing.IsManual() {
 		return nil, werrors.NewBadRequestError("仅支持手工知识的在线编辑")
 	}
-	ctx, err = withKBWriteTenantInfo(ctx, kb, s.tenantRepo)
-	if err != nil {
-		return nil, err
-	}
-	tenantID := existing.TenantID
 
 	var version int
 	if meta, err := existing.ManualMetadata(); err == nil && meta != nil {
@@ -1116,8 +1086,8 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 			logger.Errorf(ctx, "Failed to persist manual draft: %v", err)
 			return nil, err
 		}
-		s.bindContentResources(ctx, tenantID, existing.ID, cleanContent)
-		recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
+		s.bindContentResources(ctx, existing.ID, cleanContent)
+		recordKBActivity(ctx, s.audit, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
 			"knowledge", existing.ID, types.AuditOutcomeSuccess, map[string]any{
 				"title": existing.Title, "status": status,
 			})
@@ -1146,14 +1116,14 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 		existing.ParseStatus = "failed"
 		existing.ErrorMessage = "Failed to enqueue processing task"
 		s.repo.UpdateKnowledge(ctx, existing)
-		recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
+		recordKBActivity(ctx, s.audit, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
 			"knowledge", existing.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": existing.Title, "status": status,
 				"processing_status": "failed", "failure_stage": "enqueue",
 			})
 		return nil, werrors.NewInternalServerError("Failed to submit processing task")
 	}
-	recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
+	recordKBActivity(ctx, s.audit, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
 		"knowledge", existing.ID, types.AuditOutcomeAccepted, map[string]any{
 			"title": existing.Title, "status": status, "processing_status": "pending",
 			"task_id": taskID, "trigger": kbActivityTrigger(ctx),
@@ -1167,8 +1137,8 @@ func (s *knowledgeService) enqueueManualProcessing(ctx context.Context,
 ) (string, error) {
 	requestID, _ := types.RequestIDFromContext(ctx)
 	payload := types.ManualProcessPayload{
-		RequestId:       requestID,
-		TenantID:        knowledge.TenantID,
+		RequestId: requestID,
+
 		KnowledgeID:     knowledge.ID,
 		KnowledgeBaseID: knowledge.KnowledgeBaseID,
 		Content:         content,
@@ -1242,20 +1212,8 @@ func sanitizeManualDownloadFilename(title string) string {
 	return safeName
 }
 
-// bindContentResources claims every stored file the body references on behalf
-// of a knowledge entry.
-//
-// A manual document routinely points at files it did not upload: an answer saved
-// from a chat carries the very `resource://` handles the assistant message still
-// shows. Claiming them is what makes that copy safe — no bytes are duplicated,
-// and neither the message nor the document can delete a file the other still
-// needs. Handles belonging to another workspace are skipped, so a pasted
-// reference cannot pull in a file the caller may not read.
-//
-// Best-effort by design: the document is already saved, and a missed claim
-// degrades to the old behaviour rather than failing the save.
 func (s *knowledgeService) bindContentResources(
-	ctx context.Context, tenantID uint64, knowledgeID, content string,
+	ctx context.Context, knowledgeID, content string,
 ) {
 	if s.resourceCatalog == nil || knowledgeID == "" {
 		return
@@ -1266,8 +1224,16 @@ func (s *knowledgeService) bindContentResources(
 			logger.Warnf(ctx, "Skip binding unknown resource %s to knowledge %s: %v", ref, knowledgeID, err)
 			continue
 		}
-		if resource.TenantID != tenantID {
-			logger.Warnf(ctx, "Skip binding cross-workspace resource %s to knowledge %s", ref, knowledgeID)
+		k, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
+		if err != nil || k == nil || k.KnowledgeBaseID == "" {
+			continue
+		}
+		lookup, ok := s.resourceCatalog.(interfaces.KBResourceLookup)
+		if !ok {
+			continue
+		}
+		bound, err := lookup.IsReferencedByKnowledgeBase(ctx, k.KnowledgeBaseID, ref)
+		if err != nil || !bound {
 			continue
 		}
 		if err := s.resourceCatalog.Bind(
@@ -1278,15 +1244,6 @@ func (s *knowledgeService) bindContentResources(
 	}
 }
 
-// bindStoredImages claims the images a document parse extracted and stored,
-// so file authorization can later prove which knowledge owns each image. The
-// KB- and message-scoped file proxies only serve resources with a live
-// binding (#3342): an extracted image without one stays invisible to
-// cross-workspace viewers no matter what the retrieving chunk text says.
-//
-// Best-effort by design, mirroring bindContentResources: a parse is expensive
-// to redo, and a missed claim degrades to same-workspace rendering instead of
-// failing the document.
 func (s *knowledgeService) bindStoredImages(
 	ctx context.Context, knowledge *types.Knowledge, images []docparser.StoredImage,
 ) {
@@ -1304,10 +1261,6 @@ func (s *knowledgeService) bindStoredImages(
 			logger.Warnf(ctx, "Skip binding unknown stored image %s to knowledge %s: %v", ref, knowledge.ID, err)
 			continue
 		}
-		if resource.TenantID != knowledge.TenantID {
-			logger.Warnf(ctx, "Skip binding cross-workspace stored image %s to knowledge %s", ref, knowledge.ID)
-			continue
-		}
 		if err := s.resourceCatalog.Bind(
 			ctx, ref, types.ResourceOwnerKnowledge, knowledge.ID, types.ResourceRelationExtractedImage,
 		); err != nil {
@@ -1322,7 +1275,7 @@ func (s *knowledgeService) bindStoredImages(
 }
 
 func (s *knowledgeService) bindChunkResources(
-	ctx context.Context, tenantID uint64, knowledgeID string, chunks []*types.Chunk,
+	ctx context.Context, knowledgeID string, chunks []*types.Chunk,
 ) {
 	if len(chunks) == 0 {
 		return
@@ -1337,7 +1290,7 @@ func (s *knowledgeService) bindChunkResources(
 		b.WriteString(chunk.ImageInfo)
 		b.WriteByte('\n')
 	}
-	s.bindContentResources(ctx, tenantID, knowledgeID, b.String())
+	s.bindContentResources(ctx, knowledgeID, b.String())
 }
 
 func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
@@ -1369,7 +1322,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 		var inlineImages []docparser.StoredImage
 		if resolveErr == nil {
 			updatedMarkdown, inlineImages, resolveErr = s.imageResolver.ResolveAndStore(ctx,
-				&types.ReadResult{MarkdownContent: clean}, fileSvc, knowledge.TenantID)
+				&types.ReadResult{MarkdownContent: clean}, fileSvc)
 		}
 		if errors.Is(resolveErr, docparser.ErrAmbiguousInlineImage) {
 			inlineParseErr = resolveErr
@@ -1415,7 +1368,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 	}
 
 	if s.imageResolver != nil {
-		updatedContent, storedImages, resolveErr := s.imageResolver.ResolveRemoteImages(ctx, clean, fileSvc, knowledge.TenantID)
+		updatedContent, storedImages, resolveErr := s.imageResolver.ResolveRemoteImages(ctx, clean, fileSvc)
 		if resolveErr != nil {
 			logger.Warnf(ctx, "Remote image resolution partially failed: %v", resolveErr)
 		}
@@ -1429,7 +1382,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 	// Re-claim the body's stored files. This runs after cleanupKnowledgeResources
 	// released the previous run's claims, so a republished document keeps the
 	// files its new body still references.
-	s.bindContentResources(ctx, knowledge.TenantID, knowledge.ID, clean)
+	s.bindContentResources(ctx, knowledge.ID, clean)
 	// bindContentResources only sees resource:// handles in the final text;
 	// freshly resolved images may still carry provider:// URLs, so claim them
 	// from the resolver's own list as well.

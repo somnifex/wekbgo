@@ -30,7 +30,7 @@ func newContentCatalogStub() *contentCatalogStub {
 
 func (c *contentCatalogStub) Register(
 	_ context.Context,
-	_ uint64,
+
 	_ string,
 	meta interfaces.ResourceRegistration,
 ) (string, error) {
@@ -46,7 +46,7 @@ func (c *contentCatalogStub) Register(
 }
 
 func (c *contentCatalogStub) ReuseByContentHash(
-	_ context.Context, _ uint64, _ string, contentHash string,
+	_ context.Context, _ string, contentHash string,
 ) (string, bool, error) {
 	c.reuseCalls++
 	if c.reuseErr != nil {
@@ -92,7 +92,7 @@ type countingFileStub struct {
 	saveBytesCalls int
 }
 
-func (s *countingFileStub) SaveBytes(_ context.Context, _ []byte, _ uint64, _ string, _ bool) (string, error) {
+func (s *countingFileStub) SaveBytes(_ context.Context, _ []byte, _ string, _ bool) (string, error) {
 	s.saveBytesCalls++
 	return fmt.Sprintf("local://7/exports/img-%d.bin", s.saveBytesCalls), nil
 }
@@ -109,11 +109,11 @@ func TestResourceCatalogFileServiceReusesIdenticalImageBytes(t *testing.T) {
 	catalog := newContentCatalogStub()
 	svc := NewResourceCatalogFileService(NewBackendScopedFileService("test", inner), catalog)
 
-	first, err := svc.SaveBytes(ctx, pngPayload(), 7, "page-1.png", false)
+	first, err := svc.SaveBytes(ctx, pngPayload(), "page-1.png", false)
 	require.NoError(t, err)
 	// The second occurrence carries the generated name an extractor would give
 	// the same logo on another page: different name, identical bytes.
-	second, err := svc.SaveBytes(ctx, pngPayload(), 7, "page-2.png", false)
+	second, err := svc.SaveBytes(ctx, pngPayload(), "page-2.png", false)
 	require.NoError(t, err)
 
 	require.Equal(t, first, second)
@@ -129,9 +129,9 @@ func TestResourceCatalogFileServiceWritesDistinctImageBytesSeparately(t *testing
 	catalog := newContentCatalogStub()
 	svc := NewResourceCatalogFileService(NewBackendScopedFileService("test", inner), catalog)
 
-	first, err := svc.SaveBytes(ctx, pngPayload(), 7, "page-1.png", false)
+	first, err := svc.SaveBytes(ctx, pngPayload(), "page-1.png", false)
 	require.NoError(t, err)
-	second, err := svc.SaveBytes(ctx, append(pngPayload(), 0x00), 7, "page-2.png", false)
+	second, err := svc.SaveBytes(ctx, append(pngPayload(), 0x00), "page-2.png", false)
 	require.NoError(t, err)
 
 	require.NotEqual(t, first, second)
@@ -145,9 +145,9 @@ func TestResourceCatalogFileServiceDoesNotReuseTemporaryBytes(t *testing.T) {
 	catalog := newContentCatalogStub()
 	svc := NewResourceCatalogFileService(NewBackendScopedFileService("test", inner), catalog)
 
-	first, err := svc.SaveBytes(ctx, pngPayload(), 7, "scratch-1.png", true)
+	first, err := svc.SaveBytes(ctx, pngPayload(), "scratch-1.png", true)
 	require.NoError(t, err)
-	second, err := svc.SaveBytes(ctx, pngPayload(), 7, "scratch-2.png", true)
+	second, err := svc.SaveBytes(ctx, pngPayload(), "scratch-2.png", true)
 	require.NoError(t, err)
 
 	require.NotEqual(t, first, second)
@@ -165,9 +165,9 @@ func TestResourceCatalogFileServiceDoesNotReuseNonImageBytes(t *testing.T) {
 	svc := NewResourceCatalogFileService(NewBackendScopedFileService("test", inner), catalog)
 	notes := []byte("quarterly notes\n")
 
-	first, err := svc.SaveBytes(ctx, notes, 7, "notes-a.txt", false)
+	first, err := svc.SaveBytes(ctx, notes, "notes-a.txt", false)
 	require.NoError(t, err)
-	second, err := svc.SaveBytes(ctx, notes, 7, "notes-b.txt", false)
+	second, err := svc.SaveBytes(ctx, notes, "notes-b.txt", false)
 	require.NoError(t, err)
 
 	require.NotEqual(t, first, second)
@@ -184,7 +184,7 @@ func TestResourceCatalogFileServiceStoresWhenContentLookupFails(t *testing.T) {
 	catalog.reuseErr = errors.New("content index unavailable")
 	svc := NewResourceCatalogFileService(NewBackendScopedFileService("test", inner), catalog)
 
-	first, err := svc.SaveBytes(ctx, pngPayload(), 7, "page-1.png", false)
+	first, err := svc.SaveBytes(ctx, pngPayload(), "page-1.png", false)
 	require.NoError(t, err)
 	require.NotEmpty(t, first)
 	require.Equal(t, 1, inner.saveBytesCalls)

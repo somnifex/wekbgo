@@ -22,9 +22,9 @@ type Host = {
   querySelector(): null
 }
 
-async function fixture(options: { kbId?: string; unsupported?: boolean; missingKb?: boolean } = {}) {
+async function fixture(options: { admin?: boolean; kbId?: string; unsupported?: boolean; missingKb?: boolean } = {}) {
   const route = reactive({ fullPath: '/platform/creatChat', params: { kbId: options.kbId || '' } })
-  const pushed: unknown[] = [], requests: string[] = [], recent: string[] = [], events: any[] = [], chats: unknown[][] = []
+  const pushed: unknown[] = [], requests: string[] = [], recent: string[] = [], events: any[] = []
   const store = reactive({
     open: true, initialQuery: '', recentQueries: [] as string[],
     closePalette() { this.open = false },
@@ -39,8 +39,8 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
   const query = ref('travel')
   const search = {
     query, loading: ref(false), hasSearched: ref(true), searchFailures: ref([]), retrySearch() {},
-    fileGroups: ref([group]), messageGroups: ref([]), kbMatches: ref([]), knowledgeBases: ref([]),
-    agentMatches: ref([]), sessionMatches: ref([]), totalChunks: ref(2), totalMessages: ref(0), clearResults() {},
+    fileGroups: ref([group]), kbMatches: ref([]), knowledgeBases: ref([]),
+    selectedIds: ref([]), scopeLoading: ref(false), scopeIssue: ref(''), totalChunks: ref(2),
   }
   let preview: any = null
   const Preview = defineComponent({
@@ -79,13 +79,11 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
         if (name === 'vue-router') return { useRouter: () => router, useRoute: () => route }
         if (name === 'pinia') return { storeToRefs: () => toRefs(store) }
         if (name === '@/stores/commandPalette') return { useCommandPaletteStore: () => store }
-        if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => false }) }
-        if (name === '@/stores/deploymentCapabilities') {
-          return { useDeploymentCapabilitiesStore: () => ({ isSupported: () => true }) }
-        }
+        if (name === '@/stores/auth') return { useAuthStore: () => ({ isSystemAdmin: options.admin === true }) }
         if (name === './GlobalCommandPalette/useSearch') return { useCmdkSearch: () => search }
         if (name === './GlobalCommandPalette/useHighlight') return { highlightText: (text: string) => text }
-        if (name === './GlobalCommandPalette/useStartChat') return { useStartChat: () => ({ startChat: (...args: unknown[]) => chats.push(args) }) }
+        if (name === 'lucide-vue-next') return { Search: passSlots, X: passSlots, Settings: passSlots }
+        if (name === '@/utils/assistantDataChange') return { useAssistantDataChange() {} }
         if (name === './GlobalCommandPalette/commands') return { buildCommands: () => [], filterCommands: () => [] }
         if (name === './GlobalCommandPalette/ResultItem.vue') return ResultItem
         if (name === './GlobalCommandPalette/ResultGroup.vue') return passSlots
@@ -154,7 +152,8 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
     await flush()
   }
   const open = async () => { store.initialQuery = 'travel'; store.open = true; await flush() }
-  return { store, route, requests, pushed, recent, events, chats, find, click, key, open, preview: () => preview, hasDrawer: () => descendants(root).some(el => el.tag === 'drawer'), dispose: () => app.unmount() }
+  return { store, route, requests, pushed, recent, events,
+    hasRetrievalSettings: () => descendants(root).some(el => el.props['aria-haspopup'] === 'dialog'), find, click, key, open, preview: () => preview, hasDrawer: () => descendants(root).some(el => el.tag === 'drawer'), dispose: () => app.unmount() }
 }
 
 test('mouse and keyboard open different chunks of the same document using current source evidence', async t => {
@@ -211,16 +210,14 @@ test('route changes and reopening the palette dismiss an existing source drawer'
   assert.equal(f.hasDrawer(), false)
 })
 
-test('Command-Enter keeps starting a chat scoped to the document', async t => {
+test('Command-Enter leaves the search open without navigating', async t => {
   const f = await fixture()
   t.after(f.dispose)
   await f.key('Enter', true)
   assert.equal(f.hasDrawer(), false)
   assert.equal(f.requests.length, 0)
-  assert.equal(f.chats.length, 1)
-  assert.equal(f.chats[0][0], 'travel')
-  assert.equal((f.chats[0][1] as string[])[0], 'travel-kb')
-  assert.equal((f.chats[0][2] as string[])[0], 'handbook')
+  assert.equal(f.store.open, true)
+  assert.equal(f.pushed.length, 0)
 })
 
 test('a result without a knowledge base closes the palette without opening a source', async t => {
@@ -230,4 +227,12 @@ test('a result without a knowledge base closes the palette without opening a sou
   assert.equal(f.hasDrawer(), false)
   assert.equal(f.requests.length, 0)
   assert.deepEqual(f.pushed, [])
+})
+
+test('only an administrator has a retrieval settings trigger', async t => {
+  for (const admin of [false, true]) {
+    const f = await fixture({ admin })
+    t.after(f.dispose)
+    assert.equal(f.hasRetrievalSettings(), admin)
+  }
 })

@@ -210,11 +210,7 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import {
-  ChevronDownIcon,
-  PlayCircleIcon,
-  ErrorCircleIcon,
-} from 'tdesign-icons-vue-next'
+import { ChevronDown as ChevronDownIcon, CirclePlay as PlayCircleIcon, CircleAlert as ErrorCircleIcon } from 'lucide-vue-next'
 import { previewChunking } from '@/api/chunker'
 import type { PreviewChunkingRequest, PreviewChunkingResponse, StrategyTier } from '@/types/chunker'
 import { CHUNKING_SAMPLES, DEFAULT_SAMPLE_ID } from './chunkingSamples'

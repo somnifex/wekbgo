@@ -36,20 +36,19 @@ func TestKBDeleteWorkerRetriesFileAndAccountingFailuresWithRegisteredImage(t *te
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	defer sqlDB.Close()
-	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.Tenant{}, &types.StoredResource{}, &types.ResourceBinding{}))
-	require.NoError(t, db.Create(&types.Tenant{ID: 7, StorageUsed: 100}).Error)
-	require.NoError(t, db.Create(&types.Knowledge{ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", EmbeddingModelID: "model", StorageSize: 30}).Error)
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.StoredResource{}, &types.ResourceBinding{}))
+	require.NoError(t, db.Create(&types.Knowledge{ID: "k1", KnowledgeBaseID: "kb", EmbeddingModelID: "model", StorageSize: 30}).Error)
 	root := t.TempDir()
 	imagePath := filepath.Join(root, "7", "exports", "image.png")
 	require.NoError(t, os.MkdirAll(filepath.Dir(imagePath), 0o755))
 	require.NoError(t, os.WriteFile(imagePath, []byte("extracted image"), 0o600))
-	resource := &types.StoredResource{ID: "image-1", Handle: "abcdefghijklmnopqrstuv", TenantID: 7, Provider: "local", StorageBackendID: "storage-1", PhysicalPath: "local://7/exports/image.png", LocationHash: "image-location"}
+	resource := &types.StoredResource{ID: "image-1", Handle: "abcdefghijklmnopqrstuv", Provider: "local", StorageBackendID: "storage-1", PhysicalPath: "local://7/exports/image.png", LocationHash: "image-location"}
 	resourceRepo := repository.NewResourceRepository(db)
 	require.NoError(t, resourceRepo.Create(context.Background(), resource))
-	require.NoError(t, resourceRepo.CreateBinding(context.Background(), &types.ResourceBinding{ResourceID: resource.ID, TenantID: 7, OwnerType: types.ResourceOwnerKnowledge, OwnerID: "k1", Relation: types.ResourceRelationExtractedImage}))
+	require.NoError(t, resourceRepo.CreateBinding(context.Background(), &types.ResourceBinding{ResourceID: resource.ID, OwnerType: types.ResourceOwnerKnowledge, OwnerID: "k1", Relation: types.ResourceRelationExtractedImage}))
 	worker, task, _ := kbDeleteWorker(t)
 	worker.kgRepo = repository.NewKnowledgeRepository(db)
-	worker.tenantRepo = repository.NewTenantRepository(db)
+
 	worker.resourceCatalog = NewResourceCatalog(resourceRepo)
 	fileErr := errors.New("图片删除暂时失败")
 	storage := &kbDeleteFailingStorage{FileService: filesvc.NewResourceCatalogFileService(filesvc.NewBackendScopedFileService("storage-1", filesvc.NewLocalFileService(root, "")), worker.resourceCatalog), err: fileErr}
@@ -58,9 +57,6 @@ func TestKBDeleteWorkerRetriesFileAndAccountingFailuresWithRegisteredImage(t *te
 	assertRetained := func() {
 		t.Helper()
 		require.NoError(t, db.First(&types.Knowledge{}, "id = ?", "k1").Error)
-		var tenant types.Tenant
-		require.NoError(t, db.First(&tenant, 7).Error)
-		require.Equal(t, int64(100), tenant.StorageUsed)
 	}
 	require.ErrorIs(t, worker.ProcessKBDelete(context.Background(), task), fileErr)
 	assertRetained()
@@ -71,22 +67,14 @@ func TestKBDeleteWorkerRetriesFileAndAccountingFailuresWithRegisteredImage(t *te
 	require.NoError(t, err)
 
 	storage.err = nil
-	accountingErr := errors.New("租户用量写入失败")
-	require.NoError(t, db.Callback().Update().Before("gorm:update").Register("fail-tenant-accounting", func(tx *gorm.DB) {
-		if tx.Statement.Table == "tenants" {
-			tx.AddError(accountingErr)
-		}
-	}))
-	require.ErrorIs(t, worker.ProcessKBDelete(context.Background(), task), accountingErr)
+	require.NoError(t, db.Exec("CREATE TRIGGER fail_delete BEFORE UPDATE ON knowledges BEGIN SELECT RAISE(ABORT,'写入失败'); END").Error)
+	require.ErrorContains(t, worker.ProcessKBDelete(context.Background(), task), "写入失败")
 	assertRetained()
 	_, err = os.Stat(imagePath)
 	require.True(t, os.IsNotExist(err))
-	require.NoError(t, db.Callback().Update().Remove("fail-tenant-accounting"))
+	require.NoError(t, db.Exec("DROP TRIGGER fail_delete").Error)
 	require.NoError(t, worker.ProcessKBDelete(context.Background(), task))
 	require.NoError(t, worker.ProcessKBDelete(context.Background(), task))
-	var tenant types.Tenant
-	require.NoError(t, db.First(&tenant, 7).Error)
-	require.Equal(t, int64(70), tenant.StorageUsed)
 	require.ErrorIs(t, db.First(&types.Knowledge{}, "id = ?", "k1").Error, gorm.ErrRecordNotFound)
 	require.Equal(t, 2, storage.calls)
 }

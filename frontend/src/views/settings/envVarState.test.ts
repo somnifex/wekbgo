@@ -52,8 +52,8 @@ test('statusOf reports which of the three sources supplies the value', () => {
     key: 'unset',
     blocking: false,
   })
-  assert.deepEqual(statusOf(envVar({ name: 'A', source: 'workspace' })), {
-    key: 'workspace',
+  assert.deepEqual(statusOf(envVar({ name: 'A', source: 'system' })), {
+    key: 'system',
     blocking: false,
   })
   assert.deepEqual(statusOf(envVar({ name: 'A', source: 'user' })), {
@@ -64,8 +64,8 @@ test('statusOf reports which of the three sources supplies the value', () => {
 
 test('statusOf blocks only when a required variable has no value at all', () => {
   assert.equal(statusOf(envVar({ name: 'A', source: 'unset', required: true })).blocking, true)
-  // A workspace value satisfies a required variable: the skill can run.
-  assert.equal(statusOf(envVar({ name: 'A', source: 'workspace', required: true })).blocking, false)
+  // A system value satisfies a required variable: the skill can run.
+  assert.equal(statusOf(envVar({ name: 'A', source: 'system', required: true })).blocking, false)
   assert.equal(statusOf(envVar({ name: 'A', source: 'user', required: true })).blocking, false)
   // Optional and unset is a normal state, not a problem to flag.
   assert.equal(statusOf(envVar({ name: 'A', source: 'unset', required: false })).blocking, false)
@@ -161,7 +161,7 @@ test('canAddEnvVar counts only values owned by the current user', () => {
     ...Array.from({ length: MAX_USER_ENV_VARS_PER_SCOPE - 1 }, (_, index) =>
       envVar({ name: `KEY_${index}`, source: 'user' }),
     ),
-    envVar({ name: 'WORKSPACE_KEY', source: 'workspace' }),
+    envVar({ name: 'GLOBAL_KEY', source: 'system' }),
     envVar({ name: 'UNSET_KEY', source: 'unset' }),
   ]
 
@@ -172,7 +172,7 @@ test('adminSkillEnvClearPayload sends an empty string so the declaration stays',
   assert.deepEqual(adminSkillEnvClearPayload('API_TOKEN'), { API_TOKEN: '' })
 })
 
-test('canClearAdminSkillEnv is only true once a workspace value is stored', () => {
+test('canClearAdminSkillEnv is only true once a system value is stored', () => {
   assert.equal(canClearAdminSkillEnv({ is_set: true }), true)
   assert.equal(canClearAdminSkillEnv({ is_set: false }), false)
   assert.equal(canClearAdminSkillEnv({}), false)

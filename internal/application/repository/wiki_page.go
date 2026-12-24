@@ -160,14 +160,10 @@ func isWikiPageUniqueViolation(err error) bool {
 	return strings.Contains(msg, "duplicate") || strings.Contains(msg, "unique constraint")
 }
 
-// assertWikiKnowledgeBaseActive verifies the page's knowledge base still
-// exists for this tenant. An in-flight Wiki worker may finish after the
-// KB cleanup has run, so the check runs inside the write transaction
-// with a SHARE lock to serialize against the KB soft-delete.
 func assertWikiKnowledgeBaseActive(tx *gorm.DB, page *types.WikiPage) error {
 	var kb types.KnowledgeBase
 	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("id").
-		Where("id = ? AND tenant_id = ?", page.KnowledgeBaseID, page.TenantID).
+		Where("id = ?", page.KnowledgeBaseID).
 		Take(&kb).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrKnowledgeBaseNotFound
@@ -266,7 +262,7 @@ func updateWikiPageRow(db *gorm.DB, page *types.WikiPage) error {
 
 // wikiRevisionListColumns is the projection for revision listings — every
 // column except the potentially multi-hundred-KB content body.
-const wikiRevisionListColumns = "id, tenant_id, knowledge_base_id, page_id, slug, version, " +
+const wikiRevisionListColumns = "id, knowledge_base_id, page_id, slug, version, " +
 	"title, page_type, status, summary, aliases, edit_source, editor_id, edited_at, created_at"
 
 // ListRevisions returns snapshots for a page newest-first, content omitted.
@@ -1432,7 +1428,7 @@ func (r *wikiPageRepository) ListAll(ctx context.Context, kbID string) ([]*types
 // Wiki-only KBs). Excludes the index page and archived pages.
 func (r *wikiPageRepository) ListRecentForSuggestions(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbIDs []string,
 	limit int,
 ) ([]*types.WikiPage, error) {
@@ -1441,7 +1437,6 @@ func (r *wikiPageRepository) ListRecentForSuggestions(
 	}
 	var pages []*types.WikiPage
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ?", tenantID).
 		Where("knowledge_base_id IN ?", kbIDs).
 		Where("page_type <> ?", types.WikiPageTypeIndex).
 		Where("status = ?", types.WikiPageStatusPublished).
@@ -1482,16 +1477,14 @@ func (r *wikiPageRepository) DeleteByID(ctx context.Context, id string) error {
 	return nil
 }
 
-// deleteByTenantAndKnowledgeBase deletes model rows for one tenant+KB.
-// The empty-kbID guard prevents a missing predicate from matching every row.
-func (r *wikiPageRepository) deleteByTenantAndKnowledgeBase(
-	ctx context.Context, tenantID uint64, kbID string, model any,
+func (r *wikiPageRepository) deleteByKnowledgeBase(
+	ctx context.Context, kbID string, model any,
 ) error {
 	if kbID == "" {
 		return nil
 	}
 	return r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Where("knowledge_base_id = ?", kbID).
 		Delete(model).Error
 }
 
@@ -1499,18 +1492,18 @@ func (r *wikiPageRepository) deleteByTenantAndKnowledgeBase(
 // GORM's Delete on a model with DeletedAt sets deleted_at and subsequent
 // queries auto-filter deleted_at IS NULL, so this is a one-shot UPDATE.
 func (r *wikiPageRepository) DeleteByKnowledgeBaseID(
-	ctx context.Context, tenantID uint64, kbID string,
+	ctx context.Context, kbID string,
 ) error {
-	return r.deleteByTenantAndKnowledgeBase(ctx, tenantID, kbID, &types.WikiPage{})
+	return r.deleteByKnowledgeBase(ctx, kbID, &types.WikiPage{})
 }
 
 // DeleteFoldersByKnowledgeBaseID soft-deletes all wiki folders in a knowledge
 // base, bypassing the emptiness guard that DeleteFolder enforces. The whole
 // KB is being torn down, so non-empty folders must go.
 func (r *wikiPageRepository) DeleteFoldersByKnowledgeBaseID(
-	ctx context.Context, tenantID uint64, kbID string,
+	ctx context.Context, kbID string,
 ) error {
-	return r.deleteByTenantAndKnowledgeBase(ctx, tenantID, kbID, &types.WikiFolder{})
+	return r.deleteByKnowledgeBase(ctx, kbID, &types.WikiFolder{})
 }
 
 // DeleteRevisionsByKnowledgeBaseID hard-deletes all wiki page revisions in a
@@ -1519,18 +1512,18 @@ func (r *wikiPageRepository) DeleteFoldersByKnowledgeBaseID(
 // to a physical DELETE, same as DeleteRevisionsByPage but scoped to the KB
 // via the indexed knowledge_base_id column.
 func (r *wikiPageRepository) DeleteRevisionsByKnowledgeBaseID(
-	ctx context.Context, tenantID uint64, kbID string,
+	ctx context.Context, kbID string,
 ) error {
-	return r.deleteByTenantAndKnowledgeBase(ctx, tenantID, kbID, &types.WikiPageRevision{})
+	return r.deleteByKnowledgeBase(ctx, kbID, &types.WikiPageRevision{})
 }
 
 // DeleteIssuesByKnowledgeBaseID soft-deletes all wiki page issues in a
 // knowledge base. Issues carry DeletedAt, so GORM sets deleted_at and
 // subsequent queries auto-filter them out.
 func (r *wikiPageRepository) DeleteIssuesByKnowledgeBaseID(
-	ctx context.Context, tenantID uint64, kbID string,
+	ctx context.Context, kbID string,
 ) error {
-	return r.deleteByTenantAndKnowledgeBase(ctx, tenantID, kbID, &types.WikiPageIssue{})
+	return r.deleteByKnowledgeBase(ctx, kbID, &types.WikiPageIssue{})
 }
 
 // escapeLikePattern escapes LIKE / ILIKE metacharacters so the returned string

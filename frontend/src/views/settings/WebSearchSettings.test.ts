@@ -13,7 +13,7 @@ test('assistant provider changes refresh settings and the shared picker snapshot
   const { vm, close } = f.component(new URL('./WebSearchSettings.vue', import.meta.url), {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { error: assert.fail } },
-    'tdesign-icons-vue-next': {},
+    'lucide-vue-next': {},
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/stores/chatResources': { useChatResourcesStore: () => resources },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },

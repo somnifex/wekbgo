@@ -236,7 +236,7 @@ onBeforeUnmount(() => {
       <header class="panel-header">
         <span class="panel-badge" :class="`is-${badge.tone}`" aria-hidden="true">
           <ProgressRing v-if="badge.ring !== null" class="panel-badge-ring" :value="badge.ring" :size="36" :stroke="2.5" />
-          <t-icon :name="badge.icon" />
+          <AppIcon :name="badge.icon" />
         </span>
         <div class="panel-heading">
           <div class="panel-title" aria-live="polite">{{ headline }}</div>
@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
             :aria-expanded="!collapsed"
             @click="store.toggleCollapsed()"
           >
-            <template #icon><t-icon :name="collapsed ? 'chevron-up' : 'chevron-down'" /></template>
+            <template #icon><AppIcon :name="collapsed ? 'chevron-up' : 'chevron-down'" /></template>
           </t-button>
           <t-popconfirm
             v-if="isUploading"
@@ -264,7 +264,7 @@ onBeforeUnmount(() => {
             @confirm="store.dismiss()"
           >
             <t-button variant="text" shape="square" size="small" :aria-label="t('uploadTasks.close')">
-              <template #icon><t-icon name="close" /></template>
+              <template #icon><AppIcon name="close" /></template>
             </t-button>
           </t-popconfirm>
           <t-button
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
             :aria-label="t('uploadTasks.close')"
             @click="store.dismiss()"
           >
-            <template #icon><t-icon name="close" /></template>
+            <template #icon><AppIcon name="close" /></template>
           </t-button>
         </div>
       </header>
@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
 
       <div v-if="!collapsed" class="panel-body">
         <p v-if="hint" class="panel-hint" :class="`is-${summary.stage}`">
-          <t-icon :name="hint.icon" />
+          <AppIcon :name="hint.icon" />
           <span>{{ hint.text }}</span>
         </p>
 
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
             size="small"
             @click="store.retryFailed()"
           >
-            <template #icon><t-icon name="refresh" /></template>
+            <template #icon><AppIcon name="refresh" /></template>
             {{ t('uploadTasks.retryFailed', { count: summary.retryable }) }}
           </t-button>
         </footer>

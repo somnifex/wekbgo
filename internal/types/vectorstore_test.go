@@ -448,7 +448,6 @@ func TestVectorStore_Validate(t *testing.T) {
 	valid := VectorStore{
 		Name:       "test-store",
 		EngineType: ElasticsearchRetrieverEngineType,
-		TenantID:   1,
 	}
 
 	t.Run("valid input returns nil", func(t *testing.T) {
@@ -471,13 +470,6 @@ func TestVectorStore_Validate(t *testing.T) {
 		assert.Contains(t, err.Error(), "unsupported engine type")
 	})
 
-	t.Run("zero tenant_id returns error", func(t *testing.T) {
-		s := valid
-		s.TenantID = 0
-		err := s.Validate()
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "tenant_id is required")
-	})
 }
 
 func TestVectorStore_BeforeCreate(t *testing.T) {
@@ -1215,7 +1207,7 @@ func TestIndexConfig_ScalabilityFieldsRoundTrip(t *testing.T) {
 func TestVectorStore_PostgresSqliteNotRegisterable(t *testing.T) {
 	t.Run("Validate rejects postgres as DB store", func(t *testing.T) {
 		v := &VectorStore{
-			Name: "test", TenantID: 1,
+			Name:       "test",
 			EngineType: PostgresRetrieverEngineType,
 		}
 		err := v.Validate()
@@ -1225,7 +1217,7 @@ func TestVectorStore_PostgresSqliteNotRegisterable(t *testing.T) {
 
 	t.Run("Validate rejects sqlite as DB store", func(t *testing.T) {
 		v := &VectorStore{
-			Name: "test", TenantID: 1,
+			Name:       "test",
 			EngineType: SQLiteRetrieverEngineType,
 		}
 		err := v.Validate()

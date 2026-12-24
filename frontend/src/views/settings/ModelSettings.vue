@@ -6,7 +6,7 @@
           <h2>{{ $t('modelSettings.title') }}</h2>
           <t-popup placement="bottom-left" trigger="hover" show-arrow>
             <button type="button" class="model-title-help" :aria-label="$t('modelSettings.builtinModels.title')">
-              <t-icon name="help-circle" size="16px" />
+              <AppIcon name="help-circle" :size="16" />
             </button>
             <template #content>
               <div class="builtin-models-hint" role="note">
@@ -19,7 +19,7 @@
                 <a class="doc-link" :href="docsUrl('models')" target="_blank"
                   rel="noopener noreferrer">
                   {{ $t('modelSettings.builtinModels.viewGuide') }}
-                  <t-icon name="link" class="link-icon" />
+                  <AppIcon name="link" class="link-icon" />
                 </a>
               </div>
             </template>
@@ -35,11 +35,11 @@
             class="model-header-action"
             @click="uiStore.openSettings('model-catalog')"
           >
-            <template #icon><t-icon name="control-platform" /></template>
+            <template #icon><AppIcon name="control-platform" /></template>
             {{ $t('modelCatalog.title') }}
           </t-button>
           <t-button
-            v-if="authStore.hasRole('admin')"
+            v-if="authStore.isSystemAdmin"
             type="button"
             theme="default"
             variant="text"
@@ -50,7 +50,7 @@
             <template #icon><play-circle-icon /></template>
             {{ $t('modelSettings.actions.debugModel') }}
           </t-button>
-          <t-button v-if="authStore.hasRole('admin')" theme="default" variant="text" size="small"
+          <t-button v-if="authStore.isSystemAdmin" theme="default" variant="text" size="small"
             class="model-header-action" @click="openAddDialog">
             <template #icon><add-icon /></template>
             {{ $t('modelSettings.actions.addModel') }}
@@ -65,7 +65,7 @@
         <t-tab-panel v-for="tab in modelTypeTabs" :key="tab.value" :value="tab.value">
           <template #label>
             <span class="model-type-tab">
-              <t-icon :name="tab.icon" size="16px" />
+              <AppIcon :name="tab.icon" :size="16" />
               <span>{{ tab.label }}</span>
               <span class="model-tab-count">{{ tab.count }}</span>
             </span>
@@ -74,7 +74,7 @@
       </t-tabs>
       <t-input v-model="modelQuery" class="model-search" :placeholder="$t('menu.search')"
         :aria-label="$t('menu.search')" clearable>
-        <template #prefix-icon><t-icon name="search" size="16px" /></template>
+        <template #prefix-icon><AppIcon name="search" :size="16" /></template>
       </t-input>
     </div>
 
@@ -84,7 +84,7 @@
           <t-empty :description="$t('common.noResult')" />
           <t-button variant="outline" @click="modelQuery = ''">{{ $t('common.clear') }}</t-button>
         </div>
-        <div v-else-if="!loading && filteredModels.length === 0 && !authStore.hasRole('admin')" class="empty-state">
+        <div v-else-if="!loading && filteredModels.length === 0 && !authStore.isSystemAdmin" class="empty-state">
           <t-empty :description="emptyHint" />
         </div>
         <div v-else-if="!loading" class="model-grid">
@@ -99,21 +99,21 @@
             @click="onModelCardClick($event, model._modelType, model)"
             @keydown.enter="onModelCardClick($event, model._modelType, model)">
             <div class="model-card__badge" :aria-label="typeLabel(model._modelType)">
-              <t-icon :name="typeIcon(model._modelType)" size="16px" />
+              <AppIcon :name="typeIcon(model._modelType)" :size="16" />
             </div>
             <div class="model-card__body">
               <div class="model-card__header">
                 <h3 class="model-card__title" :title="modelDisplayName(model)">{{ modelDisplayName(model) }}</h3>
                 <span v-if="model.isBuiltin" class="model-card__lock" :title="$t('modelSettings.builtinTag')"
                   :aria-label="$t('modelSettings.builtinTag')">
-                  <t-icon :name="authStore.isSystemAdmin ? 'edit-1' : 'lock-on'" />
+                  <AppIcon :name="authStore.isSystemAdmin ? 'edit-1' : 'lock-on'" />
                 </span>
                 <div v-if="canManageModel(model)" class="model-card__actions" @click.stop>
                   <t-dropdown :options="getModelOptions(model._modelType, model)" placement="bottom-right" attach="body"
                     trigger="click"
                     @click="(data: any) => handleMenuAction({ value: data.value }, model._modelType, model)">
                     <t-button variant="text" shape="square" size="small" class="model-card__action-btn model-card__more">
-                      <t-icon name="ellipsis" />
+                      <AppIcon name="ellipsis" />
                     </t-button>
                   </t-dropdown>
                   <t-popconfirm
@@ -133,7 +133,7 @@
                         class="model-card__action-btn model-card__delete"
                         @click.stop
                       >
-                        <template #icon><t-icon name="delete" /></template>
+                        <template #icon><AppIcon name="delete" /></template>
                       </t-button>
                     </t-tooltip>
                   </t-popconfirm>
@@ -161,14 +161,14 @@
                   <span class="model-card__sep">·</span>
                   <span class="model-card__vision" :title="$t('model.editor.supportsVisionLabel')"
                     :aria-label="$t('model.editor.supportsVisionLabel')">
-                    <t-icon name="image" size="12px" />
+                    <AppIcon name="image" :size="12" />
                   </span>
                 </template>
               </p>
             </div>
           </div>
           <button
-            v-if="authStore.hasRole('admin')"
+            v-if="authStore.isSystemAdmin"
             type="button"
             class="model-card model-card--add"
             data-guide="settings-add-model"
@@ -312,7 +312,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon, PlayCircleIcon } from 'tdesign-icons-vue-next'
+import { Plus as AddIcon, CirclePlay as PlayCircleIcon } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ModelEditorDialog from '@/components/ModelEditorDialog.vue'
@@ -553,7 +553,7 @@ const loadModels = async () => {
   try {
     const models = await listModels()
     allModels.value = models
-    // 设置页自己 listModels 之后立刻写回空间级缓存。否则对话输入栏 /
+
     // 智能体编辑器会继续拿 60s TTL 里的旧 context_window，刷新页面才对。
     chatResources.replaceModels(models)
   } catch (error: any) {
@@ -571,10 +571,9 @@ const openAddDialog = () => {
   showDialog.value = true
 }
 
-// Tenant Admin+ manages tenant models; only SystemAdmin manages shared
 // built-in models. The backend repeats this distinction authoritatively.
 const canEditModel = (model: any) =>
-  model.isBuiltin ? authStore.isSystemAdmin : authStore.hasRole('admin')
+  model.isBuiltin ? authStore.isSystemAdmin : authStore.isSystemAdmin
 
 const isModelCardClickable = (model: any) => canEditModel(model)
 
@@ -583,7 +582,7 @@ const canManageModel = (model: any) => canEditModel(model)
 // Built-in lifecycle remains deployment-managed (YAML / SQL). The UI only
 // exposes configuration and credential editing to SystemAdmin.
 const canDeleteModel = (model: any) =>
-  authStore.hasRole('admin') && !model.isBuiltin
+  authStore.isSystemAdmin && !model.isBuiltin
 
 const onModelCardClick = (event: Event, type: ModelType, model: any) => {
   if (!isModelCardClickable(model)) return
@@ -603,7 +602,7 @@ const editModel = (type: ModelType, model: any) => {
     MessagePlugin.warning(t('modelSettings.toasts.builtinCannotEdit'))
     return
   }
-  if (!model.isBuiltin && !authStore.hasRole('admin')) {
+  if (!model.isBuiltin && !authStore.isSystemAdmin) {
     return
   }
   currentModelType.value = type
@@ -842,11 +841,10 @@ const getModelOptions = (type: ModelType, model: any) => {
     return options
   }
 
-  // Models are tenant-wide infrastructure (LLM credentials); the
   // backend gates every mutation behind Admin+ (see RegisterModelRoutes).
   // Non-Admins get an empty action menu — viewing is fine, but editing,
   // copying (POST /models/:id/copy), and deleting are not.
-  if (!authStore.hasRole('admin')) {
+  if (!authStore.isSystemAdmin) {
     return options
   }
 

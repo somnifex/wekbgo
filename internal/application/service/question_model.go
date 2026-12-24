@@ -9,8 +9,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 )
 
-// ValidateQuestionGenerationModel checks an explicit question-model binding
-// against the execution workspace. Empty bindings inherit the summary model.
 func ValidateQuestionGenerationModel(
 	ctx context.Context, models interfaces.ModelService, id string,
 ) (string, error) {
@@ -24,7 +22,7 @@ func ValidateQuestionGenerationModel(
 	model, err := models.GetModelByID(ctx, id)
 	if err != nil || model == nil || model.Type != types.ModelTypeKnowledgeQA ||
 		model.Status != types.ModelStatusActive {
-		return "", werrors.NewBadRequestError("question model must be an active chat model in this workspace")
+		return "", werrors.NewBadRequestError("question model must be an active chat model")
 	}
 	return id, nil
 }

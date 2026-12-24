@@ -4,28 +4,23 @@ import * as vue from 'vue'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 
 // The recents/favorites tabs resolve localStorage pin entries against the
-// knowledge bases the page can actually see (own + shared) and silently drop
-// the ones that are gone — deleted KB, revoked share. The tab counts used to
+// knowledge bases the page can actually see (created and directly granted) and silently drop
+// the ones that are gone — deleted KB, revoked access. The tab counts used to
 // be computed from the raw pin entries instead, so after deleting a KB the
 // header kept saying 「最近 4」 above a list of 1 (Tencent/WeKnora#5278).
 //
 // The fixture mounts the real list page with 4 kb pins where only one KB (and
-// one shared KB) still resolves, and asserts both counts equal the resolved
+// one directly granted KB) still resolves, and asserts both counts equal the resolved
 // lists. Before the fix kbRecentsCount reported 3 and kbFavoritesCount 2.
 
 function makePins(ids: Array<[string, string]>) {
   return ids.map(([type, id], i) => ({ type, id, ts: 1_700_000_000_000 + i }))
 }
 
-async function setup(t: TestContext, kbsByCall: any[][]) {
+async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, string> = {}) {
   const f = fixture(t)
-  const route = vue.reactive({ params: {}, query: {} })
+  const route = vue.reactive({ params: {}, query })
 
-  const shared = [{
-    knowledge_base: { id: 'kb-shared-live', name: '跨空间共享库', updated_at: '2026-11-02T00:00:00Z' },
-    permission: 'viewer', shared_at: '2026-11-02T00:00:00Z', share_id: 'share-1',
-    organization_id: 'org-1', org_name: '协作空间',
-  }]
   let call = 0
 
   const pins = {
@@ -38,8 +33,8 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
       ['kb', 'kb-live'],          // resolves
       ['kb', 'kb-second'],        // resolves until its deletion snapshot
       ['kb', 'kb-deleted-1'],     // stale
-      ['kb', 'kb-shared-live'],   // resolves via the shared-KB index
-      ['kb', 'kb-revoked'],       // stale: share revoked
+      ['kb', 'kb-direct-live'],   // resolves via direct access
+      ['kb', 'kb-revoked'],       // stale: access revoked
     ])),
     touchRecent: t.mock.fn(),
     toggleFavorite: t.mock.fn(),
@@ -49,9 +44,10 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
 
   const creator = vue.ref('all')
   const page = f.component(new URL('./KnowledgeBaseList.vue', import.meta.url), {
-    'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
+    'lucide-vue-next': {},
+    'vue-router': { useRoute: () => route, useRouter: () => ({ replace(next: { query: Record<string, string> }) { route.query = next.query } }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
-    'tdesign-vue-next': { MessagePlugin: {} },
+    'tdesign-vue-next': { MessagePlugin: { warning() {} } },
     '@/utils/assistantDataChange': { useAssistantDataChange() {} },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },
     '@/api/knowledge-base': {
@@ -62,7 +58,7 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       // Each refetch returns the next snapshot, so a later test can model a
       // KB deletion through the component's own reload path.
-      fetchKnowledgeBasesForList: async () => kbsByCall[Math.min(call++, kbsByCall.length - 1)],
+      fetchKnowledgeBasesForList: async () => [...kbsByCall[Math.min(call++, kbsByCall.length - 1)], {id:'kb-direct-live', name:'直接授权库',directly_granted:true}],
       invalidateKnowledgeBaseDetail() {},
     }) },
     '@/stores/ui': { useUIStore: () => vue.reactive({
@@ -70,21 +66,15 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
       closeKBEditor() {}, openKBSettings() {}, openCreateKB() {},
     }) },
     '@/stores/auth': { useAuthStore: () => ({
-      hasRole: () => false, isLiteMode: false, effectiveTenantId: 1,
+      isSystemAdmin: false, isLiteMode: false,currentUserId:'user-a',
     }) },
-    '@/stores/organization': { useOrganizationStore: () => vue.reactive({
-      sharedKnowledgeBases: shared, organizations: [],
-      fetchSharedKnowledgeBases: async () => {}, fetchOrganizations: async () => {},
-      resourceCounts: undefined, getKBPermission: () => 'owner',
-    }) },
-    '@/api/organization': { listOrganizationSharedKnowledgeBases: async () => ({ success: true, data: [] }) },
     '@/utils/index': { formatStringDate: (d: Date) => d.toISOString().slice(0, 10) },
     '@/utils/resourceListSearch': { matchesResourceQuery: () => true },
     '@/utils/resourceSorting': { sortResourcesWithinGroups: (items: any[]) => items },
     '@/utils/card-list-badge': { shouldShowResourceOriginBadge: () => false },
-    '@/utils/kbPermission': { permissionCanManageKB: () => true },
+
     '@/config/contextualGuides': { isContextualGuideDone: () => true, markContextualGuideDone() {} },
-    '@/composables/useTenantModelReadiness': { useTenantModelReadiness: () => ({
+    '@/composables/useModelReadiness': { useModelReadiness: () => ({
       loaded: vue.ref(true), isReadyForDocumentKb: vue.computed(() => true),
     }) },
     '@/composables/useListUrlState': { useListUrlState: () => ({
@@ -94,7 +84,7 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
   })
   await flush()
   await flush()
-  return { ...f, ...page, pins, creator, shared }
+  return { ...f, ...page, pins, creator, route }
 }
 
 test('recent and favorite counts match the resolved lists, not the raw pins', async t => {
@@ -102,7 +92,7 @@ test('recent and favorite counts match the resolved lists, not the raw pins', as
     [{ id: 'kb-live', name: '存活知识库', updated_at: '2026-11-01T00:00:00Z' }],
   ])
 
-  // The recents view renders the resolved list: one own KB + one shared KB.
+  // The recents view renders the resolved list: one own KB + one directly granted KB.
   assert.equal(f.vm.recentsList.length, 2)
   assert.equal(f.vm.kbRecentsCount, 2)
   // The raw pin store still holds 5 kb entries — counting those was the bug.
@@ -130,4 +120,37 @@ test('a later deletion moves the list and the count together', async t => {
 
   assert.equal(f.vm.recentsList.length, 2)
   assert.equal(f.vm.kbRecentsCount, 2)
+})
+
+test('交接深链加载后打开对应库权限面板并保留其他参数', async t => {
+  const f = await setup(t, [[{ id: 'kb', name: '资料库', allowed_actions: ['member.manage'] }]],
+    { permissions: 'kb', q: '文档' })
+  assert.equal(f.vm.permissionKB.id, 'kb')
+  assert.equal(f.vm.permissionKB.name, '资料库')
+  assert.equal(f.route.query.permissions, undefined)
+  assert.equal(f.route.query.q, '文档')
+})
+
+test('交接深链不提供已撤权的库或无管理权的面板', async t => {
+  const f = await setup(t, [[{ id: 'kb', name: '资料库', allowed_actions: ['asset.preview'] }]])
+  for (const id of ['kb', 'removed']) {
+    f.route.query.permissions = id
+    await flush()
+    assert.equal(f.vm.permissionKB, null)
+    assert.equal(f.route.query.permissions, undefined)
+  }
+})
+
+test('缺少模型的提示只针对当前分组可管理的库，撤权后关闭权限面板', async t => {
+  const kb = { id: 'kb', name: '示例', allowed_actions: ['kb.key.manage', 'member.manage'] }
+  const { vm } = await setup(t, [[kb]])
+  assert.equal(vm.hasUninitializedKbs, true)
+  vm.listScope = 'favorites'
+  assert.equal(vm.hasUninitializedKbs, false)
+  vm.listScope = 'all'
+  vm.openPermissions(kb)
+  assert.equal(vm.permissionKB.id, 'kb')
+  vm.applyKbListData([{ ...kb, allowed_actions: ['asset.upload'] }])
+  assert.equal(vm.hasUninitializedKbs, false)
+  assert.equal(vm.permissionKB, null)
 })

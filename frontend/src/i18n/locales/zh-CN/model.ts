@@ -42,13 +42,13 @@ export default {
   },
   modelCatalog: {
     title: '模型目录',
-    description: '模型目录决定添加模型时可选的模型列表，以及上下文窗口、是否支持思考等默认参数。在这里修改后，所有空间立即生效。',
+    description: '模型目录决定添加模型时可选的模型列表，以及上下文窗口、是否支持思考等默认参数。在这里修改后，所有用户立即生效。',
     howItWorks: '配置如何生效',
     layers: {
       builtin: '内置目录：随版本发布的默认模型清单。',
       deployment: '部署文件：服务器上的 models.json，可覆盖内置目录。',
       console: '管理员修改：在本页所做的修改，优先于以上两者。',
-      explicit: '各空间在模型配置中填写的参数始终优先；修改目录不会改写已保存的模型。'
+      explicit: '各系统在模型配置中填写的参数始终优先；修改目录不会改写已保存的模型。'
     },
     add: '添加模型',
     more: '更多',
@@ -101,7 +101,7 @@ export default {
     noLevels: '无',
     sourceLink: '厂商文档',
     customHint: '这是管理员在本页添加的模型，参数均来自这里的配置。',
-    fieldsHint: '各空间在模型配置中填写的参数仍然优先。输入框留空即恢复默认值。',
+    fieldsHint: '各系统在模型配置中填写的参数仍然优先。输入框留空即恢复默认值。',
     context: '上下文窗口',
     contextDesc: '模型一次可处理的最大 token 数。',
     output: '最大输出',
@@ -160,7 +160,7 @@ export default {
     historyVersion: '版本 {version}',
     historyCurrent: '当前',
     historyRestore: '恢复',
-    historyRestoreConfirm: '恢复到版本 {version} 的配置，并立即对所有空间生效？',
+    historyRestoreConfirm: '恢复到版本 {version} 的配置，并立即对所有用户生效？',
     historyEmpty: '暂无历史版本',
     historyModels: '修改了 {count} 个模型',
     historyNoOverrides: '无管理员修改'
@@ -173,7 +173,6 @@ export default {
   },
   vectorStoreBadge: {
     systemDefault: '系统默认',
-    sharedFromOrg: '来自其他组织的共享',
     unknownStore: '未知存储',
     unavailable: '不可用'
   },
@@ -267,8 +266,8 @@ export default {
     },
     builtinModels: {
       title: '内置模型',
-      description: '内置模型对所有空间可见，敏感信息会被隐藏，且不可编辑或删除。',
-      descriptionAdmin: '内置模型对所有空间可见。系统管理员可编辑配置和凭据；删除仍由部署配置管理。',
+      description: '内置模型对所有用户可见，敏感信息会被隐藏，且不可编辑或删除。',
+      descriptionAdmin: '内置模型对所有用户可见。系统管理员可编辑配置和凭据；删除仍由部署配置管理。',
       viewGuide: '查看内置模型管理指南'
     },
     toasts: {
@@ -312,7 +311,7 @@ export default {
     },
     chat: {
       title: '对话模型',
-      desc: '配置用于对话的大语言模型',
+      desc: '配置大语言模型',
       empty: '暂无对话模型'
     },
     source: {
@@ -451,15 +450,15 @@ export default {
       supportsVisionLabel: '支持视觉/多模态',
       supportsVisionDesc: '模型是否支持图片等多模态输入',
       embeddingImageInputLabel: '图片输入',
-      embeddingImageInputDesc: '模型能把图片编码到与文本相同的向量空间。目录内的模型自动识别，自定义模型需手动声明',
+      embeddingImageInputDesc: '模型能把图片编码到与文本相同的向量系统。目录内的模型自动识别，自定义模型需手动声明',
       contextWindowLabel: '上下文窗口',
       contextWindowPlaceholder: '默认 {value}',
-      contextWindowDesc: '该模型一次请求能容纳的 token 数。智能体压缩对话历史会按此上限工作。留空则使用默认 200000（200K）。请按厂商文档填写真实值，填大会导致压缩不触发、上游直接拒绝请求。',
+      contextWindowDesc: '单次请求的 token 上限，默认 200000。',
       contextWindowDefaultHint: '未设置，使用默认 {value}',
       contextWindowTokens: '{count} tokens',
       maxConcurrencyLabel: '后台并发上限',
       maxConcurrencyPlaceholder: '0 表示使用全局默认',
-      maxConcurrencyDesc: '限制文档入库/富化等后台任务对该模型的并发调用数（按模型全副本共享）。0 或留空表示沿用全局默认；不影响交互式对话。',
+      maxConcurrencyDesc: '所有副本共享此模型的后台并发上限。填 0 或留空沿用全局设置。',
       dimensionHint: '模型已选择，点击"检测维度"按钮自动获取向量维度',
       loadModelListFailed: '加载模型列表失败',
       listRefreshed: '列表已刷新',
@@ -500,7 +499,7 @@ export default {
         remoteAsr: '例如：whisper-1'
       },
       description: {
-        chat: '配置用于对话的大语言模型',
+        chat: '配置大语言模型',
         embedding: '配置用于文本向量化的嵌入模型',
         rerank: '配置用于结果重排序的模型',
         vllm: '配置用于视觉理解和多模态的视觉语言模型',

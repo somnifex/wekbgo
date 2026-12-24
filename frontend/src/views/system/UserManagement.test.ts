@@ -53,6 +53,7 @@ function mountUserManagement(
     ...f.component(
       new URL('./UserManagement.vue', import.meta.url),
       {
+        'lucide-vue-next': {},
         'vue-i18n': {
           useI18n: () => ({
             t: (key: string) => key,

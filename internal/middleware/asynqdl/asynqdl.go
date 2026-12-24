@@ -1,16 +1,3 @@
-// Package asynqdl provides an asynq middleware that records every task
-// whose retry budget is exhausted into the generic task_dead_letters table.
-//
-// The middleware is the catch-all observability path for asynq failures:
-// without it, archived tasks live only inside Redis with the asynq
-// inspector CLI as the sole readable surface. With it, operators can
-// SQL-query failures by task type, scope, or tenant.
-//
-// The package is intentionally separate from /internal/middleware (which
-// is gin-only) and from /internal/tracing/langfuse (which has its own
-// mux.Use). Putting it in its own package keeps the import graph tidy:
-// it depends on types/interfaces and asynq, nothing else inside the
-// project.
 package asynqdl
 
 import (
@@ -19,10 +6,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/hibiken/asynq"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/hibiken/asynq"
 )
 
 // Middleware returns an asynq.MiddlewareFunc that records dead-lettered
@@ -130,16 +117,6 @@ func isFinalAttempt(ctx context.Context) bool {
 	return retried >= maxRetry
 }
 
-// buildDeadLetter constructs a TaskDeadLetter from the task and the
-// final error. The payload extraction is deliberately schema-agnostic:
-// every project payload is a JSON object containing some subset of the
-// well-known fields {tenant_id, knowledge_base_id, kb_id, knowledge_id,
-// task_id}. We probe for those fields with a tolerant struct so a new
-// payload shape doesn't need to know about this middleware.
-//
-// Returns nil only if the task itself is nil — every other failure mode
-// (unparseable payload, unknown task type) still produces a row, with
-// scope="unknown" so operators can find it.
 func buildDeadLetter(t *asynq.Task, taskErr error, attempts int) *types.TaskDeadLetter {
 	if t == nil {
 		return nil
@@ -158,7 +135,7 @@ func buildDeadLetter(t *asynq.Task, taskErr error, attempts int) *types.TaskDead
 	}
 
 	return &types.TaskDeadLetter{
-		TenantID:  probe.TenantID,
+
 		TaskType:  t.Type(),
 		Scope:     scope,
 		ScopeID:   scopeID,
@@ -170,27 +147,7 @@ func buildDeadLetter(t *asynq.Task, taskErr error, attempts int) *types.TaskDead
 	}
 }
 
-// payloadProbe is a best-effort decoder that extracts the common
-// identifier fields from any project payload. We deliberately limit
-// the probe to field names that have a consistent meaning across every
-// existing payload type:
-//
-//   - tenant_id          — uniformly the tenant uint64
-//   - knowledge_base_id  — wiki / chunk / image / post-process / ...
-//   - kb_id              — FAQImportPayload's alias for the same thing
-//   - knowledge_id       — per-document scope
-//   - source_kb_id       — KnowledgeMovePayload (semantic: source KB)
-//
-// Other plausible-looking keys (`source_id`, `target_id`) are NOT
-// probed: different payloads use them with different meanings (KB
-// clone vs data-source sync), and a wrong scope inference would route
-// dead letters under a misleading bucket. New payloads that need a
-// specific scope should reuse one of the canonical keys above.
-//
-// Missing keys decode to zero values, which we then fall back through
-// in inferScope.
 type payloadProbe struct {
-	TenantID        uint64 `json:"tenant_id,omitempty"`
 	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
 	KBID            string `json:"kb_id,omitempty"` // FAQImportPayload uses this name
 	KnowledgeID     string `json:"knowledge_id,omitempty"`
@@ -218,8 +175,6 @@ func inferScope(p payloadProbe) (string, string) {
 		return types.TaskScopeKnowledgeBase, p.SourceKBID
 	case p.KnowledgeID != "":
 		return types.TaskScopeKnowledge, p.KnowledgeID
-	case p.TenantID != 0:
-		return types.TaskScopeTenant, formatUint(p.TenantID)
 	default:
 		return types.TaskScopeUnknown, ""
 	}

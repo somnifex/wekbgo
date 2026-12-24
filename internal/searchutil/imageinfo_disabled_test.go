@@ -15,7 +15,7 @@ type childrenByParentRepo struct {
 }
 
 func (r childrenByParentRepo) ListChunksByParentIDs(
-	_ context.Context, _ uint64, parentIDs []string,
+	_ context.Context, parentIDs []string,
 ) ([]*types.Chunk, error) {
 	var out []*types.Chunk
 	for _, id := range parentIDs {
@@ -48,7 +48,7 @@ func TestCollectImageInfoByChunkIDsSkipsDisabledImageChildren(t *testing.T) {
 		},
 	}}
 
-	got := CollectImageInfoByChunkIDs(context.Background(), repo, 1, []string{"text-1", "text-2"})
+	got := CollectImageInfoByChunkIDs(context.Background(), repo, []string{"text-1", "text-2"})
 
 	if _, ok := got["text-1"]; ok {
 		t.Fatalf("disabled image children leaked image_info: %q", got["text-1"])
@@ -76,7 +76,7 @@ func TestCollectImageInfoByChunkIDsSkipsDisabledGrandchildrenAndTextChildren(t *
 		},
 	}}
 
-	got := CollectImageInfoByChunkIDs(context.Background(), repo, 1, []string{"parent-1", "parent-2"})
+	got := CollectImageInfoByChunkIDs(context.Background(), repo, []string{"parent-1", "parent-2"})
 
 	if len(got) != 0 {
 		t.Fatalf("expected no image_info, got %v", got)

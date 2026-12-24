@@ -114,7 +114,7 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 	if err := json.Unmarshal(task.Payload(), &payload); err != nil {
 		return fmt.Errorf("unmarshal knowledge auto tag payload: %w", err)
 	}
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
@@ -137,7 +137,7 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 		s.tracker().FailSpan(ctx, span, "AUTO_TAG_KNOWLEDGE_LOAD_FAILED", err.Error(), err)
 		return fmt.Errorf("get knowledge for auto tag: %w", err)
 	}
-	if knowledge == nil || knowledge.TenantID != payload.TenantID || knowledge.KnowledgeBaseID != payload.KnowledgeBaseID {
+	if knowledge == nil || knowledge.KnowledgeBaseID != payload.KnowledgeBaseID {
 		return skip("knowledge_not_in_scope", nil)
 	}
 	if knowledge.ParseStatus == types.ParseStatusCancelled ||
@@ -151,10 +151,10 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 		s.tracker().FailSpan(ctx, span, "AUTO_TAG_KB_LOAD_FAILED", err.Error(), err)
 		return fmt.Errorf("get knowledge base for auto tag: %w", err)
 	}
-	if kb == nil || kb.TenantID != payload.TenantID || kb.Type != types.KnowledgeBaseTypeDocument {
+	if kb == nil || kb.Type != types.KnowledgeBaseTypeDocument {
 		return skip("knowledge_base_not_eligible", nil)
 	}
-	ctx, err = access.WithKBTaskWrite(ctx, kb, payload.TenantID)
+	ctx, err = access.WithKBTaskWrite(ctx, kb)
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 
 	tags, totalTags, err := s.tagRepo.ListByKB(
 		ctx,
-		payload.TenantID,
+
 		payload.KnowledgeBaseID,
 		&types.Pagination{Page: 1, PageSize: maximumAutoTagCandidates},
 		"",
@@ -223,7 +223,7 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 	// placeholders while the real content lives in the image_ocr children.
 	// buildAutoTagDocumentContent already accepts these chunk types — until
 	// now the text-only fetch below could never deliver them.
-	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, payload.TenantID, payload.KnowledgeID,
+	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, payload.KnowledgeID,
 		[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeImageOCR, types.ChunkTypeImageCaption})
 	if err != nil {
 		s.tracker().FailSpan(ctx, span, "AUTO_TAG_LIST_CHUNKS_FAILED", err.Error(), err)
@@ -269,7 +269,7 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 	}
 	if err := s.knowledgeRepo.AddKnowledgeTagRelations(
 		ctx,
-		payload.TenantID,
+
 		payload.KnowledgeBaseID,
 		payload.KnowledgeID,
 		added,

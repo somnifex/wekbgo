@@ -33,12 +33,12 @@ func (s *knowledgeService) ListFAQEntries(ctx context.Context,
 		return nil, err
 	}
 
-	effectiveTenantID, err := resolveKBReadTenant(ctx, kb, s.kbShareService)
+	err = requireKBRead(ctx, kb)
 	if err != nil {
 		return nil, err
 	}
 
-	faqKnowledge, err := s.findFAQKnowledge(ctx, effectiveTenantID, kb.ID)
+	faqKnowledge, err := s.findFAQKnowledge(ctx, kb.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (s *knowledgeService) ListFAQEntries(ctx context.Context,
 	}
 
 	if len(tagUUIDs) == 0 && legacyTagSeqID > 0 {
-		tag, err := s.tagRepo.GetBySeqID(ctx, effectiveTenantID, legacyTagSeqID)
+		tag, err := s.tagRepo.GetBySeqID(ctx, legacyTagSeqID)
 		if err != nil {
 			return nil, werrors.NewNotFoundError("标签不存在")
 		}
@@ -56,7 +56,7 @@ func (s *knowledgeService) ListFAQEntries(ctx context.Context,
 
 	chunkType := []types.ChunkType{types.ChunkTypeFAQ}
 	chunks, total, err := s.chunkRepo.ListPagedChunksByKnowledgeID(
-		ctx, effectiveTenantID, faqKnowledge.ID, page, chunkType, tagUUIDs, keyword, searchField, sortOrder, types.KnowledgeTypeFAQ,
+		ctx, faqKnowledge.ID, page, chunkType, tagUUIDs, keyword, searchField, sortOrder, types.KnowledgeTypeFAQ,
 		isEnabled,
 	)
 	if err != nil {
@@ -77,7 +77,7 @@ func (s *knowledgeService) ListFAQEntries(ctx context.Context,
 		}
 	}
 	if len(tagIDs) > 0 {
-		tags, err := s.tagRepo.GetByIDs(ctx, effectiveTenantID, tagIDs)
+		tags, err := s.tagRepo.GetByIDs(ctx, tagIDs)
 		if err == nil {
 			for _, tag := range tags {
 				tagNameMap[tag.ID] = tag.Name
@@ -125,8 +125,6 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	}
 	kb.EnsureDefaults()
 
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-
 	// 验证并清理输入
 	meta, err := sanitizeFAQEntryPayload(payload)
 	if err != nil {
@@ -141,19 +139,19 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 
 	// 同一标准问的并发创建必须串行：下面的重复校验只看得到已落库的条目，
 	// 拦不住还在索引中的兄弟请求（上游超时重试就会造出这种并发）。
-	releaseGuard, err := s.acquireFAQCreateGuard(ctx, tenantID, kb.ID, meta.StandardQuestion)
+	releaseGuard, err := s.acquireFAQCreateGuard(ctx, kb.ID, meta.StandardQuestion)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseGuard()
 
 	// 检查标准问和相似问是否与其他条目重复
-	if err := s.checkFAQQuestionDuplicate(ctx, tenantID, kb.ID, "", meta); err != nil {
+	if err := s.checkFAQQuestionDuplicate(ctx, kb.ID, "", meta); err != nil {
 		return nil, err
 	}
 
 	// 确保FAQ Knowledge存在
-	faqKnowledge, err := s.ensureFAQKnowledge(ctx, tenantID, kb)
+	faqKnowledge, err := s.ensureFAQKnowledge(ctx, kb)
 	if err != nil {
 		return nil, fmt.Errorf("failed to ensure FAQ knowledge: %w", err)
 	}
@@ -182,8 +180,8 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	}
 
 	chunk := &types.Chunk{
-		ID:              uuid.New().String(),
-		TenantID:        tenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeID:     faqKnowledge.ID,
 		KnowledgeBaseID: kb.ID,
 		Content:         buildFAQChunkContent(meta, indexMode),
@@ -226,12 +224,12 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	if err := s.chunkService.UpdateChunk(ctx, chunk); err != nil {
 		return nil, fmt.Errorf("failed to update chunk status: %w", err)
 	}
-	s.bindFAQAnswerResources(ctx, tenantID, faqKnowledge.ID, meta.Answers)
+	s.bindFAQAnswerResources(ctx, faqKnowledge.ID, meta.Answers)
 
 	// Build tag seq_id map for conversion
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
@@ -245,32 +243,25 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 
 	// 查询TagName
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			entry.TagName = tag.Name
 		}
 	}
-	recordKBActivity(ctx, s.audit, tenantID, kb.ID, types.AuditActionKnowledgeCreated,
+	recordKBActivity(ctx, s.audit, kb.ID, types.AuditActionKnowledgeCreated,
 		"faq_entry", chunk.ID, types.AuditOutcomeSuccess,
 		map[string]any{"entry_id": chunk.SeqID, "source_type": "faq"})
 
 	return entry, nil
 }
 
-// bindFAQAnswerResources claims same-workspace resource:// handles embedded in
-// FAQ answers on behalf of the FAQ knowledge record so org-shared viewers pass
-// the live resource_bindings check. Cross-workspace editors are skipped so they
-// cannot bind arbitrary handles from the KB owner's workspace.
 func (s *knowledgeService) bindFAQAnswerResources(
-	ctx context.Context, tenantID uint64, knowledgeID string, answers []string,
+	ctx context.Context, knowledgeID string, answers []string,
 ) {
-	if tenantID == 0 || len(answers) == 0 {
+	if len(answers) == 0 {
 		return
 	}
-	if types.CallerFromContext(ctx).TenantID != tenantID {
-		return
-	}
-	s.bindContentResources(ctx, tenantID, knowledgeID, strings.Join(answers, "\n"))
+	s.bindContentResources(ctx, knowledgeID, strings.Join(answers, "\n"))
 }
 
 // GetFAQEntry retrieves a single FAQ entry by seq_id.
@@ -287,16 +278,14 @@ func (s *knowledgeService) GetFAQEntry(ctx context.Context,
 	}
 	kb.EnsureDefaults()
 
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-
 	// 获取chunk by seq_id
-	chunk, err := s.chunkRepo.GetChunkBySeqID(ctx, tenantID, entrySeqID)
+	chunk, err := s.chunkRepo.GetChunkBySeqID(ctx, entrySeqID)
 	if err != nil {
 		return nil, werrors.NewNotFoundError("FAQ条目不存在")
 	}
 
 	// 验证chunk属于当前知识库
-	if chunk.KnowledgeBaseID != kb.ID || chunk.TenantID != tenantID {
+	if chunk.KnowledgeBaseID != kb.ID {
 		return nil, werrors.NewNotFoundError("FAQ条目不存在")
 	}
 
@@ -308,7 +297,7 @@ func (s *knowledgeService) GetFAQEntry(ctx context.Context,
 	// Build tag seq_id map for conversion
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
@@ -322,7 +311,7 @@ func (s *knowledgeService) GetFAQEntry(ctx context.Context,
 
 	// 查询TagName
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			entry.TagName = tag.Name
 		}
@@ -342,9 +331,8 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 		return nil, err
 	}
 	kb.EnsureDefaults()
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
-	chunk, err := s.chunkRepo.GetChunkBySeqID(ctx, tenantID, entrySeqID)
+	chunk, err := s.chunkRepo.GetChunkBySeqID(ctx, entrySeqID)
 	if err != nil {
 		return nil, werrors.NewNotFoundError("FAQ条目不存在")
 	}
@@ -360,7 +348,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 	}
 
 	// 检查标准问和相似问是否与其他条目重复
-	if err := s.checkFAQQuestionDuplicate(ctx, tenantID, kb.ID, chunk.ID, meta); err != nil {
+	if err := s.checkFAQQuestionDuplicate(ctx, kb.ID, chunk.ID, meta); err != nil {
 		return nil, err
 	}
 
@@ -393,7 +381,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 
 	// Convert tag seq_id to UUID
 	if payload.TagID > 0 {
-		tag, tagErr := s.tagRepo.GetBySeqID(ctx, tenantID, payload.TagID)
+		tag, tagErr := s.tagRepo.GetBySeqID(ctx, payload.TagID)
 		if tagErr != nil {
 			return nil, werrors.NewNotFoundError("标签不存在")
 		}
@@ -422,7 +410,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 	// indexFAQChunks will delete old vectors and re-insert with the latest chunk data
 	// (including the updated is_enabled status). Calling both would cause version conflicts.
 
-	faqKnowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, chunk.KnowledgeID)
+	faqKnowledge, err := s.repo.GetKnowledgeByID(ctx, chunk.KnowledgeID)
 	if err != nil {
 		return nil, err
 	}
@@ -449,12 +437,12 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 			return nil, err
 		}
 	}
-	s.bindFAQAnswerResources(ctx, tenantID, faqKnowledge.ID, meta.Answers)
+	s.bindFAQAnswerResources(ctx, faqKnowledge.ID, meta.Answers)
 
 	// Build tag seq_id map for conversion
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
@@ -468,12 +456,12 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 
 	// 查询TagName
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			entry.TagName = tag.Name
 		}
 	}
-	recordKBActivity(ctx, s.audit, tenantID, kb.ID, types.AuditActionKnowledgeUpdated,
+	recordKBActivity(ctx, s.audit, kb.ID, types.AuditActionKnowledgeUpdated,
 		"faq_entry", chunk.ID, types.AuditOutcomeSuccess,
 		map[string]any{"entry_id": chunk.SeqID, "source_type": "faq"})
 
@@ -494,10 +482,9 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 		return nil, err
 	}
 	kb.EnsureDefaults()
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 	// Get existing FAQ entry
-	chunk, err := s.chunkRepo.GetChunkBySeqID(ctx, tenantID, entrySeqID)
+	chunk, err := s.chunkRepo.GetChunkBySeqID(ctx, entrySeqID)
 	if err != nil {
 		return nil, werrors.NewNotFoundError("FAQ条目不存在")
 	}
@@ -539,7 +526,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 		// No new questions to add, return current entry
 		tagSeqIDMap := make(map[string]int64)
 		if chunk.TagID != "" {
-			tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+			tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 			if tagErr == nil && tag != nil {
 				tagSeqIDMap[tag.ID] = tag.SeqID
 			}
@@ -552,7 +539,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 		StandardQuestion: meta.StandardQuestion,
 		SimilarQuestions: append(meta.SimilarQuestions, newQuestions...),
 	}
-	if err := s.checkFAQQuestionDuplicate(ctx, tenantID, kb.ID, chunk.ID, tempMeta); err != nil {
+	if err := s.checkFAQQuestionDuplicate(ctx, kb.ID, chunk.ID, tempMeta); err != nil {
 		return nil, err
 	}
 
@@ -578,7 +565,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 	}
 
 	// Index new similar questions
-	faqKnowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, chunk.KnowledgeID)
+	faqKnowledge, err := s.repo.GetKnowledgeByID(ctx, chunk.KnowledgeID)
 	if err != nil {
 		return nil, err
 	}
@@ -611,7 +598,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 	// Build response
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
@@ -623,7 +610,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 	}
 
 	if chunk.TagID != "" {
-		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
+		tag, tagErr := s.tagRepo.GetByID(ctx, chunk.TagID)
 		if tagErr == nil && tag != nil {
 			entry.TagName = tag.Name
 		}
@@ -640,8 +627,8 @@ func (s *knowledgeService) UpdateFAQEntryStatus(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	chunk, err := s.chunkRepo.GetChunkByID(ctx, tenantID, entryID)
+
+	chunk, err := s.chunkRepo.GetChunkByID(ctx, entryID)
 	if err != nil {
 		return err
 	}
@@ -660,14 +647,14 @@ func (s *knowledgeService) UpdateFAQEntryStatus(ctx context.Context,
 	// Sync update to retriever engines
 	chunkStatusMap := map[string]bool{chunk.ID: isEnabled}
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
+		ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 	if err != nil {
 		return err
 	}
 	if err := retrieveEngine.BatchUpdateChunkEnabledStatus(ctx, chunkStatusMap); err != nil {
 		return err
 	}
-	recordKBActivity(ctx, s.audit, tenantID, kb.ID, types.AuditActionKnowledgeUpdated,
+	recordKBActivity(ctx, s.audit, kb.ID, types.AuditActionKnowledgeUpdated,
 		"faq_entry", chunk.ID, types.AuditOutcomeSuccess,
 		map[string]any{"entry_id": chunk.SeqID, "changed_fields": []string{"enabled"}})
 
@@ -689,7 +676,6 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 	enabledUpdates := make(map[string]bool)
 	tagUpdates := make(map[string]string)
@@ -731,7 +717,7 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 
 			// Update all chunks with this tag
 			affectedIDs, err := s.chunkRepo.UpdateChunkFieldsByTagID(
-				ctx, tenantID, kb.ID, tag.ID,
+				ctx, kb.ID, tag.ID,
 				update.IsEnabled, setFlags, clearFlags, newTagUUID, excludeUUIDs,
 			)
 			if err != nil {
@@ -829,7 +815,7 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 
 		// Batch update flags (for IsRecommended)
 		if len(setFlags) > 0 || len(clearFlags) > 0 {
-			if err := s.chunkRepo.UpdateChunkFlagsBatch(ctx, tenantID, kb.ID, setFlags, clearFlags); err != nil {
+			if err := s.chunkRepo.UpdateChunkFlagsBatch(ctx, kb.ID, setFlags, clearFlags); err != nil {
 				return err
 			}
 		}
@@ -838,7 +824,7 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 	// Sync to retriever engines
 	if len(enabledUpdates) > 0 || len(tagUpdates) > 0 {
 		retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-			ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
+			ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 		if err != nil {
 			return err
 		}
@@ -853,7 +839,7 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 			}
 		}
 	}
-	recordKBActivity(ctx, s.audit, tenantID, kb.ID, types.AuditActionKnowledgeUpdated,
+	recordKBActivity(ctx, s.audit, kb.ID, types.AuditActionKnowledgeUpdated,
 		"faq_entry", "", types.AuditOutcomeSuccess,
 		map[string]any{"count": len(req.ByID), "tag_groups": len(req.ByTag), "batch": true})
 
@@ -866,8 +852,8 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 	if err != nil {
 		return err
 	}
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	chunk, err := s.chunkRepo.GetChunkByID(ctx, tenantID, entryID)
+
+	chunk, err := s.chunkRepo.GetChunkByID(ctx, entryID)
 	if err != nil {
 		return err
 	}
@@ -877,7 +863,7 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 
 	var resolvedTagID string
 	if tagID != nil && *tagID != "" {
-		tag, err := s.tagRepo.GetByID(ctx, tenantID, *tagID)
+		tag, err := s.tagRepo.GetByID(ctx, *tagID)
 		if err != nil {
 			return err
 		}
@@ -900,7 +886,7 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 
 	// Sync tag update to retriever engines
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, tenantID, kb.VectorStoreID)
+		ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 	if err != nil {
 		return err
 	}
@@ -942,15 +928,13 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		req.MatchCount = 50
 	}
 
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-
 	// Convert tag seq_ids to UUIDs
 	var firstPriorityTagUUIDs, secondPriorityTagUUIDs []string
 	firstPrioritySeqIDSet := make(map[int64]struct{})
 	secondPrioritySeqIDSet := make(map[int64]struct{})
 
 	if len(req.FirstPriorityTagIDs) > 0 {
-		tags, err := s.tagRepo.GetBySeqIDs(ctx, tenantID, req.FirstPriorityTagIDs)
+		tags, err := s.tagRepo.GetBySeqIDs(ctx, req.FirstPriorityTagIDs)
 		if err == nil {
 			firstPriorityTagUUIDs = make([]string, 0, len(tags))
 			for _, tag := range tags {
@@ -960,7 +944,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		}
 	}
 	if len(req.SecondPriorityTagIDs) > 0 {
-		tags, err := s.tagRepo.GetBySeqIDs(ctx, tenantID, req.SecondPriorityTagIDs)
+		tags, err := s.tagRepo.GetBySeqIDs(ctx, req.SecondPriorityTagIDs)
 		if err == nil {
 			secondPriorityTagUUIDs = make([]string, 0, len(tags))
 			for _, tag := range tags {
@@ -1088,7 +1072,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 	}
 
 	// Batch fetch chunks
-	chunks, err := s.chunkRepo.ListChunksByID(ctx, tenantID, chunkIDs)
+	chunks, err := s.chunkRepo.ListChunksByID(ctx, chunkIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -1106,7 +1090,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		}
 	}
 	if len(tagIDs) > 0 {
-		tags, err := s.tagRepo.GetByIDs(ctx, tenantID, tagIDs)
+		tags, err := s.tagRepo.GetByIDs(ctx, tagIDs)
 		if err == nil {
 			for _, tag := range tags {
 				tagSeqIDMap[tag.ID] = tag.SeqID
@@ -1230,7 +1214,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 
 		// 批量查询标签
 		if len(tagSeqIDs) > 0 {
-			tags, err := s.tagRepo.GetBySeqIDs(ctx, tenantID, tagSeqIDs)
+			tags, err := s.tagRepo.GetBySeqIDs(ctx, tagSeqIDs)
 			if err != nil {
 				logger.Warnf(ctx, "Failed to batch query tags: %v", err)
 			} else {
@@ -1267,7 +1251,6 @@ func (s *knowledgeService) DeleteFAQEntries(ctx context.Context,
 		return err
 	}
 
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	selected, err := s.loadFAQWriteChunks(ctx, kb, entrySeqIDs)
 	if err != nil {
 		return err
@@ -1278,11 +1261,11 @@ func (s *knowledgeService) DeleteFAQEntries(ctx context.Context,
 	for _, id := range sortedFAQIDs(selected) {
 		chunk := selected[id]
 		if knowledges[chunk.KnowledgeID] == nil {
-			knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, chunk.KnowledgeID)
+			knowledge, err := s.repo.GetKnowledgeByID(ctx, chunk.KnowledgeID)
 			if err != nil {
 				return err
 			}
-			if knowledge == nil || knowledge.TenantID != tenantID || knowledge.KnowledgeBaseID != kb.ID ||
+			if knowledge == nil || knowledge.KnowledgeBaseID != kb.ID ||
 				knowledge.Type != types.KnowledgeTypeFAQ {
 				return werrors.NewForbiddenError("FAQ 文档不属于当前知识库")
 			}
@@ -1309,7 +1292,7 @@ func (s *knowledgeService) DeleteFAQEntries(ctx context.Context,
 		titles = append(titles, faqChunkQuestion(chunk))
 	}
 	kbActivityAppendSampleTitles(details, titles...)
-	recordKBActivity(ctx, s.audit, tenantID, kb.ID, types.AuditActionKnowledgeBatchDeleted,
+	recordKBActivity(ctx, s.audit, kb.ID, types.AuditActionKnowledgeBatchDeleted,
 		"faq_entry", "", types.AuditOutcomeSuccess, details)
 	return nil
 }
@@ -1325,8 +1308,7 @@ func (s *knowledgeService) ExportFAQEntries(ctx context.Context, kbID string) ([
 		return nil, err
 	}
 
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	faqKnowledge, err := s.findFAQKnowledge(ctx, tenantID, kb.ID)
+	faqKnowledge, err := s.findFAQKnowledge(ctx, kb.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1336,13 +1318,13 @@ func (s *knowledgeService) ExportFAQEntries(ctx context.Context, kbID string) ([
 	}
 
 	// Get all FAQ chunks
-	chunks, err := s.chunkRepo.ListAllFAQChunksForExport(ctx, tenantID, faqKnowledge.ID)
+	chunks, err := s.chunkRepo.ListAllFAQChunksForExport(ctx, faqKnowledge.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list FAQ chunks: %w", err)
 	}
 
 	// Build tag map for tag_id -> tag_name conversion
-	tagMap, err := s.buildTagMap(ctx, tenantID, kbID)
+	tagMap, err := s.buildTagMap(ctx, kbID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build tag map: %w", err)
 	}
@@ -1358,8 +1340,7 @@ func (s *knowledgeService) ExportFAQEntriesJSON(ctx context.Context, kbID string
 		return nil, err
 	}
 
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	faqKnowledge, err := s.findFAQKnowledge(ctx, tenantID, kb.ID)
+	faqKnowledge, err := s.findFAQKnowledge(ctx, kb.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1367,12 +1348,12 @@ func (s *knowledgeService) ExportFAQEntriesJSON(ctx context.Context, kbID string
 		return json.Marshal([]types.FAQExportEntry{})
 	}
 
-	chunks, err := s.chunkRepo.ListAllFAQChunksForExport(ctx, tenantID, faqKnowledge.ID)
+	chunks, err := s.chunkRepo.ListAllFAQChunksForExport(ctx, faqKnowledge.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list FAQ chunks: %w", err)
 	}
 
-	tagMap, err := s.buildTagMap(ctx, tenantID, kbID)
+	tagMap, err := s.buildTagMap(ctx, kbID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build tag map: %w", err)
 	}
@@ -1411,13 +1392,13 @@ func (s *knowledgeService) buildFAQJSON(chunks []*types.Chunk, tagMap map[string
 }
 
 // buildTagMap builds a map from tag_id to tag_name for the given knowledge base.
-func (s *knowledgeService) buildTagMap(ctx context.Context, tenantID uint64, kbID string) (map[string]string, error) {
+func (s *knowledgeService) buildTagMap(ctx context.Context, kbID string) (map[string]string, error) {
 	const pageSize = 1000
 	tagMap := make(map[string]string)
 
 	for pageNum := 1; ; pageNum++ {
 		page := &types.Pagination{Page: pageNum, PageSize: pageSize}
-		tags, _, err := s.tagRepo.ListByKB(ctx, tenantID, kbID, page, "")
+		tags, _, err := s.tagRepo.ListByKB(ctx, kbID, page, "")
 		if err != nil {
 			return nil, err
 		}
@@ -1521,10 +1502,10 @@ func (s *knowledgeService) validateFAQKnowledgeBase(ctx context.Context, kbID st
 
 func (s *knowledgeService) findFAQKnowledge(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 ) (*types.Knowledge, error) {
-	knowledges, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, tenantID, kbID)
+	knowledges, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, kbID)
 	if err != nil {
 		return nil, err
 	}
@@ -1538,10 +1519,10 @@ func (s *knowledgeService) findFAQKnowledge(
 
 func (s *knowledgeService) ensureFAQKnowledge(
 	ctx context.Context,
-	tenantID uint64,
+
 	kb *types.KnowledgeBase,
 ) (*types.Knowledge, error) {
-	existing, err := s.findFAQKnowledge(ctx, tenantID, kb.ID)
+	existing, err := s.findFAQKnowledge(ctx, kb.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1549,7 +1530,7 @@ func (s *knowledgeService) ensureFAQKnowledge(
 		return existing, nil
 	}
 	knowledge := &types.Knowledge{
-		TenantID:         tenantID,
+
 		KnowledgeBaseID:  kb.ID,
 		Type:             types.KnowledgeTypeFAQ,
 		Channel:          types.ChannelWeb,
@@ -1658,7 +1639,7 @@ func buildFAQChunkContent(meta *types.FAQChunkMetadata, mode types.FAQIndexMode)
 // 按照批量导入时的检查方式：先构建已存在问题集合，再统一检查
 func (s *knowledgeService) checkFAQQuestionDuplicate(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	excludeChunkID string,
 	meta *types.FAQChunkMetadata,
@@ -1710,7 +1691,7 @@ func (s *knowledgeService) checkFAQQuestionDuplicate(
 	allQuestions = append(allQuestions, meta.StandardQuestion)
 	allQuestions = append(allQuestions, meta.SimilarQuestions...)
 
-	dupChunk, err := s.chunkRepo.FindFAQChunkWithDuplicateQuestion(ctx, tenantID, kbID, excludeChunkID, allQuestions)
+	dupChunk, err := s.chunkRepo.FindFAQChunkWithDuplicateQuestion(ctx, kbID, excludeChunkID, allQuestions)
 	if err != nil {
 		return fmt.Errorf("failed to check FAQ question duplicate: %w", err)
 	}
@@ -1762,7 +1743,6 @@ type faqTagResolver func(*types.FAQEntryPayload) (string, error)
 func (s *knowledgeService) buildFAQTagResolver(
 	ctx context.Context, kbID string, entries []types.FAQEntryPayload,
 ) faqTagResolver {
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 	var seqIDs []int64
 	var names []string
@@ -1786,9 +1766,9 @@ func (s *knowledgeService) buildFAQTagResolver(
 
 	seqIDToUUID := make(map[int64]string)
 	if len(seqIDs) > 0 {
-		if tags, err := s.tagRepo.GetBySeqIDs(ctx, tenantID, seqIDs); err == nil {
+		if tags, err := s.tagRepo.GetBySeqIDs(ctx, seqIDs); err == nil {
 			for _, t := range tags {
-				if validateFAQTagScope(t, tenantID, kbID) == nil {
+				if validateFAQTagScope(t, kbID) == nil {
 					seqIDToUUID[t.SeqID] = t.ID
 				}
 			}
@@ -1800,7 +1780,7 @@ func (s *knowledgeService) buildFAQTagResolver(
 
 	nameToUUID := make(map[string]string)
 	for _, name := range names {
-		if tag, err := s.tagRepo.GetByName(ctx, tenantID, kbID, name); err == nil && tag != nil {
+		if tag, err := s.tagRepo.GetByName(ctx, kbID, name); err == nil && tag != nil {
 			nameToUUID[name] = tag.ID
 		}
 	}
@@ -1829,15 +1809,14 @@ func hashQuestion(question string) string {
 // If no tag is specified, creates or finds the "未分类" tag
 // Returns the internal UUID of the tag
 func (s *knowledgeService) resolveTagID(ctx context.Context, kbID string, payload *types.FAQEntryPayload) (string, error) {
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 	// 如果提供了 tag_id (seq_id)，优先使用 tag_id
 	if payload.TagID != 0 {
-		tag, err := s.tagRepo.GetBySeqID(ctx, tenantID, payload.TagID)
+		tag, err := s.tagRepo.GetBySeqID(ctx, payload.TagID)
 		if err != nil {
 			return "", fmt.Errorf("failed to find tag by seq_id %d: %w", payload.TagID, err)
 		}
-		if err := validateFAQTagScope(tag, tenantID, kbID); err != nil {
+		if err := validateFAQTagScope(tag, kbID); err != nil {
 			return "", err
 		}
 		return tag.ID, nil

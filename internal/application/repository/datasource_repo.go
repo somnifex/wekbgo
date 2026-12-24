@@ -351,7 +351,7 @@ func (r *SyncLogRepository) CleanupOldLogs(ctx context.Context, defaultRetention
 	periods = append(periods, defaultRetentionDays)
 	now := time.Now().UTC()
 	sourceByID := "data_sources.id = sync_logs.data_source_id"
-	sourceMatch := sourceByID + " AND data_sources.tenant_id = sync_logs.tenant_id"
+	sourceMatch := sourceByID + ""
 	liveSource := r.db.WithContext(ctx).Model(&types.DataSource{}).Select("1").Where(sourceByID)
 	terminal := r.db.WithContext(ctx).
 		Where("status IN ?", []string{
@@ -396,12 +396,12 @@ func (r *SyncLogRepository) CleanupOldLogs(ctx context.Context, defaultRetention
 func (r *DataSourceRepository) PatchSyncSettings(
 	ctx context.Context, ds *types.DataSource, expectedConfig types.JSON, fields []string,
 ) error {
-	if ds == nil || ds.ID == "" || ds.TenantID == 0 || len(fields) == 0 {
+	if ds == nil || ds.ID == "" || len(fields) == 0 {
 		return errors.New("data source identity and settings are required")
 	}
 	values := map[string]any{}
 	query := r.db.WithContext(ctx).Model(&types.DataSource{}).
-		Where("id = ? AND tenant_id = ?", ds.ID, ds.TenantID)
+		Where("id = ?", ds.ID)
 	for _, field := range fields {
 		switch field {
 		case "sync_schedule":

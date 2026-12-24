@@ -268,7 +268,7 @@ func (s *ModelCatalogService) change(ctx context.Context, req CatalogUpdate, pub
 			"key": "model_catalog", "previous_version": row.Version, "version": next.Version,
 		})
 		_ = s.audit.Log(ctx, &types.AuditLog{
-			TenantID: 0, ActorUserID: auditActor(ctx), ActorRole: "system_admin",
+			ActorUserID: auditActor(ctx), ActorRole: "system_admin",
 			Action: types.AuditActionSystemSettingChanged, TargetType: "model_catalog", TargetID: "model_catalog",
 			Outcome: types.AuditOutcomeSuccess, Details: types.JSON(details),
 		})

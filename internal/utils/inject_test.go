@@ -423,8 +423,8 @@ func TestInjectAndConditions(t *testing.T) {
 		{
 			name:   "existing WHERE with ORDER BY",
 			sql:    "SELECT id, title FROM knowledges WHERE parse_status = 'completed' ORDER BY created_at DESC LIMIT 10",
-			filter: "knowledges.tenant_id = 123",
-			want: "SELECT id, title FROM knowledges WHERE knowledges.tenant_id = 123 " +
+			filter: "knowledges.knowledge_base_id = 'kb'",
+			want: "SELECT id, title FROM knowledges WHERE knowledges.knowledge_base_id = 'kb' " +
 				"AND parse_status = 'completed' ORDER BY created_at DESC LIMIT 10",
 		},
 		{
@@ -436,8 +436,8 @@ func TestInjectAndConditions(t *testing.T) {
 		{
 			name:   "no WHERE with ORDER BY",
 			sql:    "SELECT id FROM knowledges ORDER BY created_at DESC",
-			filter: "knowledges.tenant_id = 123",
-			want:   "SELECT id FROM knowledges WHERE knowledges.tenant_id = 123 ORDER BY created_at DESC",
+			filter: "knowledges.knowledge_base_id = 'kb'",
+			want:   "SELECT id FROM knowledges WHERE knowledges.knowledge_base_id = 'kb' ORDER BY created_at DESC",
 		},
 	}
 
@@ -546,7 +546,7 @@ func TestValidateSQL_JSONNodeBypass(t *testing.T) {
 
 	for _, tt := range dangerous {
 		t.Run(tt.name, func(t *testing.T) {
-			_, validation := ValidateSQL(tt.sql, WithSecurityDefaults(10000))
+			_, validation := ValidateSQL(tt.sql, WithSecurityDefaults())
 			if validation.Valid {
 				t.Fatalf("expected SQL to be REJECTED, but it was accepted: %s", tt.sql)
 			}
@@ -566,7 +566,7 @@ func TestValidateSQL_DefaultDenyAllowsLegitimate(t *testing.T) {
 	}
 	for _, sql := range legit {
 		t.Run(sql, func(t *testing.T) {
-			_, validation := ValidateSQL(sql, WithSecurityDefaults(10000))
+			_, validation := ValidateSQL(sql, WithSecurityDefaults())
 			if !validation.Valid {
 				t.Fatalf("expected legitimate SQL to pass, got errors: %#v\nSQL: %s", validation.Errors, sql)
 			}
@@ -663,7 +663,7 @@ func TestValidateSQLCastsRetainSecurityChecks(t *testing.T) {
 func BenchmarkInjectAndConditions(b *testing.B) {
 	const sql = "SELECT id, title FROM docs WHERE status = 'active' ORDER BY created_at LIMIT 50"
 	for i := 0; i < b.N; i++ {
-		_ = InjectAndConditions(sql, "tenant_id = 1")
+		_ = InjectAndConditions(sql, "knowledge_base_id = 'kb'")
 	}
 }
 

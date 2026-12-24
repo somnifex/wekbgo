@@ -10,7 +10,7 @@ import type { ConfigEnvGroup, EnvVarSource, EnvVarView, SkillEnvGroup } from '@/
 
 /**
  * Mirror `MaxEnvValueBytes` and `MaxUserEnvVarsPerScope` in
- * `internal/application/service/tenant_skill_env_declare.go`. The server
+ * `internal/application/service/skill_env_declare.go`. The server
  * remains authoritative; these browser checks only turn a round trip into
  * immediate feedback.
  */
@@ -49,7 +49,7 @@ export function adminSkillEnvClearPayload(name: string): Record<string, string> 
   return { [name]: '' }
 }
 
-/** The clear control is only meaningful when a workspace value is already stored. */
+/** The clear control is only meaningful when a system value is already stored. */
 export function canClearAdminSkillEnv(env: { is_set?: boolean }): boolean {
   return env.is_set === true
 }
@@ -108,7 +108,7 @@ export function clearSkillEnvSaveInFlight(
 
 /**
  * Names the sandbox refuses, mirroring `reservedEnvNames` in
- * `internal/application/service/tenant_skill_env_declare.go`. Rejecting them
+ * `internal/application/service/skill_env_declare.go`. Rejecting them
  * in the browser is not a security boundary — the server checks again — it
  * just turns a 400 into an inline hint before the user hits save.
  */
@@ -144,7 +144,7 @@ export interface EnvStatus {
 
 export function statusOf(v: EnvVarView): EnvStatus {
   const key: EnvVarSource =
-    v.source === 'user' || v.source === 'workspace' ? v.source : 'unset'
+    v.source === 'user' || v.source === 'system' ? v.source : 'unset'
   return { key, blocking: key === 'unset' && v.required === true }
 }
 
@@ -178,7 +178,7 @@ export function sandboxGroupsWithVars(groups: ConfigEnvGroup[]): ConfigEnvGroup[
   return groups.filter((group) => (group.vars?.length ?? 0) > 0)
 }
 
-/** How many required declarations still have no user or workspace value. */
+/** How many required declarations still have no user or system value. */
 export function blockingVarCount(vars: EnvVarView[] | undefined): number {
   return (vars || []).filter((entry) => statusOf(entry).blocking).length
 }

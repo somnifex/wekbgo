@@ -32,6 +32,7 @@
           <div class="setting-control">
             <ModelSelector
               model-type="KnowledgeQA"
+              @add-model="emit('addModel')"
               :selected-model-id="localQuestionGeneration.modelId || ''"
               :all-models="allModels"
               clearable
@@ -94,6 +95,7 @@
           <div class="setting-control">
             <ModelSelector
               model-type="KnowledgeQA"
+              @add-model="emit('addModel')"
               :selected-model-id="localAutoTag.modelId"
               :all-models="allModels"
               clearable
@@ -149,6 +151,7 @@
           <div class="setting-control">
             <ModelSelector
               model-type="KnowledgeQA"
+              @add-model="emit('addModel')"
               :selected-model-id="localProfile.modelId"
               :all-models="allModels"
               clearable
@@ -233,6 +236,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<{
+  addModel: []
   'update:questionGeneration': [value: QuestionGenerationConfig]
   'update:autoTag': [value: AutoTagConfig]
   'update:profileConfig': [value: ProfileConfig]

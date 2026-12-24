@@ -2,7 +2,7 @@
 #
 # Copy to config/builtin_models.yaml (or point BUILTIN_MODELS_CONFIG at a custom
 # path) to enable. Each entry below is inserted into the `models` table with
-# is_builtin=true and becomes visible to every tenant.
+# is_builtin=true and becomes visible to all users.
 #
 # How values reach the file
 # -------------------------

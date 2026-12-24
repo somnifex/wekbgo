@@ -13,7 +13,6 @@ import {
   updateManualKnowledge,
 } from '@/api/knowledge-base'
 import { useUploadConfirmStore } from '@/stores/uploadConfirm'
-import { useOrganizationStore } from '@/stores/organization'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import { sanitizeHTML, safeMarkdownToHTML, hydrateProtectedFileImages } from '@/utils/security'
@@ -58,7 +57,6 @@ const resolveManualKnowledgeStatus = (
 
 const uiStore = useUIStore()
 const uploadConfirmStore = useUploadConfirmStore()
-const organizationStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 const { t } = useI18n()
 
@@ -605,46 +603,22 @@ const lastUpdatedText = computed(() =>
 const loadKnowledgeBases = async (version: number) => {
   kbLoading.value = true
   try {
-    // ensureKnowledgeBases 同时刷新自己的与共享的知识库快照。
-    await chatResources.ensureKnowledgeBases()
+    await chatResources.ensureKnowledgeBases(true)
     if (!isCurrentLoad(version)) return
-    const sharedKbs = organizationStore.sharedKnowledgeBases
 
     const isDocumentKb = (type?: string) => !type || type === 'document'
 
-    const ownKbs = chatResources.rawKnowledgeBases
-    const list: KnowledgeBaseOption[] = ownKbs
-      .filter((item: any) => isDocumentKb(item.type))
+    const action = mode.value === 'create' ? 'asset.upload' : 'content.edit'
+    const list: KnowledgeBaseOption[] = chatResources.rawKnowledgeBases
+      .filter((item: any) => isDocumentKb(item.type) && item.allowed_actions?.includes(action))
       .map((item: any) => ({ label: item.name, value: item.id }))
-
-    // Knowledge bases shared to the user with write access (editor/admin)
-    // also accept manually-added content, so they must appear in the picker;
-    // viewer-only shares are excluded since the backend would reject writes.
-    const seen = new Set(list.map((o) => o.value))
-    for (const share of sharedKbs) {
-      const kb = share?.knowledge_base
-      const canWrite = share?.permission === 'editor' || share?.permission === 'admin'
-      if (!kb || !canWrite || !isDocumentKb(kb.type) || seen.has(kb.id)) continue
-      seen.add(kb.id)
-      list.push({ label: kb.name, value: kb.id })
-    }
 
     kbOptions.value = list
 
     if (mode.value === 'create') {
-      // Explicit kbId (KB-page callers) keeps the historical force-insert path.
-      // Chat preferences are soft: only select an id already in the writable
-      // candidate list, otherwise fall back to list[0].
       const presetKbId = uiStore.manualEditorKBId
       if (presetKbId) {
-        const exists = list.find((item) => item.value === presetKbId)
-        if (!exists) {
-          kbOptions.value.unshift({
-            label: t('manualEditor.labels.currentKnowledgeBase'),
-            value: presetKbId,
-          })
-        }
-        form.kbId = presetKbId
+        form.kbId = list.some(item => item.value === presetKbId) ? presetKbId : ''
       } else {
         form.kbId = resolvePreferredKnowledgeBaseId(
           uiStore.manualEditorPreferredKbIds,
@@ -817,19 +791,17 @@ const handleSave = async (targetStatus: ManualStatus) => {
     }
     payload.tag_ids = [...manualTagIds.value]
 
+    const version = loadVersion
+    const targetKbId = form.kbId
+    const action = mode.value === 'create' ? 'asset.upload' : 'content.edit'
+    const kbRes: any = await getKnowledgeBaseById(targetKbId)
+    if (!isCurrentLoad(version) || targetKbId !== form.kbId) return
+    const kbInfo = kbRes?.data
+    if (!kbInfo?.allowed_actions?.includes(action)) {
+      MessagePlugin.error(t('knowledgeBase.resourceUnavailable'))
+      return
+    }
     if (targetStatus === 'publish') {
-      let kbInfo: any
-      try {
-        const kbRes: any = await getKnowledgeBaseById(form.kbId)
-        kbInfo = kbRes?.data
-      } catch {
-        MessagePlugin.error(t('manualEditor.error.fetchDetailFailed'))
-        return
-      }
-      if (!kbInfo) {
-        MessagePlugin.error(t('manualEditor.error.fetchDetailFailed'))
-        return
-      }
       try {
         const confirmResult = await uploadConfirmStore.open({
           mode: 'manual',
@@ -842,6 +814,7 @@ const handleSave = async (targetStatus: ManualStatus) => {
             tagIds: [...manualTagIds.value],
           },
         })
+        if (!isCurrentLoad(version) || targetKbId !== form.kbId) return
         payload.process_config = confirmResult.processConfig
         manualTagIds.value = [...(confirmResult.tagIds || [])]
         payload.tag_ids = [...manualTagIds.value]
@@ -854,7 +827,8 @@ const handleSave = async (targetStatus: ManualStatus) => {
     let knowledgeID = currentKnowledgeId.value
     let kbId = form.kbId
 
-    if (mode.value === 'edit' && currentKnowledgeId.value) {
+    if (mode.value === 'edit') {
+      if (!currentKnowledgeId.value) return
       response = await updateManualKnowledge(currentKnowledgeId.value, payload)
     } else {
       response = await createManualKnowledge(form.kbId, payload)
@@ -1017,7 +991,7 @@ onBeforeUnmount(() => {
         />
         <div class="doc-meta">
           <t-tooltip :content="$t('manualEditor.form.knowledgeBaseLabel')" placement="top">
-            <t-icon name="folder" class="doc-meta__icon" />
+            <AppIcon name="folder" class="doc-meta__icon" />
           </t-tooltip>
           <t-select
             class="doc-meta__kb"
@@ -1053,7 +1027,7 @@ onBeforeUnmount(() => {
                       @mousedown.prevent
                       @click="handleToolbarAction(btn.action)"
                     >
-                      <t-icon :name="btn.icon" size="18px" />
+                      <AppIcon :name="btn.icon" size="18px" />
                     </button>
                   </t-tooltip>
                 </template>
@@ -1067,7 +1041,7 @@ onBeforeUnmount(() => {
                 >
                   <button type="button" class="toolbar-menu-btn" @mousedown.prevent>
                     <span>{{ group.menu.label }}</span>
-                    <t-icon name="chevron-down" class="toolbar-menu-btn__caret" />
+                    <AppIcon name="chevron-down" class="toolbar-menu-btn__caret" />
                   </button>
                 </t-dropdown>
               </div>
@@ -1094,7 +1068,7 @@ onBeforeUnmount(() => {
                 :aria-label="$t('manualEditor.shortcuts.title')"
                 @mousedown.prevent
               >
-                <t-icon name="keyboard" />
+                <AppIcon name="keyboard" />
               </button>
             </t-tooltip>
             <div class="view-switch" role="group" :aria-label="$t('manualEditor.view.groupLabel')">
@@ -1110,7 +1084,7 @@ onBeforeUnmount(() => {
                   @mousedown.prevent
                   @click="setViewMode(option.value)"
                 >
-                  <t-icon :name="option.icon" />
+                  <AppIcon :name="option.icon" />
                   <span class="view-switch__label">{{ option.label }}</span>
                 </button>
               </t-tooltip>

@@ -6,18 +6,16 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
-// RequireKBWrite consumes an explicit operation grant. Tenant ownership and
 // role checks belong to the entry point that resolved the grant; an execution
-// tenant alone, or a shared-agent/read grant, never authorizes a mutation.
 func RequireKBWrite(ctx context.Context, kb *types.KnowledgeBase) error {
-	if kb == nil || kb.ID == "" || kb.TenantID == 0 {
+	if kb == nil || kb.ID == "" {
 		return ErrNotFound
 	}
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && !scope.FullAccess &&
+	if scope, ok := types.APIKeyScopeFromContext(ctx); ok &&
 		!scope.HasCapability(types.APIKeyCapabilityIngest) {
 		return ErrForbidden
 	}
-	if !HasKBGrant(ctx, kb.ID, kb.TenantID, types.OrgRoleEditor) {
+	if !HasKBGrant(ctx, kb.ID, types.KBWrite) {
 		return ErrForbidden
 	}
 	return nil
@@ -28,16 +26,15 @@ func RequireKBWrite(ctx context.Context, kb *types.KnowledgeBase) error {
 // bindings before any side effects. It grants only this KB, preserves the
 // original caller (including an absent caller), and never creates an Admin.
 // This is a task execution grant, not a way to authorize an incoming request.
-func WithKBTaskWrite(ctx context.Context, kb *types.KnowledgeBase, expectedTenant uint64) (context.Context, error) {
-	if kb == nil || kb.ID == "" || expectedTenant == 0 || kb.TenantID != expectedTenant {
+func WithKBTaskWrite(ctx context.Context, kb *types.KnowledgeBase) (context.Context, error) {
+	if kb == nil || kb.ID == "" || authenticatedRequest(ctx) {
 		return ctx, ErrForbidden
 	}
-	ctx = types.WithExecutionTenant(ctx, expectedTenant)
 	grant := kbGrant{
-		caller:     types.CallerFromContext(ctx),
-		kbID:       kb.ID,
-		tenantID:   expectedTenant,
-		permission: types.OrgRoleEditor,
+		caller: types.CallerFromContext(ctx),
+		kbID:   kb.ID,
+
+		permission: types.KBWrite,
 		task:       true,
 	}
 	// A worker gets exactly one scope, without inheriting another task's KBs.

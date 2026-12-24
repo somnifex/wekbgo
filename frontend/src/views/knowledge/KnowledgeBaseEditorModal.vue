@@ -20,7 +20,7 @@
                 <t-tooltip :content="$t('common.copy')" placement="top">
                   <t-button theme="default" size="small" variant="text" class="kb-id-copy"
                     @click="copyKbId">
-                    <t-icon name="file-copy" />
+                    <AppIcon name="file-copy" />
                   </t-button>
                 </t-tooltip>
               </div>
@@ -76,7 +76,7 @@
                 </div>
               </div>
               <p v-if="isIndexingLocked" class="locked-tip">
-                <t-icon name="lock-on" class="locked-tip-icon" />
+                <AppIcon name="lock-on" class="locked-tip-icon" />
                 <span>{{ $t('knowledgeEditor.indexing.lockedTip') }}</span>
               </p>
             </div>
@@ -193,7 +193,7 @@
                         theme="primary"
                         @click="handleAdoptProfileGist"
                       >
-                        <template #icon><t-icon name="enter" /></template>
+                        <template #icon><AppIcon name="enter" /></template>
                         {{ $t('knowledgeEditor.basic.profile.adopt') }}
                       </t-button>
                       <t-button
@@ -202,7 +202,7 @@
                         :loading="generatingProfile"
                         @click="handleGenerateProfile"
                       >
-                        <template #icon><t-icon name="refresh" /></template>
+                        <template #icon><AppIcon name="refresh" /></template>
                         {{ $t('knowledgeEditor.basic.profile.regenerate') }}
                       </t-button>
                     </div>
@@ -210,7 +210,7 @@
                 </template>
                 <template v-else>
                   <div class="kb-profile-empty">
-                    <span class="kb-profile-empty-icon"><t-icon name="ai-edit-1" /></span>
+                    <span class="kb-profile-empty-icon"><AppIcon name="ai-edit-1" /></span>
                     <div class="kb-profile-empty-text">
                       <p>
                         {{ generatedProfile?.status === 'empty'
@@ -228,13 +228,12 @@
                       :loading="generatingProfile"
                       @click="handleGenerateProfile"
                     >
-                      <template #icon><t-icon name="ai-edit-1" /></template>
+                      <template #icon><AppIcon name="ai-edit-1" /></template>
                       {{ $t('knowledgeEditor.basic.profile.generate') }}
                     </t-button>
                   </div>
                 </template>
               </div>
-              <p class="form-tip">{{ $t('knowledgeEditor.basic.profile.hint') }}</p>
             </div>
 
             <!-- Wiki 合成模型移至模型配置页 -->
@@ -540,6 +539,7 @@
       <div v-if="!isFAQ" v-show="currentSection === 'advanced'" class="section">
         <KBAdvancedSettings
           ref="advancedSettingsRef"
+          @add-model="handleAddChatModel"
           v-if="formData"
           :question-generation="formData.questionGenerationConfig"
           :auto-tag="formData.autoTagConfig"
@@ -555,16 +555,11 @@
       </div>
 
       <!-- 数据源管理（仅编辑模式） -->
-      <div v-if="editorMode === 'edit' && activeKbId && currentSection === 'datasource'" class="section">
-        <DataSourceSettings :kb-id="activeKbId" @count="dsCount = $event" />
+      <div v-if="!isFAQ && editorMode === 'edit' && activeKbId && currentSection === 'datasource'" class="section">
+        <DataSourceSettings :can-manage="actions.includes('kb.key.manage')" :kb-id="activeKbId" @count="dsCount = $event" />
       </div>
 
-      <!-- 共享设置（仅编辑模式） -->
-      <div v-if="editorMode === 'edit' && activeKbId && currentSection === 'share'" class="section">
-        <KBShareSettings :kb-id="activeKbId" :can-share="canShareKB" />
-      </div>
-
-      <!-- 活动记录（仅编辑模式，KB 所属租户内 Owner/Admin） -->
+      <!-- 活动记录（仅编辑模式，按库权限控制） -->
       <div v-if="editorMode === 'edit' && activeKbId && canViewActivity && currentSection === 'activity'" class="section">
         <KnowledgeBaseActivitySettings :kb-id="activeKbId" :active="currentSection === 'activity'" />
       </div>
@@ -572,14 +567,14 @@
 
     <template #footer-note>
       <p v-if="isPostCreateSession" class="settings-footer-note">
-        <t-icon name="check-circle-filled" class="settings-footer-note__icon" />
+        <AppIcon name="check-circle-filled" class="settings-footer-note__icon" />
         <span>
           <strong>{{ $t('knowledgeEditor.postCreateHint.title') }}</strong>
           {{ $t('knowledgeEditor.postCreateHint.footer') }}
         </span>
       </p>
       <p v-if="isInstantSection" class="settings-footer-note">
-        <t-icon name="info-circle-filled" class="settings-footer-note__icon" />
+        <AppIcon name="info-circle-filled" class="settings-footer-note__icon" />
         <span>{{ $t('knowledgeEditor.footer.instantEffect') }}</span>
       </p>
     </template>
@@ -659,7 +654,6 @@ import KBVectorStoreSettings from './settings/KBVectorStoreSettings.vue'
 import KBAdvancedSettings from './settings/KBAdvancedSettings.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import GraphSettings from './settings/GraphSettings.vue'
-import KBShareSettings from './settings/KBShareSettings.vue'
 import DataSourceSettings from './settings/DataSourceSettings.vue'
 import KnowledgeBaseActivitySettings from './settings/KnowledgeBaseActivitySettings.vue'
 import ImagePipelineSettings from './ImagePipelineSettings.vue'
@@ -699,7 +693,7 @@ const emit = defineEmits<{
   (e: 'success', kbId: string): void
 }>()
 
-/** 首次保存创建成功后留在弹窗内，继续配置共享等设置 */
+/** 创建成功后保留弹窗，继续配置知识库 */
 const savedKbId = ref<string | null>(null)
 const editorMode = computed(() => (savedKbId.value ? 'edit' : props.mode))
 const activeKbId = computed(() => savedKbId.value ?? props.kbId)
@@ -718,7 +712,7 @@ const currentSection = ref<string>('basic')
 
 const onKbEditorFocusSection = (event: Event) => {
   const section = (event as CustomEvent<{ section?: string }>).detail?.section
-  if (section) {
+  if (props.visible && section && navItems.value.some(item => item.key === section)) {
     currentSection.value = section
   }
 }
@@ -754,34 +748,8 @@ const generatedProfileMeta = computed(() => {
 })
 const initialIndexingStrategy = ref<any>(null)
 const dsCount = ref(0)
-// Identifier of the user who created this KB. Empty for older rows
-// that predate per-KB ownership tracking; those KBs have no "owner" and
-// only tenant Admin+ can mutate their share settings.
-const kbCreatorId = ref<string>('')
-const kbTenantId = ref<number>(0)
-
-// Backend gate for /knowledge-bases/:id/shares (POST/PUT/DELETE) is
-// g.OwnedKBOrAdmin(): only the KB creator or tenant Admin+ may mutate
-// shares. Org-admins on a shared KB do NOT pass this guard, so they
-// would only see 403s if we let them try. Mirror the matrix here so
-// the buttons disappear instead of failing.
-const canShareKB = computed(() => {
-  if (!activeKbId.value) return false
-  const userId = authStore.user?.id || ''
-  if (kbCreatorId.value && userId && kbCreatorId.value === userId) return true
-  return authStore.hasRole('admin')
-})
-
-const isKbOwner = computed(() => {
-  const userId = authStore.user?.id || ''
-  return Boolean(kbCreatorId.value && userId && kbCreatorId.value === userId)
-})
-
-const canViewActivity = computed(() => {
-  if (editorMode.value !== 'edit' || !activeKbId.value) return false
-  if (Number(kbTenantId.value || 0) !== Number(authStore.currentTenantId || 0)) return false
-  return isKbOwner.value || authStore.hasRole('admin')
-})
+const actions = ref<string[]>([])
+const canViewActivity = computed(() => editorMode.value === 'edit' && !!activeKbId.value && actions.value.includes('member.manage'))
 // 用户是否在分块设置中手动改过任何值。一旦为 true，就不再根据索引策略自动调整默认分块参数。
 const chunkingDirty = ref(false)
 
@@ -803,9 +771,9 @@ const DEFAULT_CHUNKING_PRESET = {
   enableParentChild: true,
 } as const
 
-// 这些分区的操作在点击时即时生效（共享 / 数据源 / 活动记录），不经过底部「保存」，
+// 这些分区的操作在点击时即时生效（数据源 / 活动记录），不经过底部「保存」，
 // 因此底部只显示「关闭」并提示，避免用户以为需要再点保存或以为「取消」能撤销。
-const INSTANT_SECTIONS = new Set(['datasource', 'share', 'activity'])
+const INSTANT_SECTIONS = new Set(['datasource', 'activity'])
 const isInstantSection = computed(() => INSTANT_SECTIONS.has(currentSection.value))
 
 const navItems = computed(() => {
@@ -832,9 +800,6 @@ const navItems = computed(() => {
     if (editorMode.value === 'edit' && activeKbId.value) {
       items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
     }
-  }
-  if (editorMode.value === 'edit' && activeKbId.value && !authStore.isLiteMode) {
-    items.push({ key: 'share', icon: 'share', label: t('knowledgeEditor.sidebar.share') })
   }
   if (canViewActivity.value) {
     items.push({ key: 'activity', icon: 'history', label: t('knowledgeEditor.sidebar.activity') })
@@ -864,11 +829,6 @@ const navGroups = computed(() => {
       items: pickItems(['storage', 'datasource']),
     },
     {
-      key: 'integration',
-      label: t('knowledgeEditor.navGroups.integration'),
-      items: pickItems(['share']),
-    },
-    {
       key: 'management',
       label: t('knowledgeEditor.navGroups.management'),
       items: pickItems(['activity']),
@@ -882,7 +842,7 @@ const advancedSettingsRef = ref<InstanceType<typeof KBAdvancedSettings>>()
 
 // 表单数据
 const formData = ref<any>(null)
-// 图片向量只在向量模型能处理图片时生效；模型列表里查不到（未加载、跨租户共享）时
+
 // 不报警，后端会按实际模型判断。
 const embeddingTakesImages = computed(() => {
   const id = formData.value?.modelConfig.embeddingModelId
@@ -1095,8 +1055,7 @@ const loadKBData = async (
     const kb = kbInfo.data
     hasFiles.value = (filesResult as any)?.total > 0
     generatedProfile.value = (kb as any).generated_profile || null
-    kbCreatorId.value = (kb as any).creator_id || ''
-    kbTenantId.value = Number((kb as any).tenant_id || 0)
+    actions.value = (kb as any).allowed_actions || []
 
     // 设置表单数据
     const kbType = (kb.type as 'document' | 'faq') || 'document'
@@ -1369,15 +1328,15 @@ const handleMultimodalVLLMChange = (modelId: string) => {
 }
 
 const handleAddVLLMModel = () => {
-  uiStore.openSettings('models', 'vllm')
+  if (authStore.isSystemAdmin) uiStore.openSettings('models', 'vllm')
 }
 
 const handleAddASRModel = () => {
-  uiStore.openSettings('models', 'asr')
+  if (authStore.isSystemAdmin) uiStore.openSettings('models', 'asr')
 }
 
-const handleAddWikiModel = () => {
-  uiStore.openSettings('models', 'knowledgeqa')
+const handleAddChatModel = () => {
+  if (authStore.isSystemAdmin) uiStore.openSettings('models', 'chat')
 }
 
 const handleStorageBackendUpdate = (value: string) => {
@@ -1574,7 +1533,6 @@ const buildSubmitData = () => {
     language: formData.value.asrConfig?.language || ''
   }
 
-  // 未指定实例时，由服务端绑定当前租户的默认实例。
   if (formData.value.storageBackendId) {
     data.storage_backend_id = formData.value.storageBackendId
   }
@@ -1700,7 +1658,7 @@ const doSubmit = async () => {
       MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
 
       // Check if indexing strategy changed and offer rebuild
-      if (hasFiles.value && initialIndexingStrategy.value && formData.value) {
+      if (actions.value.includes('index.rebuild') && hasFiles.value && initialIndexingStrategy.value && formData.value) {
         const curr = formData.value.indexingStrategy
         const prev = initialIndexingStrategy.value
         const strategyChanged = (
@@ -1740,7 +1698,7 @@ const doSubmit = async () => {
     console.error('Knowledge base operation failed:', error)
     // Vector-store-binding error codes from the server. Both indicate
     // the selected store cannot be used: 2200 is "the binding itself
-    // is invalid" (e.g. unknown id, foreign tenant), 2201 is "the
+
     // store is currently unreachable". For either, swap in a localized
     // message and jump the user back to the Vector Store section so
     // they can pick a different store or fall back to the system
@@ -1770,8 +1728,7 @@ const resetState = () => {
   saving.value = false
   loading.value = false
   chunkingDirty.value = false
-  kbCreatorId.value = ''
-  kbTenantId.value = 0
+  actions.value = []
 }
 
 // 关闭弹窗
@@ -1799,11 +1756,8 @@ watch(() => props.visible, async (newVal) => {
     loading.value = true
     const targetKbId = props.kbId
     
-    // 检查是否有初始 section，如果有则跳转
-    if (uiStore.kbEditorInitialSection) {
-      currentSection.value = uiStore.kbEditorInitialSection
-    }
-    
+    const initialSection = uiStore.kbEditorInitialSection
+
     await loadAllModels()
 
     if (generation !== kbEditorLoadGeneration || !props.visible) return
@@ -1818,6 +1772,10 @@ watch(() => props.visible, async (newVal) => {
       applyDefaultModelsIfEmpty()
       loading.value = false
       modalShell.markClean()
+    }
+    if (generation !== kbEditorLoadGeneration || !props.visible) return
+    if (initialSection && navItems.value.some(item => item.key === initialSection)) {
+      currentSection.value = initialSection
     }
   } else {
     // 关闭弹窗时，延迟重置状态（等待动画结束）

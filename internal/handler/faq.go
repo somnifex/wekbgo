@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"github.com/somnifex/wekbgo/internal/application/access"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,13 +15,6 @@ import (
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
 
-// FAQHandler handles FAQ knowledge base operations.
-//
-// All KB-access checks (own / org-shared / via shared agent) are now
-// performed by the route-level g.KBAccessRead / g.KBAccessWrite
-// guards in router.go — the guard rewrites c.Request.Context() to
-// carry the effective tenant ID for the duration of the handler, so
-// the handler reads tenant from context the way it always did.
 type FAQHandler struct {
 	knowledgeService interfaces.KnowledgeService
 	kbService        interfaces.KnowledgeBaseService
@@ -155,6 +149,8 @@ func parseOptionalFAQEnabled(c *gin.Context) (*bool, error) {
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                    true  "知识库ID"
+// @Description  追加需要 content.edit，替换还需要 content.delete。
+// @Failure 403 {object} errors.AppError "导入权限不足"
 // @Param        request  body      types.FAQBatchUpsertPayload  true  "批量操作请求"
 // @Success      200      {object}  handler.DataResponse{data=handler.TaskIDData}  "任务ID"
 // @Failure      400      {object}  errors.AppError           "请求参数错误"
@@ -525,10 +521,6 @@ func (h *FAQHandler) GetEntry(c *gin.Context) {
 func (h *FAQHandler) GetImportProgress(c *gin.Context) {
 	ctx := c.Request.Context()
 	taskID := secutils.SanitizeForLog(c.Param("task_id"))
-	if err := requireTaskProgressTenant(ctx, taskID); err != nil {
-		c.Error(err)
-		return
-	}
 
 	progress, err := h.knowledgeService.GetFAQImportProgress(ctx, taskID)
 	if err != nil {
@@ -536,7 +528,8 @@ func (h *FAQHandler) GetImportProgress(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	if err := requireTaskResources(ctx, progress.KBID); err != nil {
+	if !access.CheckTaskProgress(ctx, taskID, types.TypeFAQImport, progress.KBID, "") {
+		err := errors.NewNotFoundError("task not found")
 		c.Error(err)
 		return
 	}

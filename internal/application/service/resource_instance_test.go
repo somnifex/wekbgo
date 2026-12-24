@@ -26,17 +26,17 @@ func TestResourceCatalogSeparatesLocationsAndImageReuseByInstance(t *testing.T) 
 	ctx := context.Background()
 	const path = "local://7/exports/shared.png"
 	meta := interfaces.ResourceRegistration{StorageBackendID: "first"}
-	first, err := catalog.Register(ctx, 7, path, meta)
+	first, err := catalog.Register(ctx, path, meta)
 	require.NoError(t, err)
-	scoped, err := catalog.Register(ctx, 7, types.BuildStorageBackendPath("first", path), interfaces.ResourceRegistration{})
+	scoped, err := catalog.Register(ctx, types.BuildStorageBackendPath("first", path), interfaces.ResourceRegistration{})
 	require.NoError(t, err)
 	require.Equal(t, first, scoped)
-	second, err := catalog.Register(ctx, 7, path, interfaces.ResourceRegistration{StorageBackendID: "second"})
+	second, err := catalog.Register(ctx, path, interfaces.ResourceRegistration{StorageBackendID: "second"})
 	require.NoError(t, err)
 	require.NotEqual(t, first, second)
-	_, err = catalog.Register(ctx, 7, types.BuildStorageBackendPath("second", path), meta)
+	_, err = catalog.Register(ctx, types.BuildStorageBackendPath("second", path), meta)
 	require.Error(t, err)
-	_, err = catalog.Register(ctx, 7, path, interfaces.ResourceRegistration{})
+	_, err = catalog.Register(ctx, path, interfaces.ResourceRegistration{})
 	require.Error(t, err)
 	storage := func(id string) interfaces.FileService {
 		return filesvc.NewResourceCatalogFileService(filesvc.NewBackendScopedFileService(id, filesvc.NewLocalFileService(t.TempDir(), "")), catalog)
@@ -45,7 +45,7 @@ func TestResourceCatalogSeparatesLocationsAndImageReuseByInstance(t *testing.T) 
 	data := []byte("<svg/>")
 	save := func(s interfaces.FileService) string {
 		t.Helper()
-		ref, err := s.SaveBytes(ctx, data, 7, "image.svg", false)
+		ref, err := s.SaveBytes(ctx, data, "image.svg", false)
 		require.NoError(t, err)
 		return ref
 	}

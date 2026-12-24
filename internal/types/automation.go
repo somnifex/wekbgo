@@ -92,8 +92,8 @@ type AutomationLimits struct {
 
 // Automation is a task the WeKBGo assistant runs on a schedule on its owner's behalf.
 type Automation struct {
-	ID       string `json:"id"        gorm:"type:varchar(36);primaryKey" extensions:"x-agent=automation_id,x-agent-response"`
-	TenantID uint64 `json:"tenant_id" gorm:"not null;index:idx_automations_owner"`
+	ID string `json:"id"        gorm:"type:varchar(36);primaryKey" extensions:"x-agent=automation_id,x-agent-response"`
+
 	// OwnerUserID is the account the automation runs as.
 	OwnerUserID string `json:"owner_user_id" gorm:"type:varchar(36);not null;index:idx_automations_owner"`
 	Name        string `json:"name"          gorm:"type:varchar(255);not null" extensions:"x-agent"`
@@ -111,12 +111,10 @@ type Automation struct {
 	PersistentSessionID string `json:"persistent_session_id" gorm:"type:varchar(36);not null;default:''"`
 	// CarryLastResult adds the last successful answer to each per-run
 	// conversation.
-	CarryLastResult bool   `json:"carry_last_result" gorm:"not null;default:false" extensions:"x-agent"`
-	MisfirePolicy   string `json:"misfire_policy"    gorm:"type:varchar(16);not null;default:'skip'" extensions:"x-agent"`
-	OverlapPolicy   string `json:"overlap_policy"    gorm:"type:varchar(16);not null;default:'skip'" extensions:"x-agent"`
-	// AccessLevel is how far runs may change data without asking, capped by
-	// the workspace's assistant ceiling.
-	AccessLevel AssistantAccessLevel `json:"access_level" gorm:"type:varchar(16);not null;default:'confirm'" extensions:"x-agent"`
+	CarryLastResult bool                 `json:"carry_last_result" gorm:"not null;default:false" extensions:"x-agent"`
+	MisfirePolicy   string               `json:"misfire_policy"    gorm:"type:varchar(16);not null;default:'skip'" extensions:"x-agent"`
+	OverlapPolicy   string               `json:"overlap_policy"    gorm:"type:varchar(16);not null;default:'skip'" extensions:"x-agent"`
+	AccessLevel     AssistantAccessLevel `json:"access_level" gorm:"type:varchar(16);not null;default:'confirm'" extensions:"x-agent"`
 	// ApprovalTimeoutMinutes is how long a run waits for an approval before
 	// it fails.
 	ApprovalTimeoutMinutes int              `json:"approval_timeout_minutes" gorm:"not null;default:1440" extensions:"x-agent"`
@@ -150,7 +148,7 @@ func (a *Automation) BeforeCreate(*gorm.DB) error {
 type AutomationRun struct {
 	ID           string `json:"id"            gorm:"type:varchar(36);primaryKey" extensions:"x-agent=run_id,x-agent-response"`
 	AutomationID string `json:"automation_id" gorm:"type:varchar(36);not null;uniqueIndex:idx_automation_runs_slot,priority:1;index:idx_automation_runs_automation"` //nolint:lll // one-line struct tag
-	TenantID     uint64 `json:"tenant_id"     gorm:"not null"`
+
 	// ScheduledAt is when the run was due; for a manual run, when it was
 	// asked for.
 	ScheduledAt time.Time `json:"scheduled_at" gorm:"not null;uniqueIndex:idx_automation_runs_slot,priority:2" extensions:"x-agent,x-agent-response"`
@@ -239,12 +237,12 @@ const (
 
 // Notification is an in-app message for one user.
 type Notification struct {
-	ID       string `json:"id"        gorm:"type:varchar(36);primaryKey"`
-	TenantID uint64 `json:"tenant_id" gorm:"not null;index:idx_notifications_user,priority:1"`
-	UserID   string `json:"-"         gorm:"type:varchar(36);not null;index:idx_notifications_user,priority:2"`
-	Kind     string `json:"kind"      gorm:"type:varchar(64);not null"`
-	Title    string `json:"title"     gorm:"type:varchar(255);not null"`
-	Body     string `json:"body"      gorm:"type:text;not null;default:''"`
+	ID string `json:"id"        gorm:"type:varchar(36);primaryKey"`
+
+	UserID string `json:"-"         gorm:"type:varchar(36);not null;index:idx_notifications_user,priority:2"`
+	Kind   string `json:"kind"      gorm:"type:varchar(64);not null"`
+	Title  string `json:"title"     gorm:"type:varchar(255);not null"`
+	Body   string `json:"body"      gorm:"type:text;not null;default:''"`
 	// Link is an in-app route the notification opens.
 	Link       string     `json:"link"        gorm:"type:text;not null;default:''"`
 	SourceType string     `json:"source_type" gorm:"type:varchar(32);not null;default:''"`

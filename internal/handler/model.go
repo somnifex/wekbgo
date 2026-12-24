@@ -79,15 +79,9 @@ func (h *ModelHandler) CreateModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		logger.Error(ctx, "Tenant ID is empty")
-		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
-		return
-	}
 
-	logger.Infof(ctx, "Creating model, Tenant ID: %d, Model name: %s, Model type: %s",
-		tenantID, secutils.SanitizeForLog(req.Name), secutils.SanitizeForLog(string(req.Type)))
+	logger.Infof(ctx, "Creating model, Model name: %s, Model type: %s",
+		secutils.SanitizeForLog(req.Name), secutils.SanitizeForLog(string(req.Type)))
 
 	// SSRF validation for model BaseURL
 	if req.Parameters.BaseURL != "" {
@@ -103,7 +97,7 @@ func (h *ModelHandler) CreateModel(c *gin.Context) {
 	}
 
 	model := &types.Model{
-		TenantID:    tenantID,
+
 		Name:        secutils.SanitizeForLog(req.Name),
 		DisplayName: secutils.SanitizeForLog(req.DisplayName),
 		Type:        types.ModelType(secutils.SanitizeForLog(string(req.Type))),
@@ -153,7 +147,7 @@ type CopyModelRequest struct {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent {"id":"model.copy","risk":"write","role":"admin","target":"model.get","label":"name"}
-// @x-agent-hint "Copies a workspace-owned model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The upstream model name, connection parameters and saved credentials are copied on the backend; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings. Active local models are reused without downloading again; copying an unfinished or failed local model starts a background download, so read the returned model_id with model.get until its status is active or download_failed."
+// @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The upstream model name, connection parameters and saved credentials are copied on the backend; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings. Active local models are reused without downloading again; copying an unfinished or failed local model starts a background download, so read the returned model_id with model.get until its status is active or download_failed."
 // @Router       /models/{id}/copy [post]
 func (h *ModelHandler) CopyModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -169,12 +163,6 @@ func (h *ModelHandler) CopyModel(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
 		_ = c.Error(errors.NewBadRequestError(err.Error()))
-		return
-	}
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		logger.Error(ctx, "Tenant ID is empty")
-		_ = c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return
 	}
 
@@ -252,7 +240,7 @@ func (h *ModelHandler) GetModel(c *gin.Context) {
 
 // ListModels godoc
 // @Summary      获取模型列表
-// @Description  获取当前空间的所有模型
+// @Description  获取可用模型
 // @Tags         模型管理
 // @Accept       json
 // @Produce      json
@@ -261,19 +249,12 @@ func (h *ModelHandler) GetModel(c *gin.Context) {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"model.list","risk":"read","max_items":200}
-// @x-agent-hint "Lists the workspace's models by name, type and provider. An agent's chat model must be of type KnowledgeQA. base_url is shown only to users who may manage integrations and is empty for builtin models; keys are never shown. The provider is an id for model.get_provider."
+// @x-agent-hint "Lists configured models by name, type and provider. An agent's chat model must be of type KnowledgeQA. base_url is shown only to users who may manage integrations and is empty for builtin models; keys are never shown. The provider is an id for model.get_provider."
 // @Router       /models [get]
 func (h *ModelHandler) ListModels(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	logger.Info(ctx, "Start retrieving model list")
-
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		logger.Error(ctx, "Tenant ID is empty")
-		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
-		return
-	}
 
 	models, err := h.service.ListModels(ctx)
 	if err != nil {
@@ -282,7 +263,7 @@ func (h *ModelHandler) ListModels(c *gin.Context) {
 		return
 	}
 
-	logger.Infof(ctx, "Retrieved model list successfully, Tenant ID: %d, Total: %d models", tenantID, len(models))
+	logger.Infof(ctx, "Retrieved model list successfully, Total: %d models", len(models))
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

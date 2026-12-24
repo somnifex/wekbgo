@@ -15,7 +15,7 @@
                 </span>
             </div>
             <div class="toggle-icon-wrapper">
-                <t-icon :name="isFold ? 'chevron-down' : 'chevron-up'" class="toggle-icon" />
+                <AppIcon :name="isFold ? 'chevron-down' : 'chevron-up'" class="toggle-icon" />
             </div>
         </div>
         <div class="think-content" v-show="!isFold || deepSession.thinking">

@@ -4,7 +4,7 @@ export type McpEndpointToolGroup = 'retrieve' | 'chat' | 'wiki' | 'ingest'
 
 export interface McpEndpoint {
   id: string
-  tenant_id: number
+
   name: string
   description: string
   enabled: boolean

@@ -75,7 +75,7 @@ func (s *knowledgeBaseService) retrieveFromStores(
 			res, err := retrieveGroup(gcCtx, grp)
 			if err != nil {
 				logger.WarnWithFields(gctx, logger.Fields{
-					"tenant_id":  grp.OwnerTenantID,
+
 					"kb_count":   len(grp.KBIDs),
 					"store_kind": storeKindLabel(grp.StoreID),
 				}, fmt.Sprintf("multi-store retrieve failed: %v", err))
@@ -170,7 +170,7 @@ func retainPartialResults(
 		return res, err
 	}
 	logger.WarnWithFields(ctx, logger.Fields{
-		"tenant_id":   g.OwnerTenantID,
+
 		"kb_count":    len(g.KBIDs),
 		"store_kind":  storeKindLabel(g.StoreID),
 		"result_sets": len(res),

@@ -24,7 +24,7 @@
             :overlay-inner-style="{ maxWidth: '320px', padding: '12px 14px' }">
             <button type="button" class="assistant-panel__help" :aria-label="t('assistant.help.label')"
               @click.stop @pointerdown.stop>
-              <t-icon name="help-circle" size="16px" />
+              <AppIcon name="help-circle" size="16px" />
             </button>
             <template #content>
               <div class="assistant-help">
@@ -40,25 +40,25 @@
       <t-tooltip :content="t('assistant.newConversation')" placement="bottom">
         <button type="button" class="assistant-panel__action" :disabled="!assistant.sessionId || starting"
           :aria-label="t('assistant.newConversation')" @click="startNewConversation">
-          <t-icon name="chat-add" size="16px" />
+          <AppIcon name="chat-add" size="16px" />
         </button>
       </t-tooltip>
       <t-tooltip :content="t('assistant.history')" placement="bottom">
         <button type="button" class="assistant-panel__action" :aria-label="t('assistant.history')"
           :aria-pressed="showHistory" @click="toggleHistory">
-          <t-icon name="history" size="16px" />
+          <AppIcon name="history" size="16px" />
         </button>
       </t-tooltip>
       <t-tooltip v-if="canDock" :content="layoutToggleLabel" placement="bottom">
         <button type="button" class="assistant-panel__action" :aria-label="layoutToggleLabel"
           :aria-pressed="assistant.layout === 'docked'" @click="toggleLayout">
-          <t-icon :name="assistant.layout === 'docked' ? 'pin-filled' : 'pin'" size="16px" />
+          <AppIcon :name="assistant.layout === 'docked' ? 'pin-filled' : 'pin'" size="16px" />
         </button>
       </t-tooltip>
       <t-tooltip :content="t('common.close')" placement="bottom">
         <button type="button" class="assistant-panel__action" :aria-label="t('common.close')"
           @click="assistant.close()">
-          <t-icon name="close" size="16px" />
+          <AppIcon name="close" size="16px" />
         </button>
       </t-tooltip>
     </header>
@@ -74,7 +74,7 @@
           <t-tooltip :content="t('common.delete')">
             <button type="button" class="assistant-panel__action" :aria-label="t('common.delete')"
               :disabled="deleting === session.id" @click="confirmDelete(session.id)">
-              <t-icon name="delete" size="16px" />
+              <AppIcon name="delete" size="16px" />
             </button>
           </t-tooltip>
         </div>
@@ -92,7 +92,7 @@
           <div class="assistant-suggestions__header">
             <h3>{{ assistant.actionSuggestions.label }}</h3>
             <button type="button" class="assistant-panel__action" :aria-label="t('common.close')"
-              @click="assistant.clearActionSuggestions()"><t-icon name="close" size="14px" /></button>
+              @click="assistant.clearActionSuggestions()"><AppIcon name="close" size="14px" /></button>
           </div>
           <p>{{ t('assistant.chooseAction') }}</p>
           <div class="assistant-starters">
@@ -202,8 +202,7 @@ const childTabs = createChildAgentTabs()
 provide(childAgentTabsKey, childTabs)
 const assistant = useAssistantStore()
 const auth = useAuthStore()
-useAssistantDataChange(() => { void auth.refreshFromAuthMe() }, { areas: ['workspace'] })
-const conversationOwner = computed(() => `${auth.user?.id}:${auth.effectiveTenantId}`)
+const conversationOwner = computed(() => `${auth.user?.id}`)
 const assistantName = computed(() => assistant.displayName || t('assistant.title'))
 
 // Below this the page would be too cramped beside a docked panel, so the
@@ -348,10 +347,6 @@ const welcomeContent = computed(() => {
     description: t('assistant.welcomeDescriptions.agents'),
     starters: [t('assistant.starters.agents'), t('assistant.starters.agentCreate'), t('assistant.starters.agentChoose')],
   }
-  if (route.name === 'organizationList') return {
-    description: t('assistant.welcomeDescriptions.organizations'),
-    starters: [t('assistant.starters.organizationShared'), t('assistant.starters.organizationJoin'), t('assistant.starters.organizationCreate')],
-  }
   if (route.name === 'automationList') return {
     description: t('assistant.welcomeDescriptions.automation'),
     starters: route.params.automationId ? [
@@ -418,7 +413,7 @@ async function startConversation(query: string, focus?: AssistantOpenRequest['fo
   starting.value = true
   try {
     const res: any = await createSessions({ kind: 'assistant' })
-    // A workspace switch can complete while session creation is in flight.
+
     if (conversationOwner.value !== owner) return
     const sessionId = res?.data?.id
     if (!sessionId) throw new Error('missing session id')

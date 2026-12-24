@@ -22,7 +22,7 @@
         <div class="setting-drawer__header">
           <div v-if="$slots.headerIcon || icon" class="setting-drawer__header-icon">
             <slot name="headerIcon">
-              <t-icon v-if="icon" :name="icon" />
+              <AppIcon v-if="icon" :name="icon" />
             </slot>
           </div>
           <div class="setting-drawer__header-text">
@@ -41,7 +41,7 @@
                 :aria-pressed="maximized"
                 @click="maximized = !maximized"
               >
-                <t-icon :name="maximized ? 'fullscreen-exit' : 'fullscreen'" />
+                <AppIcon :name="maximized ? 'fullscreen-exit' : 'fullscreen'" />
               </button>
             </t-tooltip>
           </div>

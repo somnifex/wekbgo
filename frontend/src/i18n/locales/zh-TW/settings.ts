@@ -152,7 +152,7 @@ export default {
   memorySettings: {
     title: '我的記憶',
     description: '這裡是助手跨會話記住的關於你的內容。你可以隨時查看、修改和刪除，刪除後不會再被使用。',
-    workspaceDisabled: '當前空間尚未開啟長期記憶，管理員開啟後這裡的開關才會生效。',
+    disabled: '當前系統尚未開啟長期記憶，管理員開啟後這裡的開關才會生效。',
     enableLabel: '為我啟用長期記憶',
     enableDescription: '關閉後助手不再讀取或新增你的記憶，已有記憶會保留，重新開啟即可繼續使用。',
     agentDisabledHint: '單個智慧代理也可以單獨關閉長期記憶。被關閉的智慧代理在對話中既不會讀取你的記憶，也不會新增記憶；換用其他智慧代理不受影響。',
@@ -330,20 +330,20 @@ export default {
     description: '給技能和沙箱用的個人金鑰，不是 WeKBGo 的系統或部署設定。',
     helpAria: '沙箱金鑰說明',
     introPersonalTitle: '只屬於你',
-    introPersonalBody: '只注入到你自己的對話和執行裡，空間裡的其他人看不到，也不會改成他們的值。',
+    introPersonalBody: '只注入到你自己的對話和執行裡，系統裡的其他人看不到，也不會改成他們的值。',
     introRuntimeTitle: '用的時候才帶上',
     introRuntimeBody: '技能運行或在沙箱裡執行命令時才會注入；對話裡也可以當場提供。儲存後不再顯示明文。',
     loading: '載入中…',
     loadFailed: '沙箱金鑰載入失敗。',
     retry: '重試',
     noConfigTitle: '還沒有沙箱',
-    noConfigDescription: '這個空間還沒有設定沙箱後端，暫時沒有可設定的金鑰。',
+    noConfigDescription: '系統還沒有設定沙箱後端，暫時沒有可設定的金鑰。',
     sandboxTitle: '某個沙箱裡始終帶上的值',
     sandboxHint: '只帶給你在那個沙箱裡跑的命令。多數情況用不到；需要時再加，對話裡也可以當場提供。',
     sandboxEmpty: '還沒有新增過。',
     sandboxPick: '用在哪個沙箱',
     skillTitle: '技能要用的金鑰',
-    skillHint: '技能聲明需要的值。可以預先儲存在這裡，也可以在對話裡當場提供。空間管理員還可以在技能卡上填空間共用值。',
+    skillHint: '技能聲明需要的值。可以預先儲存在這裡，也可以在對話裡當場提供。系統管理員還可以在技能卡上填系統共用值。',
     skillEmptyTitle: '還沒有技能需要金鑰',
     skillEmptyDesc: '安裝會聲明憑據的技能後，要填的項會出現在這裡。',
     skillOnSandbox: '用於沙箱「{name}」',
@@ -351,7 +351,7 @@ export default {
     skillReady: '此頁已儲存',
     requiredTag: '必填',
     statusUnset: '未設定',
-    statusWorkspace: '正在使用空間共用值',
+    statusSystem: '正在使用系統共用值',
     statusUser: '你已設定',
     setValue: '設定',
     replaceValue: '更換',
@@ -372,106 +372,53 @@ export default {
     deleteConfirm: '刪除 {name}？之後在這個沙箱上運行的東西都不會再帶上它。',
     deleteSuccess: '變數已刪除。',
     clear: '清除我的值',
-    clearConfirm: '清除你為 {name} 設定的值？之後會重新使用空間共用值（如果有）。',
+    clearConfirm: '清除你為 {name} 設定的值？之後會重新使用系統共用值（如果有）。',
     clearSuccess: '已清除你的值。',
     updatedAt: '你於 {time} 設定'
   },
   defaultSettings: {
     loadFailed: '預設設定載入失敗，請重試後再編輯。',
     title: '預設設定',
-    description: '集中管理本空間各項功能預設使用的模型和搜尋引擎。',
-    introTitle: '資源未單獨指定時使用這裡的預設值',
-    introDescription: '智慧體、知識庫或單次對話明確選擇的模型優先；未選擇時使用這裡的空間預設；空間也未設定時，使用部署內建的預設模型。',
-    readOnly: '僅空間管理員可以修改，你可以查看目前生效的預設值。',
+    readOnly: '僅系統管理員可以修改，你可以查看目前生效的預設值。',
     modelGroup: '模型',
-    webSearchGroup: '網路搜尋',
     unsetPlaceholder: '未設定（使用系統預設）',
-    followChatPlaceholder: '未設定（跟隨預設對話模型）',
+    followChatPlaceholder: "沿用預設生成模型",
     slots: {
       chat: {
-        label: '預設對話模型',
-        description: '新建智慧體和問答預設使用，也作為背景任務的備援模型。',
-        none: '空間內沒有可用的對話模型，問答和背景生成將無法使用。'
+        label: "預設生成模型",
+        none: "暫無可用的生成模型"
       },
       utility: {
         label: '輕量生成模型',
-        description: '用於生成會話標題、MCP 服務使用說明、記憶擷取等短文字任務，可選更快更便宜的模型。',
-        none: '空間內沒有可用的對話模型，標題和說明生成將無法使用。'
+        none: "暫無可用的生成模型"
       },
       embedding: {
         label: '預設 Embedding 模型',
-        description: '新建知識庫時預設選用。既有知識庫不受影響。',
-        none: '空間內沒有可用的 Embedding 模型，無法新建知識庫。'
+        none: '系統內沒有可用的 Embedding 模型，無法新建知識庫。'
       },
       rerank: {
         label: '預設 Rerank 模型',
-        description: '未單獨設定重排模型的檢索和內建智慧體使用。',
-        none: '空間內沒有可用的 Rerank 模型，檢索將依召回順序返回。'
+        none: '系統內沒有可用的 Rerank 模型，檢索將依召回順序返回。'
       },
       vlm: {
         label: '預設視覺模型',
-        description: '用於圖片理解和多模態解析的預設選擇。',
-        none: '空間內沒有可用的視覺模型，圖片理解不可用。'
+        none: '系統內沒有可用的視覺模型，圖片理解不可用。'
       },
       asr: {
         label: '預設語音辨識模型',
-        description: '用於影音轉寫的預設選擇。',
-        none: '空間內沒有可用的語音辨識模型，影音轉寫不可用。'
+        none: '系統內沒有可用的語音辨識模型，影音轉寫不可用。'
       }
     },
     hints: {
-      workspace: '使用空間設定。',
+      configured: '使用系統設定。',
       system: '未設定，目前使用系統預設：{name}',
       auto: '未設定，目前自動使用第一個可用模型：{name}',
-      followChat: '未設定，跟隨預設對話模型：{name}',
+      followChat: "沿用預設生成模型 · {name}",
       staleFallback: '所選模型已刪除或不可用，目前回退到：{name}',
       staleNone: '所選模型已刪除或不可用，且沒有可回退的模型。'
     },
-    webSearch: {
-      label: '預設搜尋引擎',
-      description: '未單獨指定搜尋引擎的智慧體開啟聯網搜尋時使用。',
-      unset: '未設定預設搜尋引擎，未單獨指定搜尋引擎的智慧體將無法聯網搜尋。',
-      placeholder: '選擇搜尋引擎'
-    },
     toasts: {
       saveSuccess: '預設設定已儲存',
-      saveFailed: '儲存失敗：{message}'
-    }
-  },
-  memoryWorkspaceSettings: {
-    title: '長期記憶',
-    description: '讓助手跨會話記住成員說過的個人資料、偏好、事實與在辦事項。',
-    introTitle: '預設關閉，需要你顯式開啟',
-    introDescription: '長期記憶會保留成員在對話中說過的內容，因此預設不開啟。開啟後每位成員的記憶彼此隔離，成員可以在「我的記憶」裡隨時查看、修改、刪除或整體關閉。生效中的個人資料與偏好會進入之後的每一輪對話；事實和在辦事項只在相關問題時召回。',
-    enableLabel: '在本空間啟用長期記憶',
-    enableDescription: '關閉後本空間的所有會話都不會讀取或寫入記憶。',
-    writeModeLabel: '記憶寫入方式',
-    writeModeDescription: '決定什麼內容會被記住。',
-    writeModeExplicit: '僅顯式記錄',
-    writeModeAuto: '自動提煉',
-    writeModeExplicitHint: '只記錄成員明確說「記住：……」的內容，以及在記憶頁手動新增的條目，不額外呼叫模型。',
-    writeModeAutoHint: '在此基礎上，會話結束後在後台呼叫一次模型，從成員自己說過的話裡提煉值得長期保留的內容。',
-    extractModelLabel: '提煉模型',
-    extractModelDescription: '留空則使用該次會話所用的模型。',
-    extractDelayLabel: '挖掘延遲',
-    extractDelayDescription: '一輪對話結束後等待多久再挖掘。等一等可以讓一次模型呼叫覆蓋使用者連著發的幾條訊息。',
-    extractMinIntervalLabel: '兩次挖掘的最小間隔',
-    extractMinIntervalDescription: '同一個人兩次挖掘之間至少間隔多久，用來控制成本。間隔內產生的訊息不會被丟棄，會順延到下一次挖掘一併處理。',
-    vectorRecallLabel: '按語義召回記憶',
-    vectorRecallDescription: '除了字面比對，再按含義比對。使用者換個說法之後，原來那條記憶仍然能被找到──而多數記憶遲早會被換說法。每輪問答多一次向量呼叫，超時會自動退回字面比對。',
-    embeddingModelLabel: '記憶 Embedding 模型',
-    embeddingModelDescription: '語義召回只使用這一個模型，與各知識庫綁定的 Embedding 無關。不選則只按字面比對。換模型後，新寫入立刻用新模型；舊記憶在補上新向量之前，語義召回找不到它們，只靠字面比對。',
-    conditioningLabel: '讓記憶參與檢索',
-    conditioningDescription: '開啟後，記憶會參與查詢改寫和文件排序，而不只是附加到回答提示裡。這是記憶在知識庫產品裡真正起作用的地方。',
-    interestThresholdLabel: '成為長期追蹤的次數',
-    interestThresholdDescription: '同一個主題被問到這麼多次後，才會作為長期關註記下來。設為 1 會把每個免洗問題都記下來，通常太吵。',
-    instructionsLabel: '自定義挖掘規則',
-    instructionsDescription: '追加到挖掘提示語裡的空間規則，用來表達產品猜不到的策略，例如「永遠不要記錄客戶姓名」。',
-    instructionsPlaceholder: '一行一條規則，例如：永遠不要記錄客戶姓名',
-    maxItemsLabel: '每人記憶上限',
-    maxItemsDescription: '超出後按重要度與使用時間歸檔最低的若干條，歸檔的記憶仍可在「我的記憶」裡檢視。',
-    toasts: {
-      saveSuccess: '長期記憶設定已儲存',
       saveFailed: '儲存失敗：{message}'
     }
   },
@@ -488,9 +435,9 @@ export default {
     statsNotConfigured: '訊息索引未設定',
     statsNotConfiguredDesc: '啟用並選擇 Embedding 模型後，對話訊息將自動向量化索引',
     clearIndexLabel: '清空訊息索引',
-    clearIndexDescription: '暫停訊息索引，並清空目前空間的訊息搜尋索引。原始對話和訊息會保留。',
+    clearIndexDescription: '暫停訊息索引，並清空系統的訊息搜尋索引。原始對話和訊息會保留。',
     clearIndexButton: '清空索引',
-    clearIndexConfirm: '確定清空目前空間所有成員的訊息索引嗎？訊息索引將暫停，原始對話和訊息不會刪除，歷史訊息也不會自動重新索引。此操作無法復原。',
+    clearIndexConfirm: '確定清空系統所有成員的訊息索引嗎？訊息索引將暫停，原始對話和訊息不會刪除，歷史訊息也不會自動重新索引。此操作無法復原。',
     toasts: {
       saveSuccess: '訊息管理設定已儲存',
       saveFailed: '儲存設定失敗: {message}',
@@ -592,8 +539,8 @@ export default {
       title: '沙箱設定',
       description: '設定智慧代理運行技能指令碼的隔離環境。每個智慧代理選擇一份設定。',
       pageHintTitle: '什麼是沙箱？',
-      pageHint: '沙箱是智慧代理執行技能指令碼的隔離環境。一個空間可以新增多份設定（Docker、E2B、CubeSandbox），每個智慧代理選擇一份。技能安裝在「技能管理」頁，寫入所選設定的映像；未選擇沙箱時不會執行技能指令碼。',
-      editorDescription: '設定空間運行環境，Docker、CubeSandbox 和 E2B 使用同一套管理流程。',
+      pageHint: '沙箱是智慧代理執行技能指令碼的隔離環境。一個系統可以新增多份設定（Docker、E2B、CubeSandbox），每個智慧代理選擇一份。技能安裝在「技能管理」頁，寫入所選設定的映像；未選擇沙箱時不會執行技能指令碼。',
+      editorDescription: '設定系統運行環境，Docker、CubeSandbox 和 E2B 使用同一套管理流程。',
       stepConnection: '連結',
       stepTemplate: '模板',
       stepRuntime: '運行設定',
@@ -613,8 +560,6 @@ export default {
       backend: '沙箱',
       backendType: '沙箱類型',
       backendTypePlaceholder: '選擇沙箱類型',
-      scriptPolicyLabel: '允許在沙箱中執行技能指令碼',
-      scriptPolicyDesc: '關閉後本空間所有智慧代理只能閱讀技能內容，不再執行指令碼；已在運行的遠端沙箱需結束會話後才釋放。',
       backendDescriptions: {
         cube: '適合私有化或內網部署的自建 MicroVM 叢集',
         e2b: 'E2B 託管服務或相容 E2B 的叢集',
@@ -623,7 +568,7 @@ export default {
       dockerDisabledAlert: '當前部署未啟用 Docker 沙箱',
       dockerDisabledHint: '本機 docker.sock 等同宿主機 root。僅私有化單機需要時，由系統管理員在「設定 → 系統設定 → 網路安全」中打開。',
       dockerDisabledCard: '部署未啟用 Docker 沙箱，此設定不會再建立容器',
-      dockerHostRisk: '留空或 unix:// 會使用 WeKBGo 所在機器的 Docker 守護行程，權限等同該機 root，只適合私有化單機。多套空間共用同一主機時請改用 Cube 或 E2B。遠程 tcp:// 必須填寫 TLS 證書目錄。',
+      dockerHostRisk: '留空或 unix:// 會使用 WeKBGo 所在機器的 Docker 守護行程，權限等同該機 root，只適合私有化單機。多套系統共用同一主機時請改用 Cube 或 E2B。遠程 tcp:// 必須填寫 TLS 證書目錄。',
       addConfig: '新增沙箱',
       viewClusterGuide: '叢集搭建指南',
       configName: '設定名稱',
@@ -678,7 +623,7 @@ export default {
       addRule: '新增規則',
       addHeader: '新增 Header',
       removeRule: '刪除該規則',
-      noConfigs: '還沒有沙箱設定。智慧代理未選擇空間設定時不會執行技能指令碼。',
+      noConfigs: '還沒有沙箱設定。智慧代理未選擇系統設定時不會執行技能指令碼。',
       identityFieldHint: '該設定下有沙箱運行時，以下項無法修改：後端類型、API 端點、API Key、沙箱域名、Proxy 端點。',
       connectionLockedBySkills: '該沙箱已安裝 Skill。連結地址、憑據和 DNS 會改變技能快照所屬環境，且 DNS 需重建模板才能生效；請新建一份沙箱。',
       connectionLockedByInFlight: '該沙箱正在安裝或移除 Skill，完成前不能更換連結、憑據或 DNS。',
@@ -707,14 +652,9 @@ export default {
       forceDeleteTitle: '無法核實沙箱佔用',
       forceDeleteConfirm: '無法連結該後端核實是否仍有沙箱。若該後端已廢棄，可強制刪除這份設定；若只是暫時不可達，強制刪除會讓殘留沙箱無人回收。仍要強制刪除嗎？',
       forceDelete: '強制刪除',
-      disableScripts: '停用沙箱執行',
-      enableScripts: '啟用沙箱執行',
-      disableScriptsConfirm: '停用後，本空間內所有智慧代理將無法在沙箱中執行技能指令碼；仍可閱讀技能內容。已在運行中的遠端沙箱不會自動銷毀，需結束或刪除相關會話後才會釋放。是否繼續？',
-      scriptsDisabled: '已停用本空間沙箱執行',
-      scriptsEnabled: '已復原本空間沙箱執行',
       policySaveFailed: '更新沙箱執行策略失敗',
       legacyConfig: '已廢棄',
-      namedBackendHint: '空間設定是唯一運行時來源；智慧代理沒有選擇設定時不會執行技能指令碼。',
+      namedBackendHint: '系統設定是唯一運行時來源；智慧代理沒有選擇設定時不會執行技能指令碼。',
       wekbgoTemplateTitle: 'WeKBGo 標準模板',
       wekbgoDockerImage: 'WeKBGo 標準映像',
       wekbgoDockerImageHint: '每次會話獨佔一個長駐容器，指令碼、shell 命令與檔案都在同一個容器內，會話結束或空閒超時後回收。',
@@ -893,7 +833,7 @@ export default {
       userSandboxesInInventory: '其中 {count} 台是使用者共用沙箱，影響該使用者在此設定下的全部會話。',
       userSandboxesTitle: '使用者共用沙箱',
       userSandboxOwner: '使用者',
-      userSandboxOwnerOtherWorkspace: '其他空間的使用者',
+      unknownUser: "未知使用者",
       userSandboxLiveSessions: '會話數',
       userSandboxEmptySince: '空置起點',
       userSandboxReclaimAfter: '預計回收',
@@ -904,7 +844,7 @@ export default {
       skillInstalledGroup: '已安裝',
       skillUploadClick: '點擊上傳 zip 壓縮包',
       skillUploadDrag: '或將檔案拖到此處',
-      skillUploadHint: '安裝會在當前映像上生成新快照，可能需要數分鐘。當前這一輪對話不會中斷；下一輪提問時才會按新映像重建沙箱，會話工作區草稿會在那時清空。',
+      skillUploadHint: '安裝會在當前映像上生成新快照，可能需要數分鐘。當前這一輪對話不會中斷；下一輪提問時才會按新映像重建沙箱，會話系統草稿會在那時清空。',
       skillUploadHintNewSession: '安裝會在當前映像上生成新快照，可能需要數分鐘。已打開的會話繼續使用原沙箱，直到該會話結束；只有新打開的會話才會帶上這次安裝的技能。',
       skillUploadHintShared: '安裝會產生新映像，可能需要數分鐘。已有共用沙箱保持不變，新映像只用於之後新建的沙箱。',
       skillSourceSection: '從來源安裝',
@@ -927,7 +867,7 @@ export default {
       skillStatusRemoving: '刪除中',
       skillStatusLabel: '狀態',
       skillDisableHint: '停用後該技能對智慧代理不可見，檔案仍保留在映像中。變更將在會話下一次執行時生效。',
-      skillDeleteHint: '刪除會從映像中移除該技能目錄並生成新快照。當前這一輪對話不會中斷；下一輪提問時才會按新映像重建沙箱，會話工作區草稿會在那時清空。',
+      skillDeleteHint: '刪除會從映像中移除該技能目錄並生成新快照。當前這一輪對話不會中斷；下一輪提問時才會按新映像重建沙箱，會話系統草稿會在那時清空。',
       skillDeleteHintNewSession: '刪除會從映像中移除該技能目錄並生成新快照。已打開的會話繼續使用原沙箱，直到該會話結束；只有新打開的會話才會去掉該技能。',
       skillDeleteHintShared: '刪除會從映像中移除技能並產生新映像。已有共用沙箱中的檔案保持不變，新映像只用於之後新建的沙箱。',
       skillRemoveInProgress: '正在解除安裝',
@@ -1000,29 +940,29 @@ export default {
         toggle: '環境變數',
         toggleHide: '收起環境變數',
         none: '這個技能沒有聲明環境變數。',
-        workspaceTitle: '空間共用值',
-        workspaceHint: '所有沒有填寫自己值的成員都會用這裡的值。成員可以在「設定 → 沙箱金鑰」裡填自己的值。',
+        systemTitle: '系統共用值',
+        systemHint: '所有沒有填寫自己值的成員都會用這裡的值。成員可以在「設定 → 沙箱金鑰」裡填自己的值。',
         required: '必填',
         isSet: '已設定',
         notSet: '未設定',
         placeholderSet: '已存值，填入新值即取代',
         placeholderUnset: '填入值',
         save: '儲存',
-        saveSuccess: '空間共用值已儲存',
-        saveFailed: '空間共用值儲存失敗。',
+        saveSuccess: '系統共用值已儲存',
+        saveFailed: '系統共用值儲存失敗。',
         clear: '清除',
-        clearConfirm: '清除 {name} 的空間共用值？聲明會保留，沒有自己值的成員之後會缺少這個值。',
-        clearSuccess: '已清除空間共用值。',
+        clearConfirm: '清除 {name} 的系統共用值？聲明會保留，沒有自己值的成員之後會缺少這個值。',
+        clearSuccess: '已清除系統共用值。',
         valueTooLong: '單個值不能超過 {max} 位元組。'
       }
     },
     skills: {
       title: '技能管理',
-      description: '技能屬於空間目錄，可以只登記，也可以裝到一份或多份沙箱。智慧代理只能啟用當前沙箱裡已就緒的技能。',
+      description: '技能屬於系統目錄，可以只登記，也可以裝到一份或多份沙箱。智慧代理只能啟用當前沙箱裡已就緒的技能。',
       helpTooltip: '目錄裡的技能可以不裝任何沙箱。指令碼要跑起來，必須裝進智慧代理所用的那份沙箱映像。Docker、Cube、E2B 互不通用，裝到幾份就要裝幾次。',
       hostTarget: '本機',
       host: {
-        description: '技能屬於空間目錄。裝到這台電腦上之後，智慧代理才能啟用。',
+        description: '技能屬於系統目錄。裝到這台電腦上之後，智慧代理才能啟用。',
         helpTooltip: '目錄裡的技能可以先只登記。指令碼要跑起來，需要裝到這台電腦上。',
         emptyDesc: '還沒有技能。新增後會裝到這台電腦上。',
         addStepInstallDesc: '確認解析結果後選擇安裝模型。技能會裝到這台電腦上。',
@@ -1042,7 +982,7 @@ export default {
         removeWaiting: '已開始解除安裝，正在等待進度…',
         removeSandboxReady: '正在準備本機目錄',
         removeRemoved: '檔案已刪除',
-        envWorkspaceHint: '所有沒有填寫自己值的成員都會用這裡的值。成員可以在「設定 → 環境變數」裡填自己的值。'
+        envSystemHint: '所有沒有填寫自己值的成員都會用這裡的值。成員可以在「設定 → 環境變數」裡填自己的值。'
       },
       goSandboxSettings: '去設定沙箱',
       noConfigsDesc: '還沒有沙箱，技能需要先有一份可寫入的映像。',
@@ -1051,7 +991,7 @@ export default {
       addProgress: '新增進度',
       addStepRegister: '登記',
       addStepInstall: '安裝',
-      addStepRegisterDesc: '貼上來源或上傳 zip，先登記到空間目錄。',
+      addStepRegisterDesc: '貼上來源或上傳 zip，先登記到系統目錄。',
       addStepInstallDesc: '確認解析結果後，選擇要寫入的沙箱。也可以跳過，稍後在清單裡安裝。',
       addFinish: '完成',
       addRegisteredAs: '已登記為「{name}」',
@@ -1109,8 +1049,6 @@ export default {
     mcpService: 'MCP服務',
     versionInfo: '版本資訊',
     taskQueue: '任務佇列',
-    tenantInfo: '空間資訊',
-    workspaceSettings: '空間設定',
     system: '系統設定',
     storage: {
       title: '存儲引擎',
@@ -1230,6 +1168,7 @@ export default {
       deleteFailed: '刪除失敗'
     },
     parser: {
+      checking: "正在測試連線",
       title: '解析引擎',
       description: '文件解析引擎狀態及設定。此處設定優先於伺服器端環境變數，留空則使用環境變數預設值。',
       supportedFileTypes: '支援檔案類型',
@@ -1296,12 +1235,11 @@ export default {
     },
     roleDenied: {
       title: '權限不足',
-      desc: '你當前的角色無權存取此設定項。請聯絡本空間的管理員獲取所需角色。'
+      desc: '你當前的角色無權存取此設定項。請聯絡系統的管理員獲取所需角色。'
     },
     capabilityUnavailable: '當前部署不支援此功能，已返回可用頁面。',
     navGroups: {
       account: '帳戶',
-      workspace: '空間',
       modelsRuntime: '模型',
       dataExtensions: '資料與擴展',
       systemAdministration: '系統管理',
@@ -1309,7 +1247,7 @@ export default {
     },
     hostApprovalDefault: {
       title: '預設執行權限審批',
-      description: '智慧體要刪除檔案，或寫入工作區以外時，用這裡決定是每次詢問你，還是由模型替你審批。新工作階段按這個開始；目前工作階段可在輸入框左側切換。'
+      description: '智慧體要刪除檔案，或寫入工作目錄以外時，用這裡決定是每次詢問你，還是由模型替你審批。新工作階段按這個開始；目前工作階段可在輸入框左側切換。'
     }
   }
 }

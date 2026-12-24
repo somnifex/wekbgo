@@ -12,7 +12,7 @@ func TestIsSyntheticUserID(t *testing.T) {
 		want bool
 	}{
 		{"matches system-<digits>", "system-1", true},
-		{"matches large tenant id", "system-1234567890", true},
+		{"matches large service ID", "system-1234567890", true},
 		{"empty string", "", false},
 		{"prefix only", "system-", false},
 		{"missing prefix", "1", false},

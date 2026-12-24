@@ -16,12 +16,12 @@ func publicRewriter(url string) *Rewriter {
 }
 
 func TestNewRequestRewriter_HandleModeIsDisabled(t *testing.T) {
-	w := NewRequestRewriter(context.Background(), ModeHandle, nil, nil, nil, nil)
+	w := NewRequestRewriter(context.Background(), ModeHandle, nil, nil, nil)
 	assert.False(t, w.Enabled(), "the default mode must not resolve anything")
 }
 
 func TestNewRequestRewriter_PublicModeRequiresRegisteredResolver(t *testing.T) {
-	w := NewRequestRewriter(context.Background(), ModePublic, nil, nil, nil, nil)
+	w := NewRequestRewriter(context.Background(), ModePublic, nil, nil, nil)
 	require.True(t, w.Enabled())
 	assert.Equal(t, "resource://xifDo7NTSL300Lp1goVutw",
 		w.Ref(context.Background(), "resource://xifDo7NTSL300Lp1goVutw"))
@@ -30,36 +30,35 @@ func TestNewRequestRewriter_PublicModeRequiresRegisteredResolver(t *testing.T) {
 func TestNewRequestRewriterResolvesResourceThroughRegisteredOwnerStorage(t *testing.T) {
 	const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
 	catalog := &resolverResourceCatalog{resources: map[string]*types.StoredResource{
-		ref: {TenantID: 7, StorageBackendID: "backend-7", Provider: "local", PhysicalPath: "local://7/a.png"},
+		ref: {StorageBackendID: "backend-7", Provider: "local", PhysicalPath: "local://7/a.png"},
 	}}
-	storage := &resolverStorageService{resolve: func(_ context.Context, tenant *types.Tenant, id, provider string) (interfaces.FileService, string, error) {
-		require.Equal(t, uint64(7), tenant.ID)
+	storage := &resolverStorageService{resolve: func(_ context.Context, id, provider string) (interfaces.FileService, string, error) {
 		require.Equal(t, "backend-7", id)
 		require.Equal(t, "local", provider)
 		return &stubFileService{getFileURL: func(context.Context, string) (string, error) { return "https://kb.example/a.png", nil }}, provider, nil
 	}}
-	ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{ID: 7})
-	w := NewRequestRewriter(ctx, ModePublic, storage, catalog, nil, func(context.Context, string) error { return nil })
+	ctx := context.Background()
+	w := NewRequestRewriter(ctx, ModePublic, storage, catalog, func(context.Context, string) error { return nil })
 	require.Equal(t, "https://kb.example/a.png", w.Ref(ctx, ref))
 }
 
 func TestNewRequestRewriterRequiresAuthorizationBeforeResolvingResource(t *testing.T) {
 	const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
 	catalog := &resolverResourceCatalog{resources: map[string]*types.StoredResource{
-		ref: {TenantID: 7, StorageBackendID: "backend-7", Provider: "local", PhysicalPath: "local://7/a.png"},
+		ref: {StorageBackendID: "backend-7", Provider: "local", PhysicalPath: "local://7/a.png"},
 	}}
 	storageCalls := 0
-	storage := &resolverStorageService{resolve: func(context.Context, *types.Tenant, string, string) (interfaces.FileService, string, error) {
+	storage := &resolverStorageService{resolve: func(context.Context, string, string) (interfaces.FileService, string, error) {
 		storageCalls++
 		return nil, "", nil
 	}}
-	ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, &types.Tenant{ID: 7})
-	w := NewRequestRewriter(ctx, ModePublic, storage, catalog, nil, func(context.Context, string) error {
+	ctx := context.Background()
+	w := NewRequestRewriter(ctx, ModePublic, storage, catalog, func(context.Context, string) error {
 		return errors.New("resource is not bound to the requested knowledge base")
 	})
 	require.Equal(t, ref, w.Ref(ctx, ref))
 	require.Zero(t, storageCalls)
-	w = NewRequestRewriter(ctx, ModePublic, storage, catalog, nil, nil)
+	w = NewRequestRewriter(ctx, ModePublic, storage, catalog, nil)
 	require.Equal(t, ref, w.Ref(ctx, ref))
 	require.Zero(t, storageCalls)
 }
@@ -260,7 +259,7 @@ func TestResolveMode_ForcedHandleModeWins(t *testing.T) {
 // A KB-restricted API key is denied the /files proxy, so it must not receive
 // anonymous file URLs through this parameter either.
 func TestResolveMode_RejectsPublicForKBRestrictedKey(t *testing.T) {
-	ctx := types.WithTenantAPIKeyScope(context.Background(), types.TenantAPIKeyScope{
+	ctx := types.WithAPIKeyScope(context.Background(), types.APIKeyScope{
 		KnowledgeBaseIDs: types.StringArray{"kb-1"},
 	})
 
@@ -278,9 +277,8 @@ func TestResolveMode_RejectsPublicForKBRestrictedKey(t *testing.T) {
 	assert.Equal(t, ModeHandle, mode)
 }
 
-// A full-access or tenant-wide key is unaffected.
 func TestResolveMode_AllowsPublicForUnrestrictedKey(t *testing.T) {
-	ctx := types.WithTenantAPIKeyScope(context.Background(), types.TenantAPIKeyScope{
+	ctx := types.WithAPIKeyScope(context.Background(), types.APIKeyScope{
 		Capabilities: types.StringArray{string(types.APIKeyCapabilityRetrieve)},
 	})
 	mode, err := ResolveMode(ctx, "public")

@@ -46,10 +46,10 @@ type wikiPageRawReadKey struct{}
 
 // wikiPageService implements the WikiPageService interface
 type wikiPageService struct {
-	repo            interfaces.WikiPageRepository
-	chunkRepo       interfaces.ChunkRepository
-	kbService       interfaces.KnowledgeBaseService
-	kbShareService  interfaces.KBShareService
+	repo      interfaces.WikiPageRepository
+	chunkRepo interfaces.ChunkRepository
+	kbService interfaces.KnowledgeBaseService
+
 	taskPendingRepo interfaces.TaskPendingOpsRepository
 	redisClient     *redis.Client
 }
@@ -63,13 +63,13 @@ func NewWikiPageService(
 	kbService interfaces.KnowledgeBaseService,
 	taskPendingRepo interfaces.TaskPendingOpsRepository,
 	redisClient *redis.Client,
-	kbShareService interfaces.KBShareService,
+
 ) interfaces.WikiPageService {
 	return &wikiPageService{
-		repo:            repo,
-		chunkRepo:       chunkRepo,
-		kbService:       kbService,
-		kbShareService:  kbShareService,
+		repo:      repo,
+		chunkRepo: chunkRepo,
+		kbService: kbService,
+
 		taskPendingRepo: taskPendingRepo,
 		redisClient:     redisClient,
 	}
@@ -86,7 +86,7 @@ func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) 
 	}
 
 	// Update inbound links on target pages
-	s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+	s.updateInLinks(ctx, page.KnowledgeBaseID, page.Slug, page.OutLinks)
 
 	return page, nil
 }
@@ -112,7 +112,7 @@ func (s *wikiPageService) GetOrCreatePage(ctx context.Context, page *types.WikiP
 	}
 	if created {
 		// Update inbound links on target pages
-		s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+		s.updateInLinks(ctx, page.KnowledgeBaseID, page.Slug, page.OutLinks)
 		return createdPage, true, nil
 	}
 	return createdPage, false, nil
@@ -329,7 +329,7 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 	// 只删除已消失的边；未变链接仍做幂等补齐，避免旧数据缺失反链时失去修复机会。
 	// 快照只约束源页保存，不应误用于反链维护涉及的其他页面。
 	linkCtx := types.WithWikiPageWriteSnapshot(ctx, nil)
-	s.syncInLinks(linkCtx, existing.TenantID, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
+	s.syncInLinks(linkCtx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return existing, nil
 }
@@ -362,7 +362,7 @@ func (s *wikiPageService) UpdateAutoLinkedContent(ctx context.Context, page *typ
 		return fmt.Errorf("update auto-linked content: %w", err)
 	}
 
-	s.syncInLinks(ctx, existing.TenantID, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
+	s.syncInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return nil
 }
@@ -373,8 +373,8 @@ func (s *wikiPageService) UpdateAutoLinkedContent(ctx context.Context, page *typ
 // not whoever is performing the write that supersedes it.
 func revisionFromPage(p *types.WikiPage) *types.WikiPageRevision {
 	return &types.WikiPageRevision{
-		ID:              uuid.New().String(),
-		TenantID:        p.TenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID: p.KnowledgeBaseID,
 		PageID:          p.ID,
 		Slug:            p.Slug,
@@ -541,7 +541,7 @@ func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug stri
 	}
 
 	// Remove inbound link references from pages this page links to
-	s.removeInLinks(ctx, page.TenantID, kbID, slug, page.OutLinks)
+	s.removeInLinks(ctx, kbID, slug, page.OutLinks)
 
 	// Delete the page
 	if err := s.repo.Delete(ctx, kbID, slug); err != nil {
@@ -561,18 +561,23 @@ func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug stri
 	return nil
 }
 
-// GetIndex returns the index page for a knowledge base
-func (s *wikiPageService) GetIndex(ctx context.Context, kbID string) (*types.WikiPage, error) {
+// EnsureIndex is used only by ingestion. Concurrent initializers share one live index.
+func (s *wikiPageService) EnsureIndex(ctx context.Context, kbID string) (*types.WikiPage, error) {
 	page, err := s.repo.GetBySlug(ctx, kbID, "index")
+	if !errors.Is(err, repository.ErrWikiPageNotFound) {
+		return page, err
+	}
+	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, kbID)
 	if err != nil {
-		if errors.Is(err, repository.ErrWikiPageNotFound) {
-			// Create default index page
-			return s.createDefaultPage(ctx, kbID, "index", "Index", types.WikiPageTypeIndex,
-				"# Wiki Index\n\nThis is the index page. It will be automatically updated as pages are added.\n")
-		}
+		return nil, fmt.Errorf("get knowledge base: %w", err)
+	}
+	if err := access.RequireKBWrite(ctx, kb); err != nil {
 		return nil, err
 	}
-	return page, nil
+	page = &types.WikiPage{ID: uuid.New().String(), KnowledgeBaseID: kbID, Slug: "index", Title: "Index", PageType: types.WikiPageTypeIndex, Status: types.WikiPageStatusPublished, Version: 1}
+	normalizeWikiHierarchy(page)
+	page, _, err = s.repo.GetOrCreate(ctx, page)
+	return page, err
 }
 
 // wikiIndexContentPageTypes enumerates the page types that make up a wiki's
@@ -609,8 +614,11 @@ func (s *wikiPageService) GetIndexView(
 	limit int,
 	cursor string,
 ) (*types.WikiIndexResponse, error) {
-	indexPage, err := s.GetIndex(ctx, kbID)
-	if err != nil {
+	indexPage, err := s.repo.GetBySlug(ctx, kbID, "index")
+	if errors.Is(err, repository.ErrWikiPageNotFound) {
+		// A missing intro does not imply an empty directory.
+		indexPage = &types.WikiPage{}
+	} else if err != nil {
 		return nil, fmt.Errorf("load index page: %w", err)
 	}
 
@@ -1357,12 +1365,9 @@ func (s *wikiPageService) SearchPagesAcross(
 		authorized = append(authorized, kb)
 	}
 
-	if types.CallerFromContext(ctx).TenantID == 0 {
-		return nil, apperrors.NewUnauthorizedError("tenant id is required")
-	}
 	// Authorize before inspecting KB settings so an unauthorized caller gets
 	// the same NotFound for a foreign KB regardless of its wiki setting.
-	if err := access.AuthorizeKBAccess(ctx, s.kbShareService, authorized); err != nil {
+	if err := access.AuthorizeKBAccess(ctx, authorized); err != nil {
 		return nil, err
 	}
 	for _, kb := range authorized {
@@ -1561,7 +1566,7 @@ func (s *wikiPageService) RepairContentLinks(
 
 // syncInLinks 只移除新正文中消失的边；对仍存在的边做幂等添加以修复缺失反链。
 func (s *wikiPageService) syncInLinks(
-	ctx context.Context, tenantID uint64, kbID, sourceSlug string, oldTargets, newTargets types.StringArray,
+	ctx context.Context, kbID, sourceSlug string, oldTargets, newTargets types.StringArray,
 ) {
 	retained := make(map[string]struct{}, len(newTargets))
 	for _, target := range newTargets {
@@ -1573,16 +1578,16 @@ func (s *wikiPageService) syncInLinks(
 			removed = append(removed, target)
 		}
 	}
-	s.removeInLinks(ctx, tenantID, kbID, sourceSlug, removed)
-	s.updateInLinks(ctx, tenantID, kbID, sourceSlug, newTargets)
+	s.removeInLinks(ctx, kbID, sourceSlug, removed)
+	s.updateInLinks(ctx, kbID, sourceSlug, newTargets)
 }
 
 // updateInLinks 由数据库原子补齐反链，已存在的边不会写库；其他来源的并发修改不被覆盖。
 func (s *wikiPageService) updateInLinks(
-	ctx context.Context, tenantID uint64, kbID, sourceSlug string, targets types.StringArray,
+	ctx context.Context, kbID, sourceSlug string, targets types.StringArray,
 ) {
 	for _, targetSlug := range targets {
-		if err := s.repo.AddInLink(ctx, tenantID, kbID, targetSlug, sourceSlug); err != nil {
+		if err := s.repo.AddInLink(ctx, kbID, targetSlug, sourceSlug); err != nil {
 			logger.Warnf(ctx, "wiki: failed to update in_links for %s: %v", targetSlug, err)
 		}
 	}
@@ -1590,10 +1595,10 @@ func (s *wikiPageService) updateInLinks(
 
 // removeInLinks 只删除指定来源的反链，保留同一目标上其他来源的并发增删。
 func (s *wikiPageService) removeInLinks(
-	ctx context.Context, tenantID uint64, kbID, sourceSlug string, targets types.StringArray,
+	ctx context.Context, kbID, sourceSlug string, targets types.StringArray,
 ) {
 	for _, targetSlug := range targets {
-		if err := s.repo.RemoveInLink(ctx, tenantID, kbID, targetSlug, sourceSlug); err != nil {
+		if err := s.repo.RemoveInLink(ctx, kbID, targetSlug, sourceSlug); err != nil {
 			logger.Warnf(ctx, "wiki: failed to update in_links for %s: %v", targetSlug, err)
 		}
 	}
@@ -1625,37 +1630,9 @@ func (s *wikiPageService) deleteChunkForPage(ctx context.Context, page *types.Wi
 		return
 	}
 	chunkID := "wp-" + page.ID
-	if err := s.chunkRepo.DeleteChunk(ctx, page.TenantID, chunkID); err != nil {
+	if err := s.chunkRepo.DeleteChunk(ctx, chunkID); err != nil {
 		logger.Warnf(ctx, "wiki: failed to delete chunk for page %s: %v", page.Slug, err)
 	}
-}
-
-// createDefaultPage creates the default index page.
-func (s *wikiPageService) createDefaultPage(ctx context.Context, kbID string, slug string, title string, pageType string, content string) (*types.WikiPage, error) {
-	// Get KB to get tenant ID
-	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, kbID)
-	if err != nil {
-		return nil, fmt.Errorf("get knowledge base: %w", err)
-	}
-
-	page := &types.WikiPage{
-		ID:              uuid.New().String(),
-		TenantID:        kb.TenantID,
-		KnowledgeBaseID: kbID,
-		Slug:            slug,
-		Title:           title,
-		PageType:        pageType,
-		Status:          types.WikiPageStatusPublished,
-		Content:         content,
-		Summary:         title,
-		Version:         1,
-	}
-	normalizeWikiHierarchy(page)
-
-	if err := s.repo.Create(ctx, page); err != nil {
-		return nil, fmt.Errorf("create default %s page: %w", slug, err)
-	}
-	return page, nil
 }
 
 func normalizeWikiHierarchy(page *types.WikiPage) {
@@ -1889,7 +1866,7 @@ func validateFolderName(name string) (string, error) {
 
 // CreateFolder creates a new empty folder under parentID.
 func (s *wikiPageService) CreateFolder(
-	ctx context.Context, kbID string, tenantID uint64, parentID string, name string,
+	ctx context.Context, kbID string, parentID string, name string,
 ) (*types.WikiFolder, error) {
 	name, err := validateFolderName(name)
 	if err != nil {
@@ -1919,8 +1896,8 @@ func (s *wikiPageService) CreateFolder(
 	}
 	now := time.Now()
 	folder := &types.WikiFolder{
-		ID:              uuid.New().String(),
-		TenantID:        tenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID: kbID,
 		ParentID:        parentID,
 		Name:            name,
@@ -1939,7 +1916,7 @@ func (s *wikiPageService) CreateFolder(
 // any missing intermediate folders along the way. Concurrency-safe against the
 // unique (kb, parent, name) constraint via a re-fetch on create conflict.
 func (s *wikiPageService) FindOrCreateFolderPath(
-	ctx context.Context, kbID string, tenantID uint64, path []string,
+	ctx context.Context, kbID string, path []string,
 ) (string, []string, error) {
 	clean := types.CleanWikiCategoryPath(path)
 	if len(clean) == 0 {
@@ -1959,8 +1936,8 @@ func (s *wikiPageService) FindOrCreateFolderPath(
 			}
 			now := time.Now()
 			child = &types.WikiFolder{
-				ID:              uuid.New().String(),
-				TenantID:        tenantID,
+				ID: uuid.New().String(),
+
 				KnowledgeBaseID: kbID,
 				ParentID:        parentID,
 				Name:            name,

@@ -3,11 +3,11 @@ import { del, get, put } from '@/utils/request'
 /**
  * Which value an execution would actually use for one variable.
  *
- * `unset` means nothing is stored anywhere, `workspace` means an admin filled
+ * `unset` means nothing is stored anywhere, `system` means an admin filled
  * it in for everyone, `user` means the caller filled in their own — which wins
- * over the workspace one for this caller only.
+ * over the system one for this caller only.
  */
-export type EnvVarSource = 'unset' | 'workspace' | 'user'
+export type EnvVarSource = 'unset' | 'system' | 'user'
 
 /**
  * One variable as its owner may see it. There is deliberately no value field:
@@ -18,7 +18,7 @@ export interface EnvVarView {
   description?: string
   required?: boolean
   source: EnvVarSource
-  /** Present only for the caller's own value; a workspace value has no per-variable timestamp. */
+  /** Present only for the caller's own value; a system value has no per-variable timestamp. */
   updated_at?: string
 }
 
@@ -58,7 +58,7 @@ export function setMySkillEnv(
 }
 
 /**
- * Removes the caller's own value, after which the workspace value (if any)
+ * Removes the caller's own value, after which the system value (if any)
  * applies again. The scope and name travel in a JSON body rather than the query
  * string, matching the PUT above.
  */

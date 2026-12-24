@@ -49,24 +49,6 @@ func GrantsProductDocs(agent *CustomAgent) bool {
 	return agent != nil && agent.IsBuiltin && agent.ID == BuiltinWeKnoraAssistantID
 }
 
-// UsesWorkspaceModelFallback reports whether a built-in agent runs without
-// its own model_id and rerank_model_id. These agents are hidden from agent
-// management, so a user cannot configure them; the run resolves the chat
-// model from its knowledge base or the system KnowledgeQA default, and the
-// rerank model from the workspace.
-func UsesWorkspaceModelFallback(agent *CustomAgent) bool {
-	return agent != nil && agent.IsBuiltin &&
-		(agent.ID == BuiltinWikiFixerID || agent.ID == BuiltinWeKnoraAssistantID)
-}
-
-// RunsInSharedKBWorkspace reports whether a built-in agent opened on one
-// shared knowledge base runs in that KB's source workspace when the caller
-// may edit it, so KB-scoped models and Wiki tools resolve there.
-func RunsInSharedKBWorkspace(agent *CustomAgent) bool {
-	return agent != nil && agent.IsBuiltin &&
-		(agent.ID == BuiltinWikiFixerID || agent.ID == BuiltinWeKnoraAssistantID)
-}
-
 // AgentMode constants for agent running mode
 const (
 	// AgentModeQuickAnswer is the RAG mode for quick Q&A
@@ -98,9 +80,6 @@ const (
 
 // CustomAgent represents a configurable AI agent (similar to GPTs)
 type CustomAgent struct {
-	// Unique identifier of the agent (composite primary key with TenantID)
-	// For built-in agents, this is 'builtin-quick-answer' or 'builtin-smart-reasoning'
-	// For custom agents, this is a UUID
 	ID string `yaml:"id" json:"id" gorm:"type:varchar(36);primaryKey" extensions:"x-agent=agent_id"`
 	// Name of the agent
 	Name string `yaml:"name" json:"name" gorm:"type:varchar(255);not null" extensions:"x-agent"`
@@ -110,8 +89,7 @@ type CustomAgent struct {
 	Avatar string `yaml:"avatar" json:"avatar" gorm:"type:varchar(64)"`
 	// Whether this is a built-in agent (normal mode / agent mode)
 	IsBuiltin bool `yaml:"is_builtin" json:"is_builtin" gorm:"default:false" extensions:"x-agent"`
-	// Tenant ID (composite primary key with ID)
-	TenantID uint64 `yaml:"tenant_id" json:"tenant_id" gorm:"primaryKey"`
+
 	// Created by user ID
 	CreatedBy string `yaml:"created_by" json:"created_by" gorm:"type:varchar(36)"`
 
@@ -124,7 +102,7 @@ type CustomAgent struct {
 	DeletedAt gorm.DeletedAt `yaml:"deleted_at" json:"deleted_at" gorm:"index"`
 
 	// CreatorName 由 list handler 在返回前批量回填，作用同 KnowledgeBase.CreatorName：
-	// 让前端列表卡片区分「我创建」与「同空间其他成员创建」。不落库，内建 agent / 老数据
+	// 让前端列表卡片区分「我创建」与「其他账号创建」。不落库，内建 agent / 老数据
 	// 仍可能为空。
 	CreatorName string `yaml:"-" json:"creator_name,omitempty" gorm:"-" extensions:"x-agent"`
 }
@@ -211,12 +189,8 @@ type CustomAgentConfig struct {
 	MCPServices []string `yaml:"mcp_services" json:"mcp_services" extensions:"x-agent=mcp_service_ids,x-agent-detail"`
 	// MCPAuthWaitTimeout is how many seconds to wait for in-conversation OAuth
 	// authorization before skipping. <=0 uses the gate's configured timeout.
-	MCPAuthWaitTimeout int `yaml:"mcp_auth_wait_timeout,omitempty" json:"mcp_auth_wait_timeout,omitempty"`
-	// AccessLevel is the highest access level a run of this agent gets: how
-	// far it may change data (MCP tools, Wiki writes) without asking. Empty
-	// means auto_write. The WeKBGo assistant uses the workspace's assistant
-	// ceiling instead.
-	AccessLevel AssistantAccessLevel `yaml:"access_level,omitempty" json:"access_level,omitempty"`
+	MCPAuthWaitTimeout int                  `yaml:"mcp_auth_wait_timeout,omitempty" json:"mcp_auth_wait_timeout,omitempty"`
+	AccessLevel        AssistantAccessLevel `yaml:"access_level,omitempty" json:"access_level,omitempty"`
 
 	// ===== Skills Settings (only for smart-reasoning mode) =====
 	// Skills selection mode: "all" = all installed skills, "selected" = specific skills, "none" = no skills
@@ -224,13 +198,6 @@ type CustomAgentConfig struct {
 	// Selected skill names (only used when SkillsSelectionMode is "selected")
 	SelectedSkills []string `yaml:"selected_skills" json:"selected_skills" extensions:"x-agent,x-agent-detail"`
 
-	// ===== Sandbox Settings =====
-	// SandboxConfigID selects which workspace sandbox config this agent's
-	// skill scripts run on. Empty means sandbox execution is disabled.
-	//
-	// This references the LOGICAL config, never a specific revision: keeping
-	// the indirection here is what would let credential rotation happen
-	// without re-pointing every agent (see the spec's §4.8).
 	SandboxConfigID string `yaml:"sandbox_config_id" json:"sandbox_config_id,omitempty" extensions:"x-agent,x-agent-detail"`
 
 	// ===== Knowledge Base Settings =====
@@ -248,15 +215,12 @@ type CustomAgentConfig struct {
 
 	// ===== Image Upload / Multimodal Settings =====
 	// Whether image upload is enabled for this agent (default: false)
-	ImageUploadEnabled bool `yaml:"image_upload_enabled" json:"image_upload_enabled"`
-	// VLM model ID for image analysis (optional, falls back to workspace-level VLM)
-	VLMModelID string `yaml:"vlm_model_id" json:"vlm_model_id"`
+	ImageUploadEnabled bool   `yaml:"image_upload_enabled" json:"image_upload_enabled"`
+	VLMModelID         string `yaml:"vlm_model_id" json:"vlm_model_id"`
 	// Whether audio upload (ASR transcription) is enabled for this agent (default: false)
 	AudioUploadEnabled bool `yaml:"audio_upload_enabled" json:"audio_upload_enabled"`
 	// ASR model ID for audio transcription (optional)
-	ASRModelID string `yaml:"asr_model_id" json:"asr_model_id"`
-	// Storage provider for image uploads: "local", "minio", "cos", "tos", "s3", "oss", "ks3".
-	// Empty means use the global/workspace default provider.
+	ASRModelID           string `yaml:"asr_model_id" json:"asr_model_id"`
 	ImageStorageProvider string `yaml:"image_storage_provider" json:"image_storage_provider"`
 
 	// ===== File Type Restriction Settings =====
@@ -265,11 +229,6 @@ type CustomAgentConfig struct {
 	// When set, only files with matching extensions can be used with this agent
 	SupportedFileTypes []string `yaml:"supported_file_types" json:"supported_file_types"`
 
-	// ===== Chat Attachment Parsing Settings =====
-	// ChatParserEngineRules selects parser engines for session-scoped chat
-	// attachments by file type. Takes precedence over the tenant-level
-	// ParserEngineConfig.ChatParserEngineRules; an explicit per-request
-	// parser_engine still overrides both.
 	ChatParserEngineRules []ParserEngineRule `yaml:"chat_parser_engine_rules" json:"chat_parser_engine_rules,omitempty"`
 	// AttachmentImageUnderstanding enables VLM OCR fallback for image-only /
 	// scanned documents (PDF/PPT whose pages are images). Disabled by default
@@ -306,9 +265,7 @@ type CustomAgentConfig struct {
 	// Whether web search is enabled
 	WebSearchEnabled bool `yaml:"web_search_enabled" json:"web_search_enabled" extensions:"x-agent,x-agent-detail"`
 	// Maximum web search results
-	WebSearchMaxResults int `yaml:"web_search_max_results" json:"web_search_max_results"`
-	// WebSearchProviderID references a specific WebSearchProviderEntity.
-	// If empty, the workspace's default provider (is_default=true) is used.
+	WebSearchMaxResults int    `yaml:"web_search_max_results" json:"web_search_max_results"`
 	WebSearchProviderID string `yaml:"web_search_provider_id" json:"web_search_provider_id,omitempty" extensions:"x-agent,x-agent-detail,x-agent-response"`
 	// Whether to auto-fetch full page content for reranked web search results
 	WebFetchEnabled bool `yaml:"web_fetch_enabled" json:"web_fetch_enabled"`
@@ -319,10 +276,7 @@ type CustomAgentConfig struct {
 	// Whether multi-turn conversation is enabled
 	MultiTurnEnabled bool `yaml:"multi_turn_enabled" json:"multi_turn_enabled" extensions:"x-agent,x-agent-detail"`
 	// Number of history turns to keep in context. Quick-answer only; smart-reasoning sizes history by context window
-	HistoryTurns int `yaml:"history_turns" json:"history_turns"`
-	// Whether this agent may read the user's long-term memory. Nil inherits
-	// the workspace setting; false opts a single agent out of memory even when
-	// the workspace has it on. There is no "on" that overrides the workspace.
+	HistoryTurns  int   `yaml:"history_turns" json:"history_turns"`
 	MemoryEnabled *bool `yaml:"memory_enabled" json:"memory_enabled,omitempty"`
 
 	// ===== Retrieval Strategy Settings (for both modes) =====
@@ -694,18 +648,8 @@ type SuggestedQuestion struct {
 // BuiltinAgentRegistry provides a registry of all built-in agents.
 // It is initialised empty and populated by LoadBuiltinAgentsConfig from
 // config/builtin_agents.yaml at startup via rebuildRegistryFromConfig.
-var BuiltinAgentRegistry = map[string]func(uint64) *CustomAgent{}
+var BuiltinAgentRegistry = map[string]func() *CustomAgent{}
 
-// builtinAgentIDsOrdered defines the fixed display order of built-in agents
-// that are exposed in the user-facing agent list (ListAgents).
-//
-// NOTE: BuiltinWikiFixerID, BuiltinSkillInstallerID and
-// BuiltinWeKnoraAssistantID are intentionally excluded here. They are internal
-// agents opened from a specific surface — the wiki fixer from the Wiki editor,
-// the skill installer from the sandbox-config skill upload flow, the assistant
-// from its global drawer — and should not clutter the tenant's agent picker. They remain
-// fully usable via GetAgentByID because the YAML entries still register them in
-// BuiltinAgentRegistry.
 var builtinAgentIDsOrdered = []string{
 	BuiltinQuickAnswerID,
 	BuiltinSmartReasoningID,
@@ -728,9 +672,9 @@ func IsBuiltinAgentID(id string) bool {
 }
 
 // GetBuiltinAgent returns a built-in agent by ID, or nil if not found
-func GetBuiltinAgent(id string, tenantID uint64) *CustomAgent {
+func GetBuiltinAgent(id string) *CustomAgent {
 	if factory, exists := BuiltinAgentRegistry[id]; exists {
-		return factory(tenantID)
+		return factory()
 	}
 	return nil
 }

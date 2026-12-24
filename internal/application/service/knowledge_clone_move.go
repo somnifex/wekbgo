@@ -23,25 +23,14 @@ import (
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
+	"gorm.io/gorm"
 )
 
-// copyOwnedObject copies srcPath for the destination tenant and claims the
-// returned resource for its knowledge. Identical images may reuse a catalog blob.
-//
-// Extracted/embedded chunk images MUST land in the tenant's exports/ namespace,
-// because GET /knowledge-bases/:id/files only serves objects that pass
-// ValidateKBScopedStoragePath (i.e. {tenant}/exports/...). CopyFile writes to
-// the knowledge-scoped upload layout ({tenant}/{knowledgeID}/...) used for raw
-// source files, which the KB proxy rejects — so a clone that used CopyFile
-// produced images that could no longer be rendered. Instead, read the source
-// bytes and re-save them via SaveBytes, exactly mirroring how the original
-// images were persisted during ingestion (see image_resolver.saveReferencedImage),
-// so the copy is in the servable namespace.
 func copyOwnedObject(
 	ctx context.Context,
 	srcSvc, dstSvc interfaces.FileService,
 	srcPath string,
-	tenantID uint64,
+
 	knowledgeID string,
 	catalog interfaces.ResourceCatalog,
 	relation string,
@@ -57,7 +46,7 @@ func copyOwnedObject(
 	}
 
 	fileName := uuid.New().String() + imageExtForCopy(srcPath, data)
-	newPath, err := dstSvc.SaveBytes(ctx, data, tenantID, fileName, false)
+	newPath, err := dstSvc.SaveBytes(ctx, data, fileName, false)
 	if err != nil {
 		return "", fmt.Errorf("save copied image for %q: %w", srcPath, err)
 	}
@@ -65,15 +54,6 @@ func copyOwnedObject(
 	return newPath, nil
 }
 
-// bindCopiedResource claims a cloned object for the destination knowledge.
-// Non-catalog paths (legacy provider:// URLs) are left unbound, matching
-// Release's treatment of pre-registry locators.
-//
-// Best-effort, like every other claim path (bindContentResources,
-// bindStoredImages): a missed claim degrades to an object only its own
-// workspace can fetch -- the file proxies report 403 for everyone else. The
-// copy is already written by the time we get here, so failing the clone would
-// both discard a correct copy and strand the object we just created.
 func bindCopiedResource(
 	ctx context.Context,
 	catalog interfaces.ResourceCatalog,
@@ -122,24 +102,11 @@ func isImageExt(ext string) bool {
 	}
 }
 
-// cloneChunkImageInfo parses a chunk's image_info JSON, copies every referenced
-// object for (tenantID, knowledgeID), and returns the re-serialized image_info
-// plus copied resource URLs (including reused images, for ownership-aware
-// rollback on failure). urlCache dedups identical source objects across chunks
-// so the same source image is copied at most once per clone AND accumulates the
-// full old->new URL mapping so callers can rewrite in-content Markdown image
-// references (see rewriteContentImageURLs).
-//
-// An empty srcImageInfo yields ("", nil, nil). A JSON parse failure returns an
-// error (the clone fails) rather than silently inheriting the shared-reference
-// bug. When an image's OriginalURL points at the same object as its URL (the
-// common case for extracted images), OriginalURL is rewritten to the new path
-// too; an OriginalURL from a different/external source is preserved.
 func cloneChunkImageInfo(
 	ctx context.Context,
 	dstSvc interfaces.FileService,
 	srcImageInfo string,
-	tenantID uint64,
+
 	knowledgeID string,
 	urlCache map[string]string,
 	catalog interfaces.ResourceCatalog,
@@ -162,7 +129,7 @@ func cloneChunkImageInfo(
 		newURL, cached := urlCache[img.URL]
 		if !cached {
 			newURL, err = copyOwnedObject(
-				ctx, dstSvc, dstSvc, img.URL, tenantID, knowledgeID,
+				ctx, dstSvc, dstSvc, img.URL, knowledgeID,
 				catalog, types.ResourceRelationExtractedImage)
 			if err != nil {
 				return "", copiedURLs, fmt.Errorf("failed to copy chunk image %q: %w", img.URL, err)
@@ -268,11 +235,11 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	if err := access.RequireKBTransfer(ctx, sourceKB, targetKB, access.KBTransferClone); err != nil {
 		return err
 	}
-	stored, err := s.repo.GetKnowledgeByID(ctx, dst.TenantID, dst.ID)
+	stored, err := s.repo.GetKnowledgeByID(ctx, dst.ID)
 	if err != nil {
 		return err
 	}
-	if stored == nil || stored.ID != dst.ID || stored.TenantID != dst.TenantID ||
+	if stored == nil || stored.ID != dst.ID ||
 		stored.KnowledgeBaseID != targetKB.ID {
 		return access.ErrForbidden
 	}
@@ -329,7 +296,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 					return
 				}
 			}
-			if cleanupErr := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, dst.TenantID, dst.ID); cleanupErr != nil {
+			if cleanupErr := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, dst.ID); cleanupErr != nil {
 				err = errors.Join(err, fmt.Errorf("clean failed clone chunks: %w", cleanupErr))
 				return
 			}
@@ -350,8 +317,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 			} else {
 				// Try to find or create the tag in target knowledge base
 				targetTagID = s.getOrCreateTagInTarget(ctx,
-					src.TenantID,
-					dst.TenantID,
+
 					dst.KnowledgeBaseID,
 					sourceChunk.TagID,
 					tagIDMapping)
@@ -365,7 +331,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		// child chunks, so a parent text chunk's ![](url) reference cannot be
 		// rewritten until its child image chunk has been processed).
 		newImageInfo, copied, copyErr := cloneChunkImageInfo(
-			ctx, dstSvc, sourceChunk.ImageInfo, dst.TenantID, dst.ID, urlCache, s.resourceCatalog)
+			ctx, dstSvc, sourceChunk.ImageInfo, dst.ID, urlCache, s.resourceCatalog)
 		copiedURLs = append(copiedURLs, copied...)
 		if copyErr != nil {
 			err = fmt.Errorf("clone chunk image copy failed: %w", copyErr)
@@ -373,8 +339,8 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		}
 
 		targetChunk := &types.Chunk{
-			ID:              uuid.New().String(),
-			TenantID:        dst.TenantID,
+			ID: uuid.New().String(),
+
 			KnowledgeID:     dst.ID,
 			KnowledgeBaseID: dst.KnowledgeBaseID,
 			TagID:           targetTagID,
@@ -430,9 +396,8 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 			return err
 		}
 	}
-	s.bindChunkResources(ctx, dst.TenantID, dst.ID, targetChunks)
+	s.bindChunkResources(ctx, dst.ID, targetChunks)
 
-	tenantID := types.MustTenantIDFromContext(ctx)
 	// Route CopyIndices via the source KB's bound store. This function does
 	// not handle cross-store copies — embeddings written by different
 	// VectorStore backends are not bit-compatible, so callers that allow
@@ -443,7 +408,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	}
 	sourceStoreID := sourceKB.VectorStoreID
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, tenantID, sourceStoreID)
+		ctx, s.retrieveEngine, s.ownership, sourceStoreID)
 	if err != nil {
 		return err
 	}
@@ -481,32 +446,42 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		return fmt.Errorf("failed to unmarshal KB clone payload: %w", err)
 	}
-	ctx = payload.Initiator.Apply(ctx)
+	scope := access.TaskScope{ID: payload.TaskID, Kind: types.TypeKBClone, SourceID: payload.SourceID, TargetID: payload.TargetID, CreateTarget: payload.CreateTarget}
+	workerCtx := ctx
+	ctx, resumeErr := access.ResumeTask(ctx, s.db, scope, t.Payload())
+	if resumeErr != nil {
+		if errors.Is(resumeErr, access.ErrForbidden) || errors.Is(resumeErr, gorm.ErrRecordNotFound) {
+			if access.IsRecordedTask(workerCtx, s.db, scope, t.Payload()) {
+				p, err := s.GetKBCloneProgress(workerCtx, payload.TaskID)
+				if err == nil && p.SourceID == scope.SourceID && p.TargetID == scope.TargetID && p.Status != types.KBCloneStatusCompleted {
+					p.Status = types.KBCloneStatusFailed
+					p.Error = "authorization expired"
+					p.Message = "任务权限已失效"
+					p.UpdatedAt = time.Now().Unix()
+					if err := s.saveKBCloneProgress(workerCtx, p); err != nil {
+						return err
+					}
+				}
+			}
+			return fmt.Errorf("task no longer authorized: %w", asynq.SkipRetry)
+		}
+		return fmt.Errorf("restore task scope: %w", resumeErr)
+	}
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
 	ctx = withKBActivityTask(ctx, payload.TaskID, kbActivityTrigger(ctx))
 
-	if payload.TenantID == 0 || payload.SourceID == "" || payload.TaskID == "" {
+	if payload.SourceID == "" || payload.TaskID == "" {
 		return fmt.Errorf("invalid clone task: %w", asynq.SkipRetry)
 	}
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+
 	source, err := s.kbService.GetKnowledgeBaseByID(ctx, payload.SourceID)
 	if err != nil {
 		return err
 	}
-	create := payload.CreateTarget || payload.TargetID == ""
-	if payload.TargetID == "" {
-		// Compatibility for tasks admitted before destination IDs were reserved at
-		// enqueue time. The same legacy task always resolves the same target.
-		payload.TargetID = uuid.NewSHA1(uuid.NameSpaceOID,
-			[]byte(fmt.Sprintf("kb-clone:%d:%s:%s",
-				payload.TenantID,
-				payload.SourceID,
-				payload.TaskID))).
-			String()
-	}
-	target := &types.KnowledgeBase{ID: payload.TargetID, TenantID: payload.TenantID, CreatorID: payload.CreatorID}
+	create := payload.CreateTarget
+	target := &types.KnowledgeBase{ID: payload.TargetID, CreatorID: payload.CreatorID}
 	if !create {
 		target, err = s.kbService.GetKnowledgeBaseByID(ctx, payload.TargetID)
 		if err != nil {
@@ -520,7 +495,7 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 		ctx,
 		source,
 		target,
-		payload.TenantID,
+
 		access.KBTransferClone,
 		payload.TaskID,
 		create,
@@ -528,17 +503,6 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 	if err != nil {
 		return fmt.Errorf("invalid clone scope: %v: %w", err, asynq.SkipRetry)
 	}
-
-	// Get tenant info and add to context
-	tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
-	if err != nil {
-		logger.Errorf(ctx, "Failed to get tenant info: %v", err)
-		return fmt.Errorf("failed to get tenant info: %w", err)
-	}
-	if tenantInfo == nil || tenantInfo.ID != payload.TenantID {
-		return fmt.Errorf("invalid clone tenant: %w", asynq.SkipRetry)
-	}
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenantInfo)
 
 	// Get source and target knowledge bases
 	srcKB, dstKB, err := s.kbService.CopyKnowledgeBase(ctx, payload.SourceID, payload.TargetID)
@@ -578,7 +542,7 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 			progress.Message = message
 			progress.UpdatedAt = time.Now().Unix()
 			_ = s.saveKBCloneProgress(ctx, progress)
-			recordKBActivity(ctx, s.audit, payload.TenantID, payload.TargetID, types.AuditActionKBCloneFailed,
+			recordKBActivity(ctx, s.audit, payload.TargetID, types.AuditActionKBCloneFailed,
 				"knowledge_base", payload.TargetID, types.AuditOutcomeFailed,
 				map[string]any{"source_kb_id": payload.SourceID, "task_id": payload.TaskID})
 		}
@@ -599,7 +563,7 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 	}
 
 	if retryCount == 0 {
-		recordKBActivity(ctx, s.audit, payload.TenantID, payload.TargetID, types.AuditActionKBCloneStarted,
+		recordKBActivity(ctx, s.audit, payload.TargetID, types.AuditActionKBCloneStarted,
 			"knowledge_base", payload.TargetID, types.AuditOutcomeAccepted,
 			map[string]any{"source_kb_id": payload.SourceID, "task_id": payload.TaskID})
 	}
@@ -609,7 +573,7 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 		if err := s.cloneFAQKnowledgeBase(ctx, srcKB, dstKB, progress, handleError); err != nil {
 			return err
 		}
-		recordKBActivity(ctx, s.audit, payload.TenantID, payload.TargetID, types.AuditActionKBCloneCompleted,
+		recordKBActivity(ctx, s.audit, payload.TargetID, types.AuditActionKBCloneCompleted,
 			"knowledge_base", payload.TargetID, types.AuditOutcomeSuccess,
 			map[string]any{"source_kb_id": payload.SourceID, "task_id": payload.TaskID, "total": progress.Total})
 		return nil
@@ -648,7 +612,7 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 	_ = requestKnowledgeBaseProfileRefresh(ctx, s.task, dstKB, false)
 
 	logger.Infof(ctx, "KB clone task completed: %s", payload.TaskID)
-	recordKBActivity(ctx, s.audit, payload.TenantID, payload.TargetID, types.AuditActionKBCloneCompleted,
+	recordKBActivity(ctx, s.audit, payload.TargetID, types.AuditActionKBCloneCompleted,
 		"knowledge_base", payload.TargetID, types.AuditOutcomeSuccess,
 		map[string]any{"source_kb_id": payload.SourceID, "task_id": payload.TaskID, "total": totalOperations})
 	return nil
@@ -676,7 +640,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 	imageURLCache := map[string]string{}
 
 	// Get source FAQ knowledge first (FAQ KB has exactly one Knowledge entry)
-	srcKnowledgeList, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, srcKB.TenantID, srcKB.ID)
+	srcKnowledgeList, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, srcKB.ID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get source FAQ knowledge: %v", err)
 		handleError(progress, err, "Failed to get source FAQ knowledge")
@@ -694,7 +658,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 	srcKnowledge := srcKnowledgeList[0]
 
 	// Get chunk-level differences based on content_hash.
-	diff, err := s.chunkRepo.FAQChunkDiff(ctx, srcKB.TenantID, srcKB.ID, dstKB.TenantID, dstKB.ID)
+	diff, err := s.chunkRepo.FAQChunkDiff(ctx, srcKB.ID, dstKB.ID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to calculate FAQ chunk difference: %v", err)
 		handleError(progress, err, "Failed to calculate FAQ chunk difference")
@@ -738,10 +702,10 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		if id, ok := tagIDMapping[srcTagID]; ok {
 			return id
 		}
-		return s.getOrCreateTagInTarget(ctx, srcKB.TenantID, dstKB.TenantID, dstKB.ID, srcTagID, tagIDMapping)
+		return s.getOrCreateTagInTarget(ctx, dstKB.ID, srcTagID, tagIDMapping)
 	}
 
-	syncPlan, err := s.buildFAQStatusSyncPlan(ctx, srcKB.TenantID, dstKB.TenantID, diff.MatchedPairs, resolveFAQTag)
+	syncPlan, err := s.buildFAQStatusSyncPlan(ctx, diff.MatchedPairs, resolveFAQTag)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to build FAQ status sync plan: %v", err)
 		handleError(progress, err, "Failed to build FAQ status sync plan")
@@ -778,7 +742,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		sourceStoreID = srcKB.VectorStoreID
 	}
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, types.MustTenantIDFromContext(ctx), sourceStoreID)
+		ctx, s.retrieveEngine, s.ownership, sourceStoreID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to init retrieve engine: %v", err)
 		handleError(progress, err, "Failed to initialize retrieve engine")
@@ -804,7 +768,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			return err
 		}
 		// Delete from database
-		if err := s.chunkRepo.DeleteChunks(ctx, dstKB.TenantID, chunksToDelete); err != nil {
+		if err := s.chunkRepo.DeleteChunks(ctx, chunksToDelete); err != nil {
 			logger.Errorf(ctx, "Failed to delete FAQ chunks from database: %v", err)
 			handleError(progress, err, "Failed to delete FAQ entries from database")
 			return err
@@ -846,7 +810,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		}
 		// A failed CreateChunks may have committed before its acknowledgement
 		// was lost. Inspect persisted rows, keeping all bytes on an uncertain read.
-		rows, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, dstKB.TenantID, dstKnowledge.ID)
+		rows, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, dstKnowledge.ID)
 		if err != nil {
 			logger.Warnf(ctx, "Keeping copied FAQ images: failed to read saved chunks: %v", err)
 			return
@@ -889,7 +853,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			// Deep-copy extracted images into objects owned by the destination
 			// FAQ knowledge so deleting the source never breaks this clone.
 			newImageInfo, copied, copyErr := cloneChunkImageInfo(
-				ctx, dstSvc, srcChunk.ImageInfo, dstKB.TenantID, dstKnowledge.ID, imageURLCache, s.resourceCatalog)
+				ctx, dstSvc, srcChunk.ImageInfo, dstKnowledge.ID, imageURLCache, s.resourceCatalog)
 			copiedImageURLs = append(copiedImageURLs, copied...)
 			if copyErr != nil {
 				logger.Errorf(ctx, "Failed to copy FAQ chunk images: %v", copyErr)
@@ -899,8 +863,8 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			}
 
 			newChunk := &types.Chunk{
-				ID:              uuid.New().String(),
-				TenantID:        dstKB.TenantID,
+				ID: uuid.New().String(),
+
 				KnowledgeID:     dstKnowledge.ID,
 				KnowledgeBaseID: dstKB.ID,
 				TagID:           targetTagID,
@@ -925,7 +889,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			handleError(progress, err, "Failed to create FAQ entries")
 			return err
 		}
-		s.bindChunkResources(ctx, dstKB.TenantID, dstKnowledge.ID, newChunks)
+		s.bindChunkResources(ctx, dstKnowledge.ID, newChunks)
 
 		// Saved rows now own these images, including when indexing later fails.
 		// A later batch failure must not delete files from an earlier saved batch.
@@ -996,7 +960,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 // If srcKnowledge is provided, it will copy relevant fields from source when creating new knowledge
 func (s *knowledgeService) getOrCreateFAQKnowledge(ctx context.Context, kb *types.KnowledgeBase, srcKnowledge *types.Knowledge) (*types.Knowledge, error) {
 	// FAQ knowledge base should have exactly one Knowledge entry
-	knowledgeList, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, kb.TenantID, kb.ID)
+	knowledgeList, err := s.repo.ListKnowledgeByKnowledgeBaseID(ctx, kb.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1007,8 +971,8 @@ func (s *knowledgeService) getOrCreateFAQKnowledge(ctx context.Context, kb *type
 
 	// Create a new FAQ knowledge entry, copying from source if available
 	knowledge := &types.Knowledge{
-		ID:               uuid.New().String(),
-		TenantID:         kb.TenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID:  kb.ID,
 		Type:             types.KnowledgeTypeFAQ,
 		Channel:          types.ChannelWeb,
@@ -1241,15 +1205,35 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		return fmt.Errorf("invalid move payload: %v: %w", err, asynq.SkipRetry)
 	}
-	if payload.TenantID == 0 || payload.TaskID == "" || payload.SourceKBID == "" || payload.TargetKBID == "" {
+	if payload.TaskID == "" || payload.SourceKBID == "" || payload.TargetKBID == "" {
 		return fmt.Errorf("invalid move scope: %w", asynq.SkipRetry)
 	}
-	ctx = payload.Initiator.Apply(ctx)
+	scope := access.TaskScope{ID: payload.TaskID, Kind: types.TypeKnowledgeMove, SourceID: payload.SourceKBID, TargetID: payload.TargetKBID, CreateTarget: false}
+	workerCtx := ctx
+	ctx, resumeErr := access.ResumeTask(ctx, s.db, scope, t.Payload())
+	if resumeErr != nil {
+		if errors.Is(resumeErr, access.ErrForbidden) || errors.Is(resumeErr, gorm.ErrRecordNotFound) {
+			if access.IsRecordedTask(workerCtx, s.db, scope, t.Payload()) {
+				p, err := s.GetKnowledgeMoveProgress(workerCtx, payload.TaskID)
+				if err == nil && p.SourceKBID == scope.SourceID && p.TargetKBID == scope.TargetID && p.Status != types.KBCloneStatusCompleted {
+					p.Status = types.KBCloneStatusFailed
+					p.Error = "authorization expired"
+					p.Message = "任务权限已失效"
+					p.UpdatedAt = time.Now().Unix()
+					if err := s.saveKnowledgeMoveProgress(workerCtx, p); err != nil {
+						return err
+					}
+				}
+			}
+			return fmt.Errorf("task no longer authorized: %w", asynq.SkipRetry)
+		}
+		return fmt.Errorf("restore task scope: %w", resumeErr)
+	}
 	if payload.Language != "" {
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
 	ctx = withKBActivityTask(ctx, payload.TaskID, kbActivityTrigger(ctx))
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+
 	sourceKB, err := s.kbService.GetKnowledgeBaseByID(ctx, payload.SourceKBID)
 	if err != nil {
 		return err
@@ -1265,7 +1249,7 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 		ctx,
 		sourceKB,
 		targetKB,
-		payload.TenantID,
+
 		access.KBTransferMove,
 		payload.TaskID,
 		false,
@@ -1273,14 +1257,6 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 	if err != nil {
 		return fmt.Errorf("invalid move scope: %v: %w", err, asynq.SkipRetry)
 	}
-	tenant, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
-	if err != nil {
-		return err
-	}
-	if tenant == nil || tenant.ID != payload.TenantID {
-		return fmt.Errorf("invalid move tenant: %w", asynq.SkipRetry)
-	}
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 	// No item is claimed and no failure callback can alter document state until
 	// every requested document and its children passed the same pair preflight.
 	retry, maxRetry := taskRetryState(ctx)
@@ -1317,7 +1293,7 @@ func (s *knowledgeService) ProcessKnowledgeMove(ctx context.Context, t *asynq.Ta
 			recordKBActivity(
 				ctx,
 				s.audit,
-				payload.TenantID,
+
 				kbID,
 				action,
 				"knowledge_move",
@@ -1398,8 +1374,8 @@ func (s *knowledgeService) moveOneKnowledge(
 		mode); err != nil {
 		return err
 	}
-	tenantID := sourceKB.TenantID
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
 	if err != nil {
 		return err
 	}
@@ -1416,6 +1392,9 @@ func (s *knowledgeService) moveOneKnowledge(
 		return err
 	}
 	if matchesTransfer(ctx, state, sourceKB, targetKB, access.KBTransferMove, knowledgeID, mode) {
+		if state.Phase == "reparse_cleanup" {
+			return s.moveKnowledgeReparse(ctx, knowledge, sourceKB, targetKB)
+		}
 		if state.Phase == "done" || state.Phase == "reparse_pending" {
 			if err := s.cleanupMovedSourceWiki(ctx, knowledge, sourceKB, targetKB); err != nil {
 				return err
@@ -1424,7 +1403,7 @@ func (s *knowledgeService) moveOneKnowledge(
 				return s.enqueueMovedKnowledge(ctx, knowledge, sourceKB, targetKB)
 			}
 			if mode == "reuse_vectors" && targetKB.IsWikiAutoGenerateEnabled() {
-				_, err := EnqueueWikiIngest(ctx, s.task, s.taskPendingRepo, tenantID, targetKB.ID, knowledge.ID)
+				_, err := EnqueueWikiIngest(ctx, s.task, s.taskPendingRepo, targetKB.ID, knowledge.ID)
 				return err
 			}
 			return nil
@@ -1471,7 +1450,7 @@ func (s *knowledgeService) moveOneKnowledge(
 		// land; reuse_vectors keeps the existing chunks and never re-enters that
 		// pipeline, so the target KB has to be told about the document here.
 		if targetKB.IsWikiAutoGenerateEnabled() {
-			_, err := EnqueueWikiIngest(ctx, s.task, s.taskPendingRepo, tenantID, targetKB.ID, knowledge.ID)
+			_, err := EnqueueWikiIngest(ctx, s.task, s.taskPendingRepo, targetKB.ID, knowledge.ID)
 			return err
 		}
 		return nil
@@ -1488,7 +1467,6 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 	knowledge *types.Knowledge,
 	sourceKB, targetKB *types.KnowledgeBase,
 ) error {
-	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 	// Metadata relocation is supported only within the same vector store.
 	// Cross-store moves must reparse into the target store.
@@ -1514,7 +1492,7 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 			ctx,
 			s.retrieveEngine,
 			s.ownership,
-			tenantID,
+
 			sourceKB.VectorStoreID,
 		)
 		if err != nil {
@@ -1549,15 +1527,6 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 		}
 	}
 
-	// 3. Update chunks' knowledge_base_id in DB
-	if err := s.chunkRepo.MoveChunksByKnowledgeID(ctx, tenantID, knowledge.ID, targetKB.ID); err != nil {
-		return fmt.Errorf("failed to move chunks: %w", err)
-	}
-
-	// 4. Update knowledge record (tags are KB-scoped; clear relations before moving)
-	if err := s.repo.DeleteKnowledgeTagRelations(ctx, knowledge.ID); err != nil {
-		return fmt.Errorf("failed to clear knowledge tag relations: %w", err)
-	}
 	before := *knowledge
 	knowledge.KnowledgeBaseID = targetKB.ID
 	knowledge.ParseStatus = types.ParseStatusCompleted
@@ -1586,16 +1555,34 @@ func (s *knowledgeService) moveKnowledgeReparse(
 	if err := access.RequireKBTransfer(ctx, sourceKB, targetKB, access.KBTransferMove); err != nil {
 		return err
 	}
+	state, err := transferState(knowledge)
+	if err != nil || !matchesTransfer(ctx, state, sourceKB, targetKB, access.KBTransferMove, knowledge.ID, "reparse") {
+		return access.ErrForbidden
+	}
+	// Preserve the file or manual body in the destination before removing
+	// derived source data. This checkpoint is repeatable after a crash.
+	if state.Phase == "moving" {
+		before := *knowledge
+		knowledge.KnowledgeBaseID = targetKB.ID
+		knowledge.EnableStatus = "disabled"
+		state.Phase = "reparse_cleanup"
+		if err := setTransferState(knowledge, *state); err != nil {
+			return err
+		}
+		if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
+			return err
+		}
+	}
+	if state.Phase != "reparse_cleanup" || knowledge.KnowledgeBaseID != targetKB.ID {
+		return access.ErrForbidden
+	}
 	before := *knowledge
 	cleanup := *knowledge
+	cleanup.KnowledgeBaseID = sourceKB.ID
 	cleanup.StorageSize = 0
 	if err := s.cleanupKnowledgeResources(ctx, &cleanup); err != nil {
 		return fmt.Errorf("failed to clean up source: %w", err)
 	}
-	if err := s.repo.DeleteKnowledgeTagRelations(ctx, knowledge.ID); err != nil {
-		return err
-	}
-	knowledge.KnowledgeBaseID = targetKB.ID
 	knowledge.EmbeddingModelID = targetKB.EmbeddingModelID
 	knowledge.ParseStatus = types.ParseStatusPending
 	knowledge.ErrorMessage = ""
@@ -1603,10 +1590,6 @@ func (s *knowledgeService) moveKnowledgeReparse(
 	knowledge.Description = ""
 	knowledge.ProcessedAt = nil
 	knowledge.StorageSize = 0
-	state, err := transferState(knowledge)
-	if err != nil || state == nil {
-		return fmt.Errorf("move state unavailable")
-	}
 	state.Phase = "reparse_pending"
 	if err := setTransferState(knowledge, *state); err != nil {
 		return err
@@ -1636,7 +1619,7 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 			return err
 		}
 	}
-	tenantID := knowledge.TenantID
+
 	taskID := "move-reparse:" + access.TransferTaskID(ctx) + ":" + knowledge.ID
 	// 3. Enqueue document processing task with target KB's configuration
 	if knowledge.IsManual() {
@@ -1671,7 +1654,7 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 
 		lang := types.LanguageFromContextOrDefault(ctx)
 		taskPayload := types.DocumentProcessPayload{
-			TenantID:                 tenantID,
+
 			KnowledgeID:              knowledge.ID,
 			KnowledgeBaseID:          targetKB.ID,
 			FilePath:                 knowledge.FilePath,
@@ -1714,13 +1697,13 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 // The mapping is cached in tagIDMapping for subsequent lookups.
 func (s *knowledgeService) getOrCreateTagInTarget(
 	ctx context.Context,
-	srcTenantID, dstTenantID uint64,
+
 	dstKnowledgeBaseID string,
 	srcTagID string,
 	tagIDMapping map[string]string,
 ) string {
 	// Get source tag
-	srcTag, err := s.tagRepo.GetByID(ctx, srcTenantID, srcTagID)
+	srcTag, err := s.tagRepo.GetByID(ctx, srcTagID)
 	if err != nil || srcTag == nil {
 		logger.Warnf(ctx, "Failed to get source tag %s: %v", srcTagID, err)
 		tagIDMapping[srcTagID] = "" // Cache empty result to avoid repeated lookups
@@ -1728,7 +1711,7 @@ func (s *knowledgeService) getOrCreateTagInTarget(
 	}
 
 	// Try to find existing tag with same name in target KB
-	dstTag, err := s.tagRepo.GetByName(ctx, dstTenantID, dstKnowledgeBaseID, srcTag.Name)
+	dstTag, err := s.tagRepo.GetByName(ctx, dstKnowledgeBaseID, srcTag.Name)
 	if err == nil && dstTag != nil {
 		tagIDMapping[srcTagID] = dstTag.ID
 		return dstTag.ID
@@ -1741,8 +1724,8 @@ func (s *knowledgeService) getOrCreateTagInTarget(
 		sortOrder = -1
 	}
 	newTag := &types.KnowledgeTag{
-		ID:              uuid.New().String(),
-		TenantID:        dstTenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeBaseID: dstKnowledgeBaseID,
 		Name:            srcTag.Name,
 		Color:           srcTag.Color,

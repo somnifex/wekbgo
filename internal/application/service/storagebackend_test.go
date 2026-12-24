@@ -4,6 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
@@ -14,9 +17,9 @@ type storageInstanceRepo struct {
 	rows map[string]*types.StorageBackend
 }
 
-func (r *storageInstanceRepo) GetByID(_ context.Context, tenantID uint64, id string) (*types.StorageBackend, error) {
+func (r *storageInstanceRepo) GetByID(_ context.Context, id string) (*types.StorageBackend, error) {
 	row := r.rows[id]
-	if row == nil || row.TenantID != tenantID {
+	if row == nil {
 		return nil, nil
 	}
 	return row, nil
@@ -25,39 +28,34 @@ func (r *storageInstanceRepo) GetByID(_ context.Context, tenantID uint64, id str
 func TestStorageResolutionRequiresAnActiveOwnedInstance(t *testing.T) {
 	defaultID := "default"
 	repo := &storageInstanceRepo{rows: map[string]*types.StorageBackend{
-		defaultID:    {ID: defaultID, TenantID: 7, Provider: "local", Status: types.StorageBackendStatusActive},
-		"other":      {ID: "other", TenantID: 8, Provider: "local", Status: types.StorageBackendStatusActive},
-		"incomplete": {ID: "incomplete", TenantID: 7, Provider: "minio", Status: types.StorageBackendStatusActive},
-		"disabled":   {ID: "disabled", TenantID: 7, Provider: "local", Status: types.StorageBackendStatusDisabled},
+		defaultID:    {ID: defaultID, Provider: "local", Status: types.StorageBackendStatusActive},
+		"other":      {ID: "other", Provider: "local", Status: types.StorageBackendStatusActive},
+		"incomplete": {ID: "incomplete", Provider: "minio", Status: types.StorageBackendStatusActive},
+		"disabled":   {ID: "disabled", Provider: "local", Status: types.StorageBackendStatusDisabled},
 	}}
-	resolver := NewStorageBackendService(repo, nil)
-	owner := &types.Tenant{ID: 7, DefaultStorageBackendID: &defaultID}
-	got, err := resolver.ResolveBackend(context.Background(), owner, "", "")
+	resolver := NewStorageBackendService(repo, defaultStorageDB(t, defaultID))
+	got, err := resolver.ResolveBackend(context.Background(), "", "")
 	require.NoError(t, err)
 	require.Equal(t, defaultID, got.ID)
 	// 创建可以解析默认实例，文件访问必须已有绑定。
-	svc, _, err := resolver.ResolveFileService(context.Background(), owner, "", "local", t.TempDir())
+	svc, _, err := resolver.ResolveFileService(context.Background(), "", "local", t.TempDir())
 	require.Error(t, err)
 	require.Nil(t, svc)
 
 	for _, tc := range []struct {
 		name         string
-		tenant       *types.Tenant
 		id, provider string
 	}{
-		{name: "缺少租户"},
-		{name: "缺少默认实例", tenant: &types.Tenant{ID: 7}},
-		{name: "跨租户实例", tenant: owner, id: "other"},
-		{name: "缺少连接参数", tenant: owner, id: "incomplete"},
-		{name: "已禁用实例", tenant: owner, id: "disabled"},
-		{name: "不存在实例", tenant: owner, id: "missing"},
-		{name: "提供商不匹配", tenant: owner, id: defaultID, provider: "s3"},
+		{name: "缺少连接参数", id: "incomplete"},
+		{name: "已禁用实例", id: "disabled"},
+		{name: "不存在实例", id: "missing"},
+		{name: "提供商不匹配", id: defaultID, provider: "s3"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			backend, err := resolver.ResolveBackend(context.Background(), tc.tenant, tc.id, tc.provider)
+			backend, err := resolver.ResolveBackend(context.Background(), tc.id, tc.provider)
 			require.Error(t, err)
 			require.Nil(t, backend)
-			fileService, _, err := resolver.ResolveFileService(context.Background(), tc.tenant, tc.id, tc.provider, t.TempDir())
+			fileService, _, err := resolver.ResolveFileService(context.Background(), tc.id, tc.provider, t.TempDir())
 			require.Error(t, err)
 			require.Nil(t, fileService)
 		})
@@ -73,23 +71,33 @@ func TestEnvironmentStorageRotatesCredentialsWithoutChangingDestination(t *testi
 	t.Setenv("S3_ACCESS_KEY", "old-access")
 	t.Setenv("S3_SECRET_KEY", "old-secret")
 
-	stored := types.StorageBackendFromEnvironment(7)
+	stored := types.StorageBackendFromEnvironment()
 	stored.ID = "environment"
 	repo := &storageInstanceRepo{rows: map[string]*types.StorageBackend{stored.ID: stored}}
-	resolver := NewStorageBackendService(repo, nil)
-	owner := &types.Tenant{ID: 7, DefaultStorageBackendID: &stored.ID}
+	resolver := NewStorageBackendService(repo, defaultStorageDB(t, stored.ID))
 	t.Setenv("S3_ACCESS_KEY", "rotated-access")
 	t.Setenv("S3_SECRET_KEY", "rotated-secret")
 
-	got, err := resolver.ResolveBackend(context.Background(), owner, "", "")
+	got, err := resolver.ResolveBackend(context.Background(), "", "")
 	require.NoError(t, err)
 	require.Equal(t, "rotated-access", got.Config.AccessKeyID)
 	require.Equal(t, "rotated-secret", got.Config.SecretAccessKey)
 	require.Equal(t, "old-secret", stored.Config.SecretAccessKey)
 
 	t.Setenv("S3_BUCKET_NAME", "different-bucket")
-	got, err = resolver.ResolveBackend(context.Background(), owner, "", "")
+	got, err = resolver.ResolveBackend(context.Background(), "", "")
+	require.ErrorContains(t, err, "location changed")
+	require.Nil(t, got)
+}
+
+func defaultStorageDB(t *testing.T, id string) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.Equal(t, "original-bucket", got.Config.BucketName)
-	require.Equal(t, "old-secret", got.Config.SecretAccessKey)
+	conn, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+	require.NoError(t, db.Exec("CREATE TABLE storage_backends(id text primary key,is_default bool,deleted_at datetime)").Error)
+	require.NoError(t, db.Exec("INSERT INTO storage_backends VALUES (?,1,NULL)", id).Error)
+	return db
 }

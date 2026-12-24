@@ -21,28 +21,23 @@ async function setup(t: TestContext, options: { noKbs?: boolean; discoveryFails?
   let discoveryFails = options.discoveryFails ?? false
   let discoveries = 0
   const knowledge: Array<ReturnType<typeof deferred<Reply>> & { query: string }> = []
-  const messages: Array<ReturnType<typeof deferred<Reply>> & { query: string }> = []
   t.mock.method(console, 'error', () => {})
   const mod = f.evaluate(source, {
     vue,
-    '@/api/knowledge-base': { knowledgeSemanticSearch(params: { query: string }) {
-      const request = { ...deferred<Reply>(), query: params.query }
-      knowledge.push(request)
-      return request.promise
-    } },
-    '@/api/chat-history': { searchMessages(params: { query: string }) {
-      const request = { ...deferred<Reply>(), query: params.query }
-      messages.push(request)
-      return request.promise
-    } },
-    '@/stores/chatResources': { useChatResourcesStore: () => ({
-      async ensureKnowledgeBases() { discoveries++; if (discoveryFails) throw new Error('Unavailable') },
-      rawKnowledgeBases: options.noKbs ? [] : [{ id: 'kb', name: 'Library' }],
-    }) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], sharedAgents: [] }) },
-    '@/stores/menu': { useMenuStore: () => ({ menuArr: [] }) },
+    '@/api/knowledge-base': {
+      async listKnowledgeBases() {
+        discoveries++
+        if (discoveryFails) throw new Error('Unavailable')
+        return { success: true, data: options.noKbs ? [] : [{ id: 'kb', name: 'Library' }] }
+      },
+      knowledgeSemanticSearch(params: { query: string }) {
+        const request = { ...deferred<Reply>(), query: params.query }
+        knowledge.push(request)
+        return request.promise
+      },
+    },
   })
-  const mounted = f.mount({ setup: () => mod.useCmdkSearch({ agentsEnabled: () => false, lockedKbIds: () => scope.value }) })
+  const mounted = f.mount({ setup: () => mod.useCmdkSearch({ lockedKbIds: () => scope.value }) })
   await flush()
   const start = async (query = 'question') => {
     mounted.vm.query = query
@@ -51,7 +46,7 @@ async function setup(t: TestContext, options: { noKbs?: boolean; discoveryFails?
     await flush()
   }
   const failures = () => Array.from(mounted.vm.searchFailures ?? [])
-  return { ...mounted, scope, knowledge, messages, start, failures,
+  return { ...mounted, scope, knowledge, start, failures,
     discoveries: () => discoveries,
     setDiscoveryFailure: (value: boolean) => { discoveryFails = value },
   }
@@ -63,13 +58,10 @@ test('a failed KB search can be retried without calling the chat API', async t =
   f.knowledge[0].reject(new DOMException('Timed out', 'TimeoutError'))
   await flush()
   assert.deepEqual(f.failures(), ['knowledge'])
-  assert.equal(f.messages.length, 0)
-  assert.equal(f.vm.totalMessages, 0)
   assert.equal(f.vm.loading, false)
   f.vm.retrySearch()
   await flush()
   assert.equal(f.vm.loading, true)
-  assert.equal(f.messages.length, 0)
   f.knowledge[1].resolve(knowledgeHit)
   await flush()
   assert.deepEqual(f.failures(), [])
@@ -87,7 +79,6 @@ for (const data of [[], null]) {
     assert.equal(f.vm.hasSearched, true)
     assert.equal(f.vm.loading, false)
     assert.equal(f.vm.fileGroups.length, 0)
-    assert.equal(f.messages.length, 0)
   })
 }
 
@@ -105,14 +96,12 @@ for (const reply of [{ success: false }, { success: true }, { success: true, dat
 test('failed KB discovery is reported and retried instead of being treated as no accessible KBs', async t => {
   const f = await setup(t, { discoveryFails: true })
   await f.start()
-  await flush()
-  assert.deepEqual(f.failures(), ['knowledge'])
+  assert.equal(f.vm.scopeIssue, 'failed')
   assert.equal(f.knowledge.length, 0)
-  assert.equal(f.vm.messageGroups.length, 0)
   const before = f.discoveries()
   f.setDiscoveryFailure(false)
-  f.vm.retrySearch()
-  await flush()
+  await f.vm.reloadScope()
+  await f.start()
   assert.ok(f.discoveries() > before)
   f.knowledge[0].resolve(knowledgeHit)
   await flush()
@@ -126,16 +115,14 @@ test('no accessible KBs is a successful empty branch', async t => {
   await flush()
   assert.equal(empty.knowledge.length, 0)
   assert.deepEqual(empty.failures(), [])
-  assert.equal(empty.vm.hasSearched, true)
+  assert.equal(empty.vm.scopeIssue, 'empty')
 })
 
-test('scoped searches do not attempt message search or depend on KB discovery', async t => {
+test('locked KBs still require server authorization', async t => {
   const scoped = await setup(t, { scoped: ['kb'], discoveryFails: true })
   await scoped.start()
-  scoped.knowledge[0].reject(new Error('Unavailable'))
-  await flush()
-  assert.equal(scoped.messages.length, 0)
-  assert.deepEqual(scoped.failures(), ['knowledge'])
+  assert.equal(scoped.knowledge.length, 0)
+  assert.equal(scoped.vm.scopeIssue, 'failed')
 })
 
 test('retry preserves query and scope and ignores duplicate clicks while a retry is pending', async t => {
@@ -166,7 +153,7 @@ for (const change of ['query', 'scope', 'clear', 'unmount'] as const) {
     await f.start('old query')
     if (change === 'query') f.vm.query = 'new query'
     if (change === 'scope') f.scope.value = ['kb']
-    if (change === 'clear') { f.vm.query = ''; f.vm.clearResults() }
+    if (change === 'clear') { f.vm.query = '' }
     if (change === 'unmount') f.close()
     await flush()
     f.knowledge[0].reject(new Error('Old failure'))

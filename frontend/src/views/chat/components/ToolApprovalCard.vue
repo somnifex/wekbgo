@@ -26,7 +26,7 @@
         <span>{{ $t('agentStream.toolApproval.argsLabel') }}</span>
         <ChatTimelineIcon width="14" height="14" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
         <span v-if="!isJsonValid" class="args-status args-invalid">
-          <t-icon name="error-circle" />
+          <AppIcon name="error-circle" />
           {{ $t('agentStream.toolApproval.invalidJson') }}
         </span>
         <span v-else-if="argsDirty" class="args-status args-dirty">

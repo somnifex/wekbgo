@@ -23,7 +23,7 @@
               @click="row.isDir ? toggleDir(row.path) : selectFile(row.path)"
             >
               <span class="skill-files-panel__indent" :style="{ width: `${row.depth * 12}px` }" />
-              <t-icon
+              <AppIcon
                 class="skill-files-panel__icon"
                 :name="row.isDir ? (expandedDirs.has(row.path) ? 'folder-open' : 'folder') : fileIcon(row.name)"
                 size="16px"

@@ -15,7 +15,7 @@
 
         <div ref="cardRef" class="guide__card" :class="{ 'guide__card--center': !hole }" :style="cardStyle">
           <button type="button" class="guide__close" :aria-label="t(`${labelsPrefix}.skip`)" @click="dismiss">
-            <t-icon name="close" size="18px" />
+            <X :size="18" aria-hidden="true" />
           </button>
 
           <div class="guide__progress">
@@ -52,6 +52,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { X } from 'lucide-vue-next'
 import type { SpotlightGuideStep } from '@/types/spotlightGuide'
 
 const CARD_WIDTH = 340

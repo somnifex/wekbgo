@@ -10,7 +10,7 @@ export interface VectorStoreEntity {
   index_config: Record<string, any>
   source: 'env' | 'user'
   readonly: boolean
-  tenant_id?: number
+
   created_at?: string
   updated_at?: string
 }

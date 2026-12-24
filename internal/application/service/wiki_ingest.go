@@ -313,7 +313,7 @@ func WikiDeletedTombstoneKey(kbID, knowledgeID string) string {
 // are queued under it.
 type WikiIngestPayload struct {
 	types.TracingContext
-	TenantID        uint64 `json:"tenant_id"`
+
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	// KnowledgeID restricts an operator trigger to one existing durable key.
 	// Automatic triggers leave it empty and keep their normal batch selection.
@@ -324,7 +324,7 @@ type WikiIngestPayload struct {
 // WikiRetractPayload is the asynq task payload for wiki content retraction
 type WikiRetractPayload struct {
 	types.TracingContext
-	TenantID        uint64   `json:"tenant_id"`
+
 	KnowledgeBaseID string   `json:"knowledge_base_id"`
 	KnowledgeID     string   `json:"knowledge_id"`
 	DocTitle        string   `json:"doc_title"`
@@ -413,9 +413,7 @@ type wikiIngestService struct {
 	// wiki:finalize:active:<kbID> lock, keeping two finalize runs for the
 	// same KB from overlapping when there is no Redis.
 	liteFinalizeLocks sync.Map
-	// llmRequests coalesces byte-identical concurrent prompts within this
-	// process. Keys include tenant and model to preserve isolation.
-	llmRequests singleflight.Group
+	llmRequests       singleflight.Group
 	// promptWarmups serializes only the first request for a reusable Wiki page
 	// prefix. Other prefixes and already-warmed cohorts stay parallel.
 	promptWarmups sync.Map
@@ -530,10 +528,10 @@ func EnqueueWikiIngest(
 	ctx context.Context,
 	task interfaces.TaskEnqueuer,
 	pendingRepo interfaces.TaskPendingOpsRepository,
-	tenantID uint64,
+
 	kbID, knowledgeID string,
 ) (bool, error) {
-	pendingOp, err := newWikiIngestPendingOp(ctx, tenantID, kbID, knowledgeID)
+	pendingOp, err := newWikiIngestPendingOp(ctx, kbID, knowledgeID)
 	// Persist the pending op. A re-ingest of the same knowledge id while
 	// a previous op is still queued simply appends another row; the
 	// peekPendingList consumer collapses by dedup_key (== knowledge_id),
@@ -552,7 +550,7 @@ func EnqueueWikiIngest(
 		logger.Infof(ctx, "wiki ingest: skip enqueue for deleted KB %s", kbID)
 		return false, nil
 	}
-	if err := enqueueWikiIngestTrigger(ctx, task, tenantID, kbID); err != nil {
+	if err := enqueueWikiIngestTrigger(ctx, task, kbID); err != nil {
 		return true, err
 	}
 	return true, nil
@@ -562,7 +560,7 @@ func EnqueueWikiIngest(
 // wiki ingest op, or "" if none. A trigger re-armed without a request context
 // must carry it: batch-level taxonomy planning reads the trigger's language,
 // and would otherwise fall back to the server default.
-func WikiPendingLanguage(ctx context.Context, db *gorm.DB, tenantID uint64, kbID string) string {
+func WikiPendingLanguage(ctx context.Context, db *gorm.DB, kbID string) string {
 	if db == nil || kbID == "" {
 		return ""
 	}
@@ -570,8 +568,8 @@ func WikiPendingLanguage(ctx context.Context, db *gorm.DB, tenantID uint64, kbID
 	// scan into json.RawMessage.
 	var payloads []string
 	if err := db.WithContext(ctx).Model(&types.TaskPendingOp{}).
-		Where("tenant_id = ? AND task_type = ? AND scope = ? AND scope_id = ? AND op = ?",
-			tenantID, wikiTaskType, wikiTaskScope, kbID, WikiOpIngest).
+		Where("task_type = ? AND scope = ? AND scope_id = ? AND op = ?",
+			wikiTaskType, wikiTaskScope, kbID, WikiOpIngest).
 		Order("id DESC").Limit(1).
 		Pluck("payload", &payloads).Error; err != nil || len(payloads) == 0 {
 		return ""
@@ -585,7 +583,7 @@ func WikiPendingLanguage(ctx context.Context, db *gorm.DB, tenantID uint64, kbID
 
 func newWikiIngestPendingOp(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID, knowledgeID string,
 ) (*types.TaskPendingOp, error) {
 	lang := types.LanguageFromContextOrDefault(ctx)
@@ -600,7 +598,7 @@ func newWikiIngestPendingOp(
 		return nil, fmt.Errorf("marshal wiki ingest pending op: %w", err)
 	}
 	return &types.TaskPendingOp{
-		TenantID: tenantID,
+
 		TaskType: wikiTaskType,
 		Scope:    wikiTaskScope,
 		ScopeID:  kbID,
@@ -613,12 +611,12 @@ func newWikiIngestPendingOp(
 func enqueueWikiIngestTrigger(
 	ctx context.Context,
 	task interfaces.TaskEnqueuer,
-	tenantID uint64,
+
 	kbID string,
 ) error {
 	lang := types.LanguageFromContextOrDefault(ctx)
 	trigger := WikiIngestPayload{
-		TenantID:        tenantID,
+
 		KnowledgeBaseID: kbID,
 		Language:        lang,
 	}
@@ -679,7 +677,7 @@ func enqueueWikiRetract(
 		return err
 	}
 	accepted, err := enqueueWikiPendingOp(ctx, pendingRepo, &types.TaskPendingOp{
-		TenantID: payload.TenantID,
+
 		TaskType: wikiTaskType,
 		Scope:    wikiTaskScope,
 		ScopeID:  payload.KnowledgeBaseID,
@@ -697,7 +695,7 @@ func enqueueWikiRetract(
 	}
 
 	trigger := WikiIngestPayload{
-		TenantID:        payload.TenantID,
+
 		KnowledgeBaseID: payload.KnowledgeBaseID,
 		Language:        payload.Language,
 	}
@@ -746,31 +744,6 @@ func (s *wikiIngestService) clearDeletedKnowledgeBasePendingOps(ctx context.Cont
 	return cleaner.DeleteByScope(cleanupCtx, types.TaskScopeKnowledgeBase, kbID)
 }
 
-// tenantIsDeleted reports whether the payload's tenant has been soft-deleted.
-// A tenant deletion removes the workspace but leaves its knowledge bases and
-// durable pending ops in place, so wiki tasks restored from those ops would
-// otherwise keep issuing model requests for a tenant nobody can reach (#3593).
-//
-// Fail-open on transient lookup errors and when the pending repo does not
-// expose tenant liveness (legacy test doubles): the retry machinery still
-// covers the task, and the guarded enqueue / startup recovery paths enforce
-// the same invariant on their own DB access.
-func (s *wikiIngestService) tenantIsDeleted(ctx context.Context, tenantID uint64) bool {
-	if tenantID == 0 {
-		return false
-	}
-	checker, ok := s.pendingRepo.(interfaces.TaskPendingOpsTenantLiveness)
-	if !ok {
-		return false
-	}
-	active, err := checker.HasActiveTenant(ctx, tenantID)
-	if err != nil {
-		logger.Warnf(ctx, "wiki: tenant liveness lookup failed for tenant %d: %v (failing open)", tenantID, err)
-		return false
-	}
-	return !active
-}
-
 // releaseIngestForUnavailableWiki drops the KB's queued ingest ops when the
 // wiki cannot run for a reason retries will not fix, and releases each
 // document's wiki slot in the same transaction so it leaves "finalizing".
@@ -812,8 +785,8 @@ func (s *wikiIngestService) enqueueFinalize(
 			return err
 		}
 		rows = append(rows, &types.TaskPendingOp{
-			TenantID: payload.TenantID, TaskType: wikiFinalizeTaskType,
-			Scope: wikiTaskScope, ScopeID: payload.KnowledgeBaseID, Op: op, DedupKey: key, Payload: b,
+			TaskType: wikiFinalizeTaskType,
+			Scope:    wikiTaskScope, ScopeID: payload.KnowledgeBaseID, Op: op, DedupKey: key, Payload: b,
 		})
 		return nil
 	}
@@ -1359,7 +1332,7 @@ func (s *wikiIngestService) requeueFailedOps(ctx context.Context, payload WikiIn
 		if s.deadLetterRepo != nil {
 			payloadBytes, _ := json.Marshal(op)
 			if dlErr := s.deadLetterRepo.Insert(ctx, &types.TaskDeadLetter{
-				TenantID:  payload.TenantID,
+
 				TaskType:  wikiTaskType,
 				Scope:     wikiTaskScope,
 				ScopeID:   payload.KnowledgeBaseID,
@@ -2251,9 +2224,9 @@ const indexIntroSummaryCap = 200
 func (s *wikiIngestService) rebuildIndexPage(ctx context.Context, chatModel chat.Chat, payload WikiIngestPayload,
 	changeDesc, lang, customInstructions string,
 ) error {
-	indexPage, _ := s.wikiService.GetIndex(ctx, payload.KnowledgeBaseID)
-	if indexPage == nil {
-		return nil
+	indexPage, err := s.wikiService.EnsureIndex(ctx, payload.KnowledgeBaseID)
+	if err != nil {
+		return fmt.Errorf("initialize wiki index: %w", err)
 	}
 
 	// The intro lives on both Content and Summary. Prefer Content since
@@ -2351,7 +2324,7 @@ func (s *wikiIngestService) rebuildIndexPage(ctx context.Context, chatModel chat
 
 	indexPage.Content = intro
 	indexPage.Summary = intro
-	_, err := s.wikiService.UpdatePage(ctx, indexPage)
+	_, err = s.wikiService.UpdatePage(ctx, indexPage)
 	return err
 }
 
@@ -2754,27 +2727,24 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		prefixFingerprint = chat.FingerprintPromptPrefix(
 			messages[0].Content, maskedData["SharedSourceContexts"],
 		)
-		if tenantID, ok := types.TenantIDFromContext(ctx); ok {
-			warmupKey = chat.BuildPromptCacheKey(
-				tenantID, chatModel.GetModelID(), purpose, prefixFingerprint,
-			)
-		}
+		warmupKey = chat.BuildPromptCacheKey(
+			chatModel.GetModelID(), purpose, prefixFingerprint,
+		)
 	}
 	ctx = types.WithLLMCallMetadata(ctx, purpose, prefixFingerprint)
 
-	tenantID, tenantScoped := types.TenantIDFromContext(ctx)
 	requestJSON, _ := json.Marshal(struct {
 		Messages []chat.Message    `json:"messages"`
 		Options  *chat.ChatOptions `json:"options"`
 	}{Messages: messages, Options: opts})
 	requestKey := chat.BuildPromptCacheKey(
-		tenantID, chatModel.GetModelID(), "wiki_exact_request",
+		chatModel.GetModelID(), "wiki_exact_request",
 		chat.FingerprintPromptPrefix(string(requestJSON)),
 	)
 
 	execute := func() (interface{}, error) {
 		releaseWarmup := func() {}
-		if tenantScoped && promptTpl == types.WikiPageModifyUserPrompt && strings.TrimSpace(maskedData["SharedSourceContexts"]) != "" {
+		if promptTpl == types.WikiPageModifyUserPrompt && strings.TrimSpace(maskedData["SharedSourceContexts"]) != "" {
 			var warmupErr error
 			releaseWarmup, warmupErr = s.awaitWikiPromptWarmup(ctx, warmupKey)
 			if warmupErr != nil {
@@ -2887,19 +2857,6 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		}
 
 		return wikiTemplateResult{Content: content, FinishReason: finishReason}, nil
-	}
-
-	// Missing tenant context is unexpected for production Wiki work. Fail safe
-	// by skipping cross-call coalescing instead of putting unrelated requests
-	// into a synthetic tenant-0 bucket.
-	if !tenantScoped {
-		value, executeErr := execute()
-		if executeErr != nil {
-			return wikiTemplateResult{}, executeErr
-		}
-		result, _ := value.(wikiTemplateResult)
-		result.Content = unmaskImageURLs(result.Content, urlMap)
-		return result, nil
 	}
 	resultCh := s.llmRequests.DoChan(requestKey, execute)
 
@@ -3174,7 +3131,7 @@ func reconstructContent(chunks []*types.Chunk) string {
 func reconstructEnrichedContent(
 	ctx context.Context,
 	chunkRepo interfaces.ChunkRepository,
-	tenantID uint64,
+
 	chunks []*types.Chunk,
 ) string {
 	content := reconstructContent(chunks)
@@ -3191,7 +3148,7 @@ func reconstructEnrichedContent(
 		return content
 	}
 
-	imageInfoMap := searchutil.CollectImageInfoByChunkIDs(ctx, chunkRepo, tenantID, textChunkIDs)
+	imageInfoMap := searchutil.CollectImageInfoByChunkIDs(ctx, chunkRepo, textChunkIDs)
 	mergedImageInfo := searchutil.MergeImageInfoJSON(imageInfoMap)
 	if mergedImageInfo == "" {
 		return content

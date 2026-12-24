@@ -8,6 +8,10 @@ import (
 
 // UserService defines the user service interface
 type UserService interface {
+	PrepareClosure(ctx context.Context, session, password, callback string) (*types.ClosureChallenge, error)
+	ConfirmOIDCClosure(ctx context.Context, state, code, verifier string) (string, error)
+	GrantSystemAdmin(ctx context.Context, id string) error
+	CloseAccount(ctx context.Context, proof types.AccountClosure) error
 	// Register creates a new user account
 	Register(ctx context.Context, req *types.RegisterRequest) (*types.User, error)
 	// Login authenticates a user and returns tokens
@@ -15,29 +19,23 @@ type UserService interface {
 	// GetOIDCAuthorizationURL builds the third-party OIDC authorization URL
 	GetOIDCAuthorizationURL(ctx context.Context, redirectURI string) (*types.OIDCAuthURLResponse, error)
 	// LoginWithOIDC exchanges the callback code, auto-provisions users if needed, and completes login.
-	// provisioning is the default tenant mode for a newly auto-created user
-	// (resolved by the caller from auth.default_tenant_mode).
 	LoginWithOIDC(
 		ctx context.Context, code, redirectURI string,
-		provisioning types.TenantProvisioningMode, codeVerifier string,
+		allowRegistration bool, codeVerifier string,
 	) (*types.OIDCCallbackResponse, error)
 	// GetUserByID gets a user by ID
 	GetUserByID(ctx context.Context, id string) (*types.User, error)
 	// GetUsersByIDs batch-fetches users by id, returning a map keyed by
 	// user id. Missing ids are simply absent from the result; the call
 	// is not an error when some ids resolve to no row. Used on hot list
-	// endpoints (tenant members, audit logs) to avoid N+1 queries.
+	// endpoints (audit logs) to avoid N+1 queries.
 	GetUsersByIDs(ctx context.Context, ids []string) (map[string]*types.User, error)
 	// GetUserByEmail gets a user by email
 	GetUserByEmail(ctx context.Context, email string) (*types.User, error)
 	// GetUserByUsername gets a user by username
 	GetUserByUsername(ctx context.Context, username string) (*types.User, error)
-	// GetUserByTenantID gets the first user (owner) of a tenant
-	GetUserByTenantID(ctx context.Context, tenantID uint64) (*types.User, error)
 	// UpdateUser updates user data without changing account status; use SetUserActive for that.
 	UpdateUser(ctx context.Context, user *types.User) error
-	// DeleteUser deletes a user
-	DeleteUser(ctx context.Context, id string) error
 	// ChangePassword changes user password
 	ChangePassword(ctx context.Context, userID string, oldPassword, newPassword string) error
 	// AdminResetPassword replaces a user's password without requiring the old
@@ -48,27 +46,7 @@ type UserService interface {
 	ValidatePassword(ctx context.Context, userID string, password string) error
 	// GenerateTokens generates access and refresh tokens for user
 	GenerateTokens(ctx context.Context, user *types.User) (accessToken, refreshToken string, err error)
-	// BuildLoginMemberships projects the user's tenant memberships into
-	// the login-response shape. activeTenant is reused (without an extra
-	// lookup) for the matching row's TenantName. The slice is guaranteed
-	// non-nil so callers can serialise it as an empty JSON array when the
-	// membership table is unavailable.
-	BuildLoginMemberships(ctx context.Context, user *types.User, activeTenant *types.Tenant) []types.Membership
-	// SwitchTenant issues a new token pair scoped to targetTenantID and
-	// returns the corresponding LoginResponse. The caller's previous
-	// refresh token (passed in for revocation) is invalidated. Membership
-	// is verified via the TenantMember service before tokens are issued.
-	// On success the target is recorded as the user's last-active-tenant
-	// preference (next login and refresh land there). A preference-write
-	// failure fails the switch so no token pair is issued.
-	SwitchTenant(ctx context.Context, user *types.User, targetTenantID uint64, currentRefreshToken string) (*types.LoginResponse, error)
-	// ValidateToken validates an access token. It returns the user
-	// referenced by the token plus the active tenant ID encoded in the
-	// JWT's `tenant_id` claim — the latter lets the auth middleware
-	// honour /auth/switch-tenant sessions that were minted with a
-	// non-home tenant. Falls back to user.TenantID when the claim is
-	// missing (old tokens issued before tenant-level RBAC).
-	ValidateToken(ctx context.Context, token string) (*types.User, uint64, error)
+	ValidateToken(ctx context.Context, token string) (*types.User, error)
 	// GetAccessTokenByValue looks up the stored access-token row for a JWT
 	// string. The Token field is redacted. Used to bind a sandbox-terminal
 	// ticket to the minting session without putting the JWT in the ticket.
@@ -91,7 +69,7 @@ type UserService interface {
 	// Disabling also revokes all of that user's outstanding tokens. The
 	// repository enforces self-disable and last-system-admin guards.
 	SetUserActive(ctx context.Context, userID, actorID string, active bool) (*types.User, error)
-	// ListAllUsers lists every platform user (across tenants) newest-first,
+	// ListAllUsers lists every platform user newest-first,
 	// optionally filtered by a case-insensitive username/email substring query.
 	// Returns the page plus a has_more flag so the system-admin user-list UI
 	// can paginate without a second count query. The handler enforces the
@@ -105,9 +83,8 @@ type UserService interface {
 	// AdminCreateUser provisions a new local user on behalf of a
 	// SystemAdmin. When req.Password is nil, a random password is generated
 	// and returned exactly once as the second result. provisioning is
-	// resolved by the caller from the shared auth.default_tenant_mode policy.
 	AdminCreateUser(
-		ctx context.Context, req *types.AdminCreateUserRequest, provisioning types.TenantProvisioningMode,
+		ctx context.Context, req *types.AdminCreateUserRequest,
 	) (*types.User, string, error)
 	// RevokeSystemAdmin removes system-admin privileges with the
 	// last-admin/self-revoke checks performed atomically.
@@ -120,6 +97,9 @@ type UserService interface {
 
 // UserRepository defines the user repository interface
 type UserRepository interface {
+	SaveClosureProof(ctx context.Context, user *types.User, session, digest string) error
+	GrantSystemAdmin(ctx context.Context, id string) error
+	CloseAccount(ctx context.Context, proof types.AccountClosure) error
 	// CreateUser creates a user
 	CreateUser(ctx context.Context, user *types.User) error
 	// GetUserByID gets a user by ID
@@ -131,15 +111,11 @@ type UserRepository interface {
 	GetUserByEmail(ctx context.Context, email string) (*types.User, error)
 	// GetUserByUsername gets a user by username
 	GetUserByUsername(ctx context.Context, username string) (*types.User, error)
-	// GetUserByTenantID gets the first user (owner) of a tenant
-	GetUserByTenantID(ctx context.Context, tenantID uint64) (*types.User, error)
 	// UpdateUser updates user data without changing account status; use SetUserActive for that.
 	UpdateUser(ctx context.Context, user *types.User) error
 	// SetUserActive atomically changes status and revokes sessions on disable,
 	// preserving at least one active system administrator.
 	SetUserActive(ctx context.Context, userID, actorID string, active bool) (*types.User, error)
-	// DeleteUser deletes a user
-	DeleteUser(ctx context.Context, id string) error
 	// ListUsers lists users with pagination and optional username/email filter
 	ListUsers(ctx context.Context, query string, offset, limit int) ([]*types.User, error)
 	// ListSystemAdmins lists users where is_system_admin = true.

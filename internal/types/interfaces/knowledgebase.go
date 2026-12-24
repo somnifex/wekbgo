@@ -34,31 +34,13 @@ type KnowledgeBaseService interface {
 	//   - Possible errors such as not existing, insufficient permissions, etc.
 	GetKnowledgeBaseByID(ctx context.Context, id string) (*types.KnowledgeBase, error)
 
-	// GetKnowledgeBaseByIDOnly retrieves knowledge base by ID without tenant filter
-	// Used for cross-tenant shared KB access where permission is checked elsewhere
-	// Parameters:
-	//   - ctx: Context information
-	//   - id: Unique identifier of the knowledge base
-	// Returns:
-	//   - Knowledge base object, if found
-	//   - Possible errors such as not existing, etc.
 	GetKnowledgeBaseByIDOnly(ctx context.Context, id string) (*types.KnowledgeBase, error)
 
-	// GetKnowledgeBasesByIDsOnly retrieves knowledge bases by IDs without tenant filter (batch).
 	GetKnowledgeBasesByIDsOnly(ctx context.Context, ids []string) ([]*types.KnowledgeBase, error)
 
-	// FillKnowledgeBaseCounts fills KnowledgeCount, ChunkCount, IsProcessing, ProcessingCount for the given KB (uses kb.TenantID).
 	FillKnowledgeBaseCounts(ctx context.Context, kb *types.KnowledgeBase) error
 
-	// ListKnowledgeBases lists all knowledge bases under the current tenant
-	// Parameters:
-	//   - ctx: Context information, containing tenant information
-	// Returns:
-	//   - List of knowledge base objects
-	//   - Possible errors such as insufficient permissions, etc.
 	ListKnowledgeBases(ctx context.Context) ([]*types.KnowledgeBase, error)
-	// ListKnowledgeBasesByTenantID lists all knowledge bases for a specific tenant (e.g. for shared agent context).
-	ListKnowledgeBasesByTenantID(ctx context.Context, tenantID uint64) ([]*types.KnowledgeBase, error)
 
 	// UpdateKnowledgeBase updates knowledge base information
 	// Parameters:
@@ -108,11 +90,6 @@ type KnowledgeBaseService interface {
 	// vector space.
 	GetQueryEmbedding(ctx context.Context, kbID string, queryText string) ([]float32, error)
 
-	// ResolveEmbeddingModelKeys resolves embedding model IDs to their actual
-	// model identity key (name + endpoint + configured vector dimension). KBs
-	// using the same underlying model and vector space across different tenants
-	// will share the same key, enabling optimal grouping.
-	// Returns a map from KB ID to model identity key string.
 	ResolveEmbeddingModelKeys(ctx context.Context, kbs []*types.KnowledgeBase) map[string]string
 
 	// CopyKnowledgeBase copies a knowledge base
@@ -172,17 +149,6 @@ type KnowledgeBaseRepository interface {
 	//   - Possible errors such as record not existing, database errors, etc.
 	GetKnowledgeBaseByID(ctx context.Context, id string) (*types.KnowledgeBase, error)
 
-	// GetKnowledgeBaseByIDAndTenant queries a knowledge base by ID scoped to a tenant.
-	// Returns ErrKnowledgeBaseNotFound if the KB does not exist or does not belong to the tenant.
-	// Parameters:
-	//   - ctx: Context information
-	//   - id: Knowledge base ID
-	//   - tenantID: Tenant ID (enforces tenant isolation)
-	// Returns:
-	//   - Knowledge base object, if found and owned by tenant
-	//   - Possible errors such as record not existing or wrong tenant, database errors, etc.
-	GetKnowledgeBaseByIDAndTenant(ctx context.Context, id string, tenantID uint64) (*types.KnowledgeBase, error)
-
 	// GetKnowledgeBaseByIDs queries knowledge bases by multiple IDs
 	// Parameters:
 	//   - ctx: Context information
@@ -200,15 +166,6 @@ type KnowledgeBaseRepository interface {
 	//   - Possible errors such as database errors, etc.
 	ListKnowledgeBases(ctx context.Context) ([]*types.KnowledgeBase, error)
 
-	// ListKnowledgeBasesByTenantID lists all knowledge bases for a specific tenant
-	// Parameters:
-	//   - ctx: Context information
-	//   - tenantID: Tenant ID
-	// Returns:
-	//   - List of knowledge base objects
-	//   - Possible errors such as database errors, etc.
-	ListKnowledgeBasesByTenantID(ctx context.Context, tenantID uint64) ([]*types.KnowledgeBase, error)
-
 	// UpdateKnowledgeBase updates a knowledge base record
 	// Parameters:
 	//   - ctx: Context information
@@ -225,42 +182,23 @@ type KnowledgeBaseRepository interface {
 	//   - Possible errors such as record not existing, database errors, etc.
 	DeleteKnowledgeBase(ctx context.Context, id string) error
 
-	// CountByVectorStoreID counts active KBs bound to the given vector store
-	// within a tenant scope. Accepts a *gorm.DB handle so callers can share a
-	// transaction (e.g., the VectorStore delete guard's row-lock context) or
-	// run standalone (pass nil → uses the repository's default db).
-	//
-	// The soft-delete filter is applied automatically by the gorm.DeletedAt
-	// scope on KnowledgeBase; implementations MUST NOT add an explicit
-	// `deleted_at IS NULL` predicate (avoids divergence with the auto-scope).
-	CountByVectorStoreID(ctx context.Context, db *gorm.DB, tenantID uint64, storeID string) (int64, error)
+	CountByVectorStoreID(ctx context.Context, db *gorm.DB, storeID string) (int64, error)
 
-	// CountByModelID counts active KBs in the tenant that reference the given
-	// model ID in any model-binding field (embedding, summary, VLM, ASR, etc.).
-	CountByModelID(ctx context.Context, tenantID uint64, modelID string) (int64, error)
+	CountByModelID(ctx context.Context, modelID string) (int64, error)
 	// ListModelUsages returns the minimal active KB projections that reference
 	// the model, with every matching binding merged per object. Implementations
 	// must cap the result at types.ModelUsageListLimit; callers that need the
 	// untruncated size should use CountByModelID.
-	ListModelUsages(ctx context.Context, tenantID uint64, modelID string) ([]types.ModelUsageResource, error)
-	// SetUserKBPin inserts or removes a row in user_kb_pins for the given
-	// (tenant, user, kb) triple. Returns the resulting pinned_at (nil when
-	// pinned=false) and an error. The tenant_id is captured to support
-	// efficient "wipe a tenant" cleanups even though (user_id, kb_id)
-	// alone would be unique in practice.
+	ListModelUsages(ctx context.Context, modelID string) ([]types.ModelUsageResource, error)
 	SetUserKBPin(
-		ctx context.Context, tenantID uint64, userID string, kbID string, pinned bool,
+		ctx context.Context, userID string, kbID string, pinned bool,
 	) (pinnedAt *time.Time, err error)
 	// UpdateKnowledgeBaseGeneratedProfile writes only the generated_profile
 	// column so a background regeneration never races a concurrent settings
 	// save on the rest of the row.
 	UpdateKnowledgeBaseGeneratedProfile(ctx context.Context, id string, profile *types.KnowledgeBaseProfile) error
 
-	// ListUserKBPinIDs returns the kb_id → pinned_at map of every KB the
-	// given user has personally pinned in this tenant. Used by the list
-	// path to stamp KnowledgeBase.IsPinned / PinnedAt without a per-row
-	// roundtrip.
 	ListUserKBPinIDs(
-		ctx context.Context, tenantID uint64, userID string,
+		ctx context.Context, userID string,
 	) (map[string]time.Time, error)
 }

@@ -24,24 +24,23 @@ type ResourceRepository interface {
 	Create(ctx context.Context, resource *types.StoredResource) error
 	GetByID(ctx context.Context, id string) (*types.StoredResource, error)
 	GetByHandle(ctx context.Context, handle string) (*types.StoredResource, error)
-	GetByTenantLocation(ctx context.Context, tenantID uint64, locationHash string) (*types.StoredResource, error)
-	// 按租户与实例查找相同内容的持久资源。
-	GetActiveByContentHash(ctx context.Context, tenantID uint64, backendID, contentHash string) (*types.StoredResource, error)
+	GetByLocation(ctx context.Context, locationHash string) (*types.StoredResource, error)
+	GetActiveByContentHash(ctx context.Context, backendID, contentHash string) (*types.StoredResource, error)
 	MarkDeleted(ctx context.Context, id string) error
 	CreateBinding(ctx context.Context, binding *types.ResourceBinding) error
 	DeleteBinding(ctx context.Context, resourceID, ownerType, ownerID string) error
 	CountBindings(ctx context.Context, resourceID string) (int64, error)
 	// DeleteForOwners 保留其他所有者的文件，文件删除失败时回滚本次引用释放。
-	DeleteForOwners(ctx context.Context, tenantID uint64, handle, ownerType string, ownerIDs []string, deleteFile func(string) error) error
+	DeleteForOwners(ctx context.Context, handle, ownerType string, ownerIDs []string, deleteFile func(string) error) error
 	ListHandlesByOwner(ctx context.Context, ownerType string, ownerIDs, relations []string) ([]string, error)
 	IsReferencedByKnowledgeBase(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID, resourceID string,
 	) (bool, error)
 	GetMessageFileBindings(
 		ctx context.Context,
-		tenantID uint64,
+
 		resourceID, messageID string,
 	) (*types.MessageFileBindings, error)
 	CreateGrant(ctx context.Context, grant *types.ResourceAccessGrant) error
@@ -62,7 +61,7 @@ type ResourceRegistration struct {
 
 // GlobalResourceRegistrar records the concrete instance used by the process-wide writer.
 type GlobalResourceRegistrar interface {
-	RegisterGlobal(ctx context.Context, tenantID uint64, physicalPath string, meta ResourceRegistration) (string, error)
+	RegisterGlobal(ctx context.Context, physicalPath string, meta ResourceRegistration) (string, error)
 }
 
 // ResourceStorageBindingResolver 解析资源已登记的具体存储实例，不补建缺失绑定。
@@ -73,15 +72,15 @@ type ResourceStorageBindingResolver interface {
 // ResourceOwnerCleaner 在文件删除成功前保留资源绑定，供清理任务重试。
 // deleteFile 仅接收物理路径，目录状态与引用由实现统一提交。
 type ResourceOwnerCleaner interface {
-	DeleteForOwners(ctx context.Context, tenantID uint64, reference, ownerType string, ownerIDs []string, deleteFile func(string) error) error
+	DeleteForOwners(ctx context.Context, reference, ownerType string, ownerIDs []string, deleteFile func(string) error) error
 }
 
 // ResourceCatalog maps public resource references to internal storage
 // locations and manages their access capabilities.
 type ResourceCatalog interface {
-	Register(ctx context.Context, tenantID uint64, physicalPath string, meta ResourceRegistration) (string, error)
+	Register(ctx context.Context, physicalPath string, meta ResourceRegistration) (string, error)
 	// 相同内容仅在当前实例内复用。
-	ReuseByContentHash(ctx context.Context, tenantID uint64, backendID, contentHash string) (ref string, ok bool, err error)
+	ReuseByContentHash(ctx context.Context, backendID, contentHash string) (ref string, ok bool, err error)
 	Resolve(ctx context.Context, reference string) (*types.StoredResource, error)
 	ResolvePath(ctx context.Context, value string) (string, *types.StoredResource, error)
 	Bind(ctx context.Context, reference, ownerType, ownerID, relation string) error
@@ -112,9 +111,9 @@ type ResourceCatalog interface {
 }
 
 // KBResourceLookup verifies an explicit binding to a live knowledge document.
-// Text references and common storage tenancy never establish ownership.
+// Text references and shared storage do not establish ownership.
 type KBResourceLookup interface {
-	IsReferencedByKnowledgeBase(ctx context.Context, tenantID uint64, kbID, reference string) (bool, error)
+	IsReferencedByKnowledgeBase(ctx context.Context, kbID, reference string) (bool, error)
 }
 
 // MessageFileBindingLookup resolves explicit KB and message-artifact bindings.
@@ -122,7 +121,12 @@ type KBResourceLookup interface {
 type MessageFileBindingLookup interface {
 	GetMessageFileBindings(
 		ctx context.Context,
-		tenantID uint64,
+
 		reference, messageID string,
 	) (*types.MessageFileBindings, error)
+}
+
+// StorageCapacityChecker 在写入文件前检查剩余容量。数据库在登记资源时再次原子校验。
+type StorageCapacityChecker interface {
+	CheckCapacity(ctx context.Context, delta int64) error
 }

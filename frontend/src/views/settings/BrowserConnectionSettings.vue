@@ -27,7 +27,7 @@
             <p class="product-desc">
               {{ t('localBrowser.productDescription') }}
               <a class="product-link" href="https://github.com/Tencent/BrowserSkill" target="_blank"
-                rel="noopener noreferrer">GitHub<t-icon name="jump" size="12px" /></a>
+                rel="noopener noreferrer">GitHub<AppIcon name="jump" size="12px" /></a>
             </p>
           </div>
         </div>
@@ -35,16 +35,16 @@
         <template v-if="status.device">
           <div class="capabilities">
             <p v-if="!status.connected" class="capabilities-hint">
-              <t-icon name="time" size="14px" />{{ t('localBrowser.reconnectHint') }}
+              <AppIcon name="time" size="14px" />{{ t('localBrowser.reconnectHint') }}
             </p>
             <p v-else-if="extensionOutdated" class="capabilities-hint" role="status">
-              <t-icon name="error-circle" size="14px" />
+              <AppIcon name="error-circle" size="14px" />
               {{ t('localBrowser.extensionOutdated', { current: status.extension_version, version: MIN_EXTENSION_VERSION }) }}
             </p>
             <span class="capabilities-title">{{ t('localBrowser.capabilitiesTitle') }}</span>
             <ul class="capabilities-grid">
               <li v-for="item in capabilities" :key="item.label">
-                <t-icon :name="item.icon" size="16px" />{{ t(item.label) }}
+                <AppIcon :name="item.icon" size="16px" />{{ t(item.label) }}
               </li>
             </ul>
             <label class="sidebar-status-toggle">
@@ -80,13 +80,13 @@
               <strong>{{ t('localBrowser.usageStep1Title') }}</strong>
               <p>{{ t('localBrowser.extensionMinVersion', { version: MIN_EXTENSION_VERSION }) }}</p>
               <details class="install-guide">
-                <summary>{{ t('localBrowser.manualInstall') }}<t-icon name="chevron-down" size="12px" /></summary>
+                <summary>{{ t('localBrowser.manualInstall') }}<AppIcon name="chevron-down" size="12px" /></summary>
                 <div class="setup-help">
                   <p>{{ t('localBrowser.installHint') }}</p>
                   <p>{{ t('localBrowser.usageStep1Text') }}</p>
                   <t-button class="setup-action fallback-download" theme="default" variant="outline" size="small"
                     :disabled="!status.extension_available || downloading" @click="download">
-                    <template #icon><t-icon name="download" size="13px" /></template>
+                    <template #icon><AppIcon name="download" size="13px" /></template>
                     {{ t('localBrowser.downloadExtension') }}
                   </t-button>
                   <p v-if="!status.extension_available" class="package-hint">{{ t('localBrowser.packageUnavailable') }}</p>
@@ -96,7 +96,7 @@
             <div class="store-actions">
               <a v-for="store in EXTENSION_STORES" :key="store.label" class="setup-action setup-main-action store-action"
                 :href="store.url" target="_blank" rel="noopener noreferrer">
-                {{ t(store.label) }}<t-icon name="jump" size="13px" />
+                {{ t(store.label) }}<AppIcon name="jump" size="13px" />
               </a>
             </div>
           </li>
@@ -105,19 +105,19 @@
             <div class="step-copy">
               <strong>{{ t('localBrowser.pairBrowser') }}</strong>
               <details class="install-guide">
-                <summary>{{ t('localBrowser.pairGuide') }}<t-icon name="chevron-down" size="12px" /></summary>
+                <summary>{{ t('localBrowser.pairGuide') }}<AppIcon name="chevron-down" size="12px" /></summary>
                 <div class="setup-help"><p>{{ t('localBrowser.pairHint') }}</p></div>
               </details>
             </div>
             <button type="button" class="setup-action setup-main-action" :disabled="busy" @click="pair">
               {{ t(copied ? 'localBrowser.copyAgain' : 'localBrowser.copyPairing') }}
-              <t-icon name="file-copy" size="13px" />
+              <AppIcon name="file-copy" size="13px" />
             </button>
           </li>
         </ol>
 
         <div v-if="pairing" class="pairing-feedback" role="status">
-          <t-icon name="check-circle-filled" size="16px" />
+          <AppIcon name="check-circle-filled" size="16px" />
           <span>{{ t(copyFallback ? 'localBrowser.manualCopy' : 'localBrowser.pairingReady') }}</span>
           <input v-if="copyFallback" type="password" readonly :value="pairing"
             :aria-label="t('localBrowser.copyPairing')" @focus="($event.target as HTMLInputElement).select()" />

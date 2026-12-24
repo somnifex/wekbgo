@@ -37,9 +37,9 @@ func TestParseOssFilePath(t *testing.T) {
 		},
 		{
 			name:       "valid path with deep nesting",
-			input:      "oss://bucket/prefix/tenant/exports/uuid.png",
+			input:      "oss://bucket/prefix/exports/uuid.png",
 			wantBucket: "bucket",
-			wantKey:    "prefix/tenant/exports/uuid.png",
+			wantKey:    "prefix/exports/uuid.png",
 		},
 		{
 			name:        "invalid scheme",

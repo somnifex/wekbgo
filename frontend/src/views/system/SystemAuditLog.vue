@@ -13,8 +13,7 @@
         :aria-label="t('system.globalSettings.audit.refresh')"
         @click="reloadAuditLog"
       >
-        <t-icon
-          :name="auditLoading ? 'loading' : 'refresh'"
+        <RefreshCw :size="16"
           :class="{ 'rq-refresh-spin': auditLoading }"
         />
       </button>
@@ -79,7 +78,7 @@
             </template>
             <template #outcome="{ row }">
               <t-tag :theme="auditOutcomeTheme(row.outcome)" size="small" variant="light">
-                {{ t('system.globalSettings.audit.outcome.' + row.outcome) }}
+                {{ formatAuditOutcome(row.outcome) }}
               </t-tag>
             </template>
           </t-table>
@@ -171,6 +170,7 @@
 </template>
 
 <script setup lang="ts">
+import { RefreshCw } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -272,13 +272,21 @@ function auditActionTheme(
 }
 
 function auditOutcomeTheme(o: AuditOutcome): 'success' | 'danger' | 'default' {
-  if (o === 'denied') return 'danger'
+  if (o === 'denied' || o === 'failed') return 'danger'
   if (o === 'success') return 'success'
   return 'default'
 }
 
+function formatAuditOutcome(outcome: AuditOutcome): string {
+  const path = 'system.globalSettings.audit.outcome.' + outcome
+  return te(path) ? t(path) : t('system.globalSettings.audit.unknown', { value: outcome })
+}
+
 function formatAuditAction(action: AuditAction): string {
-  return auditActionLabel({ tm }, AUDIT_ACTION_I18N_ROOTS.systemGlobal, action)
+  const label = auditActionLabel({ tm }, AUDIT_ACTION_I18N_ROOTS.systemGlobal, action)
+  if (label !== action) return label
+  const kbLabel = auditActionLabel({ tm }, AUDIT_ACTION_I18N_ROOTS.kbActivity, action)
+  return kbLabel !== action ? kbLabel : t('system.globalSettings.audit.unknown', { value: action })
 }
 
 function auditActorLabel(userId: string): string {
@@ -305,9 +313,6 @@ function auditDetailsObject(row: AuditLog): Record<string, unknown> | null {
 function auditTargetKey(row: AuditLog): string {
   const details = auditDetailsObject(row)
   if (row.action === 'system.setting_changed') {
-    if (row.target_type === 'tenant_storage_quota') {
-      return t('system.globalSettings.audit.target.bulkQuota')
-    }
     if (details && typeof details.key === 'string' && details.key) return details.key
     return row.target_id || row.target_type || ''
   }
@@ -347,17 +352,6 @@ function auditTargetDiff(row: AuditLog): string {
   const details = auditDetailsObject(row)
   if (!details) return ''
   if (row.action === 'system.setting_changed') {
-    if (row.target_type === 'tenant_storage_quota') {
-      const affected = typeof details.affected === 'number' ? details.affected : null
-      const gb = typeof details.quota_gb === 'number' ? details.quota_gb : null
-      if (affected !== null && gb !== null) {
-        return t('system.globalSettings.audit.target.bulkQuotaDiff', {
-          count: String(affected),
-          gb: String(gb),
-        })
-      }
-      return ''
-    }
     return formatSettingDiff(details)
   }
   if (row.action === 'system.admin_promoted' && typeof details.idempotent === 'boolean') {
@@ -435,7 +429,7 @@ function auditSummaryFields(row: AuditLog): AuditDetailField[] {
     {
       key: 'outcome',
       label: t('system.globalSettings.audit.columns.outcome'),
-      value: t('system.globalSettings.audit.outcome.' + row.outcome),
+      value: formatAuditOutcome(row.outcome),
     },
   ]
 
@@ -671,7 +665,7 @@ onUnmounted(() => {
   cursor: pointer;
   transition: color var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1), background var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1);
 
-  :deep(.t-icon) {
+  :deep(.lucide) {
     font-size: var(--app-text-sm);
   }
 

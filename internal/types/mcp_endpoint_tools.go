@@ -2,9 +2,6 @@ package types
 
 import "strings"
 
-// MCPEndpointToolGroup partitions the endpoint tool catalog by the kind of
-// access a tool needs. Groups map onto tenant API key capabilities so the
-// same route/scope checks that guard the REST API also bound MCP tools.
 type MCPEndpointToolGroup string
 
 // Tool groups in display order.
@@ -36,12 +33,9 @@ const (
 // MCPEndpointToolDefinition is the settings-facing description of one tool.
 // Label and Description are i18n keys resolved by the frontend.
 type MCPEndpointToolDefinition struct {
-	Name  string               `json:"name"`
-	Group MCPEndpointToolGroup `json:"group"`
-	// Destructive marks tools that mutate or delete workspace content; the UI
-	// leaves them unchecked by default and the server requires the ingest
-	// capability for them.
-	Destructive bool `json:"destructive"`
+	Name        string               `json:"name"`
+	Group       MCPEndpointToolGroup `json:"group"`
+	Destructive bool                 `json:"destructive"`
 }
 
 // mcpEndpointToolCatalog is the ordered catalog. Order is the display order.
@@ -120,8 +114,6 @@ func NormalizeMCPEndpointTools(in []string) []string {
 	return out
 }
 
-// MCPEndpointCapabilitiesForTools derives the tenant API key capabilities an
-// endpoint needs so its calls pass the same scope checks as a scoped API key.
 func MCPEndpointCapabilitiesForTools(tools []string) []string {
 	groups := map[MCPEndpointToolGroup]bool{}
 	for _, name := range tools {
@@ -145,28 +137,23 @@ func MCPEndpointCapabilitiesForTools(tools []string) []string {
 // MCPEndpointScope builds the API-key style scope that the MCP server
 // attaches to every call on this endpoint, so downstream services apply the
 // existing knowledge-base and capability checks unchanged.
-func MCPEndpointScope(ep *MCPEndpoint) TenantAPIKeyScope {
+func MCPEndpointScope(ep *MCPEndpoint) APIKeyScope {
 	if ep == nil {
-		return TenantAPIKeyScope{}
+		return APIKeyScope{}
 	}
 	kbIDs := StringArray{}
 	if len(ep.KnowledgeBaseIDs) > 0 {
 		kbIDs = append(kbIDs, ep.KnowledgeBaseIDs...)
 	}
-	return TenantAPIKeyScope{
-		ScopeType:        APIKeyScopeTenant,
-		FullAccess:       false,
+	return APIKeyScope{
+		ScopeType: APIKeyScopeApplication,
+
 		KnowledgeBaseIDs: kbIDs,
 		Capabilities:     StringArray(MCPEndpointCapabilitiesForTools(ep.Tools)),
 	}
 }
 
-// MCPEndpointAgentAllowed reports whether an endpoint of tenantID may run
-// agent for the ask tool. Tenant-owned agents qualify; builtins qualify only
-// when they are user-facing (listed by GetBuiltinAgentIDs). Internal builtins
-// such as the wiki fixer and the skill installer stay unreachable because
-// they ship write and shell tools that the endpoint allowlist never covers.
-func MCPEndpointAgentAllowed(agent *CustomAgent, tenantID uint64) bool {
+func MCPEndpointAgentAllowed(agent *CustomAgent) bool {
 	if agent == nil {
 		return false
 	}
@@ -178,5 +165,5 @@ func MCPEndpointAgentAllowed(agent *CustomAgent, tenantID uint64) bool {
 		}
 		return false
 	}
-	return agent.TenantID == tenantID
+	return false
 }

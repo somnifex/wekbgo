@@ -168,17 +168,9 @@ func HasAllSecretExtras(provider, baseURL string, extra map[string]string) bool 
 	return true
 }
 
-// ModelResponse mirrors types.Model for response bodies, with all secret
-// fields (APIKey, AppSecret) removed by construction. Credential presence
-// metadata lives behind the /credentials subresource, not inlined here.
-//
-// BaseURL is preserved for tenant-owned models (the frontend needs it to
-// render which endpoint a custom model points at). For builtin models it is
-// stripped along with every other field that could leak how a particular
-// tenant configured the upstream provider.
 type ModelResponse struct {
-	ID          string             `json:"id" extensions:"x-agent=model_id"`
-	TenantID    uint64             `json:"tenant_id"`
+	ID string `json:"id" extensions:"x-agent=model_id"`
+
 	Name        string             `json:"name" extensions:"x-agent"`
 	DisplayName string             `json:"display_name" extensions:"x-agent"`
 	Type        types.ModelType    `json:"type" extensions:"x-agent"`
@@ -217,10 +209,6 @@ type ModelParametersDTO struct {
 	Spec                *types.ModelSpecOverride  `json:"spec,omitempty"`
 }
 
-// NewModelResponse converts a stored Model into its response shape.
-//
-// Builtin models are shared across tenants — strip BaseURL (which can leak
-// the tenant's private endpoint) and any non-shared parameters.
 func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 	if m == nil {
 		return nil
@@ -251,11 +239,6 @@ func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 		params.Spec = nil
 	}
 	if m.IsBuiltin && !canManageBuiltin {
-		// Builtin: strip everything that could reveal per-tenant config.
-		// EmbeddingParameters and ParameterSize / Provider / InterfaceType /
-		// SupportsVision / ContextWindow / MaxOutputTokens are intentionally
-		// preserved (they describe the capability surface, not the configured
-		// endpoint).
 		params.BaseURL = ""
 		params.ExtraConfig = nil
 		params.CustomHeaders = nil
@@ -316,8 +299,8 @@ func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 		}
 	}
 	return &ModelResponse{
-		ID:           m.ID,
-		TenantID:     m.TenantID,
+		ID: m.ID,
+
 		Name:         m.Name,
 		DisplayName:  m.DisplayName,
 		Type:         m.Type,

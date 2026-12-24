@@ -30,12 +30,12 @@ func summarySourceChanged(
 	ctx context.Context,
 	repo interfaces.KnowledgeRepository,
 	chunkRepo interfaces.ChunkRepository,
-	tenantID uint64,
+
 	knowledgeID string,
 	metadataVersion string,
 	sourceChunks []*types.Chunk,
 ) (bool, error) {
-	latestKnowledge, err := repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+	latestKnowledge, err := repo.GetKnowledgeByID(ctx, knowledgeID)
 	if err != nil {
 		return false, err
 	}
@@ -43,7 +43,7 @@ func summarySourceChanged(
 		return true, nil
 	}
 	for _, sourceChunk := range sourceChunks {
-		latestChunk, getErr := chunkRepo.GetChunkByID(ctx, tenantID, sourceChunk.ID)
+		latestChunk, getErr := chunkRepo.GetChunkByID(ctx, sourceChunk.ID)
 		if getErr != nil {
 			return false, getErr
 		}
@@ -53,28 +53,6 @@ func summarySourceChanged(
 		}
 	}
 	return false, nil
-}
-
-// restoreSummaryRefreshTenantInfo rebuilds the tenant context normally added
-// by the HTTP authentication middleware. Summary refreshes run in an Asynq
-// worker, and the retrieve-engine factory needs the full tenant configuration,
-// not only TenantIDContextKey, when it reindexes the summary chunk.
-func restoreSummaryRefreshTenantInfo(
-	ctx context.Context,
-	tenantRepo interfaces.TenantRepository,
-	tenantID uint64,
-) (context.Context, error) {
-	if tenantRepo == nil {
-		return ctx, fmt.Errorf("tenant repository is unavailable")
-	}
-	tenant, err := tenantRepo.GetTenantByID(ctx, tenantID)
-	if err != nil {
-		return ctx, fmt.Errorf("get tenant %d for summary refresh: %w", tenantID, err)
-	}
-	if tenant == nil {
-		return ctx, fmt.Errorf("tenant %d not found for summary refresh", tenantID)
-	}
-	return context.WithValue(ctx, types.TenantInfoContextKey, tenant), nil
 }
 
 // enqueueSummaryRefresh marks an existing summary as queued and enqueues an
@@ -114,7 +92,7 @@ func enqueueSummaryRefresh(
 	}
 	language := types.LanguageFromContextOrDefault(ctx)
 	payload := types.SummaryGenerationPayload{
-		TenantID:        knowledge.TenantID,
+
 		KnowledgeBaseID: knowledge.KnowledgeBaseID,
 		KnowledgeID:     knowledge.ID,
 		Language:        language,
@@ -142,8 +120,8 @@ func enqueueSummaryRefresh(
 func (s *knowledgeService) RequestKnowledgeSummaryRefresh(
 	ctx context.Context, knowledgeID string,
 ) error {
-	tenantID := types.MustTenantIDFromContext(ctx)
-	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+
+	knowledge, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
 	if err != nil {
 		return err
 	}

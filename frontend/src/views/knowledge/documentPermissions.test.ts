@@ -3,24 +3,39 @@ import test from 'node:test'
 import { documentPermissions } from './documentPermissions'
 
 test('未加载、缺失或空授权都不能开启操作', () => {
-  assert.deepEqual(documentPermissions(undefined, true), documentPermissions([], true))
-  assert.equal(documentPermissions([], true)?.menu, false)
+  assert.deepEqual(documentPermissions(undefined), documentPermissions([]))
+  assert.equal(documentPermissions([])?.menu, false)
 })
 
 test('独立的预览、下载、编辑、上传与删除权限', () => {
-  const read = documentPermissions(['asset.preview', 'asset.download'], true)!
-  assert.equal(read.download, true)
-  assert.equal(read.menu, true)
+  const read = documentPermissions(['asset.preview', 'asset.download'])!
+  assert.ok(read.download)
+  assert.ok(read.menu)
   assert.equal(read.remove || read.edit || read.convert || read.move || read.upload, false)
-  const edit = documentPermissions(['content.edit', 'asset.upload', 'asset.convert'], true)!
+  const edit = documentPermissions(['content.edit', 'asset.upload', 'asset.convert'])!
   assert.ok(edit.edit && edit.convert && edit.upload)
   assert.equal(edit.remove || edit.move || edit.cancel || edit.download, false)
-  assert.equal(documentPermissions(['content.delete'], true)?.move, false)
-  assert.equal(documentPermissions(['content.delete', 'asset.download', 'content.edit'], true)?.move, true)
+  assert.equal(documentPermissions(['content.delete'])?.move, false)
+  assert.equal(documentPermissions(['content.delete', 'asset.download', 'content.edit'])?.move, true)
 })
 
-test('租户查看者仍受原始角色下限约束', () => {
-  const viewer = documentPermissions(['asset.download', 'asset.upload', 'content.delete', 'task.view'], false)!
-  assert.ok(viewer.task)
-  assert.equal(viewer.upload || viewer.remove || viewer.download, false)
+test('下载与修改权限互相独立', () => {
+  const p = documentPermissions(['asset.download'])
+  assert.ok(p.download)
+  assert.equal(p.upload || p.remove || p.edit, false)
+})
+
+test('仅有元数据授权可批量修改标签，不能移动、下载或查看进度', () => {
+  const p = documentPermissions(['asset.metadata'])
+  assert.ok(p.metadata && p.batch && p.menu)
+  assert.equal(p.move || p.download || p.edit || p.task || p.remove, false)
+})
+
+test('预览、下载和进度各自独立', () => {
+  const preview = documentPermissions(['asset.preview'])
+  assert.ok(preview.preview && !preview.download && !preview.task)
+  const download = documentPermissions(['asset.download'])
+  assert.ok(!download.preview && download.download && !download.task)
+  const progress = documentPermissions(['task.view'])
+  assert.ok(!progress.preview && !progress.download && progress.task)
 })

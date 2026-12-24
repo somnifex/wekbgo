@@ -2,17 +2,8 @@
   <div class="default-settings">
     <div class="section-header">
       <h2>{{ t('defaultSettings.title') }}</h2>
-      <p class="section-description">{{ t('defaultSettings.description') }}</p>
     </div>
-
-    <div class="intro">
-      <t-icon name="info-circle" class="intro-icon" />
-      <div>
-        <p class="intro-title">{{ t('defaultSettings.introTitle') }}</p>
-        <p class="intro-desc">{{ t('defaultSettings.introDescription') }}</p>
-        <p v-if="!canEdit" class="intro-desc readonly">{{ t('defaultSettings.readOnly') }}</p>
-      </div>
-    </div>
+    <p v-if="!canEdit" class="readonly">{{ t('defaultSettings.readOnly') }}</p>
 
     <h3 class="group-title">{{ t('defaultSettings.modelGroup') }}</h3>
     <t-alert v-if="settingsLoadFailed" theme="error" :message="t('defaultSettings.loadFailed')">
@@ -24,7 +15,6 @@
       <div v-for="slot in modelSlots" :key="slot.field" class="setting-row">
         <div class="setting-info">
           <label>{{ t(`defaultSettings.slots.${slot.key}.label`) }}</label>
-          <p class="desc">{{ t(`defaultSettings.slots.${slot.key}.description`) }}</p>
           <p v-if="settingsLoaded" class="desc hint" :class="{ warn: effective[slot.field].stale || effective[slot.field].source === 'none' }">
             {{ effectiveHint(slot, effective[slot.field]) }}
           </p>
@@ -53,8 +43,8 @@ import { useI18n } from 'vue-i18n'
 import ModelSelector from '@/components/ModelSelector.vue'
 import type { ModelConfig } from '@/api/model'
 import {
-  getTenantDefaultSettings,
-  updateTenantDefaultSettings,
+  getModelDefaults,
+  updateModelDefaults,
   type DefaultSettings,
 } from '@/api/default-settings'
 import { useAuthStore } from '@/stores/auth'
@@ -91,7 +81,7 @@ const uiStore = useUIStore()
 const chatResources = useChatResourcesStore()
 const deploymentCapabilities = useDeploymentCapabilitiesStore()
 
-const canEdit = computed(() => authStore.hasRole('admin'))
+const canEdit = computed(() => authStore.isSystemAdmin)
 const saving = ref(false)
 const settingsLoaded = ref(false)
 const settingsLoadFailed = ref(false)
@@ -127,8 +117,8 @@ const effectiveHint = (slot: ModelSlot, state: EffectiveDefault<ModelConfig>) =>
       : t('defaultSettings.hints.staleNone')
   }
   switch (state.source) {
-    case 'workspace':
-      return t('defaultSettings.hints.workspace')
+    case 'configured':
+      return t('defaultSettings.hints.configured')
     case 'system':
       return t('defaultSettings.hints.system', { name })
     case 'auto':
@@ -149,7 +139,7 @@ const loadSettings = async () => {
   settingsLoaded.value = false
   settingsLoadFailed.value = false
   try {
-    const response = await getTenantDefaultSettings()
+    const response = await getModelDefaults()
     if (!response.data) throw new Error('Default settings response is missing data')
     for (const slot of modelSlots) {
       settings[slot.field] = response.data[slot.field] || ''
@@ -167,7 +157,7 @@ const onModelChange = async (field: ModelField, id: string) => {
   settings[field] = id || ''
   saving.value = true
   try {
-    await updateTenantDefaultSettings({ ...settings })
+    await updateModelDefaults({ ...settings })
     // Refresh every picker. A failed refresh must not undo an already saved choice.
     await chatResources.ensureModels(true).catch((error) => {
       console.error('Failed to refresh models after saving defaults:', error)
@@ -206,39 +196,8 @@ onMounted(() => {
   .settings-section-header();
 }
 
-.intro {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px 16px;
-  margin-bottom: 8px;
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-secondarycontainer);
-}
-
-.intro-icon {
-  color: var(--td-brand-color);
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-.intro-title {
-  margin: 0 0 4px 0;
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  color: var(--td-text-color-primary);
-}
-
-.intro-desc {
-  margin: 0;
-  font-size: var(--app-text-md);
-  line-height: 1.6;
-  color: var(--td-text-color-secondary);
-
-  &.readonly {
-    margin-top: 6px;
-    color: var(--td-warning-color);
-  }
+.readonly {
+  color: var(--td-warning-color);
 }
 
 .group-title {

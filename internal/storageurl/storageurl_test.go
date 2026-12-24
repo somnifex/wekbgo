@@ -20,11 +20,11 @@ type stubFileService struct {
 
 func (s *stubFileService) CheckConnectivity(context.Context) error { return nil }
 
-func (s *stubFileService) SaveFile(context.Context, *multipart.FileHeader, uint64, string) (string, error) {
+func (s *stubFileService) SaveFile(context.Context, *multipart.FileHeader, string) (string, error) {
 	return "", nil
 }
 
-func (s *stubFileService) SaveBytes(context.Context, []byte, uint64, string, bool) (string, error) {
+func (s *stubFileService) SaveBytes(context.Context, []byte, string, bool) (string, error) {
 	return "", nil
 }
 
@@ -40,7 +40,7 @@ func (s *stubFileService) GetFileURL(ctx context.Context, filePath string) (stri
 
 func (s *stubFileService) DeleteFile(context.Context, string) error { return nil }
 
-func (s *stubFileService) CopyFile(context.Context, string, uint64, string) (string, error) {
+func (s *stubFileService) CopyFile(context.Context, string, string) (string, error) {
 	return "", nil
 }
 

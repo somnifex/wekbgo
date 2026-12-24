@@ -24,28 +24,23 @@ func TestKBCreateInitializesPrivatePolicyAtomically(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
 	for _, sql := range []string{
 		"CREATE TABLE users(id text primary key, is_active boolean, deleted_at datetime)",
-		"CREATE TABLE tenant_members(tenant_id int,user_id text,role text,status text,deleted_at datetime)",
-		"CREATE TABLE kb_permissions(kb_id text primary key,tenant_id int,revision int,settings text)",
+		"CREATE TABLE kb_permissions(kb_id text primary key,revision int,settings text)",
 		"INSERT INTO users VALUES ('alice',1,NULL),('bob',1,NULL),('carol',1,NULL),('disabled',0,NULL),('foreign',1,NULL)",
-		"INSERT INTO tenant_members VALUES (7,'alice','contributor','active',NULL),(7,'bob','owner','active',NULL),(7,'carol','owner','active',NULL),(7,'disabled','owner','active',NULL),(8,'foreign','owner','active',NULL)",
 	} {
 		require.NoError(t, db.Exec(sql).Error)
 	}
 	repo := repository.NewKnowledgeBaseRepository(db)
 	defaultID := "local-7"
-	tenant := &types.Tenant{ID: 7, DefaultStorageBackendID: &defaultID}
-	resolver := NewStorageBackendService(&storageInstanceRepo{rows: map[string]*types.StorageBackend{defaultID: {ID: defaultID, TenantID: 7, Status: types.StorageBackendStatusActive, Provider: "local"}}}, nil)
+	resolver := NewStorageBackendService(&storageInstanceRepo{rows: map[string]*types.StorageBackend{defaultID: {ID: defaultID, Status: types.StorageBackendStatusActive, Provider: "local"}}}, defaultStorageDB(t, defaultID))
 	svc := &knowledgeBaseService{repo: repo, storageResolver: resolver}
-	ctx := context.WithValue(types.WithExecutionTenant(context.Background(), 7), types.TenantInfoContextKey, tenant)
+	ctx := context.Background()
 	check := func(id string, owners ...string) {
 		t.Helper()
 		var row struct {
-			TenantID uint64
 			Revision int64
 			Settings string
 		}
 		require.NoError(t, db.Table("kb_permissions").Where("kb_id=?", id).Take(&row).Error)
-		require.Equal(t, uint64(7), row.TenantID)
 		require.Equal(t, int64(1), row.Revision)
 		var settings access.Settings
 		require.NoError(t, json.Unmarshal([]byte(row.Settings), &settings))
@@ -65,20 +60,25 @@ func TestKBCreateInitializesPrivatePolicyAtomically(t *testing.T) {
 	require.Equal(t, defaultID, *kb.StorageBackendID)
 	require.Equal(t, "local", kb.GetStorageProvider())
 	check("source", "alice")
-	_, err = svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ID: "machine", Name: "任务", CreatorID: "alice"})
+	_, err = svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ID: "no-identity", CreatorID: "alice"})
+	require.Error(t, err)
+	require.NoError(t, db.Exec("CREATE TABLE api_keys(id INTEGER PRIMARY KEY, owner_id TEXT, scope_type TEXT, capabilities TEXT, revoked_at datetime,expires_at datetime,deleted_at datetime)").Error)
+	require.NoError(t, db.Exec(`INSERT INTO api_keys VALUES(25,'bob','application','["manage_kbs"]',NULL,NULL,NULL)`).Error)
+	machine := types.WithAPIKeyScope(ctx, types.APIKeyScope{KeyID: 25, ScopeType: types.APIKeyScopeApplication, Capabilities: types.StringArray{"manage_kbs"}, KnowledgeBaseIDs: types.StringArray{"source"}})
+	_, err = svc.CreateKnowledgeBase(machine, &types.KnowledgeBase{ID: "machine", Name: "任务", CreatorID: "alice"})
 	require.NoError(t, err)
-	check("machine", "bob", "carol")
-	require.NoError(t, db.Exec("UPDATE kb_permissions SET settings=? WHERE kb_id='source'", `{"revision":1,"visibility":"tenant","published":true,"members":[{"user_id":"alice","role":"owner"}],"integrations":[{"kind":"api_key","id":"25","level":"read"}]}`).Error)
-	copyCtx := repository.WithCopySource(ctx, "source")
-	require.NoError(t, repo.CreateKnowledgeBase(copyCtx, &types.KnowledgeBase{ID: "copy", TenantID: 7, CreatorID: "bob"}))
+	check("machine", "bob")
+	require.NoError(t, db.Exec("UPDATE kb_permissions SET settings=? WHERE kb_id='source'", `{"revision":1,"visibility":"all_users","published":true,"members":[{"user_id":"alice","role":"owner"}],"integrations":[{"kind":"api_key","id":"25","level":"read"}]}`).Error)
+	copyCtx := repository.WithCopySource(context.WithValue(ctx, types.UserIDContextKey, "bob"), "source")
+	require.NoError(t, repo.CreateKnowledgeBase(copyCtx, &types.KnowledgeBase{ID: "copy", CreatorID: "bob"}))
 	check("copy", "bob")
-	require.ErrorIs(t, repo.CreateKnowledgeBase(copyCtx, &types.KnowledgeBase{ID: "cross", TenantID: 8, CreatorID: "foreign"}), gorm.ErrRecordNotFound)
-	for _, uid := range []string{"disabled", "foreign"} {
-		require.Error(t, repo.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ID: uid, TenantID: 7, CreatorID: uid}))
+	require.ErrorIs(t, repo.CreateKnowledgeBase(repository.WithCopySource(copyCtx, "missing"), &types.KnowledgeBase{ID: "cross", CreatorID: "foreign"}), gorm.ErrRecordNotFound)
+	for _, uid := range []string{"disabled", "missing"} {
+		require.Error(t, repo.CreateKnowledgeBase(context.WithValue(ctx, types.UserIDContextKey, uid), &types.KnowledgeBase{ID: uid, CreatorID: uid}))
 	}
-	require.Error(t, repo.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ID: "orphan", TenantID: 9}))
+	require.Error(t, repo.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ID: "orphan"}))
 	require.NoError(t, db.Exec("CREATE TRIGGER fail_policy BEFORE INSERT ON kb_permissions BEGIN SELECT RAISE(ABORT,'拒绝写入'); END").Error)
-	require.ErrorContains(t, repo.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ID: "rollback", TenantID: 7, CreatorID: "alice"}), "拒绝写入")
+	require.ErrorContains(t, repo.CreateKnowledgeBase(context.WithValue(ctx, types.UserIDContextKey, "alice"), &types.KnowledgeBase{ID: "rollback", CreatorID: "alice"}), "拒绝写入")
 	var count int64
 	require.NoError(t, db.Model(&types.KnowledgeBase{}).Count(&count).Error)
 	require.Equal(t, int64(3), count)

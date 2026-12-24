@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/sirupsen/logrus"
+	"github.com/somnifex/wekbgo/internal/types"
 )
 
 func TestResolveLogFormatFromEnv(t *testing.T) {
@@ -275,49 +275,30 @@ func TestLevelColorFor(t *testing.T) {
 func TestCloneContextPreservesPrincipal(t *testing.T) {
 	t.Parallel()
 
-	ctx := types.WithPrincipal(context.Background(), types.EmbedSessionPrincipal(10000, "ch1", "sess1"))
+	ctx := types.WithPrincipal(context.Background(), types.EmbedSessionPrincipal("ch1", "sess1"))
 	cloned := CloneContext(ctx)
 
-	if got := types.SessionOwnerIDFromContext(cloned); got != "embed_session:10000:ch1:sess1" {
+	if got := types.SessionOwnerIDFromContext(cloned); got != "embed_session:ch1:sess1" {
 		t.Fatalf("SessionOwnerIDFromContext(cloned) = %q", got)
 	}
 }
 
-func TestCloneContextPreservesTenantAPIKeyScope(t *testing.T) {
+func TestCloneContextPreservesAPIKeyScope(t *testing.T) {
 	t.Parallel()
 
-	want := types.TenantAPIKeyScope{
+	want := types.APIKeyScope{
 		KeyID:            7,
 		KnowledgeBaseIDs: types.StringArray{"kb-1"},
 	}
-	ctx := types.WithTenantAPIKeyScope(context.Background(), want)
+	ctx := types.WithAPIKeyScope(context.Background(), want)
 	cloned := CloneContext(ctx)
 
-	got, ok := types.TenantAPIKeyScopeFromContext(cloned)
+	got, ok := types.APIKeyScopeFromContext(cloned)
 	if !ok {
-		t.Fatal("TenantAPIKeyScopeFromContext(cloned) = false, want true")
+		t.Fatal("APIKeyScopeFromContext(cloned) = false, want true")
 	}
 	if got.KeyID != want.KeyID || !got.AllowsKnowledgeBase("kb-1") || got.AllowsKnowledgeBase("kb-2") {
 		t.Fatalf("cloned scope = %#v, want key_id=7 scoped to kb-1", got)
-	}
-}
-
-// setupSSEStream builds its async context through CloneContext, so dropping
-// this key here would silently re-key every session→sandbox binding onto the
-// tenant a shared agent borrowed — stranding the MicroVM at session deletion.
-func TestCloneContextPreservesSandboxTenantID(t *testing.T) {
-	t.Parallel()
-
-	const sessionOwner, agentOwner = uint64(7), uint64(99)
-
-	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, agentOwner)
-	ctx = types.WithSandboxTenantID(ctx, sessionOwner)
-	cloned := CloneContext(ctx)
-
-	got, ok := types.SandboxTenantIDFromContext(cloned)
-	if !ok || got != sessionOwner {
-		t.Fatalf("SandboxTenantIDFromContext(cloned) = (%d, %v), want (%d, true)",
-			got, ok, sessionOwner)
 	}
 }
 
@@ -372,8 +353,8 @@ func TestCloneContextKeepsTheNonInteractiveOAuthMark(t *testing.T) {
 func TestCloneContextWithoutTraceDropsTheChatTrace(t *testing.T) {
 	t.Parallel()
 
-	const tenantID uint64 = 42
-	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, tenantID)
+	const userID = "u42"
+	ctx := context.WithValue(context.Background(), types.UserIDContextKey, userID)
 	ctx = context.WithValue(ctx, types.LangfuseTraceContextKey, "trace-handle")
 
 	kept := CloneContext(ctx)
@@ -386,8 +367,8 @@ func TestCloneContextWithoutTraceDropsTheChatTrace(t *testing.T) {
 		t.Fatal("CloneContextWithoutTrace must drop the Langfuse trace so " +
 			"background sandbox RPCs do not join the chat tree")
 	}
-	got, _ := detached.Value(types.TenantIDContextKey).(uint64)
-	if got != tenantID {
-		t.Fatalf("TenantID = %d, want %d (identity must survive the detach)", got, tenantID)
+	got, _ := detached.Value(types.UserIDContextKey).(string)
+	if got != userID {
+		t.Fatalf("UserID = %s, want %s (identity must survive the detach)", got, userID)
 	}
 }

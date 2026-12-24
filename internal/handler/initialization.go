@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/ollama/ollama/api"
+	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/assets"
@@ -25,7 +26,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/handler/dto"
 	"github.com/somnifex/wekbgo/internal/infrastructure/docparser"
 	"github.com/somnifex/wekbgo/internal/logger"
-	"github.com/somnifex/wekbgo/internal/middleware"
 	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/asr"
 	"github.com/somnifex/wekbgo/internal/models/chat"
@@ -56,8 +56,8 @@ var (
 
 // InitializationHandler 初始化处理器
 type InitializationHandler struct {
-	config           *config.Config
-	tenantService    interfaces.TenantService
+	config *config.Config
+
 	modelService     interfaces.ModelService
 	kbService        interfaces.KnowledgeBaseService
 	kbRepository     interfaces.KnowledgeBaseRepository
@@ -71,7 +71,7 @@ type InitializationHandler struct {
 // NewInitializationHandler 创建初始化处理器
 func NewInitializationHandler(
 	config *config.Config,
-	tenantService interfaces.TenantService,
+
 	modelService interfaces.ModelService,
 	kbService interfaces.KnowledgeBaseService,
 	kbRepository interfaces.KnowledgeBaseRepository,
@@ -82,8 +82,8 @@ func NewInitializationHandler(
 	storageResolver interfaces.StorageBackendResolver,
 ) *InitializationHandler {
 	return &InitializationHandler{
-		config:           config,
-		tenantService:    tenantService,
+		config: config,
+
 		modelService:     modelService,
 		kbService:        kbService,
 		kbRepository:     kbRepository,
@@ -257,7 +257,7 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		_ = c.Error(errors.NewNotFoundError("知识库不存在"))
 		return
 	}
-	ownWorkspace, err := kbSettingsAccess(c, kb)
+	_, err = kbSettingsAccess(c, kb)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -374,16 +374,8 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		return
 	}
 
-	// Storage backends resolve per workspace and belong to the owner's
-	// infrastructure: another workspace can neither see the owner's backends
-	// nor bind the KB to one of its own, so it may only leave them unchanged.
-	if ownWorkspace {
-		if err := h.applyKBStorageBinding(ctx, kb, kbIdStr, &req); err != nil {
-			_ = c.Error(err)
-			return
-		}
-	} else if kbStorageBindingChanged(kb, req.StorageBackendID, req.StorageProvider) {
-		_ = c.Error(errors.NewForbiddenError("只有知识库所属空间可以修改存储配置"))
+	if err := h.applyKBStorageBinding(ctx, kb, kbIdStr, &req); err != nil {
+		_ = c.Error(err)
 		return
 	}
 
@@ -473,21 +465,11 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	})
 }
 
-// kbSettingsAccess reports whether the caller's workspace owns kb. Another
-// workspace may change KB settings only through an admin share: the frontend
-// offers KB settings to share admins alone, and OrgRoleEditor edits content,
-// not settings. KBAccessWrite on the route also admits share editors, so the
-// grant's effective share permission is checked here.
 func kbSettingsAccess(c *gin.Context, kb *types.KnowledgeBase) (bool, error) {
-	if kb.TenantID == types.CallerFromContext(c.Request.Context()).TenantID {
-		return true, nil
+	if _, err := access.ResolveKB(c.Request.Context(), kb, types.KBManage); err != nil {
+		return false, kbAccessHTTPError(err)
 	}
-	grant, ok := middleware.KBAccessFromContext(c)
-	if !ok || grant.KnowledgeBase == nil || grant.KnowledgeBase.ID != kb.ID ||
-		!grant.Permission.HasPermission(types.OrgRoleAdmin) {
-		return false, errors.NewForbiddenError("修改共享知识库的设置需要管理员共享权限")
-	}
-	return false, nil
+	return true, nil
 }
 
 // kbStorageBindingChanged reports whether a config request would rebind the
@@ -511,8 +493,6 @@ func kbStorageBindingChanged(kb *types.KnowledgeBase, backendID, provider string
 	return provider != "" && provider != currentProvider
 }
 
-// applyKBStorageBinding binds the owner's storage instance to the KB. The
-// caller's workspace must own the KB: backends resolve against TenantInfo.
 func (h *InitializationHandler) applyKBStorageBinding(
 	ctx context.Context, kb *types.KnowledgeBase, kbID string, req *KBModelConfigRequest,
 ) error {
@@ -534,8 +514,7 @@ func (h *InitializationHandler) applyKBStorageBinding(
 			return errors.NewBadRequestError("Storage backend ID is required")
 		}
 	}
-	tenant, _ := types.TenantInfoFromContext(ctx)
-	backend, resolveErr := h.storageResolver.ResolveBackend(ctx, tenant, backendID, provider)
+	backend, resolveErr := h.storageResolver.ResolveBackend(ctx, backendID, provider)
 	if resolveErr != nil || backend == nil {
 		return errors.NewBadRequestError("Storage backend is unavailable")
 	}
@@ -665,30 +644,14 @@ func (h *InitializationHandler) getKnowledgeBaseForInitialization(ctx context.Co
 		logger.Error(ctx, "Knowledge base not found")
 		return nil, errors.NewNotFoundError("知识库不存在")
 	}
-	// Initialization rewrites the models the KB points at, and those rows
-	// belong to the KB's workspace. A shared-KB editor passes the route's
-	// KBAccessWrite guard (which moves execution into that workspace), so
-	// without this check it could repoint the owner's models at its own
-	// endpoint and key.
-	if kb.TenantID != types.CallerFromContext(ctx).TenantID {
-		return nil, errors.NewForbiddenError("只有知识库所属空间可以初始化知识库")
-	}
 	return kb, nil
 }
 
-// canUpdateTenantModels mirrors the PUT /models/:id guard: rewriting a stored
+// canUpdateModels mirrors the PUT /models/:id guard: rewriting a stored
 // model changes every KB and agent that uses it, so initializing a KB must not
 // let a KB creator do what the model settings page reserves for admins.
-func (h *InitializationHandler) canUpdateTenantModels(ctx context.Context) bool {
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
-		return scope.FullAccess || scope.HasCapability(types.APIKeyCapabilityManageModels)
-	}
-	if types.CallerFromContext(ctx).Role.HasPermission(types.TenantRoleAdmin) || types.IsSystemAdminFromContext(ctx) {
-		return true
-	}
-	// Same rollout switch as the route guards: role checks only log while
-	// RBAC enforcement is off.
-	return h.config == nil || !h.config.Tenant.IsRBACEnforced()
+func (h *InitializationHandler) canUpdateModels(ctx context.Context) bool {
+	return types.IsSystemAdminFromContext(ctx)
 }
 
 func (h *InitializationHandler) validateInitializationConfigs(ctx context.Context, req *InitializationRequest) error {
@@ -844,12 +807,7 @@ func (h *InitializationHandler) processInitializationModels(
 
 	for _, descriptor := range descriptors {
 		model := descriptor.toModel()
-		// Stamp the KB's tenant before insert: toModel() carries no tenant and
-		// modelRepository.GetByID filters on (tenant_id = ? OR is_builtin), so
-		// an unstamped row lands at tenant_id = 0 where no tenant — not even
-		// the one that just configured the KB — can ever read it back
-		// (issue #3333).
-		model.TenantID = kb.TenantID
+
 		existingModelID := h.findExistingModelID(kb, descriptor.modelType)
 
 		var existingModel *types.Model
@@ -863,8 +821,8 @@ func (h *InitializationHandler) processInitializationModels(
 		}
 
 		if existingModel != nil {
-			if !h.canUpdateTenantModels(ctx) {
-				return nil, errors.NewForbiddenError("修改已有模型配置需要空间管理员权限")
+			if !h.canUpdateModels(ctx) {
+				return nil, errors.NewForbiddenError("修改已有模型配置需要系统管理员权限")
 			}
 			existingModel.Name = model.Name
 			existingModel.Source = model.Source
@@ -1469,8 +1427,6 @@ func (h *InitializationHandler) GetCurrentConfigByKB(c *gin.Context) {
 	// 获取指定知识库信息
 	kb, err := h.kbService.GetKnowledgeBaseByID(ctx, kbIdStr)
 	if err != nil {
-		// Mirror getKnowledgeBaseForInitialization above: missing /
-		// cross-tenant kb ids are 404, not 500.
 		if stderrors.Is(err, repository.ErrKnowledgeBaseNotFound) {
 			c.Error(errors.NewNotFoundError("知识库不存在"))
 			return
@@ -1533,11 +1489,7 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 	config := map[string]interface{}{
 		"hasFiles": hasFiles,
 	}
-	// Integration details describe the owning workspace's infrastructure. A
-	// share receiver — even an admin of its own workspace — only learns
-	// whether credentials are configured.
-	ownWorkspace := kb != nil && kb.TenantID == types.CallerFromContext(ctx).TenantID
-	includeIntegrationDetail := ownWorkspace && dto.CanViewIntegrationSecrets(ctx)
+	includeIntegrationDetail := dto.CanViewIntegrationSecrets(ctx)
 
 	// 按类型分组模型
 	for _, model := range models {
@@ -1657,7 +1609,6 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 		}
 		config["documentSplitting"] = ds
 
-		// 返回当前租户的多模态存储配置。
 		effectiveProvider := kb.GetStorageProvider()
 		if effectiveProvider != "" && effectiveProvider != "local" {
 			if config["multimodal"] == nil {

@@ -39,23 +39,20 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   contextualGuide: 'common',
   resourceSort: 'common',
   resourceOrigin: 'common',
-  listSpaceSidebar: 'common',
   batchManage: 'common',
   file: 'common',
   mermaid: 'common',
   tools: 'common',
 
-  // authentication, workspace membership & user identity
+  // authentication, user identity
   auth: 'auth',
+  resourceFilter: 'common',
+  applicationKeys: 'auth',
+  kbPermissions: 'auth',
   authStore: 'auth',
-  inviteRegister: 'auth',
   initialization: 'auth',
   userProfile: 'auth',
-  tenant: 'auth',
-  tenantMember: 'auth',
-  tenantInvitation: 'auth',
   platformApiKeys: 'auth',
-  organization: 'auth',
 
   // chat, mentions, artifacts & local browser preview
   chat: 'chat',
@@ -107,7 +104,7 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   ollamaSettings: 'model',
   vectorStoreBadge: 'model',
 
-  // workspace & engine settings panels
+  // system & engine settings panels
   settings: 'settings',
   conversationSettings: 'settings',
   webSearchSettings: 'settings',
@@ -117,7 +114,6 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   credential: 'settings',
   envVarSettings: 'settings',
   defaultSettings: 'settings',
-  memoryWorkspaceSettings: 'settings',
   chatHistorySettings: 'settings',
   retrievalSettings: 'settings',
   graphSettings: 'settings',

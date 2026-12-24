@@ -47,7 +47,7 @@ func kbActivityAPIKey(ctx context.Context) (uint64, string, bool) {
 	if key, ok := types.AuditAPIKeyFromContext(ctx); ok {
 		return key.ID, key.Name, true
 	}
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && (scope.KeyID > 0 || scope.Name != "") {
+	if scope, ok := types.APIKeyScopeFromContext(ctx); ok && (scope.KeyID > 0 || scope.Name != "") {
 		return scope.KeyID, scope.Name, true
 	}
 	return 0, "", false
@@ -105,7 +105,7 @@ func withKBActivitySuppressed(ctx context.Context) context.Context {
 func recordKBActivity(
 	ctx context.Context,
 	audit interfaces.AuditLogService,
-	tenantID uint64,
+
 	kbID string,
 	action types.AuditAction,
 	targetType string,
@@ -117,12 +117,6 @@ func recordKBActivity(
 		return
 	}
 	if audit == nil || kbID == "" || action == "" {
-		return
-	}
-	if tenantID == 0 {
-		tenantID, _ = types.TenantIDFromContext(ctx)
-	}
-	if tenantID == 0 {
 		return
 	}
 	if outcome == "" {
@@ -197,7 +191,7 @@ func recordKBActivity(
 		actorRole = auditActorRole(ctx)
 	}
 	_ = audit.Log(ctx, &types.AuditLog{
-		TenantID:    tenantID,
+
 		ActorUserID: actorID,
 		ActorRole:   actorRole,
 		Action:      action,
@@ -218,7 +212,7 @@ func recordKBActivity(
 func RecordWikiContentActivity(
 	ctx context.Context,
 	audit interfaces.AuditLogService,
-	tenantID uint64,
+
 	kbID string,
 	actions map[string]int,
 ) {
@@ -229,7 +223,7 @@ func RecordWikiContentActivity(
 	if count == 0 {
 		return
 	}
-	recordKBActivity(ctx, audit, tenantID, kbID, types.AuditActionWikiContentChanged,
+	recordKBActivity(ctx, audit, kbID, types.AuditActionWikiContentChanged,
 		"wiki", kbID, types.AuditOutcomeSuccess,
 		map[string]any{"count": count, "actions": actions})
 }

@@ -90,8 +90,8 @@ type GraphSearchSourceChunk struct {
 	EndAt            int    `json:"end_at"`
 	ContentTruncated bool   `json:"content_truncated" gorm:"-"`
 	TitleTruncated   bool   `json:"title_truncated" gorm:"-"`
-	TenantID         uint64 `json:"-"`
-	KnowledgeBaseID  string `json:"-"`
+
+	KnowledgeBaseID string `json:"-"`
 }
 
 // GraphSearchMeta reports effective limits and observed clipping, not totals.

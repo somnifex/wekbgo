@@ -28,9 +28,6 @@ func TestParseCosObjectName_RejectsMinioScheme(t *testing.T) {
 	assert.Contains(t, err.Error(), "minio")
 }
 
-// The tenant check scans every path segment, so a numeric bucket or region
-// segment could pass as the caller's tenant (42 here) while the object key
-// reads tenant 7's file from the shared bucket. Both must match the service.
 func TestParseCosObjectName_RejectsForeignBucketOrRegion(t *testing.T) {
 	svc := &cosFileService{
 		bucketURL:  "https://weknora-1250000000.cos.ap-shanghai.myqcloud.com/",

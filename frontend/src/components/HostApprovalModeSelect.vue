@@ -4,7 +4,7 @@
     <t-tooltip :content="hint" placement="top" :popup-props="{ overlayClassName: 'input-field-tooltip' }">
       <button type="button" class="host-approval-mode" :disabled="saving" aria-haspopup="menu"
         :aria-expanded="open" :aria-label="label">
-        <t-icon :name="iconName(mode)" size="14px" class="host-approval-mode__icon" />
+        <AppIcon :name="iconName(mode)" size="14px" class="host-approval-mode__icon" />
         <span class="host-approval-mode__name">{{ label }}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" class="host-approval-mode__arrow"
           :class="{ rotate: open }" aria-hidden="true">
@@ -17,10 +17,10 @@
         <button v-for="m in HOST_APPROVAL_MODES" :key="m" type="button" role="menuitemradio" class="host-approval-mode__option"
           :class="{ selected: m === mode }" :aria-checked="m === mode" :disabled="saving" @click="choose(m)">
           <span class="host-approval-mode__option-main">
-            <t-icon :name="iconName(m)" size="14px" />
+            <AppIcon :name="iconName(m)" size="14px" />
             <span>{{ $t(`input.hostApprovalMode.${m}`) }}</span>
           </span>
-          <t-icon v-if="m === mode" name="check" size="14px" />
+          <AppIcon v-if="m === mode" name="check" size="14px" />
         </button>
       </div>
     </template>

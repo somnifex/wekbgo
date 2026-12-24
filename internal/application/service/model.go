@@ -28,26 +28,27 @@ var errModelInactive = errors.New("model is not active")
 
 // modelService implements the model service interface
 type modelService struct {
+	settings      interfaces.SystemSettingRepository
 	repo          interfaces.ModelRepository
 	kbRepo        interfaces.KnowledgeBaseRepository
 	ollamaService *ollama.OllamaService
 	pooler        embedding.EmbedderPooler
-	tenantService interfaces.TenantService
 }
 
 // NewModelService creates a new model service instance
-func NewModelService(repo interfaces.ModelRepository,
+func NewModelService(settings interfaces.SystemSettingRepository,
+	repo interfaces.ModelRepository,
 	kbRepo interfaces.KnowledgeBaseRepository,
 	ollamaService *ollama.OllamaService,
 	pooler embedding.EmbedderPooler,
-	tenantService interfaces.TenantService,
+
 ) interfaces.ModelService {
 	return &modelService{
+		settings:      settings,
 		repo:          repo,
 		kbRepo:        kbRepo,
 		ollamaService: ollamaService,
 		pooler:        pooler,
-		tenantService: tenantService,
 	}
 }
 
@@ -109,11 +110,6 @@ func (s *modelService) CreateModel(ctx context.Context, model *types.Model) erro
 	return nil
 }
 
-// CopyModel clones a tenant-owned model. The stored name stays the upstream
-// model identifier. displayName is the label chosen by the caller. Credentials
-// are copied from the source row because list responses never include them.
-// An active local model is already present, so the copy does not download it
-// again. A local model that is still downloading or failed starts a pull.
 func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName string) (*types.Model, error) {
 	sourceID = strings.TrimSpace(sourceID)
 	if sourceID == "" {
@@ -127,8 +123,7 @@ func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName stri
 		return nil, apperrors.NewBadRequestError("display name is too long")
 	}
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-	source, err := s.repo.GetByID(ctx, tenantID, sourceID)
+	source, err := s.repo.GetByID(ctx, sourceID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id": sourceID,
@@ -147,7 +142,7 @@ func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName stri
 		return nil, err
 	}
 	model := &types.Model{
-		TenantID:    tenantID,
+
 		Name:        source.Name,
 		DisplayName: displayName,
 		Type:        source.Type,
@@ -224,14 +219,11 @@ func (s *modelService) GetModelByID(ctx context.Context, id string) (*types.Mode
 		return nil, errors.New("model ID cannot be empty")
 	}
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-
 	// Fetch model from repository
-	model, err := s.repo.GetByID(ctx, tenantID, id)
+	model, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":  id,
-			"tenant_id": tenantID,
+			"model_id": id,
 		})
 		return nil, err
 	}
@@ -263,24 +255,18 @@ func (s *modelService) GetModelByID(ctx context.Context, id string) (*types.Mode
 	return nil, fmt.Errorf("%w: abnormal model status", errModelInactive)
 }
 
-// ListModels returns all models belonging to the tenant
 func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 	logger.Info(ctx, "Start listing models")
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-	logger.Infof(ctx, "Listing models for tenant ID: %d", tenantID)
-
 	// List models from repository with no additional filters
-	models, err := s.repo.List(ctx, tenantID, "", "")
+	models, err := s.repo.List(ctx, "", "")
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"tenant_id": tenantID,
-		})
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{})
 		return nil, err
 	}
 	// GetModelByID is left alone: its result is written back by UpdateModel,
 	// and this overlay must never be persisted.
-	if settings := s.workspaceDefaultSettings(ctx, tenantID); settings != nil {
+	if settings := readSetting[types.DefaultSettings](ctx, s.settings, ModelDefaultsKey); settings != nil {
 		settings.ApplyModelDefaults(models)
 	}
 
@@ -288,31 +274,12 @@ func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 	return models, nil
 }
 
-// workspaceDefaultSettings prefers the tenant the request already loaded and
-// reads it from storage for background contexts that carry only the ID.
-func (s *modelService) workspaceDefaultSettings(ctx context.Context, tenantID uint64) *types.DefaultSettings {
-	if tenant, ok := types.TenantInfoFromContext(ctx); ok && tenant.ID == tenantID {
-		return tenant.DefaultSettings
-	}
-	if s.tenantService == nil {
-		return nil
-	}
-	tenant, err := s.tenantService.GetTenantByID(ctx, tenantID)
-	if err != nil || tenant == nil {
-		return nil
-	}
-	return tenant.DefaultSettings
-}
-
 // UpdateModel updates an existing model in the repository
 func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) error {
 	logger.Info(ctx, "Start updating model")
 	logger.Infof(ctx, "Updating model ID: %s, name: %s", model.ID, model.Name)
 
-	// Built-in models are platform-wide. Tenant administrators may view them,
-	// but only a system administrator may change their shared configuration.
-	tenantID := types.MustTenantIDFromContext(ctx)
-	existingModel, err := s.repo.GetByID(ctx, tenantID, model.ID)
+	existingModel, err := s.repo.GetByID(ctx, model.ID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id": model.ID,
@@ -326,7 +293,7 @@ func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) erro
 		}
 		// A UI edit is an explicit runtime override. Clear YAML ownership so
 		// the startup reconciler does not silently replace the saved values.
-		model.TenantID = existingModel.TenantID
+
 		model.IsBuiltin = true
 		model.ManagedBy = ""
 	}
@@ -353,8 +320,8 @@ func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) erro
 func (s *modelService) UpdateModelCredentials(
 	ctx context.Context, id string, apiKey, appSecret *string,
 ) (*types.Model, error) {
-	tenantID := types.MustTenantIDFromContext(ctx)
-	existing, err := s.repo.GetByID(ctx, tenantID, id)
+
+	existing, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -391,8 +358,8 @@ func (s *modelService) UpdateModelCredentials(
 
 // ClearModelCredential removes a single credential field. Idempotent.
 func (s *modelService) ClearModelCredential(ctx context.Context, id, field string) error {
-	tenantID := types.MustTenantIDFromContext(ctx)
-	existing, err := s.repo.GetByID(ctx, tenantID, id)
+
+	existing, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -437,11 +404,8 @@ func (s *modelService) DeleteModel(ctx context.Context, id string) error {
 	logger.Info(ctx, "Start deleting model")
 	logger.Infof(ctx, "Deleting model ID: %s", id)
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-	logger.Infof(ctx, "Tenant ID: %d", tenantID)
-
 	// Check if the model is builtin - builtin models cannot be deleted
-	existingModel, err := s.repo.GetByID(ctx, tenantID, id)
+	existingModel, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id": id,
@@ -456,7 +420,7 @@ func (s *modelService) DeleteModel(ctx context.Context, id string) error {
 		return apperrors.NewBadRequestError("builtin models cannot be deleted")
 	}
 
-	usage, err := s.getModelUsageDetails(ctx, tenantID, id)
+	usage, err := s.getModelUsageDetails(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id": id,
@@ -481,11 +445,10 @@ func (s *modelService) DeleteModel(ctx context.Context, id string) error {
 	}
 
 	// Delete model from repository
-	err = s.repo.Delete(ctx, tenantID, id)
+	err = s.repo.Delete(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":  id,
-			"tenant_id": tenantID,
+			"model_id": id,
 		})
 		return err
 	}
@@ -495,7 +458,7 @@ func (s *modelService) DeleteModel(ctx context.Context, id string) error {
 }
 
 func (s *modelService) getModelUsageDetails(
-	ctx context.Context, tenantID uint64, modelID string,
+	ctx context.Context, modelID string,
 ) (types.ModelUsageDetails, error) {
 	details := types.ModelUsageDetails{
 		KnowledgeBases: make([]types.ModelUsageResource, 0),
@@ -503,13 +466,13 @@ func (s *modelService) getModelUsageDetails(
 		LongTermMemory: types.ModelUsageMemory{Bindings: make([]types.ModelUsageBinding, 0)},
 	}
 
-	kbCount, err := s.kbRepo.CountByModelID(ctx, tenantID, modelID)
+	kbCount, err := s.kbRepo.CountByModelID(ctx, modelID)
 	if err != nil {
 		return details, err
 	}
 	details.KnowledgeBaseTotal = kbCount
 	if kbCount > 0 {
-		details.KnowledgeBases, err = s.kbRepo.ListModelUsages(ctx, tenantID, modelID)
+		details.KnowledgeBases, err = s.kbRepo.ListModelUsages(ctx, modelID)
 		if err != nil {
 			return details, err
 		}
@@ -518,31 +481,6 @@ func (s *modelService) getModelUsageDetails(
 		}
 	}
 
-	if s.tenantService == nil {
-		return details, nil
-	}
-	tenant, err := s.tenantService.GetTenantByID(ctx, tenantID)
-	if err != nil {
-		return details, err
-	}
-	if tenant == nil || tenant.MemoryConfig == nil {
-		return details, nil
-	}
-
-	// Both memory model pins have to be checked. Deleting either one leaves
-	// the workspace pointing at a model that no longer exists.
-	if strings.TrimSpace(tenant.MemoryConfig.EmbeddingModelID) == modelID {
-		details.LongTermMemory.Bindings = append(
-			details.LongTermMemory.Bindings,
-			types.ModelUsageBindingEmbeddingModel,
-		)
-	}
-	if strings.TrimSpace(tenant.MemoryConfig.ExtractModelID) == modelID {
-		details.LongTermMemory.Bindings = append(
-			details.LongTermMemory.Bindings,
-			types.ModelUsageBindingExtractModel,
-		)
-	}
 	return details, nil
 }
 
@@ -570,52 +508,6 @@ func (s *modelService) GetEmbeddingModel(ctx context.Context, modelId string) (e
 	}
 
 	logger.Info(ctx, "Embedding model initialized successfully")
-	return embedder, nil
-}
-
-// GetEmbeddingModelForTenant retrieves and initializes an embedding model for a specific tenant
-// This is used for cross-tenant knowledge base sharing where the embedding model from
-// the source tenant must be used to ensure vector compatibility
-func (s *modelService) GetEmbeddingModelForTenant(ctx context.Context, modelId string, tenantID uint64) (embedding.Embedder, error) {
-	// Check if model ID is empty
-	if modelId == "" {
-		logger.Error(ctx, "Model ID is empty")
-		return nil, errors.New("model ID cannot be empty")
-	}
-
-	// Fetch model from repository using the specified tenant ID
-	model, err := s.repo.GetByID(ctx, tenantID, modelId)
-	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":  modelId,
-			"tenant_id": tenantID,
-		})
-		return nil, err
-	}
-
-	if model == nil {
-		logger.Error(ctx, "Model not found for specified tenant")
-		return nil, ErrModelNotFound
-	}
-
-	if model.Status != types.ModelStatusActive {
-		logger.Errorf(ctx, "Model is not active, status: %s", model.Status)
-		return nil, errors.New("model is not active")
-	}
-
-	logger.Infof(ctx, "Getting cross-tenant embedding model: %s, source: %s, tenant: %d", model.Name, model.Source, tenantID)
-
-	embedder, err := embedding.NewEmbedder(embedding.ConfigFromModel(model), s.pooler, s.ollamaService)
-	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":   model.ID,
-			"model_name": model.Name,
-			"tenant_id":  tenantID,
-		})
-		return nil, err
-	}
-
-	logger.Info(ctx, "Cross-tenant embedding model initialized successfully")
 	return embedder, nil
 }
 
@@ -655,14 +547,11 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 		return nil, errors.New("model ID cannot be empty")
 	}
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-
 	// Get the model directly from repository to avoid status checks
-	model, err := s.repo.GetByID(ctx, tenantID, modelId)
+	model, err := s.repo.GetByID(ctx, modelId)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":  modelId,
-			"tenant_id": tenantID,
+			"model_id": modelId,
 		})
 		return nil, err
 	}
@@ -692,13 +581,10 @@ func (s *modelService) GetVLMModel(ctx context.Context, modelId string) (vlm.VLM
 		return nil, errors.New("model ID cannot be empty")
 	}
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-
-	model, err := s.repo.GetByID(ctx, tenantID, modelId)
+	model, err := s.repo.GetByID(ctx, modelId)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":  modelId,
-			"tenant_id": tenantID,
+			"model_id": modelId,
 		})
 		return nil, err
 	}
@@ -727,13 +613,10 @@ func (s *modelService) GetASRModel(ctx context.Context, modelId string) (asr.ASR
 		return nil, errors.New("model ID cannot be empty")
 	}
 
-	tenantID := types.MustTenantIDFromContext(ctx)
-
-	model, err := s.repo.GetByID(ctx, tenantID, modelId)
+	model, err := s.repo.GetByID(ctx, modelId)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":  modelId,
-			"tenant_id": tenantID,
+			"model_id": modelId,
 		})
 		return nil, err
 	}

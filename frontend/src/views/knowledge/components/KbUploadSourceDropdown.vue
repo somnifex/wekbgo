@@ -33,8 +33,8 @@
           size="small"
         >
           <template #icon>
-            <component v-if="triggerIconComponent" :is="triggerIconComponent" size="18px" :stroke-width="1.7" class="kb-source-icon" />
-            <t-icon v-else :name="triggerIcon" size="18px" />
+            <component v-if="triggerIconComponent" :is="triggerIconComponent" :size="18" :stroke-width="1.7" class="kb-source-icon" />
+            <AppIcon v-else :name="triggerIcon" :size="18" />
           </template>
           <span v-if="triggerLabel">{{ triggerLabel }}</span>
         </t-button>
@@ -69,7 +69,7 @@
 import { ref, computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon, FileAddIcon, UploadIcon, FolderAddIcon, LinkIcon, EditIcon } from 'tdesign-icons-vue-next'
+import { Plus as AddIcon, FilePlus as FileAddIcon, Upload as UploadIcon, FolderPlus as FolderAddIcon, Link as LinkIcon, Pencil as EditIcon } from 'lucide-vue-next'
 import { filterUploadFiles } from '../utils/uploadSources'
 
 const props = withDefaults(defineProps<{
@@ -114,7 +114,7 @@ const triggerIconComponent = computed(() => ({
   upload: UploadIcon,
 }[props.triggerIcon]));
 
-const sourceIconProps = { size: '18px', strokeWidth: 1.7, class: 'kb-source-icon' };
+const sourceIconProps = { size: 18, strokeWidth: 1.7, class: 'kb-source-icon' };
 
 const dropdownOptions = computed(() => {
   const options = [

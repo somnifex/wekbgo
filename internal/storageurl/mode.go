@@ -141,7 +141,7 @@ func ResolveMode(ctx context.Context, queryValue string) (Mode, error) {
 		return ModeHandle, err
 	}
 	if mode == ModePublic {
-		if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && scope.IsKnowledgeBaseRestricted() {
+		if scope, ok := types.APIKeyScopeFromContext(ctx); ok && scope.IsKnowledgeBaseRestricted() {
 			return ModeHandle, ErrPublicModeForbidden
 		}
 	}

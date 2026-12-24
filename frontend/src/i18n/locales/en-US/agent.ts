@@ -41,7 +41,7 @@ export default {
     help: {
       label: 'About the assistant',
       title: 'What the WeKBGo assistant can do',
-      identity: 'The assistant works as you. It can see and change only what your role in this workspace allows.',
+      identity: 'The assistant works as you. It can see and change only what your role in this system allows.',
       page: 'It keeps the current page attached, so it can summarize what is on screen, set up agents and automations, or fill in forms. It will not click buttons or save for you.',
       access: 'Under the input you can switch access: read-only, confirm before changes, or run recoverable changes automatically. Deletes always need your confirmation, and an admin ceiling cannot be exceeded.'
     },
@@ -60,7 +60,6 @@ export default {
       chat: 'I can summarize what this conversation asked and produced, check the latest answer, and suggest what to ask next.',
       message: 'I can trace this answer’s sources, check key details and help turn it into reusable content.',
       artifacts: 'I can sort these files by time and type, find the conversation each one came from, and explain how to have an agent save its results.',
-      organizations: 'I can show what knowledge bases and agents each shared space makes available, and how to create, join or invite people.'
     },
     settingsPages: {
       fallback: {
@@ -94,22 +93,10 @@ export default {
         q3: 'Which conversations use these memories?'
       },
       envvars: {
-        description: 'I can explain where these environment variables are used, and how personal values differ from workspace ones.',
+        description: 'I can explain where these environment variables are used, and how personal values differ from system ones.',
         q1: 'Which skills or agents use these environment variables?',
         q2: 'How do I fill in my own secrets safely?',
-        q3: 'What is the difference between workspace and personal variables?'
-      },
-      tenant: {
-        description: 'I can show this workspace’s name, quota and basic info, and what you can edit.',
-        q1: 'What is this workspace’s name and storage quota?',
-        q2: 'How do I change the workspace name or description?',
-        q3: 'What happens when storage is almost full?'
-      },
-      members: {
-        description: 'I can list members and roles, explain invites, and what each role can do.',
-        q1: 'Who is in this workspace, and what are their roles?',
-        q2: 'How do I invite a new member?',
-        q3: 'What can an admin do that a regular member cannot?'
+        q3: 'What is the difference between system and personal variables?'
       },
       chathistory: {
         description: 'I can tell you whether chat-history search is on, what it can find, and how to build the index.',
@@ -118,15 +105,15 @@ export default {
         q3: 'How do I index past conversations?'
       },
       memory: {
-        description: 'I can tell workspace memory apart from personal memory, and how to keep workspace conventions.',
-        q1: 'How is workspace memory different from my personal memory?',
+        description: 'I can tell system memory apart from personal memory, and how to keep system conventions.',
+        q1: 'How is system memory different from my personal memory?',
         q2: 'Which memory rules are enabled now?',
-        q3: 'How do I make agents remember this workspace’s conventions?'
+        q3: 'How do I make agents remember the system’s conventions?'
       },
       ollama: {
-        description: 'I can walk you through connecting local Ollama and adding its models to this workspace.',
+        description: 'I can walk you through connecting local Ollama and adding its models to this system.',
         q1: 'How do I connect a local Ollama instance?',
-        q2: 'How do I add its models to this workspace after connecting?',
+        q2: 'How do I add its models to this system after connecting?',
         q3: 'What should I check if Ollama will not connect?'
       },
       vectorstore: {
@@ -166,9 +153,9 @@ export default {
         q3: 'What should I review or back up before upgrading?'
       },
       'system-global': {
-        description: 'I can walk through this deployment’s global settings, users and workspaces, and security switches.',
+        description: 'I can walk through this deployment’s global settings, users, and security switches.',
         q1: 'Which global settings does this deployment have?',
-        q2: 'How do I manage users and workspaces on the platform?',
+        q2: 'How do I manage users on the platform?',
         q3: 'What do the security switches control?'
       },
       'system-global-access': {
@@ -182,12 +169,6 @@ export default {
         q1: 'Which users are on this platform?',
         q2: 'How do I disable a user or change their permissions?',
         q3: 'How is a system admin different from a regular user?'
-      },
-      'system-global-tenant': {
-        description: 'I can explain workspace policy, default quotas, and what a new workspace inherits.',
-        q1: 'What defaults apply when someone creates a workspace?',
-        q2: 'How do I limit how many workspaces one person can create?',
-        q3: 'What is the default storage quota for a workspace?'
       },
       'system-global-runtime': {
         description: 'I can explain how runtime, task and resource options affect background work.',
@@ -208,9 +189,9 @@ export default {
         q3: 'Which of these should I avoid changing in production?'
       },
       'model-catalog': {
-        description: 'I can browse the model catalog and explain how to add a vendor model to this workspace.',
+        description: 'I can browse the model catalog and explain how to add a vendor model to this system.',
         q1: 'Which vendors and models can I connect from the catalog?',
-        q2: 'How do I add a catalog model to this workspace?',
+        q2: 'How do I add a catalog model to this system?',
         q3: 'What is still missing before I can use a vendor?'
       },
       'runtime-queues': {
@@ -220,20 +201,20 @@ export default {
         q3: 'How do I see the jobs running in a queue?'
       },
       'platform-api-keys': {
-        description: 'I can tell platform keys from workspace keys, and how to create or revoke them.',
-        q1: 'What is the difference between a platform API key and a workspace key?',
-        q2: 'How do I create a key that can only access one workspace?',
+        description: 'I can tell platform keys from application keys, and how to create or revoke them.',
+        q1: 'What is the difference between a platform API key and an application key?',
+        q2: 'How do I create a key that can only access one knowledge base?',
         q3: 'How do I revoke a leaked key immediately?'
       },
       'system-audit-log': {
         description: 'I can filter audit events, find risky actions, and say how long logs are kept.',
         q1: 'What high-risk actions happened recently?',
-        q2: 'How do I filter audit records by person or workspace?',
+        q2: 'How do I filter audit records by user or action?',
         q3: 'How long are these logs kept?'
       },
       'integration-im': {
         description: 'I can walk you through connecting Feishu or WeCom, and what to check when the bot is silent.',
-        q1: 'How do I connect Feishu or WeCom to this workspace?',
+        q1: 'How do I connect Feishu or WeCom to this system?',
         q2: 'How do people use an agent from the IM chat?',
         q3: 'What should I check if the bot is not receiving messages?'
       },
@@ -358,7 +339,7 @@ export default {
     },
     access: {
       title: 'Access level',
-      capped: 'Not allowed by your workspace admin',
+      capped: 'Not allowed by your system admin',
       page: {
         label: 'See and fill the current page',
         desc: 'Reads the page on the left and can fill in forms. Never clicks buttons or saves.'
@@ -456,9 +437,6 @@ export default {
       artifactRecent: 'Which files were generated recently?',
       artifactSources: 'Which conversation did each of these files come from?',
       artifactCreate: 'How do I have an agent save its results as files?',
-      organizationShared: 'What knowledge bases and agents does each shared space provide?',
-      organizationJoin: 'How do I join an existing shared space?',
-      organizationCreate: 'How do I create a shared space and invite members?'
     }
   },
   automation: {
@@ -629,7 +607,7 @@ export default {
       durationMinutes: '{n} min'
     },
     grants: {
-      intro: 'Later runs make these calls without asking. Each covers specific resources and lapses when the agent or your workspace role changes. Tools that always need approval never appear here.',
+      intro: 'Later runs make these calls without asking. Each covers specific resources and lapses when the agent or your system role changes. Tools that always need approval never appear here.',
       active: 'Allowed',
       none: 'Nothing allowed yet',
       lapsed: 'The setup changed, so this no longer applies',
@@ -720,22 +698,14 @@ export default {
       multiTurn: 'Multi-turn Conversation'
     },
     tabs: {
-      sharedToMe: 'Shared to Me'
     },
     sections: {
       builtin: 'Built-in',
       mine: 'Created by me',
-      tenantOthers: 'Workspace · Other members',
-      tenantReadonly: 'Workspace · View only',
-      sharedByMe: 'Shared by me',
-      sharedEditable: 'Shared with me · Can edit',
-      sharedReadonly: 'Shared with me · View only'
     },
     empty: {
       title: 'No Custom Agents',
       description: 'Click the button in the top right to create your first agent',
-      sharedTitle: 'No shared agents yet',
-      sharedDescription: 'You can join a space or ask others to share agents with you',
       favoritesTitle: 'No favorites yet',
       favoritesDescription: 'Star an agent from its card to add it here',
       recentsTitle: 'Nothing here yet',
@@ -745,25 +715,9 @@ export default {
       title: 'Agent Details',
       useInChat: 'Use in Chat'
     },
-    shareScope: {
-      title: 'Share Scope',
-      desc: 'Space members have read-only access to this agent and will use it according to your current configuration; your changes to the agent will sync to shared spaces. To allow space members to edit knowledge base content, share the knowledge base to the space.',
-      skillSecretsWarning: 'This agent uses skills. When space members use it, the skills run in this workspace\'s sandbox with the environment variables admins configured for them (such as API keys), and members can have the agent reveal those values. Share it only if that is acceptable.',
-      knowledgeBase: 'Knowledge bases',
-      chatModel: 'Chat model',
-      rerankModel: 'Rerank model',
-      webSearch: 'Web search',
-      mcp: 'MCP services',
-      kbAll: 'All knowledge bases',
-      kbSelected: '{count} selected',
-      kbNone: 'None',
-      modelConfigured: 'Configured',
-      modelNotSet: 'Not set',
-      enabled: 'On',
-      disabled: 'Off',
+    serviceScope: {
       mcpAll: 'All services',
       mcpSelected: '{count} selected',
-      mcpNone: 'None'
     },
     delete: {
       confirmTitle: 'Delete Agent',
@@ -794,7 +748,7 @@ export default {
       },
       postCreateHint: {
         title: 'Created successfully',
-        footer: 'Keep adjusting settings, configure sharing and publishing, then click "Save and Close".',
+        footer: "Continue configuring or save and close.",
         integrationDesc: 'Go to Integrations to configure IM, web embed, and other publishing channels'
       },
       basicInfo: 'Basic Info',
@@ -845,13 +799,12 @@ export default {
       selectKnowledgeBases: 'Select Knowledge Bases',
       selectKnowledgeBasesDesc: 'Select knowledge bases to associate (including collaborative ones)',
       myKnowledgeBases: 'My Knowledge Bases',
-      sharedKnowledgeBases: 'Collaborative Knowledge Bases',
       retrieveKBOnlyWhenMentioned: 'Retrieve Only When Mentioned',
       retrieveKBOnlyWhenMentionedDesc: 'Off: auto-retrieve configured KBs; On: retrieve only when user {\'@\'} mentions',
       rerankModel: 'ReRank Model',
       rerankModelDesc: 'Used to rerank knowledge base retrieval results for better accuracy',
       rerankModelPlaceholder: 'Select ReRank Model',
-      rerankModelOptionalHint: 'No RAG knowledge base in current scope, so this is optional. If a RAG knowledge base is added later, the workspace default rerank model will be used as a fallback. Configuring it explicitly is still recommended.',
+      rerankModelOptionalHint: 'No RAG knowledge base in current scope, so this is optional. If a RAG knowledge base is added later, the system default rerank model will be used as a fallback. Configuring it explicitly is still recommended.',
       maxIterations: 'Max Iterations',
       maxIterationsLimit: 'Limit',
       maxIterationsUnlimited: 'Unlimited',
@@ -888,14 +841,14 @@ export default {
       skillsConfig: 'Skills',
       skillsConfigDesc: 'Select a running sandbox, then pick skills below. Skills not on that sandbox show Install and can only be checked after they are installed.',
       hostSkillsConfigDesc: 'Pick skills that are already installed on this computer. Others show Install and can be checked only after that.',
-      hostSkillsSelectionDesc: 'Workspace skills are listed here. Ones installed on this computer can be used now; install the others first.',
+      hostSkillsSelectionDesc: 'system skills are listed here. Ones installed on this computer can be used now; install the others first.',
       hostSelectSkillsDesc: 'Check the skills this agent should use. Skills that are not on this computer cannot be checked — click Install first.',
       hostSkillsAllListHint: 'All includes only skills already installed on this computer. Others are left out until you install them.',
       hostInstallToThisComputer: 'Install on this computer',
       hostUpgradeOnThisComputer: 'Upgrade the skill on this computer to the catalog version',
       hostSkillDisabled: 'Disabled on this computer',
       skillsSelection: 'Skill list',
-      skillsSelectionDesc: 'All workspace skills are listed here. Installed ones can be used now; others need Install first.',
+      skillsSelectionDesc: 'All system skills are listed here. Installed ones can be used now; others need Install first.',
       skillsAll: 'All',
       skillsSelected: 'Selected',
       skillsNone: 'Disabled',
@@ -904,7 +857,7 @@ export default {
       skillsAllListHint: 'All only includes skills already installed on this sandbox. Uninstalled skills are not added until you install them.',
       skillsGroupAvailable: 'Available',
       skillsGroupUnavailable: 'Unavailable',
-      noSkillsAvailable: 'The workspace catalog has no skills yet.',
+      noSkillsAvailable: 'The system catalog has no skills yet.',
       skillsNeedSandbox: 'Select a sandbox first.',
       goSandboxSettings: 'Manage sandboxes',
       goSkillSettings: 'Manage skills',
@@ -919,7 +872,7 @@ export default {
       sandboxBackendDefault: 'Disabled',
       sandboxBackendHint: 'Skill scripts do not run until a sandbox is selected.',
       sandboxBackendMissing: 'Config deleted',
-      sandboxNoConfigs: 'This workspace has no sandbox yet, so skill scripts will not run.',
+      sandboxNoConfigs: 'This system has no sandbox yet, so skill scripts will not run.',
       skillsInfoTitle: 'How Skills and the sandbox work together',
       skillsInfoContent: 'Skills are knowledge modules whose scripts run in the selected sandbox. The list comes from skills installed there. Once a session sandbox exists, its attachments, artifacts, and teardown stay pinned to the config it was created on — changing the sandbox only affects later sessions.'
     },
@@ -927,11 +880,9 @@ export default {
       title: 'Select Agent',
       current: 'Current',
       goToSettings: 'Settings',
-      sharedLabel: 'Shared',
       notReadyHint: 'Not ready. Configure: {items}',
       notReadyStatus: 'Setup needed',
       configureAction: 'Configure',
-      sharedNotReadyContact: 'Ask the sharing organization admin to finish setup',
       capabilitiesSection: 'Capabilities',
       webSearchCapability: 'Web search',
       imageUploadCapability: 'Image upload',
@@ -946,11 +897,11 @@ export default {
     title: 'Assistant',
     description: 'Choose where {name} opens from, how it opens and how far it may act.',
     introTitle: 'The assistant can only do what you can',
-    introDescription: 'It acts as you, so it sees and changes exactly what your workspace role allows. The access level only narrows that further; it never widens it.',
+    introDescription: 'It acts as you, so it sees and changes exactly what your system role allows. The access level only narrows that further; it never widens it.',
     personalGroup: 'Your preferences',
     accessLabel: 'Access level',
     accessDescription: 'Whether the assistant asks you before it changes anything. You can also switch it below the assistant input box.',
-    accessCeilingHint: 'Your workspace admin capped it at "{level}".',
+    accessCeilingHint: 'Your system admin capped it at "{level}".',
     entryLabel: 'Entry point',
     entryDescription: 'Whichever you pick, the command palette ({shortcut}) can always open the assistant.',
     entries: {
@@ -964,12 +915,12 @@ export default {
       docked: 'Docked',
       floating: 'Floating'
     },
-    workspaceGroup: 'Workspace',
+    systemGroup: 'system',
     adminOnly: 'Admins only',
     nameLabel: 'Assistant name',
     nameDescription: 'The name every member sees. Leave it empty for the default.',
     ceilingLabel: 'Highest access level',
-    ceilingDescription: 'The highest level members may pick. With "Read only" the assistant changes nothing in this workspace.',
+    ceilingDescription: 'The highest level members may pick. With "Read only" the assistant changes nothing in this system.',
     saved: 'Saved',
     saveFailed: 'Could not save: {message}'
   },
@@ -1355,7 +1306,6 @@ export default {
           create_tag: 'Create knowledge base tag',
           update_tag: 'Update knowledge base tag',
           delete_tag: 'Delete knowledge base tag',
-          list_shared: 'List shared knowledge bases'
         },
         faq: {
           batch_update: 'Batch update FAQ states and tags',
@@ -1405,11 +1355,6 @@ export default {
           get_queues: 'Read runtime queue status',
           list_tasks: 'List queue tasks'
         },
-        workspace: {
-          get: 'Get current workspace information',
-          update: 'Update current workspace profile',
-          list_members: 'List current workspace members'
-        },
         system: {
           get_info: 'Get version and system information'
         },
@@ -1453,8 +1398,8 @@ export default {
           uninstall: 'Uninstall skill',
           set_enabled: 'Set skill enabled state',
           list: 'List executable skills',
-          list_catalog: 'List workspace skills',
-          get_catalog: 'Get workspace skill details',
+          list_catalog: 'List system skills',
+          get_catalog: 'Get system skill details',
           install_catalog: 'Install catalog skill onto sandboxes'
         },
         automation: {
@@ -1714,7 +1659,7 @@ export default {
       historyRounds: 'Number of recent conversation rounds to keep as context',
       retainRetrievalHistory: 'Keep knowledge base results from earlier turns. When off, each turn searches again',
       rewrite: 'Automatically rewrite user questions in multi-turn conversations to resolve references and omissions',
-      memoryEnabled: 'Let this agent read and add to your long-term memory. When off, conversations with it neither read your memories nor add new ones. Turning it on here has no effect while the workspace or personal switch is off',
+      memoryEnabled: 'Let this agent read and add to your long-term memory. When off, conversations with it neither read your memories nor add new ones. Turning it on here has no effect while the system or personal switch is off',
       queryUnderstandModel: 'Model used for query understanding (rewriting and intent detection). Leave empty to reuse the main chat model.',
       rewriteSystemPrompt: 'System prompt for question rewriting (leave empty for default)',
       rewriteUserPrompt: 'User prompt template for question rewriting (leave empty for default)',

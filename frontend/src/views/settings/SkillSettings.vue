@@ -5,19 +5,13 @@
         <h2>{{ $t('settings.skills.title') }}</h2>
         <t-tooltip :content="skillText('helpTooltip')" placement="right"
           overlay-class-name="skill-settings__help-tooltip">
-          <t-icon name="help-circle" class="section-header__help" :aria-label="skillText('helpTooltip')" />
+          <AppIcon name="help-circle" class="section-header__help" :aria-label="skillText('helpTooltip')" />
         </t-tooltip>
       </div>
       <p class="section-description">{{ skillText('description') }}</p>
     </div>
 
     <!-- Lite has no sandbox settings page, so its script kill switch is cleared here. -->
-    <div v-if="hostOnly && scriptsDisabled" class="skill-settings__scripts-off" role="status">
-      <p>{{ $t('settings.sandbox.scriptsDisabled') }}</p>
-      <t-button size="small" theme="primary" variant="outline" :loading="policySaving" @click="enableScripts">
-        {{ $t('settings.sandbox.enableScripts') }}
-      </t-button>
-    </div>
 
     <div v-if="loading" class="loading-container">
       <t-loading :text="$t('common.loading')" />
@@ -27,7 +21,7 @@
       <Teleport to="#toolbox-toolbar" defer>
         <t-input v-if="catalog.length > 0" v-model="query" class="list-search" :placeholder="$t('menu.search')"
           :aria-label="$t('menu.search')" clearable>
-          <template #prefix-icon><t-icon name="search" size="16px" /></template>
+          <template #prefix-icon><AppIcon name="search" :size="16" /></template>
         </t-input>
       </Teleport>
       <div v-if="catalog.length === 0" class="empty-state">
@@ -72,12 +66,12 @@
                 <div class="skill-card__actions">
                   <button type="button" class="skill-card__icon-btn" :title="$t('settings.sandbox.skillFiles')"
                     :aria-label="$t('settings.sandbox.skillFiles')" @click="openCatalogFiles(item)">
-                    <folder-icon size="14px" />
+                    <folder-icon :size="14" />
                   </button>
                   <button v-if="canDelete(item)" type="button" class="skill-card__icon-btn skill-card__icon-btn--danger"
                     :disabled="deletingId === item.id" :title="$t('settings.skills.deleteCatalog')"
                     :aria-label="$t('settings.skills.deleteCatalog')" @click="askDelete(item)">
-                    <delete-icon size="14px" />
+                    <delete-icon :size="14" />
                   </button>
                 </div>
               </div>
@@ -93,10 +87,10 @@
                   :disabled="Boolean(view.installs[0] && !recordFor(view.installs[0].sandbox_config_id))"
                   :title="installSummaryTooltip(item, view)" :aria-label="installSummary(item, view)"
                   @click="onInstallChipClick(item, view)">
-                  <t-icon v-if="view.installs.length === 0" name="add" size="14px" class="skill-card__chip-lead" />
+                  <AppIcon v-if="view.installs.length === 0" name="add" :size="14" class="skill-card__chip-lead" />
                   <span v-else class="skill-card__chip-dot" aria-hidden="true" />
                   <span class="skill-card__chip-text">{{ installChipText(view) }}</span>
-                  <t-icon v-if="view.installs.length > 0" name="chevron-right" size="14px" class="skill-card__chip-go" />
+                  <AppIcon v-if="view.installs.length > 0" name="chevron-right" size="14px" class="skill-card__chip-go" />
                 </button>
                 <t-popup v-else :visible="openPanelId === item.id" trigger="click" placement="bottom-left" attach="body"
                   destroy-on-close overlay-class-name="skill-install-panel-overlay"
@@ -105,13 +99,13 @@
                   <button type="button" class="skill-card__chip" :class="chipClass(item, view)"
                     :title="installSummaryTooltip(item, view)" :aria-label="installSummary(item, view)"
                     :aria-expanded="openPanelId === item.id">
-                    <t-icon v-if="view.installs.length === 0" name="add" size="14px" class="skill-card__chip-lead" />
+                    <AppIcon v-if="view.installs.length === 0" name="add" :size="14" class="skill-card__chip-lead" />
                     <span v-else class="skill-card__chip-dot" aria-hidden="true" />
                     <span class="skill-card__chip-text">{{ installChipText(view) }}</span>
                     <span v-if="view.installs.length > CHIP_NAME_LIMIT" class="skill-card__chip-more">
                       +{{ view.installs.length - CHIP_NAME_LIMIT }}
                     </span>
-                    <t-icon name="chevron-down" size="14px" class="skill-card__chip-go"
+                    <AppIcon name="chevron-down" :size="14" class="skill-card__chip-go"
                       :class="{ 'is-open': openPanelId === item.id }" />
                   </button>
                   <template #content>
@@ -129,11 +123,11 @@
                           <span class="skill-install-panel__name">{{ installName(inst) }}</span>
                           <span v-if="installChipStatus(item, inst)" class="skill-install-panel__status">
                             <span v-if="isInstallBusy(inst)" class="skill-card__entry-dot" aria-hidden="true" />
-                            <t-icon v-else-if="installChipStatusIcon(item, inst)"
-                              :name="installChipStatusIcon(item, inst)" size="12px" class="skill-card__entry-status" />
+                            <AppIcon v-else-if="installChipStatusIcon(item, inst)"
+                              :name="installChipStatusIcon(item, inst)" :size="12" class="skill-card__entry-status" />
                             {{ installChipStatus(item, inst) }}
                           </span>
-                          <t-icon name="chevron-right" size="14px" class="skill-install-panel__go" />
+                          <AppIcon name="chevron-right" :size="14" class="skill-install-panel__go" />
                         </button>
                       </template>
                       <template v-if="view.available.length > 0">
@@ -148,7 +142,7 @@
                           <SandboxBackendBadge :type="cfg.sandbox_type" size="xs" />
                           <span class="skill-install-panel__name">{{ cfg.name }}</span>
                           <span class="skill-install-panel__add">
-                            <t-icon name="add" size="12px" />
+                            <AppIcon name="add" :size="12" />
                             {{ $t('settings.skills.installAction') }}
                           </span>
                         </button>
@@ -159,7 +153,7 @@
                 <button v-if="view.upgradable.length > 0" type="button"
                   class="skill-card__chip skill-card__chip--upgrade" :title="upgradeTooltip(item, view)"
                   :aria-label="upgradeLabel(view)" @click="openUpgrade(item)">
-                  <t-icon name="arrow-up" size="14px" class="skill-card__chip-go" />
+                  <AppIcon name="arrow-up" :size="14" class="skill-card__chip-go" />
                   <span class="skill-card__chip-text">{{ upgradeLabel(view) }}</span>
                 </button>
               </div>
@@ -188,7 +182,7 @@
               'is-clickable': canJumpAddStep(index),
             }]" :aria-current="addStep === index ? 'step' : undefined" @click="goToAddStep(index)">
             <span class="skill-add-step__marker">
-              <t-icon v-if="addStep > index" name="check" />
+              <AppIcon v-if="addStep > index" name="check" />
               <template v-else>{{ index + 1 }}</template>
             </span>
             <span class="skill-add-step__title">{{ item.title }}</span>
@@ -240,7 +234,7 @@
             @drop.prevent="onFileDrop">
             <div class="file-upload-content">
               <div class="file-upload-icon-wrap" aria-hidden="true">
-                <t-icon name="cloud-upload" size="32px" class="upload-icon" />
+                <AppIcon name="cloud-upload" :size="32" class="upload-icon" />
               </div>
               <div class="upload-text">
                 <span v-if="pendingFile" class="upload-file-name">
@@ -385,7 +379,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon, DeleteIcon, FolderIcon } from 'tdesign-icons-vue-next'
+import { Plus as AddIcon, Trash2 as DeleteIcon, Folder as FolderIcon } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import SandboxSkillsPanel from '@/components/SandboxSkillsPanel.vue'
 import SkillFilesDrawer from '@/components/SkillFilesDrawer.vue'
@@ -421,7 +415,6 @@ import {
 import {
   isNamedSandboxBackend,
   listSandboxConfigs,
-  setSandboxWorkspacePolicy,
   type SandboxConfigRecord,
 } from '@/api/system'
 
@@ -448,8 +441,6 @@ const hostRecord = computed(() => hostSkillTargetRecord(t('settings.skills.hostT
 
 const loading = ref(false)
 const records = ref<SandboxConfigRecord[]>([])
-const scriptsDisabled = ref(false)
-const policySaving = ref(false)
 const catalog = ref<SkillCatalogItem[]>([])
 const query = ref('')
 const filteredCatalog = computed(() => catalog.value.filter((item) => matchesResourceQuery(item, query.value)))
@@ -1287,10 +1278,9 @@ async function load() {
   loading.value = true
   try {
     await deploymentCapabilities.ensureLoaded()
-    // Lite lists no configs but still reports the workspace script policy.
+
     const [configRes] = await Promise.all([listSandboxConfigs(), loadCatalog()])
     records.value = hostOnly.value ? [] : configRes?.data || []
-    scriptsDisabled.value = configRes?.workspace_scripts_disabled === true
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('settings.skills.loadFailed'))
   } finally {
@@ -1298,18 +1288,6 @@ async function load() {
   }
 }
 
-async function enableScripts() {
-  policySaving.value = true
-  try {
-    const res = await setSandboxWorkspacePolicy(false)
-    scriptsDisabled.value = res?.workspace_scripts_disabled === true
-    MessagePlugin.success(t('settings.sandbox.scriptsEnabled'))
-  } catch (e: any) {
-    MessagePlugin.error(e?.message || t('settings.sandbox.policySaveFailed'))
-  } finally {
-    policySaving.value = false
-  }
-}
 
 watch(showManage, (open) => {
   if (!open) {

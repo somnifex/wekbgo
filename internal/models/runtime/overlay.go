@@ -316,15 +316,6 @@ func applyOverlayProvider(v *Provider, p OverlayProvider, baseDir string) error 
 // problem for every viewer, not just a disk read.
 const maxIconBytes = 256 * 1024
 
-// loadOverlayIcon resolves providers.*.icon to SVG bytes.
-//
-// The bytes are handed to every viewer of the model pages as a data: URI, so
-// the path is treated as untrusted even though writing the overlay already
-// requires filesystem access: an operator (or a config-management template)
-// that points `icon` at /etc/shadow or ../../secrets must not turn the
-// provider list into a file-disclosure endpoint for read-only tenants.
-// Hence: no absolute paths, no escaping the overlay's own directory
-// (symlinks included), a size cap, and the content must really be an SVG.
 func loadOverlayIcon(baseDir, ref string) ([]byte, error) {
 	if looksLikeSVG([]byte(ref)) {
 		if len(ref) > maxIconBytes {

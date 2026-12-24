@@ -1,15 +1,15 @@
 <template>
   <button type="button" class="open-page-card" :disabled="!location" :title="actionLabel" @click.stop="activate" @keydown.stop>
     <span class="open-page-card__main">
-      <span class="open-page-card__icon" aria-hidden="true"><t-icon :name="icon" size="18px" /></span>
+      <span class="open-page-card__icon" aria-hidden="true"><AppIcon :name="icon" size="18px" /></span>
       <span class="open-page-card__body">
         <span class="open-page-card__title">{{ link.detail || link.label }}</span>
         <span v-if="meta" class="open-page-card__meta">{{ meta }}</span>
       </span>
       <span class="open-page-card__go">
-        <t-icon v-if="canReturn" name="rollback" size="14px" aria-hidden="true" />
+        <AppIcon v-if="canReturn" name="rollback" size="14px" aria-hidden="true" />
         <span>{{ actionLabel }}</span>
-        <t-icon v-if="!canReturn" name="chevron-right" size="14px" aria-hidden="true" />
+        <AppIcon v-if="!canReturn" name="chevron-right" size="14px" aria-hidden="true" />
       </span>
     </span>
     <span v-if="link.note || endpoint || draft" class="open-page-card__extra">
@@ -19,7 +19,7 @@
         <code>{{ endpoint }}</code>
       </span>
       <span v-if="draft" class="open-page-card__hint">
-        <t-icon name="info-circle" />{{ t('agentStream.openPage.draftHint') }}
+        <AppIcon name="info-circle" />{{ t('agentStream.openPage.draftHint') }}
       </span>
     </span>
   </button>
@@ -77,7 +77,6 @@ const icon = computed(() => {
     case 'settings': return props.link.section === 'system' ? 'info-circle' : 'setting-1'
     case 'toolbox': return 'tools'
     case 'agents': return 'robot'
-    case 'organizations': return 'usergroup'
     case 'automations': return 'time'
     default: return props.link.knowledge_id ? 'file' : 'folder'
   }

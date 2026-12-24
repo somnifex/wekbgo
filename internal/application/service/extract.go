@@ -94,7 +94,7 @@ Please output in the following format (one paragraph per column):
 func NewChunkExtractTask(
 	ctx context.Context,
 	client interfaces.TaskEnqueuer,
-	tenantID uint64,
+
 	chunkID string,
 	modelID string,
 	knowledgeID string,
@@ -106,7 +106,7 @@ func NewChunkExtractTask(
 		return false, nil
 	}
 	taskPayload := types.ExtractChunkPayload{
-		TenantID:    tenantID,
+
 		ChunkID:     chunkID,
 		ModelID:     modelID,
 		KnowledgeID: knowledgeID,
@@ -133,13 +133,13 @@ func NewChunkExtractTask(
 func NewDataTableSummaryTask(
 	ctx context.Context,
 	client interfaces.TaskEnqueuer,
-	tenantID uint64,
+
 	knowledgeID string,
 	summaryModel string,
 	embeddingModel string,
 ) error {
 	taskPayload := DataTableSummaryPayload{
-		TenantID:       tenantID,
+
 		KnowledgeID:    knowledgeID,
 		SummaryModel:   summaryModel,
 		EmbeddingModel: embeddingModel,
@@ -166,7 +166,7 @@ func NewDataTableSummaryTask(
 func enqueueDataTableSummaryIfNeeded(
 	ctx context.Context,
 	client interfaces.TaskEnqueuer,
-	tenantID uint64,
+
 	knowledgeID string,
 	fileName, fileType, summaryModelID, embeddingModelID string,
 ) {
@@ -177,7 +177,7 @@ func enqueueDataTableSummaryIfNeeded(
 	if !isDataTableFileType(ft) {
 		return
 	}
-	if err := NewDataTableSummaryTask(ctx, client, tenantID, knowledgeID, summaryModelID, embeddingModelID); err != nil {
+	if err := NewDataTableSummaryTask(ctx, client, knowledgeID, summaryModelID, embeddingModelID); err != nil {
 		logger.Warnf(ctx, "Failed to enqueue data table summary task for knowledge %s: %v", knowledgeID, err)
 	}
 }
@@ -233,7 +233,6 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	}
 	ctx = logger.WithRequestID(ctx, uuid.New().String())
 	ctx = logger.WithField(ctx, "extract", p.ChunkID)
-	ctx = context.WithValue(ctx, types.TenantIDContextKey, p.TenantID)
 
 	// A newer attempt (re-upload / edit / reparse) has superseded this one:
 	// skip before opening the span or registering the FinalizeSubtask defer.
@@ -299,7 +298,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		}
 	}
 
-	chunk, err := s.chunkRepo.GetChunkByID(ctx, p.TenantID, p.ChunkID)
+	chunk, err := s.chunkRepo.GetChunkByID(ctx, p.ChunkID)
 	if err != nil {
 		logger.Errorf(ctx, "failed to get chunk: %v", err)
 		handleErr = err
@@ -370,7 +369,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		return err
 	}
 
-	chunk, err = s.chunkRepo.GetChunkByID(ctx, p.TenantID, p.ChunkID)
+	chunk, err = s.chunkRepo.GetChunkByID(ctx, p.ChunkID)
 	if err != nil {
 		logger.Warnf(ctx, "graph ignore chunk %s: %v", p.ChunkID, err)
 		graphOut["skipped"] = "chunk_disappeared"
@@ -422,7 +421,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 // DataTableExtractPayload represents the table extract task payload
 type DataTableSummaryPayload struct {
 	types.TracingContext
-	TenantID       uint64 `json:"tenant_id"`
+
 	KnowledgeID    string `json:"knowledge_id"`
 	SummaryModel   string `json:"summary_model"`
 	EmbeddingModel string `json:"embedding_model"`
@@ -435,10 +434,10 @@ type DataTableSummaryService struct {
 	knowledgeService     interfaces.KnowledgeService
 	resourceCatalog      interfaces.ResourceCatalog
 	chunkService         interfaces.ChunkService
-	tenantService        interfaces.TenantService
-	retrieveEngine       interfaces.RetrieveEngineRegistry
-	ownership            retriever.TenantStoreOwnership
-	storageResolver      interfaces.StorageBackendResolver
+
+	retrieveEngine  interfaces.RetrieveEngineRegistry
+	ownership       retriever.StoreAvailability
+	storageResolver interfaces.StorageBackendResolver
 }
 
 // NewDataTableSummaryService creates a new DataTableSummaryService
@@ -448,9 +447,9 @@ func NewDataTableSummaryService(
 	knowledgeService interfaces.KnowledgeService,
 	resourceCatalog interfaces.ResourceCatalog,
 	chunkService interfaces.ChunkService,
-	tenantService interfaces.TenantService,
+
 	retrieveEngine interfaces.RetrieveEngineRegistry,
-	ownership retriever.TenantStoreOwnership,
+	ownership retriever.StoreAvailability,
 	storageResolver interfaces.StorageBackendResolver,
 ) interfaces.TaskHandler {
 	return &DataTableSummaryService{
@@ -459,10 +458,10 @@ func NewDataTableSummaryService(
 		knowledgeService:     knowledgeService,
 		resourceCatalog:      resourceCatalog,
 		chunkService:         chunkService,
-		tenantService:        tenantService,
-		retrieveEngine:       retrieveEngine,
-		ownership:            ownership,
-		storageResolver:      storageResolver,
+
+		retrieveEngine:  retrieveEngine,
+		ownership:       ownership,
+		storageResolver: storageResolver,
 	}
 }
 
@@ -478,14 +477,13 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 
 	ctx = logger.WithRequestID(ctx, uuid.New().String())
 	ctx = logger.WithField(ctx, "knowledge", payload.KnowledgeID)
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
 
 	logger.Infof(ctx, "Processing table extraction for knowledge: %s", payload.KnowledgeID)
 
-	knowledge, err := s.knowledgeService.GetRepository().GetKnowledgeByID(ctx, payload.TenantID, payload.KnowledgeID)
+	knowledge, err := s.knowledgeService.GetRepository().GetKnowledgeByID(ctx, payload.KnowledgeID)
 	if errors.Is(err, repository.ErrKnowledgeNotFound) {
-		logger.Infof(ctx, "Skipping orphaned table summary task: knowledge %s not found in tenant %d",
-			payload.KnowledgeID, payload.TenantID)
+		logger.Infof(ctx, "Skipping orphaned table summary task: knowledge %s not found",
+			payload.KnowledgeID)
 		return nil
 	}
 	if err != nil {
@@ -499,11 +497,10 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 		return err
 	}
 
-	ctx, err = access.WithKBTaskWrite(ctx, resources.knowledgeBase, payload.TenantID)
+	ctx, err = access.WithKBTaskWrite(ctx, resources.knowledgeBase)
 	if err != nil {
 		return err
 	}
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, resources.tenant)
 
 	// 3. 加载表格数据并生成摘要
 	chunks, err := s.processTableData(ctx, resources)
@@ -525,7 +522,6 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 type extractionResources struct {
 	knowledge      *types.Knowledge
 	knowledgeBase  *types.KnowledgeBase
-	tenant         *types.Tenant
 	chatModel      chat.Chat
 	embeddingModel embedding.Embedder
 	retrieveEngine *retriever.CompositeRetrieveEngine
@@ -539,7 +535,7 @@ func (s *DataTableSummaryService) prepareResources(
 	knowledge *types.Knowledge,
 ) (*extractionResources, error) {
 	// 验证知识文件
-	if knowledge == nil || knowledge.ID != payload.KnowledgeID || knowledge.TenantID != payload.TenantID {
+	if knowledge == nil || knowledge.ID != payload.KnowledgeID {
 		return nil, fmt.Errorf("invalid table summary knowledge scope")
 	}
 	kb, err := knowledgeWriteKB(ctx, s.knowledgeBaseService, knowledge)
@@ -554,12 +550,6 @@ func (s *DataTableSummaryService) prepareResources(
 		return nil, fmt.Errorf("unsupported file type: %s", fileType)
 	}
 
-	// 获取空间信息
-	tenantInfo, err := s.tenantService.GetTenantByID(ctx, payload.TenantID)
-	if err != nil {
-		logger.Errorf(ctx, "failed to get tenant: %v", err)
-		return nil, err
-	}
 
 	// 获取聊天模型（用于生成摘要）
 	chatModel, err := s.modelService.GetChatModel(ctx, payload.SummaryModel)
@@ -580,13 +570,8 @@ func (s *DataTableSummaryService) prepareResources(
 		vectorStoreID = kb.VectorStoreID
 	}
 
-	// The factory's unbound path reads TenantInfo from ctx.
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenantInfo)
-
-	// Resolve the engine via the factory using the KB's VectorStore binding
-	// (nil -> tenant effective engines fallback; verified tenant ownership otherwise).
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, payload.TenantID, vectorStoreID)
+		ctx, s.retrieveEngine, s.ownership, vectorStoreID)
 	if err != nil {
 		logger.Errorf(ctx, "failed to get retrieve engine: %v", err)
 		return nil, err
@@ -595,7 +580,6 @@ func (s *DataTableSummaryService) prepareResources(
 	return &extractionResources{
 		knowledge:      knowledge,
 		knowledgeBase:  kb,
-		tenant:         tenantInfo,
 		chatModel:      chatModel,
 		embeddingModel: embeddingModel,
 		retrieveEngine: retrieveEngine,
@@ -604,11 +588,11 @@ func (s *DataTableSummaryService) prepareResources(
 
 // resolveFileServiceForKnowledge 使用资源登记或知识库绑定的具体实例。
 func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Context, resources *extractionResources) (interfaces.FileService, error) {
-	if resources == nil || resources.knowledge == nil || resources.tenant == nil {
-		return nil, fmt.Errorf("表格或所属租户不可用")
+	if resources == nil || resources.knowledge == nil {
+		return nil, fmt.Errorf("表格不可用")
 	}
-	ctx = context.WithValue(ctx, types.TenantInfoContextKey, resources.tenant)
-	storage := knowledgeStorage{tenantRepo: s.tenantService, resolver: s.storageResolver, catalog: s.resourceCatalog}
+
+	storage := knowledgeStorage{resolver: s.storageResolver, catalog: s.resourceCatalog}
 	return storage.forPath(ctx, resources.knowledgeBase, resources.knowledge.FilePath)
 }
 
@@ -767,8 +751,8 @@ func (s *DataTableSummaryService) buildChunks(resources *extractionResources, ta
 
 	// 表格摘要chunk
 	summaryChunk := &types.Chunk{
-		ID:              uuid.New().String(),
-		TenantID:        resources.knowledge.TenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeID:     resources.knowledge.ID,
 		KnowledgeBaseID: resources.knowledge.KnowledgeBaseID,
 		Content:         tableDescription,
@@ -781,8 +765,8 @@ func (s *DataTableSummaryService) buildChunks(resources *extractionResources, ta
 
 	// 列描述chunk（所有列的描述合并为一个chunk）
 	columnChunk := &types.Chunk{
-		ID:              uuid.New().String(),
-		TenantID:        resources.knowledge.TenantID,
+		ID: uuid.New().String(),
+
 		KnowledgeID:     resources.knowledge.ID,
 		KnowledgeBaseID: resources.knowledge.KnowledgeBaseID,
 		Content:         columnDescription,
@@ -869,7 +853,7 @@ func (s *DataTableSummaryService) cleanupOnFailure(ctx context.Context, resource
 
 	// 删除已创建的chunks
 	if len(chunkIDs) > 0 {
-		if err := s.chunkService.GetRepository().DeleteChunks(ctx, resources.knowledge.TenantID, chunkIDs); err != nil {
+		if err := s.chunkService.GetRepository().DeleteChunks(ctx, chunkIDs); err != nil {
 			logger.Errorf(ctx, "Failed to delete chunks: %v", err)
 		} else {
 			logger.Infof(ctx, "Deleted %d chunks", len(chunkIDs))

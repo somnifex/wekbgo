@@ -63,11 +63,11 @@ func (r *knowledgeRepository) CreateKnowledge(ctx context.Context, knowledge *ty
 // GetKnowledgeByID gets knowledge
 func (r *knowledgeRepository) GetKnowledgeByID(
 	ctx context.Context,
-	tenantID uint64,
+
 	id string,
 ) (*types.Knowledge, error) {
 	var knowledge types.Knowledge
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).First(&knowledge).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&knowledge).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrKnowledgeNotFound
 		}
@@ -76,7 +76,6 @@ func (r *knowledgeRepository) GetKnowledgeByID(
 	return &knowledge, nil
 }
 
-// GetKnowledgeByIDOnly returns knowledge by ID without tenant filter (for permission resolution).
 func (r *knowledgeRepository) GetKnowledgeByIDOnly(ctx context.Context, id string) (*types.Knowledge, error) {
 	var knowledge types.Knowledge
 	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&knowledge).Error; err != nil {
@@ -90,10 +89,10 @@ func (r *knowledgeRepository) GetKnowledgeByIDOnly(ctx context.Context, id strin
 
 // ListKnowledgeByKnowledgeBaseID lists all knowledge in a knowledge base
 func (r *knowledgeRepository) ListKnowledgeByKnowledgeBaseID(
-	ctx context.Context, tenantID uint64, kbID string,
+	ctx context.Context, kbID string,
 ) ([]*types.Knowledge, error) {
 	var knowledges []*types.Knowledge
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+	if err := r.db.WithContext(ctx).Where("knowledge_base_id = ?", kbID).
 		Order("created_at DESC").Find(&knowledges).Error; err != nil {
 		return nil, err
 	}
@@ -106,12 +105,12 @@ func (r *knowledgeRepository) ListKnowledgeByKnowledgeBaseID(
 // summary task that completes them re-triggers the aggregation with their
 // profile attached.
 func (r *knowledgeRepository) ListKnowledgeProfileRows(
-	ctx context.Context, tenantID uint64, kbID string,
+	ctx context.Context, kbID string,
 ) ([]*types.KnowledgeProfileRow, error) {
 	var rows []*types.KnowledgeProfileRow
 	err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
 		Select("id", "title", "file_name", "file_type", "folder_path", "created_at", "profile").
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Where("knowledge_base_id = ?", kbID).
 		Where("parse_status IN ?", []string{types.ParseStatusCompleted, types.ParseStatusFinalizing}).
 		Where("enable_status = ?", "enabled").
 		Order("created_at ASC").
@@ -122,9 +121,6 @@ func (r *knowledgeRepository) ListKnowledgeProfileRows(
 	return rows, nil
 }
 
-// applyKnowledgeListFilter applies the optional filter dimensions of
-// KnowledgeListFilter to a GORM query. Tenant / knowledge base scoping must be
-// applied by the caller before invoking this helper.
 func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) *gorm.DB {
 	if len(filter.TagIDs) > 0 {
 		query = query.Where(
@@ -221,7 +217,7 @@ func knowledgeListOrderClause(filter types.KnowledgeListFilter) string {
 // ListPagedKnowledgeByKnowledgeBaseID lists all knowledge in a knowledge base with pagination
 func (r *knowledgeRepository) ListPagedKnowledgeByKnowledgeBaseID(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	page *types.Pagination,
 	filter types.KnowledgeListFilter,
@@ -231,7 +227,7 @@ func (r *knowledgeRepository) ListPagedKnowledgeByKnowledgeBaseID(
 
 	scope := func(q *gorm.DB) *gorm.DB {
 		return applyKnowledgeListFilter(
-			q.Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID),
+			q.Where("knowledge_base_id = ?", kbID),
 			filter,
 		)
 	}
@@ -258,15 +254,15 @@ func (r *knowledgeRepository) ListPagedKnowledgeByKnowledgeBaseID(
 // sidebar tree counts match the document list.
 func (r *knowledgeRepository) ListKnowledgeFolderCounts(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 ) ([]*types.KnowledgeFolderCount, error) {
 	var counts []*types.KnowledgeFolderCount
 	if err := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Select("folder_path AS folder_path, COUNT(*) AS count").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status <> ?",
-			tenantID, kbID, types.ParseStatusDeleting).
+		Where("knowledge_base_id = ? AND parse_status <> ?",
+			kbID, types.ParseStatusDeleting).
 		Group("folder_path").
 		Find(&counts).Error; err != nil {
 		return nil, err
@@ -280,7 +276,7 @@ func (r *knowledgeRepository) ListKnowledgeFolderCounts(
 // Returns the number of affected rows.
 func (r *knowledgeRepository) UpdateKnowledgeFolderPath(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	ids []string,
 	folderPath string,
@@ -290,7 +286,7 @@ func (r *knowledgeRepository) UpdateKnowledgeFolderPath(
 	}
 	result := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND id IN (?)", tenantID, kbID, ids).
+		Where("knowledge_base_id = ? AND id IN (?)", kbID, ids).
 		Updates(map[string]interface{}{"folder_path": folderPath, "updated_at": time.Now()})
 	if result.Error != nil {
 		return 0, result.Error
@@ -303,7 +299,7 @@ func (r *knowledgeRepository) UpdateKnowledgeFolderPath(
 // existing path merges the two folders. Returns the number of affected rows.
 func (r *knowledgeRepository) RenameKnowledgeFolderPath(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	from string,
 	to string,
@@ -317,8 +313,8 @@ func (r *knowledgeRepository) RenameKnowledgeFolderPath(
 	var rows []*types.Knowledge
 	if err := r.db.WithContext(ctx).
 		Select("id", "folder_path").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND (folder_path = ? OR folder_path LIKE ? ESCAPE ?)",
-			tenantID, kbID, from, escapeLikeKeyword(from)+"/%", likeEscapeChar).
+		Where("knowledge_base_id = ? AND (folder_path = ? OR folder_path LIKE ? ESCAPE ?)",
+			kbID, from, escapeLikeKeyword(from)+"/%", likeEscapeChar).
 		Find(&rows).Error; err != nil {
 		return 0, err
 	}
@@ -338,7 +334,7 @@ func (r *knowledgeRepository) RenameKnowledgeFolderPath(
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for target, targetIDs := range byTarget {
 			result := tx.Model(&types.Knowledge{}).
-				Where("tenant_id = ? AND knowledge_base_id = ? AND id IN (?)", tenantID, kbID, targetIDs).
+				Where("knowledge_base_id = ? AND id IN (?)", kbID, targetIDs).
 				Updates(map[string]interface{}{"folder_path": target, "updated_at": time.Now()})
 			if result.Error != nil {
 				return result.Error
@@ -380,29 +376,28 @@ func (r *knowledgeRepository) UpdateKnowledgeBatch(ctx context.Context, knowledg
 }
 
 // DeleteKnowledge deletes knowledge
-func (r *knowledgeRepository) DeleteKnowledge(ctx context.Context, tenantID uint64, id string) error {
-	return r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id).Delete(&types.Knowledge{}).Error
+func (r *knowledgeRepository) DeleteKnowledge(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&types.Knowledge{}).Error
 }
 
 // DeleteKnowledge deletes knowledge
-func (r *knowledgeRepository) DeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error {
-	return r.db.WithContext(ctx).Where("tenant_id = ? AND id in ?", tenantID, ids).Delete(&types.Knowledge{}).Error
+func (r *knowledgeRepository) DeleteKnowledgeList(ctx context.Context, ids []string) error {
+	return r.db.WithContext(ctx).Where("id in ?", ids).Delete(&types.Knowledge{}).Error
 }
 
 // GetKnowledgeBatch gets knowledge in batch
 func (r *knowledgeRepository) GetKnowledgeBatch(
-	ctx context.Context, tenantID uint64, ids []string,
+	ctx context.Context, ids []string,
 ) ([]*types.Knowledge, error) {
 	var knowledge []*types.Knowledge
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND id IN ?", tenantID, ids).
+		Where("id IN ?", ids).
 		Find(&knowledge).Error; err != nil {
 		return nil, err
 	}
 	return knowledge, nil
 }
 
-// GetKnowledgeBatchByIDOnly gets knowledge in batch without a tenant filter.
 func (r *knowledgeRepository) GetKnowledgeBatchByIDOnly(
 	ctx context.Context, ids []string,
 ) ([]*types.Knowledge, error) {
@@ -419,7 +414,7 @@ func (r *knowledgeRepository) GetKnowledgeBatchByIDOnly(
 // CheckKnowledgeExists checks if knowledge already exists
 func (r *knowledgeRepository) CheckKnowledgeExists(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	params *types.KnowledgeCheckParams,
 ) (bool, *types.Knowledge, error) {
@@ -431,8 +426,8 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 	// duplicate check turned a task that never finishes into a permanent
 	// "document already exists" that only manual SQL could clear (issue #3338).
 	query := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status NOT IN ?",
-			tenantID, kbID, []string{"failed", "deleting"})
+		Where("knowledge_base_id = ? AND parse_status NOT IN ?",
+			kbID, []string{"failed", "deleting"})
 
 	if params.ExcludeKnowledgeID != "" {
 		query = query.Where("id <> ?", params.ExcludeKnowledgeID)
@@ -535,8 +530,8 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 // avoid collapsing distinct rows into one.
 func (r *knowledgeRepository) AminusB(
 	ctx context.Context,
-	Atenant uint64, A string,
-	Btenant uint64, B string,
+	A string,
+	B string,
 ) ([]string, error) {
 	type hashRow struct {
 		ID       string
@@ -548,7 +543,7 @@ func (r *knowledgeRepository) AminusB(
 	if err := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Select("id, file_hash").
-		Where("tenant_id = ? AND knowledge_base_id = ?", Atenant, A).
+		Where("knowledge_base_id = ?", A).
 		Order("file_hash, created_at, id").
 		Find(&aRows).Error; err != nil {
 		return nil, err
@@ -562,7 +557,7 @@ func (r *knowledgeRepository) AminusB(
 	if err := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Select("file_hash, COUNT(*) AS cnt").
-		Where("tenant_id = ? AND knowledge_base_id = ?", Btenant, B).
+		Where("knowledge_base_id = ?", B).
 		Group("file_hash").
 		Find(&bCounts).Error; err != nil {
 		return nil, err
@@ -637,17 +632,17 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 // to normal queries and have not moved out of the transient deleting state.
 func (r *knowledgeRepository) UpdateActiveDeletingKnowledgeColumns(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID, id string,
 	values map[string]interface{},
 ) (bool, error) {
-	if tenantID == 0 || kbID == "" || len(values) == 0 {
+	if kbID == "" || len(values) == 0 {
 		return false, nil
 	}
 	result := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND id = ? AND parse_status = ?",
-			tenantID,
+		Where("knowledge_base_id = ? AND id = ? AND parse_status = ?",
+
 			kbID,
 			id,
 			types.ParseStatusDeleting).
@@ -821,7 +816,7 @@ func (r *knowledgeRepository) CompleteProcessingWithoutSubtasks(ctx context.Cont
 // CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base
 func (r *knowledgeRepository) CountKnowledgeByKnowledgeBaseID(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 ) (int64, error) {
 	var count int64
@@ -829,8 +824,8 @@ func (r *knowledgeRepository) CountKnowledgeByKnowledgeBaseID(
 	// mid-deletion are hidden there, so counting them here is what produced
 	// the "4 documents, 3 listed" ghost on the KB card (issues #3338/#3345).
 	err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status <> ?",
-			tenantID, kbID, types.ParseStatusDeleting).
+		Where("knowledge_base_id = ? AND parse_status <> ?",
+			kbID, types.ParseStatusDeleting).
 		Count(&count).Error
 	return count, err
 }
@@ -838,11 +833,11 @@ func (r *knowledgeRepository) CountKnowledgeByKnowledgeBaseID(
 // CountAllKnowledgeByKnowledgeBaseID counts every non-soft-deleted row,
 // including deleting entries whose external index cleanup may have failed.
 func (r *knowledgeRepository) CountAllKnowledgeByKnowledgeBaseID(
-	ctx context.Context, tenantID uint64, kbID string,
+	ctx context.Context, kbID string,
 ) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Where("knowledge_base_id = ?", kbID).
 		Count(&count).Error
 	return count, err
 }
@@ -850,7 +845,7 @@ func (r *knowledgeRepository) CountAllKnowledgeByKnowledgeBaseID(
 // CountKnowledgeByStatus counts the number of knowledge items with the specified parse status
 func (r *knowledgeRepository) CountKnowledgeByStatus(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	parseStatuses []string,
 ) (int64, error) {
@@ -860,7 +855,7 @@ func (r *knowledgeRepository) CountKnowledgeByStatus(
 
 	var count int64
 	query := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
+		Where("knowledge_base_id = ?", kbID).
 		Where("parse_status IN ?", parseStatuses)
 
 	if err := query.Count(&count).Error; err != nil {
@@ -870,22 +865,16 @@ func (r *knowledgeRepository) CountKnowledgeByStatus(
 	return count, nil
 }
 
-// SearchKnowledge searches knowledge items by keyword across the tenant
-// If keyword is empty, returns recent files
-// Only returns documents from document-type knowledge bases (excludes FAQ)
-// Returns (results, hasMore, error)
-// FindByMetadataKey finds a knowledge item by a key-value pair in the metadata JSON column.
-// Uses Postgres jsonb operator: metadata->>'key' = 'value'.
 func (r *knowledgeRepository) FindByMetadataKey(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	key string,
 	value string,
 ) (*types.Knowledge, error) {
 	var knowledge types.Knowledge
 	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NULL", tenantID, kbID).
+		Where("knowledge_base_id = ? AND deleted_at IS NULL", kbID).
 		Where("metadata->>? = ?", key, value).
 		First(&knowledge).Error
 	if err != nil {
@@ -901,7 +890,7 @@ func (r *knowledgeRepository) FindByMetadataKey(
 // the given prefix. Used to sweep an external node's attachment sub-items on re-sync.
 func (r *knowledgeRepository) FindByMetadataKeyPrefix(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	key string,
 	prefix string,
@@ -923,7 +912,7 @@ func (r *knowledgeRepository) FindByMetadataKeyPrefix(
 	// wildcards (e.g. \_) literal on both PostgreSQL and SQLite.
 	keyExpr := "metadata->>'" + strings.ReplaceAll(key, "'", "''") + "'"
 	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NULL", tenantID, kbID).
+		Where("knowledge_base_id = ? AND deleted_at IS NULL", kbID).
 		Where(keyExpr+" LIKE ? ESCAPE ?", escaped+"%", `\`).
 		Find(&items).Error
 	if err != nil {
@@ -936,12 +925,12 @@ func (r *knowledgeRepository) FindByMetadataKeyPrefix(
 // identical external IDs from two data sources to collide in one knowledge base.
 func (r *knowledgeRepository) FindByDataSourceExternalID(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID, dataSourceID, externalID string,
 ) (*types.Knowledge, error) {
 	var knowledge types.Knowledge
 	err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NULL", tenantID, kbID).
+		Where("knowledge_base_id = ? AND deleted_at IS NULL", kbID).
 		Where("metadata->>'datasource_id' = ? AND metadata->>'external_id' = ?", dataSourceID, externalID).
 		First(&knowledge).Error
 	if err != nil {
@@ -956,25 +945,25 @@ func (r *knowledgeRepository) FindByDataSourceExternalID(
 // HardDeleteKnowledge physically removes a knowledge row. Call it AFTER
 // DeleteKnowledge's soft-delete cascade so sync-internal deletions never
 // become tombstones that block a later re-sync of the same external item.
-func (r *knowledgeRepository) HardDeleteKnowledge(ctx context.Context, tenantID uint64, id string) error {
+func (r *knowledgeRepository) HardDeleteKnowledge(ctx context.Context, id string) error {
 	return r.db.Unscoped().WithContext(ctx).
-		Where("tenant_id = ? AND id = ?", tenantID, id).
+		Where("id = ?", id).
 		Delete(&types.Knowledge{}).Error
 }
 
 // HardDeleteKnowledgeList is the batch counterpart of HardDeleteKnowledge.
-func (r *knowledgeRepository) HardDeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error {
+func (r *knowledgeRepository) HardDeleteKnowledgeList(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	return r.db.Unscoped().WithContext(ctx).
-		Where("tenant_id = ? AND id IN ?", tenantID, ids).
+		Where("id IN ?", ids).
 		Delete(&types.Knowledge{}).Error
 }
 
 func (r *knowledgeRepository) SearchKnowledge(
 	ctx context.Context,
-	tenantID uint64,
+
 	keyword string,
 	offset, limit int,
 	fileTypes []string,
@@ -990,9 +979,8 @@ func (r *knowledgeRepository) SearchKnowledge(
 		Table("knowledges").
 		Select("knowledges.*, knowledge_bases.name as knowledge_base_name").
 		Joins("JOIN knowledge_bases ON knowledge_bases.id = knowledges.knowledge_base_id").
-		Where("knowledges.tenant_id = ?", tenantID).
 		Where("knowledge_bases.type = ?", types.KnowledgeBaseTypeDocument).
-		Where("knowledges.deleted_at IS NULL")
+		Where("knowledges.deleted_at IS NULL AND knowledge_bases.deleted_at IS NULL")
 
 	// If keyword is provided, filter by file_name or title (case-insensitive).
 	if keyword != "" {
@@ -1086,7 +1074,6 @@ func (r *knowledgeRepository) SearchKnowledge(
 	return knowledges, hasMore, nil
 }
 
-// SearchKnowledgeInScopes searches knowledge items by keyword within the given (tenant_id, kb_id) scopes (e.g. own + shared KBs).
 func (r *knowledgeRepository) SearchKnowledgeInScopes(
 	ctx context.Context,
 	scopes []types.KnowledgeSearchScope,
@@ -1103,21 +1090,20 @@ func (r *knowledgeRepository) SearchKnowledgeInScopes(
 		KnowledgeBaseName string `gorm:"column:knowledge_base_name"`
 	}
 
-	placeholders := make([]string, len(scopes))
-	args := make([]interface{}, 0, len(scopes)*2)
-	for i, s := range scopes {
-		placeholders[i] = "(?,?)"
-		args = append(args, s.TenantID, s.KBID)
+	ids := make([]string, 0, len(scopes))
+	for _, scope := range scopes {
+		if scope.KBID == "" {
+			return nil, false, 0, nil
+		}
+		ids = append(ids, scope.KBID)
 	}
-	scopeCondition := "(knowledges.tenant_id, knowledges.knowledge_base_id) IN (" + strings.Join(placeholders, ",") + ")"
-
 	query := r.db.WithContext(ctx).
 		Table("knowledges").
 		Select("knowledges.*, knowledge_bases.name as knowledge_base_name").
-		Joins("JOIN knowledge_bases ON knowledge_bases.id = knowledges.knowledge_base_id AND knowledge_bases.tenant_id = knowledges.tenant_id").
-		Where(scopeCondition, args...).
+		Joins("JOIN knowledge_bases ON knowledge_bases.id = knowledges.knowledge_base_id").
+		Where("knowledges.knowledge_base_id IN ?", ids).
 		Where("knowledge_bases.type = ?", types.KnowledgeBaseTypeDocument).
-		Where("knowledges.deleted_at IS NULL")
+		Where("knowledges.deleted_at IS NULL AND knowledge_bases.deleted_at IS NULL")
 
 	if keyword != "" {
 		escaped := strings.ToLower(escapeLikeKeyword(keyword))
@@ -1214,7 +1200,7 @@ func (r *knowledgeRepository) SearchKnowledgeInScopes(
 // ListIDsByTagIDs returns all knowledge IDs that have any of the specified tag IDs (OR semantics)
 func (r *knowledgeRepository) ListIDsByTagIDs(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	tagIDs []string,
 ) ([]string, error) {
@@ -1224,8 +1210,8 @@ func (r *knowledgeRepository) ListIDsByTagIDs(
 	var ids []string
 	err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
 		Joins("JOIN knowledge_tag_relations ktr ON knowledges.id = ktr.knowledge_id").
-		Where("knowledges.tenant_id = ? AND knowledges.knowledge_base_id = ? AND ktr.tag_id IN (?)",
-			tenantID, kbID, tagIDs).
+		Where("knowledges.knowledge_base_id = ? AND ktr.tag_id IN (?)",
+			kbID, tagIDs).
 		Distinct("knowledges.id").
 		Pluck("knowledges.id", &ids).Error
 	return ids, err

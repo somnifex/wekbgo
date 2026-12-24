@@ -24,7 +24,7 @@ type fakeStoreRepo struct {
 	err   error
 }
 
-func (f *fakeStoreRepo) GetByID(_ context.Context, _ uint64, _ string) (*types.VectorStore, error) {
+func (f *fakeStoreRepo) GetByID(_ context.Context, _ string) (*types.VectorStore, error) {
 	return f.store, f.err
 }
 
@@ -90,7 +90,7 @@ func TestGetOrLoadByStoreID_LeaderCancelDoesNotPoisonWaiters(t *testing.T) {
 	leaderDone := make(chan struct{})
 	go func() {
 		defer close(leaderDone)
-		_, leaderErr = registry.GetOrLoadByStoreID(leaderCtx, 1, rehydrateStoreID)
+		_, leaderErr = registry.GetOrLoadByStoreID(leaderCtx, rehydrateStoreID)
 	}()
 
 	<-factory.entered // the build is running
@@ -103,7 +103,7 @@ func TestGetOrLoadByStoreID_LeaderCancelDoesNotPoisonWaiters(t *testing.T) {
 	waiterDone := make(chan struct{})
 	go func() {
 		defer close(waiterDone)
-		waiterSvc, waiterErr = registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+		waiterSvc, waiterErr = registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 	}()
 
 	// Wait for the waiter to attach before letting the build finish. Released
@@ -149,7 +149,7 @@ func TestGetOrLoadByStoreID_ConcurrentMissesBuildOnce(t *testing.T) {
 	for i := range callers {
 		go func() {
 			defer wg.Done()
-			services[i], errs[i] = registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+			services[i], errs[i] = registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 		}()
 	}
 	wg.Wait()
@@ -174,7 +174,7 @@ func TestGetOrLoadByStoreID_FactoryPanicDoesNotCrashProcess(t *testing.T) {
 		},
 	)
 
-	svc, err := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+	svc, err := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 
 	require.ErrorIs(t, err, ErrVectorStoreUnavailable, "a panicking build is reported as retryable")
 	assert.Nil(t, svc)
@@ -196,7 +196,7 @@ func TestGetOrLoadByStoreID_UnregisterDuringBuildIsNotUndone(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		svc, err = registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+		svc, err = registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 	}()
 
 	<-factory.entered
@@ -223,8 +223,8 @@ func TestGetOrLoadByStoreID_FailedBuildEntersCooldown(t *testing.T) {
 		},
 	)
 
-	_, firstErr := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
-	_, secondErr := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+	_, firstErr := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
+	_, secondErr := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 
 	require.ErrorIs(t, firstErr, ErrVectorStoreUnavailable)
 	require.ErrorIs(t, secondErr, ErrVectorStoreUnavailable, "raw build errors must not leak past the sentinel")
@@ -232,7 +232,7 @@ func TestGetOrLoadByStoreID_FailedBuildEntersCooldown(t *testing.T) {
 
 	// Removing the store clears the cooldown so an operator can retry at once.
 	registry.UnregisterByStoreID(rehydrateStoreID)
-	_, thirdErr := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+	_, thirdErr := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 	require.Error(t, thirdErr)
 	assert.Equal(t, int32(2), calls.Load(), "unregistering must clear the cooldown")
 }
@@ -246,12 +246,12 @@ func TestGetOrLoadByStoreID_WithoutRepoOrFactoryIsPlainLookup(t *testing.T) {
 		byStoreID:    make(map[string]interfaces.RetrieveEngineService),
 	}
 
-	_, err := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+	_, err := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 	require.ErrorIs(t, err, ErrVectorStoreNotFound)
 
 	registered := &mockEngineService{engineType: types.ElasticsearchRetrieverEngineType}
 	registry.RegisterWithStoreID(rehydrateStoreID, registered)
-	svc, err := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+	svc, err := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 	require.NoError(t, err)
 	assert.Same(t, registered, svc, "a hit must not consult the database")
 }
@@ -268,7 +268,7 @@ func (cancellingRegistry) GetByStoreID(string) (interfaces.RetrieveEngineService
 }
 
 func (cancellingRegistry) GetOrLoadByStoreID(
-	context.Context, uint64, string,
+	context.Context, string,
 ) (interfaces.RetrieveEngineService, error) {
 	return nil, context.Canceled
 }
@@ -282,12 +282,12 @@ func (cancellingRegistry) GetOrLoadByStoreID(
 // discard knowledge-base and index delete tasks that should have been retried,
 // leaving vector data behind with nothing scheduled to remove it.
 func TestBoundLookup_CancellationIsNotReportedAsMissingStore(t *testing.T) {
-	ownership := &fakeOwnership{owned: map[string]uint64{rehydrateStoreID: 1}}
+	ownership := &fakeOwnership{owned: map[string]bool{rehydrateStoreID: true}}
 	storeID := rehydrateStoreID
 
 	t.Run("CreateRetrieveEngineForKB", func(t *testing.T) {
 		_, err := CreateRetrieveEngineForKB(
-			context.Background(), cancellingRegistry{}, ownership, 1, &storeID)
+			context.Background(), cancellingRegistry{}, ownership, &storeID)
 
 		require.ErrorIs(t, err, context.Canceled, "the cancellation must reach the caller")
 		require.NotErrorIs(t, err, ErrVectorStoreNotFound,
@@ -295,7 +295,7 @@ func TestBoundLookup_CancellationIsNotReportedAsMissingStore(t *testing.T) {
 	})
 
 	t.Run("VerifyBinding", func(t *testing.T) {
-		err := VerifyBinding(context.Background(), cancellingRegistry{}, ownership, 1, storeID)
+		err := VerifyBinding(context.Background(), cancellingRegistry{}, ownership, storeID)
 
 		require.ErrorIs(t, err, context.Canceled, "the cancellation must reach the caller")
 		require.NotErrorIs(t, err, ErrVectorStoreNotFound,
@@ -319,7 +319,7 @@ func TestGetOrLoadByStoreID_DatabaseFailureIsRetryable(t *testing.T) {
 	)
 	registry.repo = &fakeStoreRepo{err: stderrors.New("connection refused")}
 
-	_, err := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+	_, err := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 
 	require.ErrorIs(t, err, ErrVectorStoreUnavailable, "an outage is retryable")
 	require.NotErrorIs(t, err, ErrVectorStoreNotFound,
@@ -338,7 +338,7 @@ func TestGetOrLoadByStoreID_AbsentStoreIsNotFound(t *testing.T) {
 	)
 	registry.repo = &fakeStoreRepo{store: nil}
 
-	_, err := registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+	_, err := registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 
 	require.ErrorIs(t, err, ErrVectorStoreNotFound)
 	require.NotErrorIs(t, err, ErrVectorStoreUnavailable)
@@ -356,7 +356,7 @@ func TestBoundLookup_OwnershipCancellationIsNotAStoreVerdict(t *testing.T) {
 	storeID := rehydrateStoreID
 
 	_, err := CreateRetrieveEngineForKB(
-		context.Background(), newRehydratingRegistry(nil), ownership, 1, &storeID)
+		context.Background(), newRehydratingRegistry(nil), ownership, &storeID)
 
 	require.ErrorIs(t, err, context.Canceled, "the cancellation must reach the caller")
 	require.NotErrorIs(t, err, ErrVectorStoreNotFound,
@@ -373,7 +373,7 @@ func TestBoundLookup_OwnershipOutageIsRetryable(t *testing.T) {
 	storeID := rehydrateStoreID
 
 	_, err := CreateRetrieveEngineForKB(
-		context.Background(), newRehydratingRegistry(nil), ownership, 1, &storeID)
+		context.Background(), newRehydratingRegistry(nil), ownership, &storeID)
 
 	require.ErrorIs(t, err, ErrVectorStoreUnavailable)
 	require.NotErrorIs(t, err, ErrVectorStoreNotFound)
@@ -394,7 +394,7 @@ func TestGetOrLoadByStoreID_BuildDoesNotOverwriteAConcurrentRegistration(t *test
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = registry.GetOrLoadByStoreID(context.Background(), 1, rehydrateStoreID)
+		_, _ = registry.GetOrLoadByStoreID(context.Background(), rehydrateStoreID)
 	}()
 
 	<-factory.entered

@@ -189,7 +189,7 @@ func TestSplitCloudPDFPreservesImagePagesThroughStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, images, err := NewImageResolver().ResolveAndStore(context.Background(), result, &captureSaveBytes{}, 1)
+	_, images, err := NewImageResolver().ResolveAndStore(context.Background(), result, &captureSaveBytes{})
 	if err != nil {
 		t.Fatal(err)
 	}

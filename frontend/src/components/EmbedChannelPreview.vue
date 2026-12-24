@@ -29,7 +29,7 @@
           <button type="button" class="widget-launcher" :style="{ background: primaryColor || 'var(--td-brand-color)' }"
             :aria-label="widgetOpen ? $t('common.close') : $t('embedPublish.preview')"
             @click="widgetOpen = !widgetOpen">
-            <t-icon :name="widgetOpen ? 'close' : 'chat'" />
+            <AppIcon :name="widgetOpen ? 'close' : 'chat'" />
           </button>
           <transition name="widget-panel">
             <div v-show="widgetOpen" class="widget-panel">

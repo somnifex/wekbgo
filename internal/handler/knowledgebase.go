@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +23,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/errors"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
-	"github.com/somnifex/wekbgo/internal/middleware"
 	"github.com/somnifex/wekbgo/internal/storageurl"
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -33,11 +33,11 @@ import (
 
 // KnowledgeBaseHandler defines the HTTP handler for knowledge base operations
 type KnowledgeBaseHandler struct {
-	cfg                *config.Config
-	service            interfaces.KnowledgeBaseService
-	profileService     interfaces.KnowledgeBaseProfileService
-	knowledgeService   interfaces.KnowledgeService
-	kbShareService     interfaces.KBShareService
+	cfg              *config.Config
+	service          interfaces.KnowledgeBaseService
+	profileService   interfaces.KnowledgeBaseProfileService
+	knowledgeService interfaces.KnowledgeService
+
 	asynqClient        interfaces.TaskEnqueuer
 	vectorStoreService interfaces.VectorStoreService // enriches KB responses with bound store display
 	// userService 仅在 list 类接口里用于批量回填 creator_name；
@@ -46,7 +46,6 @@ type KnowledgeBaseHandler struct {
 	// storageResolver backs optional resource URL rewriting through registered instances.
 	storageResolver interfaces.StorageBackendResolver
 	resourceCatalog interfaces.ResourceCatalog
-	tenantService   interfaces.TenantService
 }
 
 // NewKnowledgeBaseHandler creates a new knowledge base handler instance
@@ -54,27 +53,26 @@ func NewKnowledgeBaseHandler(
 	cfg *config.Config,
 	service interfaces.KnowledgeBaseService,
 	knowledgeService interfaces.KnowledgeService,
-	kbShareService interfaces.KBShareService,
+
 	asynqClient interfaces.TaskEnqueuer,
 	vectorStoreService interfaces.VectorStoreService,
 	userService interfaces.UserService,
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
-	tenantService interfaces.TenantService,
+
 	profileService interfaces.KnowledgeBaseProfileService,
 ) *KnowledgeBaseHandler {
 	return &KnowledgeBaseHandler{
-		cfg:                cfg,
-		profileService:     profileService,
-		service:            service,
-		knowledgeService:   knowledgeService,
-		kbShareService:     kbShareService,
+		cfg:              cfg,
+		profileService:   profileService,
+		service:          service,
+		knowledgeService: knowledgeService,
+
 		asynqClient:        asynqClient,
 		vectorStoreService: vectorStoreService,
 		userService:        userService,
 		storageResolver:    storageResolver,
 		resourceCatalog:    resourceCatalog,
-		tenantService:      tenantService,
 	}
 }
 
@@ -88,7 +86,7 @@ func (h *KnowledgeBaseHandler) resolveResourceRewriter(c *gin.Context, kbIDs ...
 		if _, exists := grants[kbID]; exists {
 			continue
 		}
-		grant, err := resolveHandlerKBAccess(c, kbID, h.service, h.kbShareService)
+		grant, err := resolveHandlerKBAccess(c, kbID, h.service)
 		if err != nil {
 			return nil, err
 		}
@@ -113,7 +111,7 @@ func (h *KnowledgeBaseHandler) resolveResourceRewriter(c *gin.Context, kbIDs ...
 				lastErr = err
 				continue
 			}
-			allowed, err := access.CheckPolicy(grant.WithGrant(ctx), grant.KnowledgeBase.ID, grant.KnowledgeBase.TenantID, policy.AssetPreview, grant.Permission)
+			allowed, err := access.CheckPolicy(grant.WithGrant(ctx), grant.KnowledgeBase.ID, policy.AssetPreview)
 			if err != nil {
 				lastErr = err
 				continue
@@ -126,26 +124,9 @@ func (h *KnowledgeBaseHandler) resolveResourceRewriter(c *gin.Context, kbIDs ...
 		}
 		return lastErr
 	}
-	return storageurl.NewRequestRewriter(ctx, mode, h.storageResolver, h.resourceCatalog, h.tenantService, authorize), nil
+	return storageurl.NewRequestRewriter(ctx, mode, h.storageResolver, h.resourceCatalog, authorize), nil
 }
 
-// buildKBResponse turns a knowledge base into a JSON-ready response shape,
-// merging the bound vector store's display metadata and any caller-supplied
-// extras (e.g., my_permission for shared KBs). Returns the kb pointer
-// unchanged on serialization failure so the request still succeeds.
-//
-// The map-merge approach (rather than a wrapper struct embedding the kb)
-// is deliberate: KnowledgeBase has a custom MarshalJSON, and embedding
-// would promote it to any wrapper struct and silently swallow the extra
-// fields. The same pattern is already used by GetKnowledgeBase to add the
-// my_permission field for shared knowledge bases.
-//
-// Shared-KB suppression: when storeView.Source == StoreSourceShared (the
-// caller is not the KB owner), the raw vector_store_id UUID is stripped
-// from the response so the owner-tenant's store inventory cannot be
-// correlated across multiple shared KBs. Name / engine type / status are
-// already empty in the SharedStoreDisplay payload; suppressing the UUID
-// completes the cross-tenant metadata hiding.
 func buildKBResponse(
 	kb *types.KnowledgeBase,
 	storeView types.StoreDisplay,
@@ -180,33 +161,17 @@ func buildKBResponse(
 	return m
 }
 
-// buildKBListResponse turns a slice of knowledge bases into a JSON-ready
-// slice that mirrors the single-KB enrichment in buildKBResponse. Store
-// views are batch-resolved once via BatchResolveStoreView to keep the
-// list endpoint O(1) in vector-store service calls — the per-KB
-// resolveKBStoreView would otherwise be N+1.
-//
-// Caller-vs-owner semantics match the single-KB path:
-//   - KB has no binding         → DefaultStoreDisplay()
-//   - KB is owned by another tenant (cross-tenant shared) → SharedStoreDisplay()
-//   - KB is own-tenant bound    → look up in the batch result; misses
-//     fall back to UnavailableStoreDisplay()
-//
-// Resolver failures degrade gracefully: every own-tenant bound KB renders
-// as unavailable instead of breaking the list response.
 func (h *KnowledgeBaseHandler) buildKBListResponse(
-	ctx context.Context, kbs []*types.KnowledgeBase, callerTenantID uint64,
+	ctx context.Context, kbs []*types.KnowledgeBase,
 ) []interface{} {
 	defaultView := h.envDefaultStoreView(ctx)
-	storeViews := h.batchResolveKBStoreViews(ctx, kbs, callerTenantID)
+	storeViews := h.batchResolveKBStoreViews(ctx, kbs)
 	out := make([]interface{}, 0, len(kbs))
 	for _, kb := range kbs {
 		var view types.StoreDisplay
 		switch {
 		case !kb.HasVectorStore():
 			view = defaultView
-		case kb.TenantID != callerTenantID:
-			view = types.SharedStoreDisplay()
 		default:
 			v, ok := storeViews[*kb.VectorStoreID]
 			if !ok || v.Source == "" {
@@ -218,41 +183,6 @@ func (h *KnowledgeBaseHandler) buildKBListResponse(
 		out = append(out, buildKBResponse(kb, view, access.PermissionView(ctx, kb)))
 	}
 	return out
-}
-
-// sharedKBRow projects a SharedKnowledgeBaseInfo into a response payload
-// that respects the cross-tenant strip rule: the embedded KnowledgeBase
-// row runs through buildKBResponse with SharedStoreDisplay() so its
-// vector_store_id and any owner-tenant store metadata never reach the
-// wire. The share-record fields (share_id, organization_id, etc.) are
-// kept intact alongside the stripped KB. Callers can pass extras to
-// merge view-specific keys such as is_mine or source_from_agent.
-//
-// Always uses SharedStoreDisplay() regardless of whether the caller is
-// the owner; the cross-tenant share endpoints serve mixed audiences and
-// the owner's "rich" view of their own bindings is already served by
-// ListKnowledgeBases / single-KB GET on the standard knowledge-base
-// routes. Trying to enrich own-row entries here would either require
-// threading the vector-store service through the organization handler
-// or duplicating the lookup logic — both larger than the security fix
-// warrants and easy to follow up on once needed.
-func sharedKBRow(
-	info *types.SharedKnowledgeBaseInfo, extras map[string]interface{},
-) map[string]interface{} {
-	kbView := buildKBResponse(info.KnowledgeBase, types.SharedStoreDisplay(), nil)
-	row := map[string]interface{}{
-		"knowledge_base":   kbView,
-		"share_id":         info.ShareID,
-		"organization_id":  info.OrganizationID,
-		"org_name":         info.OrgName,
-		"permission":       info.Permission,
-		"source_tenant_id": info.SourceTenantID,
-		"shared_at":        info.SharedAt,
-	}
-	for k, v := range extras {
-		row[k] = v
-	}
-	return row
 }
 
 // envDefaultStoreView returns the env-fallback store display enriched with
@@ -268,14 +198,8 @@ func (h *KnowledgeBaseHandler) envDefaultStoreView(ctx context.Context) types.St
 	return h.vectorStoreService.EnvDefaultStoreView(ctx)
 }
 
-// batchResolveKBStoreViews collects the unique own-tenant store IDs across
-// the KB slice and resolves them in one BatchResolveStoreView call.
-// Cross-tenant shared KBs never enter the batch — they always render
-// via SharedStoreDisplay, which deliberately suppresses the owner
-// tenant's store name and engine type so cross-tenant viewers cannot
-// correlate the owner's store inventory from KB responses alone.
 func (h *KnowledgeBaseHandler) batchResolveKBStoreViews(
-	ctx context.Context, kbs []*types.KnowledgeBase, callerTenantID uint64,
+	ctx context.Context, kbs []*types.KnowledgeBase,
 ) map[string]types.StoreDisplay {
 	if h.vectorStoreService == nil {
 		return nil
@@ -283,7 +207,7 @@ func (h *KnowledgeBaseHandler) batchResolveKBStoreViews(
 	storeIDs := make([]string, 0, len(kbs))
 	seen := make(map[string]bool, len(kbs))
 	for _, kb := range kbs {
-		if !kb.HasVectorStore() || kb.TenantID != callerTenantID {
+		if !kb.HasVectorStore() {
 			continue
 		}
 		sid := *kb.VectorStoreID
@@ -295,10 +219,10 @@ func (h *KnowledgeBaseHandler) batchResolveKBStoreViews(
 	if len(storeIDs) == 0 {
 		return nil
 	}
-	views, err := h.vectorStoreService.BatchResolveStoreView(ctx, callerTenantID, storeIDs)
+	views, err := h.vectorStoreService.BatchResolveStoreView(ctx, storeIDs)
 	if err != nil {
 		logger.WarnWithFields(ctx, logger.Fields{
-			"tenant_id":   callerTenantID,
+
 			"store_count": len(storeIDs),
 		}, "[kb.list] batch store view resolve failed; rendering bound KBs as unavailable")
 		return nil
@@ -306,34 +230,19 @@ func (h *KnowledgeBaseHandler) batchResolveKBStoreViews(
 	return views
 }
 
-// resolveKBStoreView returns the store display payload to embed in the KB
-// response. It applies two policies on top of the service-level resolver:
-//
-//   - When the KB does not have a DB-managed vector store binding,
-//     the env-fallback display is returned without touching the service.
-//   - When the caller is not the KB owner (shared access), the underlying
-//     store's name and engine are suppressed so operator-chosen names do
-//     not leak across tenants. The Source value is set to "shared".
-//
-// On resolution error, an unavailable display is returned and the failure
-// is logged for ops; the request itself still succeeds.
 func (h *KnowledgeBaseHandler) resolveKBStoreView(
-	ctx context.Context, kb *types.KnowledgeBase, callerTenantID uint64,
+	ctx context.Context, kb *types.KnowledgeBase,
 ) types.StoreDisplay {
 	if !kb.HasVectorStore() {
 		return h.envDefaultStoreView(ctx)
 	}
-	if kb.TenantID != callerTenantID {
-		return types.SharedStoreDisplay()
-	}
 	if h.vectorStoreService == nil {
 		return types.UnavailableStoreDisplay()
 	}
-	view, err := h.vectorStoreService.ResolveStoreView(ctx, kb.TenantID, *kb.VectorStoreID)
+	view, err := h.vectorStoreService.ResolveStoreView(ctx, *kb.VectorStoreID)
 	if err != nil {
 		logger.WarnWithFields(ctx, logger.Fields{
-			"kb_id":     secutils.SanitizeForLog(kb.ID),
-			"tenant_id": kb.TenantID,
+			"kb_id": secutils.SanitizeForLog(kb.ID),
 		}, "[kb.view] vector store resolve failed; returning unavailable")
 		return types.UnavailableStoreDisplay()
 	}
@@ -349,17 +258,18 @@ type KnowledgeBaseJSON struct {
 }
 
 // KnowledgeBaseView is KnowledgeBaseJSON plus the optional vector-store
-// display fields buildKBResponse merges in. Shared responses omit
-// vector_store_id; owned responses include it via the embedded struct.
+// display fields and the effective permissions of the caller.
 type KnowledgeBaseView struct {
+	SearchGroup     int      `json:"search_group,omitempty"` // 仅在 search_scope 列表内有效。无嵌入模型时不分组。
+	AllowedActions  []string `json:"allowed_actions"`
+	DirectlyGranted bool     `json:"directly_granted"`
+	Visibility      string   `json:"visibility"`
+	Published       bool     `json:"published"`
 	KnowledgeBaseJSON
 	VectorStoreName       string `json:"vector_store_name,omitempty"`
 	VectorStoreSource     string `json:"vector_store_source,omitempty"`
 	VectorStoreEngineType string `json:"vector_store_engine_type,omitempty"`
 	VectorStoreStatus     string `json:"vector_store_status,omitempty"`
-	// MyPermission is the caller's role on a knowledge base shared from
-	// another workspace; GET /knowledge-bases/{id} sets it.
-	MyPermission string `json:"my_permission,omitempty" enums:"admin,editor,viewer" extensions:"x-agent"`
 }
 
 // HybridSearchResponse is the hybrid-search body. meta is set only when the
@@ -394,7 +304,7 @@ type KnowledgeSearchRequest struct {
 
 // SearchKnowledge godoc
 // @Summary 跨知识库检索
-// @Description 在指定的知识库中进行文本混合检索，可按文档 ID 过滤。多个知识库须使用兼容的向量模型。
+// @Description 指定 1 至 32 个知识库，可按至多 20 个文档 ID 过滤。所有目标须有 search.execute 权限，且向量模型兼容。
 // @Tags 知识库
 // @Accept json
 // @Produce json
@@ -416,7 +326,7 @@ func (h *KnowledgeBaseHandler) SearchKnowledge(c *gin.Context) {
 	}
 	// Resolve every body-selected KB before issuing a single retrieval request.
 	for _, id := range req.KnowledgeBaseIDs {
-		if _, err := resolveHandlerKBAccess(c, id, h.service, h.kbShareService); err != nil {
+		if _, err := resolveHandlerKBAccess(c, id, h.service); err != nil {
 			_ = c.Error(err)
 			return
 		}
@@ -450,7 +360,7 @@ func (h *KnowledgeBaseHandler) HybridSearch(c *gin.Context) {
 	logger.Info(ctx, "Start hybrid search")
 
 	// Validate and check permission for knowledge base access
-	_, id, effectiveTenantID, _, err := h.validateAndGetKnowledgeBase(c)
+	_, id, _, err := h.validateAndGetKnowledgeBase(c)
 	if err != nil {
 		c.Error(err)
 		return
@@ -483,8 +393,8 @@ func (h *KnowledgeBaseHandler) HybridSearch(c *gin.Context) {
 		return
 	}
 
-	logger.Infof(ctx, "Executing hybrid search, knowledge base ID: %s, query: %s, effectiveTenantID: %d",
-		secutils.SanitizeForLog(id), secutils.SanitizeForLog(req.QueryText), effectiveTenantID)
+	logger.Infof(ctx, "Executing hybrid search, knowledge base ID: %s, query: %s",
+		secutils.SanitizeForLog(id), secutils.SanitizeForLog(req.QueryText))
 
 	h.runHybridSearch(c, id, req)
 }
@@ -503,9 +413,6 @@ func (h *KnowledgeBaseHandler) runHybridSearch(c *gin.Context, id string, req ty
 		return
 	}
 
-	// Execute hybrid search. Without a rerank object this is the raw recall
-	// primitive it has always been; with one, the response carries meta.
-	// Note: For shared KBs, the service uses effectiveTenantID internally via context
 	var retrieval *types.RetrievalResult
 	if req.Rerank != nil {
 		retrieval, err = h.service.HybridSearchWithRerank(c.Request.Context(), id, req)
@@ -525,7 +432,7 @@ func (h *KnowledgeBaseHandler) runHybridSearch(c *gin.Context, id string, req ty
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(apperrors.NewInternalServerError(err.Error()))
+		c.Error(apperrors.NewInternalServerError("knowledge search failed"))
 		return
 	}
 
@@ -624,37 +531,31 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 
 	logger.Infof(ctx, "Knowledge base created successfully, ID: %s, name: %s",
 		secutils.SanitizeForLog(kb.ID), secutils.SanitizeForLog(kb.Name))
-	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
+
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb), nil),
 	})
 }
 
-// validateAndGetKnowledgeBase validates request parameters and retrieves the knowledge base.
-// Enforces per-API-key KB scope before tenant/share/agent resolution.
-// Returns the knowledge base, knowledge base ID, effective tenant ID for embedding, permission level, and any errors encountered
-// For owned KBs, effectiveTenantID is the caller's tenant ID
-// For shared KBs, effectiveTenantID is the source tenant ID (owner's tenant)
 func (h *KnowledgeBaseHandler) validateAndGetKnowledgeBase(
 	c *gin.Context,
-) (*types.KnowledgeBase, string, uint64, types.OrgMemberRole, error) {
+) (*types.KnowledgeBase, string, types.KBPermission, error) {
 	id := secutils.SanitizeForLog(c.Param("id"))
-	grant, err := resolveHandlerKBAccess(c, id, h.service, h.kbShareService)
+	grant, err := resolveHandlerKBAccess(c, id, h.service)
 	if err != nil {
-		return nil, id, 0, "", err
+		return nil, id, 0, err
 	}
-	return grant.KnowledgeBase, id, grant.EffectiveTenantID, grant.Permission, nil
+	return grant.KnowledgeBase, id, grant.Permission, nil
 }
 
 // GetKnowledgeBase godoc
 // @Summary      获取知识库详情
-// @Description  根据ID获取知识库详情。当使用共享智能体时，可传 agent_id 以校验该智能体是否有权访问该知识库。
+// @Description  根据ID获取知识库详情。
 // @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id         path      string  true   "知识库ID"  extensions(x-agent=knowledge_base_id)
-// @Param        agent_id   query     string  false  "共享智能体 ID（用于校验智能体是否有权访问该知识库）"
 // @Success      200  {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "知识库详情"
 // @Failure      400  {object}  errors.AppError  "请求参数错误"
 // @Failure      403  {object}  errors.AppError  "无权访问知识库"
@@ -666,7 +567,7 @@ func (h *KnowledgeBaseHandler) validateAndGetKnowledgeBase(
 // @Router       /knowledge-bases/{id} [get]
 func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 	// Validate and get the knowledge base
-	kb, _, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	kb, _, _, err := h.validateAndGetKnowledgeBase(c)
 	if err != nil {
 		c.Error(err)
 		return
@@ -675,26 +576,19 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 	if fillErr := h.service.FillKnowledgeBaseCounts(c.Request.Context(), kb); fillErr != nil {
 		logger.Warnf(c.Request.Context(), "Failed to fill KB counts for %s: %v", kb.ID, fillErr)
 	}
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	storeView := h.resolveKBStoreView(c.Request.Context(), kb, tenantID)
-	extras := access.PermissionView(c.Request.Context(), kb, permission)
-	if kb.TenantID != tenantID && permission != "" {
-		// Include my_permission in data so frontend can show role (e.g. "只读") instead of "--" for agent-visible KBs
-		if extras == nil {
-			extras = map[string]any{}
-		}
-		extras["my_permission"] = permission
-	}
+
+	storeView := h.resolveKBStoreView(c.Request.Context(), kb)
+	extras := access.PermissionView(c.Request.Context(), kb)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": buildKBResponse(kb, storeView, extras)})
 }
 
 // ListKnowledgeBases godoc
 // @Summary      获取知识库列表
-// @Description  获取当前空间的所有知识库；或当传入 agent_id（共享智能体）时，校验权限后返回该智能体配置的知识库范围（用于 @ 提及）
+// @Description  列出当前调用者有权查看的知识库。
 // @Tags         知识库
 // @Accept       json
 // @Produce      json
-// @Param        agent_id  query     string  false  "共享智能体 ID（传入时返回该智能体可用的知识库）"
+// @Param        search_scope query bool false "仅列出当前可检索的库，并返回本次列表内可合并检索的向量模型分组"
 // @Param        creator   query     string  false  "按创建者过滤，仅 mine 与 others 生效"  Enums(mine, others)
 // @Success      200       {object}  handler.DataResponse{data=[]handler.KnowledgeBaseView}  "知识库列表"
 // @Failure      400       {object}  errors.AppError                                         "请求参数错误"
@@ -702,12 +596,11 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"knowledge_base.list","risk":"read","max_items":200}
-// @x-agent-hint "The workspace's own knowledge bases, up to 200. Ones shared from other workspaces are in knowledge_base.list_shared."
+// @x-agent-hint "Lists accessible knowledge bases, up to 200."
 // @Router       /knowledge-bases [get]
 func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	// Get all knowledge bases for this tenant
 	kbs, err := h.service.ListKnowledgeBases(ctx)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
@@ -715,14 +608,6 @@ func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 		return
 	}
 
-	// Optional creator filter — drives the [All | Mine | Others] segmented
-	// control on the list page. We filter in-process rather than pushing
-	// down into SQL because the tenant-bounded KB list is small (typically
-	// <100 rows) and adding a creator predicate to ListKnowledgeBases would
-	// ripple through every other caller (chat pipeline, agent editor, …).
-	// Rows with empty CreatorID predate the RBAC migration (PR 5); we treat
-	// them as "not anyone in particular" so they never appear under "mine"
-	// or "others" — they fall out of both filters cleanly.
 	creatorFilter := strings.ToLower(strings.TrimSpace(c.Query("creator")))
 	if creatorFilter == "mine" || creatorFilter == "others" {
 		callerUserID, _ := c.Get(types.UserIDContextKey.String())
@@ -741,40 +626,50 @@ func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 		kbs = filtered
 	}
 	kbs = filterKnowledgeBasesForAPIKeyScope(ctx, kbs)
-
-	// Get share counts for all knowledge bases
-	if len(kbs) > 0 && h.kbShareService != nil {
-		kbIDs := make([]string, len(kbs))
-		for i, kb := range kbs {
-			kbIDs[i] = kb.ID
-		}
-
-		shareCounts, err := h.kbShareService.CountSharesByKnowledgeBaseIDs(ctx, kbIDs)
-		if err != nil {
-			logger.Warnf(ctx, "Failed to get share counts: %v", err)
-		} else {
-			for _, kb := range kbs {
-				if count, ok := shareCounts[kb.ID]; ok {
-					kb.ShareCount = count
-				}
+	if c.Query("search_scope") == "true" {
+		searchable := make([]*types.KnowledgeBase, 0, len(kbs))
+		for _, kb := range kbs {
+			ok, err := access.CheckPolicy(ctx, kb.ID, policy.SearchExecute)
+			if err != nil {
+				logger.ErrorWithFields(ctx, err, nil)
+				_ = c.Error(apperrors.NewInternalServerError("failed to determine the search scope"))
+				return
+			}
+			if ok {
+				searchable = append(searchable, kb)
 			}
 		}
+		keys := h.service.ResolveEmbeddingModelKeys(ctx, searchable)
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": searchScopeRows(searchable, keys)})
+		return
 	}
-
-	// 批量回填 creator_name，让前端列表能区分「我创建」与「同空间其他成员创建」。
-	// 仅在 list 接口里回填，详情 / 编辑场景不依赖这个字段；解析失败（用户已删除、
-	// CreatorID 为空的老数据）就让字段为空，前端按 fallback 渲染。
 	enrichKBCreatorNames(ctx, h.userService, kbs)
 
-	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    h.buildKBListResponse(ctx, kbs, callerTenantID),
+		"data":    h.buildKBListResponse(ctx, kbs),
 	})
 }
 
+// 仅返回搜索所需的信息。以本次列表内的编号表示模型兼容性，不向客户端公开模型连接地址。
+func searchScopeRows(kbs []*types.KnowledgeBase, keys map[string]string) []gin.H {
+	groups := make(map[string]int)
+	rows := make([]gin.H, 0, len(kbs))
+	for _, kb := range kbs {
+		row := gin.H{"id": kb.ID, "name": kb.Name, "allowed_actions": []policy.Action{policy.SearchExecute}}
+		if key := keys[kb.ID]; key != "" {
+			if groups[key] == 0 {
+				groups[key] = len(groups) + 1
+			}
+			row["search_group"] = groups[key]
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
 func filterKnowledgeBasesForAPIKeyScope(ctx context.Context, kbs []*types.KnowledgeBase) []*types.KnowledgeBase {
-	scope, ok := types.TenantAPIKeyScopeFromContext(ctx)
+	scope, ok := types.APIKeyScopeFromContext(ctx)
 	if !ok || len(scope.KnowledgeBaseIDs) == 0 {
 		return kbs
 	}
@@ -870,10 +765,9 @@ func (h *KnowledgeBaseHandler) TogglePinKnowledgeBase(c *gin.Context) {
 		return
 	}
 
-	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb), nil),
 	})
 }
 
@@ -954,14 +848,14 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	logger.Info(ctx, "Start updating knowledge base")
 
 	// Validate and get the knowledge base
-	currentKB, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	currentKB, id, permission, err := h.validateAndGetKnowledgeBase(c)
 	if err != nil {
 		c.Error(err)
 		return
 	}
 
 	// Only admin/editor can update knowledge base
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
+	if permission != types.KBManage && permission != types.KBWrite {
 		c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
 		return
 	}
@@ -1012,16 +906,12 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 		return
 	}
 
-	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb), nil),
 	})
 }
 
-// validateKnowledgeBaseSettingsUpdate applies the same settings permissions to
-// PUT and PATCH. Shared editors may edit content, while model settings require
-// an admin share. Only the owner workspace may change the storage binding.
 func validateKnowledgeBaseSettingsUpdate(
 	c *gin.Context, kb *types.KnowledgeBase, cfg *types.KnowledgeBaseConfig, vlm *types.VLMConfig,
 ) error {
@@ -1031,13 +921,9 @@ func validateKnowledgeBaseSettingsUpdate(
 	if !settings {
 		return nil
 	}
-	ownWorkspace, err := kbSettingsAccess(c, kb)
+	_, err := kbSettingsAccess(c, kb)
 	if err != nil {
 		return err
-	}
-	if !ownWorkspace && cfg != nil && cfg.StorageBackendID != nil &&
-		kbStorageBindingChanged(kb, *cfg.StorageBackendID, "") {
-		return apperrors.NewForbiddenError("只有知识库所属空间可以修改存储配置")
 	}
 	return nil
 }
@@ -1350,12 +1236,12 @@ func fillOmittedIndexingFlags(raw []byte, kb *types.KnowledgeBase) {
 // @Router       /knowledge-bases/{id} [patch]
 func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
-	currentKB, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	currentKB, id, permission, err := h.validateAndGetKnowledgeBase(c)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
+	if permission != types.KBManage && permission != types.KBWrite {
 		_ = c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
 		return
 	}
@@ -1415,10 +1301,9 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 		return
 	}
 
-	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb), nil),
 	})
 }
 
@@ -1439,12 +1324,12 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 // @Router       /knowledge-bases/{id}/profile/generate [post]
 func (h *KnowledgeBaseHandler) GenerateKnowledgeBaseProfile(c *gin.Context) {
 	ctx := c.Request.Context()
-	kb, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	kb, id, permission, err := h.validateAndGetKnowledgeBase(c)
 	if err != nil {
 		_ = c.Error(err)
 		return
 	}
-	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
+	if permission != types.KBManage && permission != types.KBWrite {
 		_ = c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
 		return
 	}
@@ -1495,19 +1380,16 @@ func (h *KnowledgeBaseHandler) DeleteKnowledgeBase(c *gin.Context) {
 	logger.Info(ctx, "Start deleting knowledge base")
 
 	// Validate and get the knowledge base
-	kb, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	kb, id, _, err := h.validateAndGetKnowledgeBase(c)
 	if err != nil {
 		c.Error(err)
 		return
 	}
 
-	// Only owner (admin with matching tenant) can delete knowledge base
-	tenantID, _ := c.Get(types.TenantIDContextKey.String())
-	if kb.TenantID != tenantID.(uint64) || permission != types.OrgRoleAdmin {
-		c.Error(apperrors.NewForbiddenError("Only knowledge base owner can delete"))
+	if _, err := access.ResolveKB(ctx, kb, types.KBManage); err != nil {
+		c.Error(kbAccessHTTPError(err))
 		return
 	}
-
 	logger.Infof(ctx, "Deleting knowledge base, ID: %s, name: %s",
 		secutils.SanitizeForLog(id), secutils.SanitizeForLog(kb.Name))
 
@@ -1527,7 +1409,6 @@ func (h *KnowledgeBaseHandler) DeleteKnowledgeBase(c *gin.Context) {
 }
 
 type CopyKnowledgeBaseRequest struct {
-	TaskID string `json:"task_id"`
 	// Source knowledge base ID; the assistant always copies to a new knowledge base.
 	SourceID string `json:"source_id" binding:"required" extensions:"x-agent=knowledge_base_id"`
 	TargetID string `json:"target_id"`
@@ -1562,7 +1443,7 @@ type DuplicateKnowledgeBaseResponse struct {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent {"id":"knowledge_base.copy","risk":"write","target":"knowledge_base.get","label":"name"}
-// @x-agent-hint "Copy content into a NEW knowledge base in the same workspace. Starts a background job; follow knowledge_base.get_copy_progress until completed before claiming success. Existing destination replacement is not supported."
+// @x-agent-hint "Copy content into a NEW knowledge base. Starts a background job; follow knowledge_base.get_copy_progress until completed before claiming success. Existing destination replacement is not supported."
 // @Router       /knowledge-bases/copy [post]
 func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1574,53 +1455,28 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 	}
 
 	caller := types.CallerFromContext(ctx)
-	if caller.TenantID == 0 {
-		_ = c.Error(errors.NewUnauthorizedError("Unauthorized"))
-		return
-	}
-	tenantID := caller.TenantID
-	sourceGrant, err := resolveHandlerKBAccessFor(c, req.SourceID, h.service, nil, types.OrgRoleViewer)
+
+	sourceGrant, err := resolveHandlerKBAccessFor(c, req.SourceID, h.service, types.KBRead)
 	if err != nil {
 		c.Error(err)
 		return
 	}
 	sourceKB := sourceGrant.KnowledgeBase
-	if sourceKB.TenantID != caller.TenantID {
-		_ = c.Error(errors.NewForbiddenError("No permission to copy this knowledge base"))
-		return
-	}
-	taskID := req.TaskID
-	if taskID == "" {
-		taskID = utils.GenerateTaskID("kb_clone", caller.TenantID, req.SourceID)
-	} else if err := requireTaskProgressTenant(ctx, taskID); err != nil {
-		_ = c.Error(err)
-		return
-	}
+	taskID := utils.GenerateTaskID()
 	create := req.TargetID == ""
-	targetKB := &types.KnowledgeBase{ID: uuid.NewString(), TenantID: caller.TenantID}
+	targetKB := &types.KnowledgeBase{ID: uuid.NewString()}
 	if create {
 		if !types.IsSyntheticUserID(caller.UserID) {
 			targetKB.CreatorID = caller.UserID
 		}
 	} else {
 		c.Request = c.Request.WithContext(access.WithPolicyAction(c.Request.Context(), policy.ContentDelete))
-		targetGrant, err := resolveHandlerKBAccessFor(c, req.TargetID, h.service, nil, types.OrgRoleEditor)
+		targetGrant, err := resolveHandlerKBAccessFor(c, req.TargetID, h.service, types.KBWrite)
 		if err != nil {
 			_ = c.Error(err)
 			return
 		}
 		targetKB = targetGrant.KnowledgeBase
-		if targetKB.TenantID != caller.TenantID {
-			c.Error(errors.NewForbiddenError("No permission to copy to this knowledge base"))
-			return
-		}
-		if err := middleware.EvaluateOwnershipOrRole(c.Request.Context(),
-			h.cfg,
-			types.TenantRoleAdmin,
-			func() (string, error) { return access.MutationOwner(c.Request.Context(), targetKB) }); err != nil {
-			_ = c.Error(errors.NewForbiddenError("No permission to replace this knowledge base's contents"))
-			return
-		}
 		if err := access.ValidateKBTransferCompatibility(sourceKB,
 			targetKB,
 			access.KBTransferClone,
@@ -1640,7 +1496,7 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 
 	// Create KB clone payload
 	payload := types.KBClonePayload{
-		TenantID:     tenantID,
+
 		TaskID:       taskID,
 		SourceID:     req.SourceID,
 		TargetID:     req.TargetID,
@@ -1659,6 +1515,10 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 	}
 
 	// Enqueue KB clone task to Asynq
+	if err := access.RecordTask(ctx, access.TaskScope{ID: payload.TaskID, Kind: types.TypeKBClone, SourceID: payload.SourceID, TargetID: payload.TargetID, CreateTarget: payload.CreateTarget}, payloadBytes); err != nil {
+		c.AbortWithStatusJSON(500, gin.H{"error": "cannot persist task scope"})
+		return
+	}
 	task := asynq.NewTask(types.TypeKBClone, payloadBytes,
 		asynq.TaskID(taskID), asynq.Queue(types.QueueMaintenance),
 		asynq.MaxRetry(3), asynq.Timeout(2*time.Hour))
@@ -1722,7 +1582,6 @@ func (h *KnowledgeBaseHandler) DuplicateKnowledgeBase(c *gin.Context) {
 		return
 	}
 
-	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	sourceKB, err := h.service.GetKnowledgeBaseByID(ctx, sourceID)
 	if err != nil {
 		if stderrors.Is(err, repository.ErrKnowledgeBaseNotFound) {
@@ -1733,14 +1592,11 @@ func (h *KnowledgeBaseHandler) DuplicateKnowledgeBase(c *gin.Context) {
 		c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
-	if sourceKB.TenantID != callerTenantID {
-		logger.Warnf(ctx,
-			"Knowledge base duplicate rejected: source belongs to another tenant, source_id: %s, caller_tenant: %d, kb_tenant: %d",
-			secutils.SanitizeForLog(sourceID), callerTenantID, sourceKB.TenantID)
-		c.Error(errors.NewForbiddenError("No permission to duplicate this knowledge base"))
+
+	if _, err := access.ResolveKB(access.WithPolicyAction(ctx, policy.AssetDownload), sourceKB, types.KBRead); err != nil {
+		c.Error(kbAccessHTTPError(err))
 		return
 	}
-
 	targetKB, err := h.service.DuplicateKnowledgeBase(ctx, sourceID)
 	if err != nil {
 		if appErr, ok := apperrors.IsAppError(err); ok {
@@ -1764,7 +1620,7 @@ func (h *KnowledgeBaseHandler) DuplicateKnowledgeBase(c *gin.Context) {
 			SourceID:      sourceID,
 			TargetID:      targetKB.ID,
 			Message:       "Knowledge base duplicate created",
-			KnowledgeBase: buildKBResponse(targetKB, h.resolveKBStoreView(ctx, targetKB, callerTenantID), nil),
+			KnowledgeBase: buildKBResponse(targetKB, h.resolveKBStoreView(ctx, targetKB), nil),
 		},
 	})
 }
@@ -1793,10 +1649,6 @@ func (h *KnowledgeBaseHandler) GetKBCloneProgress(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError("Task ID cannot be empty"))
 		return
 	}
-	if err := requireTaskProgressTenant(ctx, taskID); err != nil {
-		c.Error(err)
-		return
-	}
 
 	progress, err := h.knowledgeService.GetKBCloneProgress(ctx, taskID)
 	if err != nil {
@@ -1804,7 +1656,8 @@ func (h *KnowledgeBaseHandler) GetKBCloneProgress(c *gin.Context) {
 		c.Error(err)
 		return
 	}
-	if err := requireTaskResources(ctx, progress.SourceID, progress.TargetID); err != nil {
+	if !access.CheckTaskProgress(ctx, taskID, types.TypeKBClone, progress.SourceID, progress.TargetID) {
+		err := apperrors.NewNotFoundError("task not found")
 		c.Error(err)
 		return
 	}
@@ -1888,16 +1741,22 @@ func validateKnowledgeBasePromptInstructions(kb *types.KnowledgeBase) error {
 	return nil
 }
 
+type MoveTarget struct {
+	ID             string          `json:"id"`
+	Name           string          `json:"name"`
+	AllowedActions []policy.Action `json:"allowed_actions"`
+}
+
 // ListMoveTargets returns knowledge bases eligible as move targets for the given source KB.
 // Filters: same Type, same EmbeddingModelID, different ID, not temporary.
 //
 // ListMoveTargets godoc
 // @Summary      获取可移动目标知识库列表
-// @Description  返回与源知识库 Type 一致、EmbeddingModelID 一致、非临时且不是自身的目标知识库列表
+// @Description  返回同类型、同嵌入模型的可写目标库及当前账号的有效动作
 // @Tags         知识库
 // @Produce      json
 // @Param        id   path      string                  true  "源知识库 ID"  extensions(x-agent=knowledge_base_id)
-// @Success      200  {object}  handler.DataResponse{data=[]types.KnowledgeBase}  "可移动目标列表"
+// @Success      200  {object}  handler.DataResponse{data=[]handler.MoveTarget}  "可移动目标列表"
 // @Failure      400  {object}  errors.AppError                                   "请求参数错误"
 // @Failure      401  {object}  errors.AppError                                   "未认证"
 // @Failure      403  {object}  errors.AppError                                   "无权限"
@@ -1916,12 +1775,6 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 		return
 	}
 
-	tenantID, exists := c.Get(types.TenantIDContextKey.String())
-	if !exists {
-		c.Error(apperrors.NewUnauthorizedError("Unauthorized"))
-		return
-	}
-
 	// Get source knowledge base
 	sourceKB, err := h.service.GetKnowledgeBaseByID(ctx, sourceKBID)
 	if err != nil {
@@ -1932,12 +1785,18 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 		c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
-	if sourceKB.TenantID != tenantID.(uint64) {
-		c.Error(errors.NewForbiddenError("No permission to access this knowledge base"))
+
+	for _, action := range []policy.Action{policy.ContentEdit, policy.ContentDelete} {
+		if ok, err := access.CheckPolicy(ctx, sourceKBID, action); err != nil || !ok {
+			c.Error(apperrors.NewForbiddenError("move not allowed"))
+			return
+		}
+	}
+	// Get all knowledge bases
+	if _, err := access.ResolveKB(access.WithPolicyAction(ctx, policy.AssetDownload), sourceKB, types.KBRead); err != nil {
+		c.Error(kbAccessHTTPError(err))
 		return
 	}
-
-	// Get all knowledge bases
 	allKBs, err := h.service.ListKnowledgeBases(access.WithPolicyAction(ctx, policy.ContentEdit))
 	if err != nil {
 		c.Error(errors.NewInternalServerError(err.Error()))
@@ -1945,7 +1804,7 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 	}
 
 	// Filter eligible targets
-	targets := make([]*types.KnowledgeBase, 0)
+	targets := make([]MoveTarget, 0)
 	for _, kb := range allKBs {
 		if kb.ID == sourceKBID {
 			continue
@@ -1959,7 +1818,11 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 		if kb.EmbeddingModelID != sourceKB.EmbeddingModelID {
 			continue
 		}
-		targets = append(targets, kb)
+		actions, _ := access.PermissionView(ctx, kb)["allowed_actions"].([]policy.Action)
+		if !slices.Contains(actions, policy.ContentEdit) {
+			continue
+		}
+		targets = append(targets, MoveTarget{ID: kb.ID, Name: kb.Name, AllowedActions: actions})
 	}
 
 	c.JSON(http.StatusOK, gin.H{

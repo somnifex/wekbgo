@@ -331,7 +331,6 @@ type FAQBatchUpsertPayload struct {
 	Entries     []FAQEntryPayload `json:"entries"      binding:"required"`
 	Mode        string            `json:"mode"         binding:"oneof=append replace"`
 	KnowledgeID string            `json:"knowledge_id"`
-	TaskID      string            `json:"task_id"` // 可选，如果不传则自动生成UUID
 	DryRun      bool              `json:"dry_run"` // 仅验证，不实际导入
 }
 

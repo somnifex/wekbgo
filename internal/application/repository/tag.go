@@ -30,10 +30,10 @@ func (r *knowledgeTagRepository) Update(ctx context.Context, tag *types.Knowledg
 }
 
 // GetByID gets a knowledge tag by ID
-func (r *knowledgeTagRepository) GetByID(ctx context.Context, tenantID uint64, id string) (*types.KnowledgeTag, error) {
+func (r *knowledgeTagRepository) GetByID(ctx context.Context, id string) (*types.KnowledgeTag, error) {
 	var tag types.KnowledgeTag
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND id = ?", tenantID, id).
+		Where("id = ?", id).
 		First(&tag).Error; err != nil {
 		return nil, err
 	}
@@ -41,13 +41,13 @@ func (r *knowledgeTagRepository) GetByID(ctx context.Context, tenantID uint64, i
 }
 
 // GetByIDs retrieves multiple tags by their IDs in a single query
-func (r *knowledgeTagRepository) GetByIDs(ctx context.Context, tenantID uint64, ids []string) ([]*types.KnowledgeTag, error) {
+func (r *knowledgeTagRepository) GetByIDs(ctx context.Context, ids []string) ([]*types.KnowledgeTag, error) {
 	if len(ids) == 0 {
 		return []*types.KnowledgeTag{}, nil
 	}
 	var tags []*types.KnowledgeTag
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND id IN (?)", tenantID, ids).
+		Where("id IN (?)", ids).
 		Find(&tags).Error; err != nil {
 		return nil, err
 	}
@@ -55,10 +55,10 @@ func (r *knowledgeTagRepository) GetByIDs(ctx context.Context, tenantID uint64, 
 }
 
 // GetBySeqID retrieves a tag by its seq_id
-func (r *knowledgeTagRepository) GetBySeqID(ctx context.Context, tenantID uint64, seqID int64) (*types.KnowledgeTag, error) {
+func (r *knowledgeTagRepository) GetBySeqID(ctx context.Context, seqID int64) (*types.KnowledgeTag, error) {
 	var tag types.KnowledgeTag
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND seq_id = ?", tenantID, seqID).
+		Where("seq_id = ?", seqID).
 		First(&tag).Error; err != nil {
 		return nil, err
 	}
@@ -66,13 +66,13 @@ func (r *knowledgeTagRepository) GetBySeqID(ctx context.Context, tenantID uint64
 }
 
 // GetBySeqIDs retrieves multiple tags by their seq_ids in a single query
-func (r *knowledgeTagRepository) GetBySeqIDs(ctx context.Context, tenantID uint64, seqIDs []int64) ([]*types.KnowledgeTag, error) {
+func (r *knowledgeTagRepository) GetBySeqIDs(ctx context.Context, seqIDs []int64) ([]*types.KnowledgeTag, error) {
 	if len(seqIDs) == 0 {
 		return []*types.KnowledgeTag{}, nil
 	}
 	var tags []*types.KnowledgeTag
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND seq_id IN (?)", tenantID, seqIDs).
+		Where("seq_id IN (?)", seqIDs).
 		Find(&tags).Error; err != nil {
 		return nil, err
 	}
@@ -80,10 +80,10 @@ func (r *knowledgeTagRepository) GetBySeqIDs(ctx context.Context, tenantID uint6
 }
 
 // GetByName gets a knowledge tag by name
-func (r *knowledgeTagRepository) GetByName(ctx context.Context, tenantID uint64, kbID string, name string) (*types.KnowledgeTag, error) {
+func (r *knowledgeTagRepository) GetByName(ctx context.Context, kbID string, name string) (*types.KnowledgeTag, error) {
 	var tag types.KnowledgeTag
 	if err := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND name = ?", tenantID, kbID, name).
+		Where("knowledge_base_id = ? AND name = ?", kbID, name).
 		First(&tag).Error; err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (r *knowledgeTagRepository) GetByName(ctx context.Context, tenantID uint64,
 // ListByKB lists knowledge tags by knowledge base ID with pagination and optional keyword filtering.
 func (r *knowledgeTagRepository) ListByKB(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	page *types.Pagination,
 	keyword string,
@@ -105,7 +105,7 @@ func (r *knowledgeTagRepository) ListByKB(
 
 	var total int64
 	baseQuery := r.db.WithContext(ctx).Model(&types.KnowledgeTag{}).
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID)
+		Where("knowledge_base_id = ?", kbID)
 	if keyword != "" {
 		escaped := escapeLikeKeyword(keyword)
 		baseQuery = baseQuery.Where("name LIKE ? ESCAPE ?", "%"+escaped+"%", likeEscapeChar)
@@ -116,7 +116,7 @@ func (r *knowledgeTagRepository) ListByKB(
 	}
 
 	dataQuery := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID)
+		Where("knowledge_base_id = ?", kbID)
 	if keyword != "" {
 		escaped := escapeLikeKeyword(keyword)
 		dataQuery = dataQuery.Where("name LIKE ? ESCAPE ?", "%"+escaped+"%", likeEscapeChar)
@@ -136,29 +136,29 @@ func (r *knowledgeTagRepository) ListByKB(
 }
 
 // Delete deletes a knowledge tag
-func (r *knowledgeTagRepository) Delete(ctx context.Context, tenantID uint64, id string) error {
+func (r *knowledgeTagRepository) Delete(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).
-		Where("tenant_id = ? AND id = ?", tenantID, id).
+		Where("id = ?", id).
 		Delete(&types.KnowledgeTag{}).Error
 }
 
 // CountReferences returns the number of knowledges and chunks that reference this tag
 func (r *knowledgeTagRepository) CountReferences(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	tagID string,
 ) (knowledgeCount int64, chunkCount int64, err error) {
 	if err = r.db.WithContext(ctx).
 		Table("knowledge_tag_relations AS ktr").
-		Joins("JOIN knowledges AS k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?", tenantID, kbID).
+		Joins("JOIN knowledges AS k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.knowledge_base_id = ?", kbID).
 		Where("ktr.tag_id = ?", tagID).
 		Count(&knowledgeCount).Error; err != nil {
 		return
 	}
 	if err = r.db.WithContext(ctx).
 		Model(&types.Chunk{}).
-		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id = ?", tenantID, kbID, tagID).
+		Where("knowledge_base_id = ? AND tag_id = ?", kbID, tagID).
 		Count(&chunkCount).Error; err != nil {
 		return
 	}
@@ -174,7 +174,7 @@ type tagCountResult struct {
 // BatchCountReferences returns the number of knowledges and chunks for multiple tags in a single query.
 func (r *knowledgeTagRepository) BatchCountReferences(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID string,
 	tagIDs []string,
 ) (map[string]types.TagReferenceCounts, error) {
@@ -193,7 +193,7 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 	if err := r.db.WithContext(ctx).
 		Table("knowledge_tag_relations AS ktr").
 		Select("ktr.tag_id, COUNT(*) as count").
-		Joins("JOIN knowledges AS k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?", tenantID, kbID).
+		Joins("JOIN knowledges AS k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.knowledge_base_id = ?", kbID).
 		Where("ktr.tag_id IN (?)", tagIDs).
 		Group("ktr.tag_id").
 		Find(&knowledgeCounts).Error; err != nil {
@@ -210,7 +210,7 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 	if err := r.db.WithContext(ctx).
 		Model(&types.Chunk{}).
 		Select("tag_id, COUNT(*) as count").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id IN (?)", tenantID, kbID, tagIDs).
+		Where("knowledge_base_id = ? AND tag_id IN (?)", kbID, tagIDs).
 		Group("tag_id").
 		Find(&chunkCounts).Error; err != nil {
 		return nil, err
@@ -226,12 +226,12 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 
 // DeleteUnusedTags deletes tags that are not referenced by any knowledge or chunk.
 // Returns the number of deleted tags.
-func (r *knowledgeTagRepository) DeleteUnusedTags(ctx context.Context, tenantID uint64, kbID string) (int64, error) {
+func (r *knowledgeTagRepository) DeleteUnusedTags(ctx context.Context, kbID string) (int64, error) {
 	// Delete tags that have no references in both knowledges and chunks tables (excluding soft-deleted records)
 	result := r.db.WithContext(ctx).
-		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
-		Where("id NOT IN (SELECT DISTINCT ktr.tag_id FROM knowledge_tag_relations ktr JOIN knowledges k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?)", tenantID, kbID).
-		Where("id NOT IN (SELECT DISTINCT tag_id FROM chunks WHERE tenant_id = ? AND knowledge_base_id = ? AND tag_id IS NOT NULL AND tag_id != '' AND deleted_at IS NULL)", tenantID, kbID).
+		Where("knowledge_base_id = ?", kbID).
+		Where("id NOT IN (SELECT DISTINCT ktr.tag_id FROM knowledge_tag_relations ktr JOIN knowledges k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.knowledge_base_id = ?)", kbID).
+		Where("id NOT IN (SELECT DISTINCT tag_id FROM chunks WHERE knowledge_base_id = ? AND tag_id IS NOT NULL AND tag_id != '' AND deleted_at IS NULL)", kbID).
 		Delete(&types.KnowledgeTag{})
 	return result.RowsAffected, result.Error
 }

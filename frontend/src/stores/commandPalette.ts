@@ -5,14 +5,12 @@ import { useAuthStore } from './auth'
 const RECENT_KEY_PREFIX = 'wekbgo_cmdk_recent'
 const RECENT_LIMIT = 4
 
-// recentKey scopes "recent searches" to the active (user, tenant) pair.
 // The previous global key leaked queries between users sharing a browser
-// and across tenant switches inside the same account. Falling back to
+
 // "anon" keeps the palette functional before login finishes hydrating.
-function recentKey(userId: string | null | undefined, tenantId: number | string | null | undefined): string {
+function recentKey(userId: string | null | undefined): string {
   const u = userId ? String(userId) : 'anon'
-  const t = tenantId !== null && tenantId !== undefined && tenantId !== '' ? String(tenantId) : 'none'
-  return `${RECENT_KEY_PREFIX}:${u}:${t}`
+  return `${RECENT_KEY_PREFIX}:${u}`
 }
 
 /**
@@ -30,7 +28,7 @@ export const useCommandPaletteStore = defineStore('commandPalette', () => {
   // setup time pinia may not have finished registering peer stores yet.
   const currentRecentKey = (): string => {
     const auth = useAuthStore()
-    return recentKey(auth.user?.id, auth.effectiveTenantId)
+    return recentKey(auth.user?.id)
   }
 
   const loadRecent = () => {
@@ -75,13 +73,12 @@ export const useCommandPaletteStore = defineStore('commandPalette', () => {
     }
   }
 
-  // Reload recent queries whenever the active user or tenant changes
-  // (login, logout, tenant switch). Each (user, tenant) pair has its own
+
   // localStorage namespace so queries don't bleed across identities.
   watch(
     () => {
       const auth = useAuthStore()
-      return [auth.user?.id, auth.effectiveTenantId] as const
+      return [auth.user?.id] as const
     },
     () => loadRecent(),
     { immediate: true },

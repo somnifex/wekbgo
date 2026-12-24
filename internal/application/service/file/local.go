@@ -8,7 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
@@ -46,17 +47,16 @@ func NewLocalFileService(baseDir, externalURL string) interfaces.FileService {
 }
 
 // SaveFile stores an uploaded file to the local file system
-// The file is stored in a directory structure: baseDir/tenantID/knowledgeID/filename
+
 // Returns the full file path or an error if saving fails
 func (s *localFileService) SaveFile(ctx context.Context,
-	file *multipart.FileHeader, tenantID uint64, knowledgeID string,
+	file *multipart.FileHeader, knowledgeID string,
 ) (string, error) {
 	logger.Info(ctx, "Starting to save file locally")
-	logger.Infof(ctx, "File information: name=%s, size=%d, tenant ID=%d, knowledge ID=%s",
-		file.Filename, file.Size, tenantID, knowledgeID)
+	logger.Infof(ctx, "File information: name=%s, size=%d, knowledge ID=%s",
+		file.Filename, file.Size, knowledgeID)
 
-	// Create storage directory with tenant and knowledge ID
-	dir := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), knowledgeID)
+	dir := filepath.Join(s.baseDir, "objects", knowledgeID)
 	if _, err := secutils.SafePathUnderBase(s.baseDir, dir); err != nil {
 		logger.Errorf(ctx, "Path traversal denied for SaveFile dir: %v", err)
 		return "", fmt.Errorf("invalid path: %w", err)
@@ -67,9 +67,9 @@ func (s *localFileService) SaveFile(ctx context.Context,
 		return "", fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	// Generate unique filename using timestamp
+	// Generate unique filename using UUID
 	ext := filepath.Ext(file.Filename)
-	filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+	filename := uuid.NewString() + ext
 	filePath := filepath.Join(dir, filename)
 	logger.Infof(ctx, "Generated file path: %s", filePath)
 
@@ -158,11 +158,11 @@ func (s *localFileService) DeleteFile(ctx context.Context, filePath string) erro
 }
 
 // CopyFile copies an existing local object to a new knowledge-owned object.
-// The destination uses the same layout as SaveFile (baseDir/{tenantID}/{knowledgeID}/{unique}{ext}),
+
 // and the copy is a real byte-for-byte copy (no hardlink) so deleting the source
 // never affects it. Returns ErrCrossBackendCopy when srcPath is not a local path.
 func (s *localFileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	// Only local paths are accepted. A provider scheme other than local://
 	// (e.g. s3://, minio://) means a cross-backend copy, which this service
@@ -180,7 +180,7 @@ func (s *localFileService) CopyFile(ctx context.Context,
 	}
 
 	// Build destination path with the knowledge-owned layout.
-	dir := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), knowledgeID)
+	dir := filepath.Join(s.baseDir, "objects", knowledgeID)
 	if _, err := secutils.SafePathUnderBase(s.baseDir, dir); err != nil {
 		logger.Errorf(ctx, "Path traversal denied for CopyFile dir: %v", err)
 		return "", fmt.Errorf("invalid path: %w", err)
@@ -190,7 +190,7 @@ func (s *localFileService) CopyFile(ctx context.Context,
 	}
 
 	ext := filepath.Ext(srcPath)
-	filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
+	filename := uuid.NewString() + ext
 	dstPath := filepath.Join(dir, filename)
 
 	src, err := os.Open(srcResolved)
@@ -216,10 +216,10 @@ func (s *localFileService) CopyFile(ctx context.Context,
 }
 
 // SaveBytes saves bytes data to a file and returns the file path
-// temp parameter is ignored for local storage (no auto-expiration support)
+
 // fileName 仅允许安全文件名，禁止路径遍历（如 ../../）
-func (s *localFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
-	logger.Infof(ctx, "Saving bytes data: fileName=%s, size=%d, tenantID=%d, temp=%v", fileName, len(data), tenantID, temp)
+func (s *localFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
+	logger.Infof(ctx, "Saving bytes data: fileName=%s, size=%d, temp=%v", fileName, len(data), temp)
 
 	safeName, err := secutils.SafeFileName(fileName)
 	if err != nil {
@@ -227,17 +227,20 @@ func (s *localFileService) SaveBytes(ctx context.Context, data []byte, tenantID 
 		return "", fmt.Errorf("invalid file name: %w", err)
 	}
 
-	// Create storage directory with tenant ID
-	dir := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), "exports")
+	folder := "exports"
+	if temp {
+		folder = "temp"
+	}
+	dir := filepath.Join(s.baseDir, folder)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		logger.Errorf(ctx, "Failed to create directory: %v", err)
 		return "", fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	// Generate unique filename using timestamp
+	// Generate unique filename using UUID
 	ext := filepath.Ext(safeName)
 	baseName := safeName[:len(safeName)-len(ext)]
-	uniqueFileName := fmt.Sprintf("%s_%d%s", baseName, time.Now().UnixNano(), ext)
+	uniqueFileName := baseName + "_" + uuid.NewString() + ext
 	filePath := filepath.Join(dir, uniqueFileName)
 
 	// Write data to file
@@ -268,13 +271,10 @@ func (s *localFileService) GetFileURL(ctx context.Context, filePath string) (str
 
 	// If external URL is configured, generate a presigned HTTP URL.
 	if s.externalURL != "" {
-		// Tenant ID is parsed from the storage path, which encodes the
-		// resource owner's tenant (not the caller's). The verifier on
+
 		// /api/v1/files/presigned uses this ID to look up the owning
-		// tenant's StorageEngineConfig — using the caller's tenant would
-		// break cross-tenant shared resources (e.g. shared KB images).
-		tenantID := secutils.ParseTenantIDFromStoragePath(normalized)
-		presignedURL, err := secutils.SignFileURL(s.externalURL, normalized, tenantID, 0)
+
+		presignedURL, err := secutils.SignFileURL(s.externalURL, normalized, 0)
 		if err != nil {
 			logger.Warnf(ctx, "Failed to generate presigned URL for %s: %v, returning local:// path", normalized, err)
 			return normalized, nil
@@ -315,11 +315,7 @@ func trimStorageScope(path string) string {
 }
 
 // normalizePathForBase keeps backward compatibility for legacy file paths:
-// - storage-backend scope: "storage://<backend-id>/local://tenant/.." → baseDir/tenant/..
-// - provider scheme: "local://tenant/.." → baseDir/tenant/..
-// - absolute path: "/data/files/tenant/.."
-// - path under base dir: "tenant/.."
-// - legacy relative with base prefix: "data/files/tenant/.."
+
 func (s *localFileService) normalizePathForBase(filePath string) string {
 	// Strip a storage-backend scope wrapper first: some chains (KB deletion
 	// uses the process-wide default file service) hand scoped paths straight

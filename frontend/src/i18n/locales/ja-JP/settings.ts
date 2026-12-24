@@ -68,10 +68,10 @@ export default {
     storageEngine: 'ストレージエンジン',
     sandbox: {
       title: 'サンドボックス設定',
-      description: 'エージェントのスキルスクリプトを実行する隔離環境を設定します。各エージェントはワークスペースの設定を1つ選択します。',
+      description: 'エージェントのスキルスクリプトを実行する隔離環境を設定します。各エージェントはシステムの設定を1つ選択します。',
       pageHintTitle: 'サンドボックスとは？',
-      pageHint: 'サンドボックスは、エージェントのスキルスクリプトが実行される隔離環境です。ワークスペースには複数の設定（Docker、E2B、CubeSandbox）を持たせることができ、各エージェントが1つを選択します。スキルは「スキル管理」ページから、選択した設定のイメージにインストールされます。設定を選択するまでスクリプトは無効のままです。',
-      editorDescription: 'ワークスペースのランタイムを設定します。Docker、CubeSandbox、E2Bは同じ管理フローを使用します。',
+      pageHint: 'サンドボックスは、エージェントのスキルスクリプトが実行される隔離環境です。システムには複数の設定（Docker、E2B、CubeSandbox）を持たせることができ、各エージェントが1つを選択します。スキルは「スキル管理」ページから、選択した設定のイメージにインストールされます。設定を選択するまでスクリプトは無効のままです。',
+      editorDescription: 'システムのランタイムを設定します。Docker、CubeSandbox、E2Bは同じ管理フローを使用します。',
       stepConnection: '接続',
       stepTemplate: 'テンプレート',
       stepRuntime: 'ランタイム',
@@ -91,8 +91,6 @@ export default {
       backend: 'サンドボックス',
       backendType: 'サンドボックスの種類',
       backendTypePlaceholder: 'サンドボックスの種類を選択',
-      scriptPolicyLabel: 'サンドボックスでのスキルスクリプト実行を許可',
-      scriptPolicyDesc: 'オフにすると、このワークスペースのエージェントはスキルの内容を読むことしかできません。すでに実行中のリモートサンドボックスは、セッション終了時に解放されます。',
       backendDescriptions: {
         cube: 'プライベート環境やオンプレミス向けのセルフホストMicroVMクラスタ',
         e2b: 'マネージドMicroVMサービス、またはE2B互換のデプロイ',
@@ -101,7 +99,7 @@ export default {
       dockerDisabledAlert: 'このデプロイではDockerサンドボックスが有効になっていません',
       dockerDisabledHint: 'ローカルのdocker.sockはホスト上のroot権限に相当します。単一マシンのプライベート環境では、システム管理者が「設定 → システム設定 → ネットワークセキュリティ」から有効化できます。',
       dockerDisabledCard: 'このデプロイではDockerサンドボックスが無効です。この設定ではコンテナは作成されません',
-      dockerHostRisk: '空欄またはunix://を指定するとWeKBGoホストのDockerデーモンを使用します。これはそのマシンのroot権限に相当します。単一ノードのプライベート環境でのみ使用してください。複数のワークスペースがホストを共有する場合はCubeまたはE2Bを推奨します。リモートのtcp://エンドポイントにはTLS証明書ディレクトリが必要です。',
+      dockerHostRisk: '空欄またはunix://を指定するとWeKBGoホストのDockerデーモンを使用します。これはそのマシンのroot権限に相当します。単一ノードのプライベート環境でのみ使用してください。複数のシステムがホストを共有する場合はCubeまたはE2Bを推奨します。リモートのtcp://エンドポイントにはTLS証明書ディレクトリが必要です。',
       addConfig: 'サンドボックスを追加',
       viewClusterGuide: 'クラスタ構築ガイド',
       configName: '設定名',
@@ -156,7 +154,7 @@ export default {
       addRule: 'ルールを追加',
       addHeader: 'ヘッダーを追加',
       removeRule: 'ルールを削除',
-      noConfigs: 'サンドボックスがまだありません。ワークスペース設定のないエージェントはスキルスクリプトを実行できません。',
+      noConfigs: 'サンドボックスがまだありません。システム設定のないエージェントはスキルスクリプトを実行できません。',
       identityFieldHint: 'この設定がサンドボックスを保持している間は、バックエンドの種類、APIエンドポイント、APIキー、サンドボックスドメイン、プロキシエンドポイントを変更できません。',
       connectionLockedBySkills: 'このサンドボックスにはすでにスキルがあります。接続情報・認証情報・DNSを変更するとスキルのスナップショットの参照先が変わり、DNSはテンプレートの再構築後にのみ反映されます。代わりに新しいサンドボックスを作成してください。',
       connectionLockedByInFlight: 'スキルのインストールまたは削除が進行中です。完了するまで接続情報・認証情報・DNSは変更できません。',
@@ -185,19 +183,14 @@ export default {
       forceDeleteTitle: 'サンドボックスの使用状況を確認できません',
       forceDeleteConfirm: 'バックエンドに接続できず、サンドボックスが残っているか確認できません。バックエンドが完全に失われた場合はこの設定を強制削除できますが、一時的に接続できないだけの場合、強制削除すると残ったサンドボックスを回収する手段がなくなります。それでも強制削除しますか？',
       forceDelete: '強制削除',
-      disableScripts: 'サンドボックス実行を無効化',
-      enableScripts: 'サンドボックス実行を有効化',
-      disableScriptsConfirm: 'このワークスペースのすべてのエージェントが、サンドボックスでスキルスクリプトを実行しなくなります。スキルの内容を読むことは引き続き可能です。既存のリモートサンドボックスは自動的には破棄されません。関連するセッションを終了または削除して解放してください。続行しますか？',
-      scriptsDisabled: 'このワークスペースのサンドボックス実行を無効にしました',
-      scriptsEnabled: 'このワークスペースのサンドボックス実行を再開しました',
       policySaveFailed: 'サンドボックス実行ポリシーの更新に失敗しました',
       legacyConfig: '非推奨',
-      namedBackendHint: 'ワークスペース設定が唯一のランタイムの供給元です。設定のないエージェントはスキルスクリプトを実行できません。',
+      namedBackendHint: 'システム設定が唯一のランタイムの供給元です。設定のないエージェントはスキルスクリプトを実行できません。',
       wekbgoTemplateTitle: 'WeKBGo標準テンプレート',
       wekbgoDockerImage: 'WeKBGo標準イメージ',
       wekbgoDockerImageHint: 'セッションごとに専用の長時間稼働コンテナが割り当てられます。スクリプト、シェルコマンド、ファイルはすべてこのコンテナを共有し、セッション終了またはアイドルタイムアウトによる回収まで保持されます。',
       wekbgoTemplateOverview: 'WeKBGoが標準ランタイムを提供します。テンプレートは接続後に検出され、存在しない場合は標準テンプレートが作成されます。',
-      wekbgoTemplateDescription: 'WeKBGoのスキルが必要とするPython、Node.js、CLIツール、ワークスペースパス、非root実行ユーザが含まれます。',
+      wekbgoTemplateDescription: 'WeKBGoのスキルが必要とするPython、Node.js、CLIツール、システムパス、非root実行ユーザが含まれます。',
       recommendedTag: '推奨',
       cardTemplateConfigured: 'テンプレート設定済み',
       cardCredentialMissing: 'APIキー未設定',
@@ -371,7 +364,7 @@ export default {
       userSandboxesInInventory: '{count} of them are shared user sandboxes; each affects all of that user\'s sessions on this config.',
       userSandboxesTitle: 'Shared user sandboxes',
       userSandboxOwner: 'Owner',
-      userSandboxOwnerOtherWorkspace: 'A user from another workspace',
+      unknownUser: "不明なユーザー",
       userSandboxLiveSessions: 'Sessions',
       userSandboxEmptySince: 'Empty since',
       userSandboxReclaimAfter: 'Reclaimed after',
@@ -382,7 +375,7 @@ export default {
       skillInstalledGroup: 'インストール済み',
       skillUploadClick: 'クリックしてzipバンドルをアップロード',
       skillUploadDrag: 'またはここにファイルをドロップ',
-      skillUploadHint: 'インストールすると、現在のイメージにスキルが書き込まれ、新しいスナップショットが作成されます。数分かかる場合があります。現在のやり取りは中断されません。開いているセッションは次のやり取りでサンドボックスを再構築するため、セッションのワークスペースの一時ファイルは消去されます。',
+      skillUploadHint: 'インストールすると、現在のイメージにスキルが書き込まれ、新しいスナップショットが作成されます。数分かかる場合があります。現在のやり取りは中断されません。開いているセッションは次のやり取りでサンドボックスを再構築するため、セッションのシステムの一時ファイルは消去されます。',
       skillUploadHintNewSession: 'インストールすると、現在のイメージにスキルが書き込まれ、新しいスナップショットが作成されます。数分かかる場合があります。すでに開いているセッションは終了するまで現在のサンドボックスを使い続け、新しく開始したセッションのみがこのインストールを反映します。',
       skillUploadHintShared: 'インストールで新しいイメージを作成します。数分かかる場合があります。既存の共有サンドボックスは変更されず、新しいイメージは今後作成するサンドボックスにのみ適用されます。',
       skillSourceSection: 'ソースからインストール',
@@ -405,7 +398,7 @@ export default {
       skillStatusRemoving: '削除中',
       skillStatusLabel: 'ステータス',
       skillDisableHint: '無効化すると、スキルはエージェントから見えなくなりますが、ファイルはイメージ内に残ります。変更はセッションの次回実行時に反映されます。',
-      skillDeleteHint: '削除すると、イメージからスキルのディレクトリが取り除かれ、新しいスナップショットが作成されます。現在のやり取りは中断されません。開いているセッションは次のやり取りでサンドボックスを再構築するため、セッションのワークスペースの一時ファイルは消去されます。',
+      skillDeleteHint: '削除すると、イメージからスキルのディレクトリが取り除かれ、新しいスナップショットが作成されます。現在のやり取りは中断されません。開いているセッションは次のやり取りでサンドボックスを再構築するため、セッションのシステムの一時ファイルは消去されます。',
       skillDeleteHintNewSession: '削除すると、イメージからスキルのディレクトリが取り除かれ、新しいスナップショットが作成されます。すでに開いているセッションは終了するまで現在のサンドボックスを使い続け、新しく開始したセッションのみでこのスキルが使えなくなります。',
       skillDeleteHintShared: '削除するとイメージからスキルを取り除き、新しいイメージを作成します。既存の共有サンドボックス内のファイルは変更されず、新しいイメージは今後作成するサンドボックスにのみ適用されます。',
       skillRemoveInProgress: 'アンインストール中',
@@ -478,29 +471,29 @@ export default {
         toggle: '環境変数',
         toggleHide: '環境変数を非表示',
         none: 'このスキルは環境変数を宣言していません。',
-        workspaceTitle: 'ワークスペース共通の値',
-        workspaceHint: '独自の値を設定していないメンバーは、ここでの値を使用します。メンバーは「設定 → サンドボックスのシークレット」から独自の値を設定できます。',
+        systemTitle: 'システム共通の値',
+        systemHint: '独自の値を設定していないメンバーは、ここでの値を使用します。メンバーは「設定 → サンドボックスのシークレット」から独自の値を設定できます。',
         required: '必須',
         isSet: '設定済み',
         notSet: '未設定',
         placeholderSet: '保存済み。入力すると置き換わります',
         placeholderUnset: '値を入力',
         save: '保存',
-        saveSuccess: 'ワークスペースの値を保存しました',
-        saveFailed: 'ワークスペースの値を保存できませんでした。',
+        saveSuccess: 'システムの値を保存しました',
+        saveFailed: 'システムの値を保存できませんでした。',
         clear: 'クリア',
-        clearConfirm: '{name}のワークスペースの値をクリアしますか？宣言自体は残ります。独自の値を持たないメンバーは、この値を参照できなくなります。',
-        clearSuccess: 'ワークスペースの値をクリアしました。',
+        clearConfirm: '{name}のシステムの値をクリアしますか？宣言自体は残ります。独自の値を持たないメンバーは、この値を参照できなくなります。',
+        clearSuccess: 'システムの値をクリアしました。',
         valueTooLong: '値は{max}バイトを超えることはできません。'
       }
     },
     skills: {
       title: 'スキル管理',
-      description: 'スキルはワークスペースのカタログに登録されます。まず登録し、その後1つ以上のサンドボックスにインストールしてください。エージェントは、自身のサンドボックスで準備完了しているスキルのみ有効化できます。',
+      description: 'スキルはシステムのカタログに登録されます。まず登録し、その後1つ以上のサンドボックスにインストールしてください。エージェントは、自身のサンドボックスで準備完了しているスキルのみ有効化できます。',
       helpTooltip: 'カタログのスキルは、どこかにインストールされている必要はありません。スクリプトは、エージェントが使用するサンドボックスイメージにスキルがインストールされて初めて実行されます。Docker、Cube、E2Bのイメージには互換性がないため、サンドボックスごとにインストールしてください。',
       hostTarget: 'このコンピューター',
       host: {
-        description: 'スキルはワークスペースのカタログにあります。このコンピューターにインストールしてから、エージェントで有効にできます。',
+        description: 'スキルはシステムのカタログにあります。このコンピューターにインストールしてから、エージェントで有効にできます。',
         helpTooltip: 'カタログのスキルは未インストールのままでも構いません。スクリプトは、このコンピューターにインストールしてから実行されます。',
         emptyDesc: 'スキルがまだありません。追加すると、このコンピューターにインストールできます。',
         addStepInstallDesc: '解析結果を確認し、インストール用モデルを選んでください。このコンピューターにインストールされます。',
@@ -520,7 +513,7 @@ export default {
         removeWaiting: 'アンインストールを開始しました。進捗を待っています…',
         removeSandboxReady: 'ローカルディレクトリを準備しています',
         removeRemoved: 'ファイルを削除しました',
-        envWorkspaceHint: '自分の値を設定していないメンバーは、ここの値を使います。個人の値は「設定 → 環境変数」で入力できます。'
+        envSystemHint: '自分の値を設定していないメンバーは、ここの値を使います。個人の値は「設定 → 環境変数」で入力できます。'
       },
       goSandboxSettings: 'サンドボックスを設定',
       noConfigsDesc: 'サンドボックスがまだありません。スキルをインストールするにはイメージが必要です。',
@@ -529,7 +522,7 @@ export default {
       addProgress: 'スキル追加の進捗',
       addStepRegister: '登録',
       addStepInstall: 'インストール',
-      addStepRegisterDesc: 'ソースを貼り付けるかzipをアップロードして、ワークスペースのカタログにスキルを追加します。',
+      addStepRegisterDesc: 'ソースを貼り付けるかzipをアップロードして、システムのカタログにスキルを追加します。',
       addStepInstallDesc: '解析されたスキルを確認し、インストール先のサンドボックスを選択します。ここをスキップして、後から一覧でインストールすることもできます。',
       addFinish: '完了',
       addRegisteredAs: '「{name}」として登録しました',
@@ -587,11 +580,8 @@ export default {
     mcpService: 'MCPサービス',
     versionInfo: 'バージョン情報',
     taskQueue: 'タスクキュー',
-    tenantInfo: 'ワークスペース情報',
-    workspaceSettings: 'ワークスペース設定',
     navGroups: {
       account: 'アカウント',
-      workspace: 'ワークスペース',
       modelsRuntime: 'モデル',
       dataExtensions: 'データ・拡張',
       systemAdministration: 'システム管理',
@@ -599,11 +589,12 @@ export default {
     },
     roleDenied: {
       title: '権限が不足しています',
-      desc: '現在のロールではこの設定ページにアクセスできません。このワークスペースの管理者に必要なロールの付与を依頼してください。'
+      desc: '現在のロールではこの設定ページにアクセスできません。このシステムの管理者に必要なロールの付与を依頼してください。'
     },
     capabilityUnavailable: 'この機能は現在のデプロイでは利用できません。利用可能なページに戻りました。',
     system: 'システム設定',
     parser: {
+      checking: "接続テスト中",
       title: '解析エンジン',
       description: 'ドキュメント解析エンジンのステータスと設定です。ここでの設定はサーバの環境変数より優先されます。空欄の場合は環境変数の値が使用されます。',
       supportedFileTypes: '対応形式',
@@ -787,7 +778,7 @@ export default {
     },
     hostApprovalDefault: {
       title: '既定の実行権限の承認',
-      description: 'エージェントがファイルを削除するとき、またはワークスペースの外へ書き込むときに、毎回確認するかモデルに承認させるかを決めます。新しいチャットはここから始まり、今のチャットは入力欄の左で切り替えられます。'
+      description: 'エージェントがファイルを削除するとき、またはシステムの外へ書き込むときに、毎回確認するかモデルに承認させるかを決めます。新しいチャットはここから始まり、今のチャットは入力欄の左で切り替えられます。'
     }
   },
   webSearchSettings: {
@@ -874,7 +865,7 @@ export default {
   memorySettings: {
     title: 'マイメモリ',
     description: '会話をまたいでアシスタントが記憶しているあなたの情報です。ここで内容の確認・編集・削除ができます。削除したメモリが再び使われることはありません。',
-    workspaceDisabled: 'このワークスペースでは長期メモリが無効です。この切り替えは、管理者が有効にした後に反映されます。',
+    disabled: 'このシステムでは長期メモリが無効です。この切り替えは、管理者が有効にした後に反映されます。',
     enableLabel: '自分の長期メモリを使用する',
     enableDescription: 'オフにすると、アシスタントはあなたのメモリを読み取ることも追加することもありません。既存のメモリは保持され、再度オンにすると使用が再開されます。',
     agentDisabledHint: '個々のエージェントが自分だけ長期メモリを無効にすることもできます。そのエージェントとの会話ではあなたのメモリは読み取られず追加もされませんが、他のエージェントには影響しません。',
@@ -1059,13 +1050,13 @@ export default {
     loadFailed: 'サンドボックスのシークレットを読み込めませんでした。',
     retry: '再試行',
     noConfigTitle: 'サンドボックスが設定されていません',
-    noConfigDescription: 'このワークスペースにはまだサンドボックスのバックエンドがないため、キーを設定する対象がありません。',
+    noConfigDescription: 'このシステムにはまだサンドボックスのバックエンドがないため、キーを設定する対象がありません。',
     sandboxTitle: '特定のサンドボックスで常に渡す値',
     sandboxHint: 'そのサンドボックスで実行するコマンドにのみ渡されます。ほとんどの場合は不要で、会話の中で値を渡すこともできます。',
     sandboxEmpty: 'まだ追加されていません。',
     sandboxPick: '対象のサンドボックス',
     skillTitle: 'スキルが必要とするキー',
-    skillHint: 'スキルごとに必要な項目が宣言されています。ここで事前に保存するか、会話の中で渡してください。ワークスペースの管理者がスキルのカードで共通の値を設定することもできます。',
+    skillHint: 'スキルごとに必要な項目が宣言されています。ここで事前に保存するか、会話の中で渡してください。システムの管理者がスキルのカードで共通の値を設定することもできます。',
     skillEmptyTitle: 'キーを必要とするスキルはまだありません',
     skillEmptyDesc: '認証情報を宣言しているスキルをインストールすると、入力する項目がここに表示されます。',
     skillOnSandbox: 'サンドボックス: {name}',
@@ -1073,7 +1064,7 @@ export default {
     skillReady: 'このページで保存済み',
     requiredTag: '必須',
     statusUnset: '未設定',
-    statusWorkspace: 'ワークスペースの値を使用中',
+    statusSystem: 'システムの値を使用中',
     statusUser: '自分で設定済み',
     setValue: '設定',
     replaceValue: '置き換え',
@@ -1094,107 +1085,54 @@ export default {
     deleteConfirm: '{name}を削除しますか？このサンドボックスで実行するものには渡されなくなります。',
     deleteSuccess: '変数を削除しました。',
     clear: '自分の値を削除',
-    clearConfirm: '{name}に設定した自分の値を削除しますか？ワークスペースの値がある場合は、以後そちらが適用されます。',
+    clearConfirm: '{name}に設定した自分の値を削除しますか？システムの値がある場合は、以後そちらが適用されます。',
     clearSuccess: '自分の値を削除しました。',
     updatedAt: '{time}に設定しました'
   },
   defaultSettings: {
     loadFailed: 'デフォルト設定を読み込めませんでした。再試行してから編集してください。',
     title: 'デフォルト設定',
-    description: 'このワークスペースの各機能が既定で使うモデルと検索エンジンをまとめて管理します。',
-    introTitle: 'リソース側で指定がない場合に使われます',
-    introDescription: 'エージェント、ナレッジベース、会話で明示的に選んだモデルが優先されます。未選択の場合はここのワークスペース既定値、それも未設定ならデプロイ組み込みの既定モデルが使われます。',
-    readOnly: '変更できるのはワークスペース管理者のみです。現在有効な既定値は確認できます。',
+    readOnly: '変更できるのはシステム管理者のみです。現在有効な既定値は確認できます。',
     modelGroup: 'モデル',
-    webSearchGroup: 'ウェブ検索',
     unsetPlaceholder: '未設定（システム既定）',
-    followChatPlaceholder: '未設定（既定のチャットモデルに従う）',
+    followChatPlaceholder: "既定の生成モデルを使用",
     slots: {
       chat: {
-        label: '既定のチャットモデル',
-        description: '新規エージェントと Q&A で使われ、バックグラウンド処理の代替モデルにもなります。',
-        none: '利用可能なチャットモデルがないため、Q&A とバックグラウンド生成は使えません。'
+        label: "既定の生成モデル",
+        none: "利用可能な生成モデルがありません"
       },
       utility: {
         label: '軽量生成モデル',
-        description: 'セッションタイトル、MCP 利用説明、記憶抽出などの短いテキスト生成に使います。高速で安価なモデルがおすすめです。',
-        none: '利用可能なチャットモデルがないため、タイトルや説明を生成できません。'
+        none: "利用可能な生成モデルがありません"
       },
       embedding: {
         label: '既定の Embedding モデル',
-        description: '新規ナレッジベース作成時に既定で選ばれます。既存のナレッジベースには影響しません。',
         none: '利用可能な Embedding モデルがないため、ナレッジベースを作成できません。'
       },
       rerank: {
         label: '既定の Rerank モデル',
-        description: '独自のリランクモデルを持たない検索と組み込みエージェントで使われます。',
         none: '利用可能な Rerank モデルがないため、検索結果は取得順のまま返されます。'
       },
       vlm: {
         label: '既定のビジョンモデル',
-        description: '画像理解とマルチモーダル解析の既定の選択です。',
         none: '利用可能なビジョンモデルがないため、画像理解は使えません。'
       },
       asr: {
         label: '既定の音声認識モデル',
-        description: '音声・動画の文字起こしの既定の選択です。',
         none: '利用可能な音声認識モデルがないため、文字起こしは使えません。'
       }
     },
     hints: {
-      workspace: 'ワークスペースの設定を使用中です。',
+      configured: 'システムの設定を使用中です。',
       system: '未設定。現在はシステム既定を使用中：{name}',
       auto: '未設定。現在は最初に利用可能なモデルを使用中：{name}',
-      followChat: '未設定。既定のチャットモデルに従います：{name}',
+      followChat: "既定の生成モデルを使用 · {name}",
       staleFallback: '選択したモデルは削除されたか利用できません。現在の代替：{name}',
       staleNone: '選択したモデルは削除されたか利用できず、代替できるモデルもありません。'
-    },
-    webSearch: {
-      label: '既定の検索エンジン',
-      description: '独自の検索エンジンを持たないエージェントでウェブ検索が有効なときに使われます。',
-      unset: '既定の検索エンジンが未設定です。独自の検索エンジンを持たないエージェントはウェブ検索できません。',
-      placeholder: '検索エンジンを選択'
     },
     toasts: {
       saveSuccess: 'デフォルト設定を保存しました',
       saveFailed: '保存に失敗しました：{message}'
-    }
-  },
-  memoryWorkspaceSettings: {
-    title: '長期メモリ',
-    description: 'メンバーが会話で伝えた内容（本人の情報、仕事の進め方の好み、変わりにくい事実、取り組んでいること）を、会話をまたいでアシスタントが記憶できるようにします。',
-    introTitle: 'デフォルトは無効。手動で有効にする必要があります',
-    introDescription: '長期メモリはメンバーが会話で話した内容を保持するため、初期状態では無効になっています。有効にすると、各メンバーは自分専用のメモリ領域を持ち、「マイメモリ」から内容の確認・編集・削除、または完全な無効化ができます。有効なプロフィールと好みのメモリは以降のすべてのやり取りに含まれ、事実と進行中のタスクは質問が関連する場合にのみ参照されます。',
-    enableLabel: 'このワークスペースで長期メモリを有効にする',
-    enableDescription: 'オフにすると、このワークスペースのどの会話でもメモリの読み書きは行われません。',
-    writeModeLabel: 'メモリの記録方法',
-    writeModeDescription: '何を記憶するかを制御します。',
-    writeModeExplicit: '明示的な依頼のみ',
-    writeModeAuto: '自動で抽出',
-    writeModeExplicitHint: 'メンバーが明示的に依頼した内容と、手動で追加した項目のみを記録します。追加のモデル呼び出しは発生しません。',
-    writeModeAutoHint: 'さらに、会話の終了後にバックグラウンドでモデルを1回呼び出し、メンバーの発言から記録する価値のある内容を抽出します。',
-    extractModelLabel: '抽出用モデル',
-    extractModelDescription: '空欄にすると、その会話で使用されたモデルを使用します。',
-    extractDelayLabel: '抽出までの待機時間',
-    extractDelayDescription: 'やり取りの終了から抽出を実行するまでの待機時間です。待つことで、ユーザが続けて送る複数のメッセージを1回のモデル呼び出しでまとめて処理できます。',
-    extractMinIntervalLabel: '実行間隔の下限',
-    extractMinIntervalDescription: '1人あたりの抽出実行の最短間隔で、コストを抑えるために使用します。この間隔内に発生したメッセージは破棄されず、次回の実行に持ち越されます。',
-    vectorRecallLabel: '意味でメモリを照合する',
-    vectorRecallDescription: '字句に加えて意味による照合を行うため、ユーザが話題を言い換えてもメモリが引き出されます（ほとんどのメモリはいずれ言い換えられます）。やり取りごとに埋め込みの呼び出しが1回発生し、タイムアウト時は字句のみの照合にフォールバックします。',
-    embeddingModelLabel: 'メモリ用の埋め込みモデル',
-    embeddingModelDescription: '意味によるリコールはこのモデルのみを使用し、ナレッジベースが紐づけている埋め込みモデルとは独立しています。空欄の場合は字句のみの照合になります。変更すると、新しいメモリはすぐに新しいモデルを使用し、既存のメモリは再度埋め込まれるまで字句のみの照合のままです。',
-    conditioningLabel: 'メモリを検索に反映する',
-    conditioningDescription: 'メモリを回答用プロンプトに付け加えるだけでなく、クエリのリライトやドキュメントのランキングにも利用します。ナレッジベース製品でメモリが最も効果を発揮する部分です。',
-    interestThresholdLabel: '関心として記録するまでの質問回数',
-    interestThresholdDescription: '同じ話題がこの回数だけ質問されて初めて記録されます。1にするとその場限りの質問もすべて記録されるため、通常はノイズが多くなりすぎます。',
-    instructionsLabel: 'カスタム抽出ルール',
-    instructionsDescription: '抽出プロンプトに追加されるワークスペースのルールです。「顧客名は記録しない」など、製品側では判断できないポリシーを指定します。',
-    instructionsPlaceholder: '1行に1つのルール。例: 顧客名は記録しない',
-    maxItemsLabel: 'メンバーあたりのメモリ上限',
-    maxItemsDescription: 'これを超えると、重要度と新しさに基づいて下位のメモリがアーカイブされます。アーカイブされたメモリは「マイメモリ」で引き続き確認できます。',
-    toasts: {
-      saveSuccess: '長期メモリの設定を保存しました',
-      saveFailed: '保存に失敗しました: {message}'
     }
   },
   chatHistorySettings: {
@@ -1210,9 +1148,9 @@ export default {
     statsNotConfigured: 'メッセージのインデックス作成が未設定です',
     statsNotConfiguredDesc: '有効化して埋め込みモデルを選択すると、会話メッセージの自動インデックス作成が始まります',
     clearIndexLabel: 'メッセージインデックスを消去',
-    clearIndexDescription: 'インデックス作成を一時停止し、このワークスペースのメッセージ検索インデックスを消去します。会話とメッセージは保持されます。',
+    clearIndexDescription: 'インデックス作成を一時停止し、このシステムのメッセージ検索インデックスを消去します。会話とメッセージは保持されます。',
     clearIndexButton: 'インデックスを消去',
-    clearIndexConfirm: 'このワークスペースの全メンバーのメッセージインデックスを消去しますか？インデックス作成は一時停止します。会話とメッセージは削除されず、過去のメッセージは自動で再インデックス化されません。この操作は取り消せません。',
+    clearIndexConfirm: 'このシステムの全メンバーのメッセージインデックスを消去しますか？インデックス作成は一時停止します。会話とメッセージは削除されず、過去のメッセージは自動で再インデックス化されません。この操作は取り消せません。',
     toasts: {
       saveSuccess: 'メッセージ管理の設定を保存しました',
       saveFailed: '設定の保存に失敗しました: {message}',

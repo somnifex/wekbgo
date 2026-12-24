@@ -9,8 +9,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/hibiken/asynq"
+	"github.com/somnifex/wekbgo/internal/types"
 )
 
 // fakeRepo records calls to Insert in memory so tests can assert how
@@ -75,7 +75,7 @@ func runMiddleware(repo *fakeRepo, taskType string, payload []byte, handlerErr e
 
 func TestMiddleware_NilHandlerErr_NoInsert(t *testing.T) {
 	repo := &fakeRepo{}
-	if err := runMiddleware(repo, "any:task", []byte(`{"tenant_id":1}`), nil); err != nil {
+	if err := runMiddleware(repo, "any:task", []byte(`{}`), nil); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 	if got := repo.rowCount(); got != 0 {
@@ -86,7 +86,7 @@ func TestMiddleware_NilHandlerErr_NoInsert(t *testing.T) {
 func TestMiddleware_FailureWithoutAsynqCtx_RecordsRow(t *testing.T) {
 	repo := &fakeRepo{}
 	payload, _ := json.Marshal(map[string]any{
-		"tenant_id":         42,
+
 		"knowledge_base_id": "kb-abc",
 		"knowledge_id":      "k-1",
 	})
@@ -101,9 +101,6 @@ func TestMiddleware_FailureWithoutAsynqCtx_RecordsRow(t *testing.T) {
 	row := repo.captureRow(0)
 	if row.TaskType != "wiki:ingest" {
 		t.Errorf("task_type: got %q", row.TaskType)
-	}
-	if row.TenantID != 42 {
-		t.Errorf("tenant_id: got %d", row.TenantID)
 	}
 	if row.Scope != types.TaskScopeKnowledgeBase || row.ScopeID != "kb-abc" {
 		t.Errorf("scope tuple: got (%q, %q)", row.Scope, row.ScopeID)
@@ -194,7 +191,7 @@ func TestMiddleware_LongMultiByteErrorStaysValidUTF8(t *testing.T) {
 func TestMiddleware_RepoFailure_DoesNotMaskTaskError(t *testing.T) {
 	repo := &fakeRepo{fail: errors.New("db down")}
 	wantErr := errors.New("task boom")
-	gotErr := runMiddleware(repo, "any", []byte(`{"tenant_id":1}`), wantErr)
+	gotErr := runMiddleware(repo, "any", []byte(`{}`), wantErr)
 	if !errors.Is(gotErr, wantErr) {
 		t.Fatalf("repo failure must not mask task error; got %v", gotErr)
 	}
@@ -230,12 +227,6 @@ func TestInferScope_Priority(t *testing.T) {
 			probe:     payloadProbe{KnowledgeID: "k-only"},
 			wantScope: types.TaskScopeKnowledge,
 			wantID:    "k-only",
-		},
-		{
-			name:      "tenant_id fallback",
-			probe:     payloadProbe{TenantID: 7},
-			wantScope: types.TaskScopeTenant,
-			wantID:    "7",
 		},
 		{
 			name:      "no identifiers — unknown scope",

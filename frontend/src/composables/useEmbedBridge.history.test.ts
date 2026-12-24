@@ -607,9 +607,9 @@ test('404 on rotated token triggers visitor switch and clears stale hostContext'
   f.provideToken('ems_a')
   await flush()
   const b = f.bridge()
-  f.setContext({ tenantNote: 'only-for-a' })
+  f.setContext({ hostNote: 'only-for-a' })
   assert.equal(b.sessionId.value, 'sess-a-deleted')
-  assert.deepEqual({ ...b.hostContext.value }, { tenantNote: 'only-for-a' })
+  assert.deepEqual({ ...b.hostContext.value }, { hostNote: 'only-for-a' })
 
   f.provideToken('ems_b')
   await flush()

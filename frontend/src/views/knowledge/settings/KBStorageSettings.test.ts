@@ -5,8 +5,10 @@ import { fixture, flush } from '../../../test-utils/vueFixture.ts'
 async function mount(f: ReturnType<typeof fixture>, defaultID: string | null, storageBackendId = '', hasFiles = false) {
   const events: string[] = []
   const page = f.component(new URL('./KBStorageSettings.vue', import.meta.url), {
+    'lucide-vue-next': {},
+    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: false }) },
     '@/stores/ui': { useUIStore: () => ({}) },
-    '@/api/storage-backend': { listStorageBackends: async () => ({
+    '@/api/storage-backend': { listStorageBackendOptions: async () => ({
       data: [
         { id: 'one', provider: 'local', status: 'active' },
         { id: 'two', provider: 'local', status: 'active' },

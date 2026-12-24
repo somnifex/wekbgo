@@ -8,20 +8,6 @@ import (
 	"time"
 )
 
-// SystemSetting is a platform-wide (NOT workspace-scoped) tunable that
-// SystemAdmins can edit at runtime via the management UI without
-// restarting the service. Persisted in the system_settings table
-// (migration 000053).
-//
-// The 3-tier resolver in service.SystemSettingService reads in priority
-// order: DB row > os.Getenv(EnvName) > built-in default. The Service
-// owns the registry of legal keys + their default values + their ENV
-// names; this type is just the on-disk shape.
-//
-// Value is stored as JSONB so the same column can hold ints / strings /
-// booleans / arrays. ValueType ("int" | "string" | "bool") tells callers
-// (and the AsXxx helpers below) how to decode the raw bytes. Booleans
-// roundtrip as `true`/`false`, ints as `42`, strings as `"foo"`.
 type SystemSetting struct {
 	ID    uint64 `gorm:"primaryKey"      json:"id"`
 	Key   string `gorm:"type:varchar(128);uniqueIndex;not null" json:"key"`

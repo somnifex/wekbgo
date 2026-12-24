@@ -65,7 +65,7 @@ func TestUpdateKBConfigModelBindings(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			c.Params = gin.Params{{Key: "kbId", Value: "kb"}}
-			ctx := types.WithCaller(t.Context(), types.Caller{TenantID: 1, UserID: "user"})
+			ctx := knowledgeRequest(t, "kb")
 			c.Request = httptest.NewRequestWithContext(ctx, "PUT", "/initialization/config/kb", strings.NewReader(`{"documentSplitting":{"chunkSize":970},`+tc.fields+"}"))
 			h.UpdateKBConfig(c)
 			if tc.code == 400 {

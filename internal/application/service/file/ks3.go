@@ -171,7 +171,7 @@ func parseKS3FilePath(filePath string) (bucket, objectKey string, err error) {
 }
 
 // objectKey resolves a ks3:// path of this service's bucket. The bucket is not
-// part of the key but the tenant check scans it, so it must match.
+
 func (s *ks3FileService) objectKey(filePath string) (string, error) {
 	bucket, objectKey, err := parseKS3FilePath(filePath)
 	if err != nil {
@@ -183,9 +183,9 @@ func (s *ks3FileService) objectKey(filePath string) (string, error) {
 	return objectKey, nil
 }
 
-func (s *ks3FileService) SaveFile(ctx context.Context, file *multipart.FileHeader, tenantID uint64, knowledgeID string) (string, error) {
+func (s *ks3FileService) SaveFile(ctx context.Context, file *multipart.FileHeader, knowledgeID string) (string, error) {
 	ext := filepath.Ext(file.Filename)
-	objectKey := joinKS3Key(s.pathPrefix, fmt.Sprintf("%d", tenantID), knowledgeID, uuid.New().String()+ext)
+	objectKey := joinKS3Key(s.pathPrefix, "objects", knowledgeID, uuid.New().String()+ext)
 
 	src, err := file.Open()
 	if err != nil {
@@ -213,13 +213,13 @@ func (s *ks3FileService) SaveFile(ctx context.Context, file *multipart.FileHeade
 	return fmt.Sprintf("%s%s/%s", ks3Scheme, s.bucketName, objectKey), nil
 }
 
-func (s *ks3FileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
+func (s *ks3FileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
 	safeName, err := utils.SafeFileName(fileName)
 	if err != nil {
 		return "", fmt.Errorf("invalid file name: %w", err)
 	}
 	ext := filepath.Ext(safeName)
-	objectKey := joinKS3Key(s.pathPrefix, fmt.Sprintf("%d", tenantID), "exports", uuid.New().String()+ext)
+	objectKey := joinKS3Key(s.pathPrefix, "exports", uuid.New().String()+ext)
 
 	ctx, cancel := objectStorageTransferContext(ctx)
 	defer cancel()
@@ -240,7 +240,7 @@ func (s *ks3FileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 // server-side CopyObject (no data leaves KS3). The destination uses the same
 // layout as SaveFile. Returns ErrCrossBackendCopy when srcPath is not a ks3:// path.
 func (s *ks3FileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	// Like COS and S3, only this service's bucket is copied server-side; a
 	// path of another scheme or bucket falls back to a streamed copy through
@@ -254,7 +254,7 @@ func (s *ks3FileService) CopyFile(ctx context.Context,
 	}
 
 	ext := filepath.Ext(srcPath)
-	destKey := joinKS3Key(s.pathPrefix, fmt.Sprintf("%d", tenantID), knowledgeID, uuid.New().String()+ext)
+	destKey := joinKS3Key(s.pathPrefix, "objects", knowledgeID, uuid.New().String()+ext)
 
 	ctx, cancel := objectStorageTransferContext(ctx)
 	defer cancel()

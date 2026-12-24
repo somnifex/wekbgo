@@ -191,8 +191,7 @@ func IsValidWikiPageStatus(status string) bool {
 type WikiPage struct {
 	// Unique identifier (UUID)
 	ID string `json:"id" gorm:"type:varchar(36);primaryKey"`
-	// Workspace ID for multi-workspace isolation
-	TenantID uint64 `json:"tenant_id" gorm:"index"`
+
 	// Knowledge base this page belongs to
 	KnowledgeBaseID string `json:"knowledge_base_id" gorm:"type:varchar(36);index"`
 	// URL-friendly slug for addressing, e.g. "entity/acme-corp", "concept/rag"
@@ -322,8 +321,8 @@ func NormalizeWikiEditSource(source string) string {
 // revertable. Rows are pruned per WikiRevisionPruneRequest to bound storage
 // on hot pipeline pages.
 type WikiPageRevision struct {
-	ID              string      `json:"id" gorm:"type:varchar(36);primaryKey"`
-	TenantID        uint64      `json:"tenant_id" gorm:"index"`
+	ID string `json:"id" gorm:"type:varchar(36);primaryKey"`
+
 	KnowledgeBaseID string      `json:"knowledge_base_id" gorm:"type:varchar(36);index:idx_wiki_page_revisions_kb_slug"`
 	PageID          string      `json:"page_id" gorm:"type:varchar(36);uniqueIndex:idx_wiki_page_revisions_page_version"`
 	Slug            string      `json:"slug" gorm:"type:varchar(255);index:idx_wiki_page_revisions_kb_slug"`
@@ -426,8 +425,8 @@ const WikiFolderRootID = ""
 // (ParentID, "" = root); Path is the materialized "/"-joined name chain kept
 // purely for cheap display/sort. A wiki page's placement is WikiPage.FolderID.
 type WikiFolder struct {
-	ID              string         `json:"id" gorm:"type:varchar(36);primaryKey" extensions:"x-agent=folder_id"`
-	TenantID        uint64         `json:"tenant_id" gorm:"index"`
+	ID string `json:"id" gorm:"type:varchar(36);primaryKey" extensions:"x-agent=folder_id"`
+
 	KnowledgeBaseID string         `json:"knowledge_base_id" gorm:"type:varchar(36);index"`
 	ParentID        string         `json:"parent_id" gorm:"column:parent_id;type:varchar(36);index;default:''" extensions:"x-agent"`
 	Name            string         `json:"name" gorm:"type:varchar(255)" extensions:"x-agent"`
@@ -766,8 +765,8 @@ type WikiStats struct {
 // WikiPageIssue represents an issue flagged on a specific wiki page.
 // These issues are typically identified by agents or linters and stored for review.
 type WikiPageIssue struct {
-	ID                    string         `json:"id" gorm:"type:varchar(36);primaryKey" extensions:"x-agent=issue_id"`
-	TenantID              uint64         `json:"tenant_id" gorm:"index"`
+	ID string `json:"id" gorm:"type:varchar(36);primaryKey" extensions:"x-agent=issue_id"`
+
 	KnowledgeBaseID       string         `json:"knowledge_base_id" gorm:"type:varchar(36);index"`
 	Slug                  string         `json:"slug" gorm:"type:varchar(255);index" extensions:"x-agent"`
 	IssueType             string         `json:"issue_type" gorm:"type:varchar(50)" extensions:"x-agent"`

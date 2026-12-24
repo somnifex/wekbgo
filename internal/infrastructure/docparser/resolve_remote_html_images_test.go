@@ -39,7 +39,7 @@ func resolve(t *testing.T, markdown string) (string, []StoredImage, *mockFileSer
 	t.Helper()
 	fSvc := &mockFileService{}
 	updated, images, err := NewImageResolver().ResolveRemoteImages(
-		context.Background(), markdown, fSvc, 42)
+		context.Background(), markdown, fSvc)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -345,7 +345,7 @@ func TestResolveRemoteImages_CancelledContextStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, images, err := NewImageResolver().ResolveRemoteImages(ctx, b.String(), &mockFileService{}, 42)
+	_, images, err := NewImageResolver().ResolveRemoteImages(ctx, b.String(), &mockFileService{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -378,7 +378,7 @@ func TestResolveAndStoreThenResolveRemoteImages(t *testing.T) {
 			MimeType:    "image/png",
 			ImageData:   createTestPNG(200, 200),
 		}},
-	}, fSvc, 42)
+	}, fSvc)
 	if err != nil {
 		t.Fatalf("ResolveAndStore: %v", err)
 	}
@@ -387,7 +387,7 @@ func TestResolveAndStoreThenResolveRemoteImages(t *testing.T) {
 	}
 
 	afterRemote, remoteImages, err := resolver.ResolveRemoteImages(
-		context.Background(), afterStore, fSvc, 42)
+		context.Background(), afterStore, fSvc)
 	if err != nil {
 		t.Fatalf("ResolveRemoteImages: %v", err)
 	}

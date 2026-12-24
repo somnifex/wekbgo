@@ -280,9 +280,8 @@ func (s *knowledgeService) cleanupWikiReferences(
 		}
 	}
 	lang := types.LanguageFromContextOrDefault(ctx)
-	tenantID, _ := types.TenantIDFromContext(ctx)
 	if err := enqueueWikiRetract(ctx, s.task, s.taskPendingRepo, WikiRetractPayload{
-		TenantID: tenantID, KnowledgeBaseID: kbID, KnowledgeID: knowledgeID,
+		KnowledgeBaseID: kbID, KnowledgeID: knowledgeID,
 		DocTitle: docTitle, DocSummary: docSummary, Language: lang,
 		PageSlugs: pageSlugs, FolderIDs: uniqueWikiFolderIDs(folderIDs),
 	}); err != nil {
@@ -326,7 +325,7 @@ func (s *knowledgeService) wikiChunkRefsForKnowledge(ctx context.Context, knowle
 	if knowledge == nil || s.chunkRepo == nil {
 		return nil
 	}
-	chunks, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID)
+	chunks, err := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, knowledge.ID)
 	if err != nil {
 		logger.Warnf(ctx, "wiki cleanup: failed to list chunks for knowledge %s: %v", knowledge.ID, err)
 		return nil
@@ -480,7 +479,6 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	}
 	ctx, ids, knowledgeList := plan.ctx, plan.ids, plan.knowledge
 	knowledgeBases, kbFileServices := plan.kbs, plan.files
-	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
 	// Mark all as deleting first to prevent async task conflicts.
 	// Remember which entries still had queued / in-flight downstream tasks
@@ -536,7 +534,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	wg := errgroup.Group{}
 	// 2. Delete knowledge embeddings from vector store
 	wg.Go(func() error {
-		tenantID := types.MustTenantIDFromContext(ctx)
+
 		for _, group := range buildKnowledgeVectorDeleteGroups(knowledgeList, knowledgeBases) {
 			// Wiki-only knowledge never had embeddings written to the vector store,
 			// and its EmbeddingModelID is intentionally empty. Skip the whole group
@@ -552,7 +550,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 				vectorStoreID = &storeID
 			}
 			retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-				ctx, s.retrieveEngine, s.ownership, tenantID, vectorStoreID)
+				ctx, s.retrieveEngine, s.ownership, vectorStoreID)
 			if err != nil {
 				logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete knowledge embedding failed")
 				return err
@@ -583,7 +581,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 
 	// 4. Delete all chunks associated with this knowledge
 	wg.Go(func() error {
-		if err := s.chunkRepo.DeleteByKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
+		if err := s.chunkRepo.DeleteByKnowledgeList(ctx, ids); err != nil {
 			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete chunks failed")
 			return err
 		}
@@ -620,12 +618,11 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// re-delete when an earlier cleanup step failed (issue #2192). A failure below
 	// only orphans storage.
 	if !plan.rowsDeleted {
-		if err := s.repo.DeleteKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
+		if err := s.repo.DeleteKnowledgeList(ctx, ids); err != nil {
 			return err
 		}
 	}
 
-	storageAdjust := int64(0)
 	for _, knowledge := range knowledgeList {
 		if knowledge.FilePath != "" {
 			fSvc := kbFileServices[knowledge.KnowledgeBaseID]
@@ -633,7 +630,6 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 				logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete file failed")
 			}
 		}
-		storageAdjust -= knowledge.StorageSize
 	}
 	// Delete extracted images per KB
 	for kbID, urls := range kbImageURLs {
@@ -643,10 +639,6 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 			continue
 		}
 		deleteExtractedImages(ctx, fSvc, knowledgeResourceOwners(s.resourceCatalog, kbKnowledgeIDs[kbID]...), urls)
-	}
-	// TenantInfo can be shared by concurrent cleanup branches; update only storage accounting in the repository.
-	if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, storageAdjust); err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge update tenant storage used failed")
 	}
 	byKB := make(map[string][]*types.Knowledge)
 	for i := range knowledgeList {
@@ -670,12 +662,12 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		kbActivityAppendSampleTitles(details, titles...)
 		if single {
 			knowledge := knowledges[0]
-			recordKBActivity(ctx, s.audit, tenantInfo.ID, kbID, types.AuditActionKnowledgeDeleted,
+			recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeDeleted,
 				"knowledge", knowledge.ID, types.AuditOutcomeSuccess,
 				map[string]any{"title": knowledge.Title, "type": knowledge.Type})
 			continue
 		}
-		recordKBActivity(ctx, s.audit, tenantInfo.ID, kbID, types.AuditActionKnowledgeBatchDeleted,
+		recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeBatchDeleted,
 			"knowledge", "", types.AuditOutcomeSuccess, details)
 	}
 	return nil
@@ -699,10 +691,9 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	if err != nil {
 		return err
 	}
-	tenantInfo := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
 	if knowledge.EmbeddingModelID != "" {
 		retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-			ctx, s.retrieveEngine, s.ownership, tenantInfo.ID, kb.VectorStoreID)
+			ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 		if err != nil {
 			logger.GetLogger(ctx).WithField("error", err).Error("Failed to init retrieve engine during cleanup")
 			cleanupErr = errors.Join(cleanupErr, err)
@@ -721,7 +712,7 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	}
 
 	// Collect image URLs before chunks are deleted
-	chunkImageInfos, imgErr := s.chunkService.GetRepository().ListImageInfoByKnowledgeIDs(ctx, tenantInfo.ID, []string{knowledge.ID})
+	chunkImageInfos, imgErr := s.chunkService.GetRepository().ListImageInfoByKnowledgeIDs(ctx, []string{knowledge.ID})
 	if imgErr != nil {
 		logger.GetLogger(ctx).WithField("error", imgErr).Error("Failed to collect image URLs for cleanup")
 		cleanupErr = errors.Join(cleanupErr, imgErr)
@@ -740,7 +731,7 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	// actually remove a knowledge entry do union -- see mergeKnowledgeReleaseURLs.
 	imageURLs := collectImageURLs(ctx, imageInfoStrs)
 
-	if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); err != nil {
+	if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.ID); err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Error("Failed to delete manual knowledge chunks")
 		cleanupErr = errors.Join(cleanupErr, err)
 	}
@@ -757,14 +748,6 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	}
 
 	if knowledge.StorageSize > 0 {
-		tenantInfo.StorageUsed -= knowledge.StorageSize
-		if tenantInfo.StorageUsed < 0 {
-			tenantInfo.StorageUsed = 0
-		}
-		if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, -knowledge.StorageSize); err != nil {
-			logger.GetLogger(ctx).WithField("error", err).Error("Failed to adjust storage usage during manual cleanup")
-			cleanupErr = errors.Join(cleanupErr, err)
-		}
 		knowledge.StorageSize = 0
 	}
 
@@ -787,9 +770,6 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 
 	logger.Infof(ctx, "Processing knowledge list delete task for %d knowledge items", len(payload.KnowledgeIDs))
 
-	if payload.TenantID == 0 {
-		return fmt.Errorf("invalid delete task tenant: %w", asynq.SkipRetry)
-	}
 	ids, err := writeResourceIDs(payload.KnowledgeIDs)
 	if err != nil {
 		return fmt.Errorf("invalid delete task IDs: %w", asynq.SkipRetry)
@@ -797,12 +777,10 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 	if len(ids) == 0 {
 		return nil
 	}
-	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+
 	kbID := payload.KnowledgeBaseID
 	if kbID == "" {
-		// Pre-upgrade tasks were admitted by single-KB endpoints but omitted
-		// the KB ID. Reconstruct only an unambiguous, same-tenant scope.
-		rows, err := s.repo.GetKnowledgeBatch(ctx, payload.TenantID, ids)
+		rows, err := s.repo.GetKnowledgeBatch(ctx, ids)
 		if err != nil {
 			return err
 		}
@@ -810,7 +788,7 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 			return nil
 		}
 		for _, row := range rows {
-			if row == nil || row.TenantID != payload.TenantID || row.KnowledgeBaseID == "" ||
+			if row == nil || row.KnowledgeBaseID == "" ||
 				(kbID != "" && row.KnowledgeBaseID != kbID) {
 				return fmt.Errorf("ambiguous legacy delete scope: %w", asynq.SkipRetry)
 			}
@@ -821,7 +799,7 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 	for _, id := range ids {
 		bindings[id] = kbID
 	}
-	ctx = withKnowledgeCleanup(ctx, payload.TenantID, bindings)
+	ctx = withKnowledgeCleanup(ctx, bindings)
 	if err := s.DeleteKnowledgeList(ctx, ids); err != nil {
 		var appErr *apperrors.AppError
 		if errors.As(err, &appErr) && (appErr.HTTPCode == 403 || appErr.HTTPCode == 400 || appErr.HTTPCode == 409) {

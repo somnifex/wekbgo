@@ -36,7 +36,7 @@
             
             <div v-if="result.published_at || result.age" class="result-meta">
               <span class="meta-item">
-                <t-icon name="time" class="meta-icon" />
+                <AppIcon name="time" class="meta-icon" />
                 {{ result.published_at ? formatDate(result.published_at) : result.age }}
               </span>
             </div>

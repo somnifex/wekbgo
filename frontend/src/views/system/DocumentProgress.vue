@@ -22,7 +22,7 @@
           @clear="clearSearch"
         >
           <template #prefix-icon>
-            <t-icon name="search" />
+            <Search :size="16" />
           </template>
         </t-input>
         <t-button variant="outline" @click="applySearch">
@@ -36,7 +36,7 @@
         />
       </div>
 
-      <div class="dp-batch-group">
+      <div v-if="canStart" class="dp-batch-group">
         <label class="dp-batch-limit">
           <span class="dp-batch-limit__label">{{ t('documentProgress.batchLimit') }}</span>
           <t-input-number
@@ -61,7 +61,7 @@
                 :disabled="batchDisabled"
                 :loading="starting && !startingID"
               >
-                <template #icon><t-icon name="play-circle" /></template>
+                <template #icon><CirclePlay :size="16" /></template>
                 {{ t('documentProgress.batchStart') }}
               </t-button>
             </t-popconfirm>
@@ -72,7 +72,7 @@
 
     <div v-if="error" class="dp-error" role="alert">
       <div class="dp-error__copy">
-        <t-icon name="error-circle" />
+        <CircleAlert :size="16" />
         <span>{{ error }}</span>
       </div>
       <t-button size="small" variant="outline" @click="reload(true)">
@@ -92,8 +92,11 @@
       />
     </div>
 
+    <div v-else-if="loadedOnce && !canView && !error" class="dp-empty">
+      <strong class="dp-empty__title">{{ t('documentProgress.noScope') }}</strong>
+    </div>
     <div v-else-if="loadedOnce && documents.length === 0 && !error" class="dp-empty">
-      <t-icon name="file-search" size="28px" />
+      <FileSearch :size="28" />
       <strong class="dp-empty__title">{{ t('documentProgress.emptyTitle') }}</strong>
       <span class="dp-empty__desc">
         {{ status === 'unfinished' && !search ? t('documentProgress.emptyUnfinished') : t('documentProgress.description') }}
@@ -206,7 +209,7 @@
     >
       <div v-if="detailError" role="alert" class="dp-error">
         <div class="dp-error__copy">
-          <t-icon name="error-circle" />
+          <CircleAlert :size="16" />
           <span>{{ detailError }}</span>
         </div>
       </div>
@@ -283,6 +286,7 @@
 </template>
 
 <script setup lang="ts">
+import { Search, CirclePlay, CircleAlert, FileSearch } from 'lucide-vue-next'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -309,6 +313,9 @@ const emit = defineEmits<{
 const { t, locale } = useI18n()
 const documents = ref<DocumentProgress[]>([])
 const total = ref(0)
+const canView = ref(false)
+let detailID = ''
+const canStart = ref(false)
 const page = ref(1)
 const pageSize = 25
 const searchDraft = ref('')
@@ -431,6 +438,11 @@ async function reload(showSpinner = true) {
   try {
     const response = await listDocumentProgress({ page: page.value, page_size: pageSize, status: status.value, search: search.value })
     if (!alive || version !== listVersion) return
+    canView.value = response.data.can_view === true
+    if (detailVisible.value && !response.data.documents.some(row => row.id === detailID)) {
+      detailVisible.value = false
+    }
+    canStart.value = response.data.can_start === true
     const lastPage = Math.max(1, Math.ceil(response.data.total / pageSize))
     if (page.value > lastPage) {
       total.value = response.data.total
@@ -442,7 +454,13 @@ async function reload(showSpinner = true) {
     loadedOnce.value = true
     error.value = ''
   } catch {
-    if (alive && version === listVersion) error.value = t('documentProgress.loadError')
+    if (alive && version === listVersion) {
+      canStart.value = false
+      documents.value = []
+      total.value = 0
+      detailVisible.value = false
+      error.value = t('documentProgress.loadError')
+    }
   } finally {
     if (alive && version === listVersion && showSpinner) {
       loading.value = false
@@ -463,6 +481,7 @@ function clearSearch() {
 }
 
 async function openDetail(id: string) {
+  detailID = id
   const version = ++detailVersion
   detailVisible.value = true
   detailLoading.value = true
@@ -504,7 +523,7 @@ watch(status, () => { if (page.value === 1) void reload(true); else page.value =
 watch(() => props.refreshToken, () => { void reload(false) })
 watch(() => props.refreshSeq, (seq) => { if (seq > 0) void reload(true) })
 watch(() => props.silentRefreshSeq, (seq) => { if (seq > 0) void reload(false) })
-watch(detailVisible, visible => { if (!visible) { detailVersion++; detailLoading.value = false } })
+watch(detailVisible, visible => { if (!visible) { detailVersion++; detailLoading.value = false; detail.value = undefined; detailID = '' } })
 onMounted(() => { void reload(true) })
 onUnmounted(() => { alive = false; listVersion++; detailVersion++ })
 </script>

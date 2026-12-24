@@ -9,7 +9,7 @@ export interface DocumentStageProgress {
 }
 export interface DocumentProgress {
   id: string
-  tenant_id: number
+
   knowledge_base_id: string
   knowledge_base_name: string
   title: string
@@ -25,6 +25,8 @@ export interface DocumentProgress {
   updated_at: string
 }
 export interface DocumentProgressPage {
+  can_view: boolean
+  can_start: boolean
   documents: DocumentProgress[]
   total: number
   page: number

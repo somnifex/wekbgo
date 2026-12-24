@@ -29,26 +29,26 @@ type KnowledgeTagService interface {
 type KnowledgeTagRepository interface {
 	Create(ctx context.Context, tag *types.KnowledgeTag) error
 	Update(ctx context.Context, tag *types.KnowledgeTag) error
-	GetByID(ctx context.Context, tenantID uint64, id string) (*types.KnowledgeTag, error)
+	GetByID(ctx context.Context, id string) (*types.KnowledgeTag, error)
 	// GetBySeqID retrieves a tag by its seq_id.
-	GetBySeqID(ctx context.Context, tenantID uint64, seqID int64) (*types.KnowledgeTag, error)
+	GetBySeqID(ctx context.Context, seqID int64) (*types.KnowledgeTag, error)
 	// GetByIDs retrieves multiple tags by their IDs in a single query.
-	GetByIDs(ctx context.Context, tenantID uint64, ids []string) ([]*types.KnowledgeTag, error)
+	GetByIDs(ctx context.Context, ids []string) ([]*types.KnowledgeTag, error)
 	// GetBySeqIDs retrieves multiple tags by their seq_ids in a single query.
-	GetBySeqIDs(ctx context.Context, tenantID uint64, seqIDs []int64) ([]*types.KnowledgeTag, error)
-	GetByName(ctx context.Context, tenantID uint64, kbID string, name string) (*types.KnowledgeTag, error)
+	GetBySeqIDs(ctx context.Context, seqIDs []int64) ([]*types.KnowledgeTag, error)
+	GetByName(ctx context.Context, kbID string, name string) (*types.KnowledgeTag, error)
 	ListByKB(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID string,
 		page *types.Pagination,
 		keyword string,
 	) ([]*types.KnowledgeTag, int64, error)
-	Delete(ctx context.Context, tenantID uint64, id string) error
+	Delete(ctx context.Context, id string) error
 	// CountReferences returns number of knowledges and chunks that reference the tag.
 	CountReferences(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID string,
 		tagID string,
 	) (knowledgeCount int64, chunkCount int64, err error)
@@ -56,10 +56,10 @@ type KnowledgeTagRepository interface {
 	// Returns a map of tagID -> {knowledgeCount, chunkCount}
 	BatchCountReferences(
 		ctx context.Context,
-		tenantID uint64,
+
 		kbID string,
 		tagIDs []string,
 	) (map[string]types.TagReferenceCounts, error)
 	// DeleteUnusedTags deletes tags that are not referenced by any knowledge or chunk.
-	DeleteUnusedTags(ctx context.Context, tenantID uint64, kbID string) (int64, error)
+	DeleteUnusedTags(ctx context.Context, kbID string) (int64, error)
 }

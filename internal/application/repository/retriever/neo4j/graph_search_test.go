@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
+	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

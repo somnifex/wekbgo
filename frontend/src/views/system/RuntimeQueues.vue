@@ -23,7 +23,7 @@
           :aria-label="t('system.globalSettings.runtime.refresh')"
           @click="reloadActiveView"
         >
-          <t-icon
+          <AppIcon
             :name="activeRefreshLoading ? 'loading' : 'refresh'"
             :class="{ 'rq-refresh-spin': activeRefreshLoading }"
           />
@@ -67,7 +67,7 @@
     </div>
 
     <div v-else-if="error" class="rq-state rq-state--error" role="alert">
-      <div class="rq-state-icon"><t-icon name="error-circle" size="24px" /></div>
+      <div class="rq-state-icon"><AppIcon name="error-circle" size="24px" /></div>
       <div class="rq-state-copy">
         <strong>{{ t('system.globalSettings.runtime.errors.generic') }}</strong>
         <span>{{ error }}</span>
@@ -78,7 +78,7 @@
     </div>
 
     <div v-else-if="!available && !modelLimiterAvailable" class="rq-state">
-      <div class="rq-state-icon"><t-icon name="info-circle" size="24px" /></div>
+      <div class="rq-state-icon"><AppIcon name="info-circle" size="24px" /></div>
       <div class="rq-state-copy">
         <strong>{{ t('system.globalSettings.runtime.unavailableTitle') }}</strong>
         <span>{{ t('system.globalSettings.runtime.unavailable') }}</span>
@@ -89,7 +89,7 @@
       <template v-if="available">
       <section class="rq-overview" :aria-label="t('system.globalSettings.runtime.summary.title')">
         <div class="rq-overview-title">
-          <span class="rq-overview-mark"><t-icon name="chart-line" /></span>
+          <span class="rq-overview-mark"><AppIcon name="chart-line" /></span>
           <span>{{ t('system.globalSettings.runtime.summary.title') }}</span>
         </div>
         <div class="rq-overview-metrics">
@@ -150,14 +150,14 @@
             <p>{{ t('system.globalSettings.runtime.detailsDescription') }}</p>
           </div>
           <span v-if="updatedAt" class="rq-updated-at">
-            <t-icon name="time" />
+            <AppIcon name="time" />
             {{ t('system.globalSettings.runtime.updatedAt', { value: updatedAt }) }}
           </span>
         </div>
 
         <div v-if="totalArchived > 0" class="rq-failed-notice" role="status">
           <span class="rq-failed-notice__icon" aria-hidden="true">
-            <t-icon name="error-circle" />
+            <AppIcon name="error-circle" />
           </span>
           <div class="rq-failed-notice__text">
             <p class="rq-failed-notice__title">
@@ -170,7 +170,7 @@
         </div>
 
         <div v-if="queues.length === 0" class="rq-empty">
-          <t-icon name="queue" size="28px" />
+          <AppIcon name="queue" size="28px" />
           <span>{{ t('system.globalSettings.runtime.empty') }}</span>
         </div>
 
@@ -196,7 +196,7 @@
                 class="rq-task-count rq-task-count--active"
                 @click="openRuntimeTasks(row, 'active')"
               >
-                {{ row.active }}<t-icon name="chevron-right" />
+                {{ row.active }}<AppIcon name="chevron-right" />
               </t-button>
               <span v-else class="rq-number">0</span>
             </template>
@@ -208,7 +208,7 @@
                   size="small"
                   class="rq-task-count"
                   @click="openRuntimeTasks(row, 'pending')"
-                >{{ row.pending }}<t-icon name="chevron-right" /></t-button>
+                >{{ row.pending }}<AppIcon name="chevron-right" /></t-button>
                 <span v-else class="rq-number">0</span>
                 <t-button
                   v-if="row.scheduled > 0"
@@ -227,7 +227,7 @@
                 size="small"
                 class="rq-task-count"
                 @click="openRuntimeTasks(row, 'retry')"
-              >{{ row.retry }}<t-icon name="chevron-right" /></t-button>
+              >{{ row.retry }}<AppIcon name="chevron-right" /></t-button>
               <span v-else class="rq-number">0</span>
             </template>
             <template #archived="{ row }">
@@ -240,7 +240,7 @@
                 :aria-label="t('system.globalSettings.runtime.tasks.openAria', { state: taskStateLabel('archived'), queue: queueLabel(row.name), count: row.archived })"
                 @click="openRuntimeTasks(row, 'archived')"
               >
-                {{ row.archived }}<t-icon name="chevron-right" />
+                {{ row.archived }}<AppIcon name="chevron-right" />
               </t-button>
               <span v-else class="rq-number">0</span>
             </template>
@@ -251,7 +251,7 @@
                 size="small"
                 class="rq-task-count rq-task-count--completed"
                 @click="openRuntimeTasks(row, 'completed')"
-              >{{ row.completed }}<t-icon name="chevron-right" /></t-button>
+              >{{ row.completed }}<AppIcon name="chevron-right" /></t-button>
               <span v-else class="rq-number">0</span>
             </template>
             <template #latency_ms="{ row }">
@@ -276,11 +276,11 @@
           <span class="rq-pools-note">{{ t('system.globalSettings.runtime.models.scope') }}</span>
         </div>
         <div v-if="!modelLimiterAvailable" class="rq-empty">
-          <t-icon name="info-circle" size="28px" />
+          <AppIcon name="info-circle" size="28px" />
           <span>{{ t('system.globalSettings.runtime.models.disabled') }}</span>
         </div>
         <div v-else-if="models.length === 0" class="rq-empty">
-          <t-icon name="server" size="28px" />
+          <AppIcon name="server" size="28px" />
           <span>{{ t('system.globalSettings.runtime.models.empty') }}</span>
         </div>
         <div v-else class="data-table-shell rq-table-shell">
@@ -368,7 +368,7 @@
                 :loading="purging"
                 :disabled="Boolean(taskActionID)"
               >
-                <template #icon><t-icon name="clear" /></template>
+                <template #icon><AppIcon name="clear" /></template>
                 {{ t('system.globalSettings.runtime.tasks.purgeArchived') }}
               </t-button>
             </t-popconfirm>
@@ -378,7 +378,7 @@
               :loading="tasksLoading && !tasksLoadingMore"
               @click="reloadRuntimeTasks"
             >
-              <template #icon><t-icon name="refresh" /></template>
+              <template #icon><AppIcon name="refresh" /></template>
               {{ t('system.globalSettings.runtime.refresh') }}
             </t-button>
           </div>
@@ -447,7 +447,7 @@
                   :aria-label="t('system.globalSettings.runtime.tasks.cancel')"
                   :loading="taskActionID === task.id && taskAction === 'cancel'"
                   :disabled="Boolean(taskActionID)"
-                ><t-icon name="close-circle" /></t-button>
+                ><AppIcon name="close-circle" /></t-button>
               </t-popconfirm>
               <t-popconfirm
                 v-if="task.allowed_actions.includes('run_now')"
@@ -465,7 +465,7 @@
                   :loading="taskActionID === task.id && taskAction === 'run_now'"
                   :disabled="Boolean(taskActionID)"
                 >
-                  <t-icon name="refresh" />
+                  <AppIcon name="refresh" />
                 </t-button>
               </t-popconfirm>
               <t-popconfirm
@@ -485,7 +485,7 @@
                   :loading="taskActionID === task.id && taskAction === 'delete'"
                   :disabled="Boolean(taskActionID)"
                 >
-                  <t-icon name="delete" />
+                  <AppIcon name="delete" />
                 </t-button>
               </t-popconfirm>
             </div>
@@ -731,13 +731,6 @@ function runtimeTaskMeta(task: RuntimeTask): RuntimeTaskMeta[] {
   if (task.sync_log_id) refs.push({ key: 'sync-log', label: t('system.globalSettings.runtime.tasks.syncLogLabel'), value: task.sync_log_id })
   if (task.knowledge_count) {
     refs.push({ key: 'knowledge-count', label: t('system.globalSettings.runtime.tasks.knowledgeCountLabel'), value: String(task.knowledge_count) })
-  }
-  if (task.tenant_id) {
-    refs.push({
-      key: 'tenant',
-      label: t('system.globalSettings.runtime.tasks.tenantLabel'),
-      value: String(task.tenant_id),
-    })
   }
   if (task.enqueued_at) refs.push({ key: 'enqueued', label: t('system.globalSettings.runtime.tasks.enqueuedAt'), value: formatTaskTime(task.enqueued_at) })
   if (task.started_at) refs.push({ key: 'started', label: t('system.globalSettings.runtime.tasks.startedAt'), value: formatTaskTime(task.started_at) })

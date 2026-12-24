@@ -6,10 +6,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
 )
 
 // Neo4jRepository is a repository for Neo4j

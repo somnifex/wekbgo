@@ -55,7 +55,7 @@
           </t-select>
           <p class="option-hint">{{ $t('kbSettings.vectorStore.immutableHint') }}</p>
           <a
-            href="javascript:void(0)"
+            v-if="authStore.isSystemAdmin" href="#"
             class="go-settings"
             @click.prevent="goToVectorStoreSettings"
           >
@@ -83,7 +83,7 @@
             v-if="props.boundStatus === 'unavailable'"
             class="option-hint change-warning"
           >
-            <t-icon name="error-circle" class="option-hint-icon" />
+            <CircleAlert :size="14" aria-hidden="true" class="option-hint-icon" />
             <span>{{ $t('kbSettings.vectorStore.unavailableHint') }}</span>
           </p>
         </div>
@@ -93,8 +93,10 @@
 </template>
 
 <script setup lang="ts">
+import { CircleAlert } from 'lucide-vue-next'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import { listVectorStores, type VectorStoreEntity } from '@/api/vector-store'
 import type { VectorStoreSource, VectorStoreStatus } from '@/api/knowledge-base'
@@ -116,6 +118,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const authStore = useAuthStore()
 const uiStore = useUIStore()
 
 const loading = ref(false)
@@ -126,7 +129,7 @@ const localVectorStoreId = ref<string>(props.vectorStoreId || '')
 // surfaced via the explicit "System default" entry at the top of the
 // list; including it twice would confuse users about which one is the
 // fallback path.
-const userStores = computed(() => allStores.value.filter((s) => s.source === 'user'))
+const userStores = computed(() => allStores.value.filter((s) => s.source === 'user' && !!s.id))
 
 // Engine type for the env store, shown as a tag next to the "System
 // default" label so users know which storage backend handles unbound
@@ -148,6 +151,7 @@ watch(
 const handleChange = (val: string | undefined) => {
   // t-select's clear emits undefined; normalize to empty string so the
   // parent treats both as "use system default".
+  if (props.mode !== 'create' || (val && !userStores.value.some(s => s.id === val))) return
   emit('update:vectorStoreId', val || '')
 }
 
@@ -158,10 +162,10 @@ const handleChange = (val: string | undefined) => {
 // modal stays mounted and can be returned to once the user closes the
 // settings panel.
 const goToVectorStoreSettings = () => {
-  uiStore.openSettings('vectorstore')
+  if (authStore.isSystemAdmin) uiStore.openSettings('vectorstore')
 }
 
-onMounted(async () => {
+async function loadVectorStores() {
   if (props.mode !== 'create') return
   loading.value = true
   try {
@@ -175,6 +179,10 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+}
+onMounted(loadVectorStores)
+watch(() => uiStore.showSettingsModal, (open) => {
+  if (!open) void loadVectorStores()
 })
 </script>
 

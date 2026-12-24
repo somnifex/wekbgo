@@ -46,20 +46,20 @@ func resourceLocationHash(path string) string {
 
 func (s *resourceCatalog) Register(
 	ctx context.Context,
-	tenantID uint64,
+
 	physicalPath string,
 	meta interfaces.ResourceRegistration,
 ) (string, error) {
 	physicalPath = strings.TrimSpace(physicalPath)
-	if tenantID == 0 || physicalPath == "" {
-		return "", fmt.Errorf("resource registration requires tenant and physical path")
+	if physicalPath == "" {
+		return "", fmt.Errorf("resource registration requires a physical path")
 	}
 	backendID := strings.TrimSpace(meta.StorageBackendID)
 	if id, _, scoped := types.ParseStorageBackendPath(physicalPath); scoped && backendID == "" {
 		backendID = id
 	}
 	provider := types.ParseProviderScheme(physicalPath)
-	location := types.StoredResource{TenantID: tenantID, StorageBackendID: backendID, Provider: provider, PhysicalPath: physicalPath}
+	location := types.StoredResource{StorageBackendID: backendID, Provider: provider, PhysicalPath: physicalPath}
 	canonical, err := location.StoragePath()
 	if err != nil {
 		return "", err
@@ -67,12 +67,12 @@ func (s *resourceCatalog) Register(
 	locationHash := resourceLocationHash(canonical)
 	registered := func(row *types.StoredResource) (string, error) {
 		path, err := row.StoragePath()
-		if err != nil || path != canonical || row.TenantID != tenantID {
+		if err != nil || path != canonical {
 			return "", fmt.Errorf("文件登记与存储实例不一致")
 		}
 		return types.BuildResourcePath(row.Handle), nil
 	}
-	existing, err := s.repo.GetByTenantLocation(ctx, tenantID, locationHash)
+	existing, err := s.repo.GetByLocation(ctx, locationHash)
 	if err != nil {
 		return "", err
 	}
@@ -89,8 +89,8 @@ func (s *resourceCatalog) Register(
 			return "", tokenErr
 		}
 		resource := &types.StoredResource{
-			Handle:           handle,
-			TenantID:         tenantID,
+			Handle: handle,
+
 			StorageBackendID: backendID,
 			Provider:         provider,
 			PhysicalPath:     physicalPath,
@@ -107,7 +107,7 @@ func (s *resourceCatalog) Register(
 		} else if !strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return "", err
 		}
-		existing, lookupErr := s.repo.GetByTenantLocation(ctx, tenantID, locationHash)
+		existing, lookupErr := s.repo.GetByLocation(ctx, locationHash)
 		if lookupErr != nil {
 			return "", lookupErr
 		}
@@ -118,17 +118,16 @@ func (s *resourceCatalog) Register(
 	return "", fmt.Errorf("failed to allocate unique resource handle")
 }
 
-// ReuseByContentHash 只复用同租户、同实例中的持久资源。
 func (s *resourceCatalog) ReuseByContentHash(
 	ctx context.Context,
-	tenantID uint64,
+
 	backendID, contentHash string,
 ) (string, bool, error) {
 	contentHash = strings.TrimSpace(contentHash)
-	if tenantID == 0 || backendID == "" || contentHash == "" {
+	if backendID == "" || contentHash == "" {
 		return "", false, nil
 	}
-	existing, err := s.repo.GetActiveByContentHash(ctx, tenantID, backendID, contentHash)
+	existing, err := s.repo.GetActiveByContentHash(ctx, backendID, contentHash)
 	if err != nil {
 		return "", false, err
 	}
@@ -139,7 +138,7 @@ func (s *resourceCatalog) ReuseByContentHash(
 	// its owner finishes, so aliasing a long-lived reference onto it would let
 	// that cleanup delete a payload the reusable caller still serves. Only
 	// persistent resources are reusable.
-	if _, err := existing.StoragePath(); err != nil || existing.StorageBackendID != backendID || existing.TenantID != tenantID || existing.Lifecycle != types.ResourceLifecyclePersistent {
+	if _, err := existing.StoragePath(); err != nil || existing.StorageBackendID != backendID || existing.Lifecycle != types.ResourceLifecyclePersistent {
 		return "", false, nil
 	}
 	return types.BuildResourcePath(existing.Handle), true, nil
@@ -184,16 +183,16 @@ func (s *resourceCatalog) Bind(ctx context.Context, reference, ownerType, ownerI
 	}
 	return s.repo.CreateBinding(ctx, &types.ResourceBinding{
 		ResourceID: resource.ID,
-		TenantID:   resource.TenantID,
-		OwnerType:  ownerType,
-		OwnerID:    ownerID,
-		Relation:   relation,
+
+		OwnerType: ownerType,
+		OwnerID:   ownerID,
+		Relation:  relation,
 	})
 }
 
 func (s *resourceCatalog) IsReferencedByKnowledgeBase(
 	ctx context.Context,
-	tenantID uint64,
+
 	kbID, reference string,
 ) (bool, error) {
 	physical, resource, err := s.ResolvePath(ctx, reference)
@@ -201,35 +200,35 @@ func (s *resourceCatalog) IsReferencedByKnowledgeBase(
 		return false, err
 	}
 	if resource == nil {
-		resource, err = s.repo.GetByTenantLocation(ctx, tenantID, resourceLocationHash(physical))
+		resource, err = s.repo.GetByLocation(ctx, resourceLocationHash(physical))
 		if err != nil {
 			return false, err
 		}
 	}
-	if resource == nil || resource.TenantID != tenantID {
+	if resource == nil {
 		return false, nil
 	}
-	return s.repo.IsReferencedByKnowledgeBase(ctx, tenantID, kbID, resource.ID)
+	return s.repo.IsReferencedByKnowledgeBase(ctx, kbID, resource.ID)
 }
 
 // GetMessageFileBindings resolves registered aliases before reading authoritative origins.
 func (s *resourceCatalog) GetMessageFileBindings(
-	ctx context.Context, tenantID uint64, reference, messageID string,
+	ctx context.Context, reference, messageID string,
 ) (*types.MessageFileBindings, error) {
 	physical, resource, err := s.ResolvePath(ctx, reference)
 	if err != nil {
 		return nil, err
 	}
 	if resource == nil {
-		resource, err = s.repo.GetByTenantLocation(ctx, tenantID, resourceLocationHash(physical))
+		resource, err = s.repo.GetByLocation(ctx, resourceLocationHash(physical))
 		if err != nil {
 			return nil, err
 		}
 	}
-	if resource == nil || resource.TenantID != tenantID {
+	if resource == nil {
 		return &types.MessageFileBindings{}, nil
 	}
-	return s.repo.GetMessageFileBindings(ctx, tenantID, resource.ID, messageID)
+	return s.repo.GetMessageFileBindings(ctx, resource.ID, messageID)
 }
 
 // Release implements interfaces.ResourceCatalog.
@@ -450,4 +449,11 @@ func (s *resourceCatalog) ResolveAccessGrant(ctx context.Context, token string) 
 		return nil, types.ErrStoredResourceNotFound
 	}
 	return resource, nil
+}
+
+func (s *resourceCatalog) CheckCapacity(ctx context.Context, n int64) error {
+	if checker, ok := s.repo.(interfaces.StorageCapacityChecker); ok {
+		return checker.CheckCapacity(ctx, n)
+	}
+	return nil
 }

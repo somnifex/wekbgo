@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"github.com/somnifex/wekbgo/internal/types"
@@ -44,11 +43,9 @@ func PromptPrefixFingerprint(messages []Message, opts *Options) string {
 	return FingerprintPromptPrefix(string(data))
 }
 
-// BuildPromptCacheKey derives an opaque process-local coordination key.
-// Tenant and model identifiers are hashed rather than retained in memory.
-func BuildPromptCacheKey(tenantID uint64, modelID, purpose, prefixFingerprint string) string {
+func BuildPromptCacheKey(modelID, purpose, prefixFingerprint string) string {
 	return "wk-" + FingerprintPromptPrefix(
-		fmt.Sprintf("%d", tenantID), modelID, purpose, prefixFingerprint,
+		modelID, purpose, prefixFingerprint,
 	)
 }
 

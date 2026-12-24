@@ -21,38 +21,31 @@ func LocalStorageBaseDir() string {
 }
 
 type fileServiceKey struct {
-	tenantID  uint64
 	backendID string
 	provider  string
 }
 
-// FileServiceResolver resolves and caches one FileService per owner and storage instance.
+// FileServiceResolver resolves and caches one FileService per storage instance.
 // The cache is scoped to a single request or outbound message so a long answer
 // with many images does not re-create an SDK client per reference.
 //
 // Not safe for concurrent use; Rewriter drives it from one goroutine at a time.
 type FileServiceResolver struct {
-	tenant          *types.Tenant
 	storageResolver interfaces.StorageBackendResolver
 	resourceCatalog interfaces.ResourceCatalog
-	tenantService   interfaces.TenantService
-	ctx             context.Context
-	cache           map[fileServiceKey]interfaces.FileService
-	owners          map[uint64]*types.Tenant
-	authorize       func(context.Context, string) error
+
+	ctx       context.Context
+	cache     map[fileServiceKey]interfaces.FileService
+	authorize func(context.Context, string) error
 }
 
-// NewFileServiceResolver builds a resolver for tenant and registered storage instances.
 // WithResources enables owner/instance routing for resource:// handles.
 func NewFileServiceResolver(
-	tenant *types.Tenant,
 	storageResolvers ...interfaces.StorageBackendResolver,
 ) *FileServiceResolver {
 	resolver := &FileServiceResolver{
-		tenant: tenant,
-		ctx:    context.Background(),
-		cache:  make(map[fileServiceKey]interfaces.FileService),
-		owners: make(map[uint64]*types.Tenant),
+		ctx:   context.Background(),
+		cache: make(map[fileServiceKey]interfaces.FileService),
 	}
 	if len(storageResolvers) > 0 {
 		resolver.storageResolver = storageResolvers[0]
@@ -65,10 +58,10 @@ func NewFileServiceResolver(
 // references; this only selects storage and does not grant resource access.
 func (r *FileServiceResolver) WithResources(
 	catalog interfaces.ResourceCatalog,
-	tenants interfaces.TenantService,
+
 ) *FileServiceResolver {
 	r.resourceCatalog = catalog
-	r.tenantService = tenants
+
 	return r
 }
 
@@ -106,7 +99,7 @@ func (r *FileServiceResolver) ResolveFileService(filePath string) interfaces.Fil
 	if provider == "" || backendID == "" {
 		return nil
 	}
-	return r.resolveStorage(r.tenant, backendID, provider)
+	return r.resolveStorage(backendID, provider)
 }
 
 func (r *FileServiceResolver) resolveResource(reference string) interfaces.FileService {
@@ -115,22 +108,9 @@ func (r *FileServiceResolver) resolveResource(reference string) interfaces.FileS
 		resolve = bindings.ResolveStorageBinding
 	}
 	resource, err := resolve(r.ctx, reference)
-	if err != nil || resource == nil || resource.TenantID == 0 {
+	if err != nil || resource == nil {
 		logger.Warnf(r.ctx, "resolve resource storage failed: src=%s err=%v", reference, err)
 		return nil
-	}
-	tenant := r.tenant
-	if tenant == nil || tenant.ID != resource.TenantID {
-		tenant = r.owners[resource.TenantID]
-		if tenant == nil && r.tenantService != nil {
-			tenant, err = r.tenantService.GetTenantByID(r.ctx, resource.TenantID)
-		}
-		if err != nil || tenant == nil || tenant.ID != resource.TenantID {
-			logger.Warnf(r.ctx, "resolve resource owner failed: src=%s tenant_id=%d err=%v",
-				reference, resource.TenantID, err)
-			return nil
-		}
-		r.owners[resource.TenantID] = tenant
 	}
 	backendID := strings.TrimSpace(resource.StorageBackendID)
 	provider := strings.ToLower(strings.TrimSpace(resource.Provider))
@@ -139,24 +119,20 @@ func (r *FileServiceResolver) resolveResource(reference string) interfaces.FileS
 	}
 	// A registered resource belongs to this owner's backend. Failure must not
 	// sign its physical path with unrelated process-global credentials.
-	return r.resolveStorage(tenant, backendID, provider)
+	return r.resolveStorage(backendID, provider)
 }
 
 func (r *FileServiceResolver) resolveStorage(
-	tenant *types.Tenant,
 	backendID, provider string,
 ) interfaces.FileService {
 	cacheKey := fileServiceKey{backendID: backendID, provider: provider}
-	if tenant != nil {
-		cacheKey.tenantID = tenant.ID
-	}
 	if svc, ok := r.cache[cacheKey]; ok {
 		return svc
 	}
-	if r.storageResolver == nil || tenant == nil {
+	if r.storageResolver == nil {
 		return nil
 	}
-	svc, _, err := r.storageResolver.ResolveFileService(r.ctx, tenant, backendID, provider, LocalStorageBaseDir())
+	svc, _, err := r.storageResolver.ResolveFileService(r.ctx, backendID, provider, LocalStorageBaseDir())
 	if err != nil || svc == nil {
 		logger.Warnf(r.ctx, "resolve storage backend failed: backend_id=%s provider=%s err=%v",
 			backendID, provider, err)

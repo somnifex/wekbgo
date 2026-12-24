@@ -55,6 +55,24 @@ export default {
     closeConfirmKeep: 'Keep uploading'
   },
   knowledgeBase: {
+    modelUnavailable: 'Model unavailable',
+    contactAdmin: 'Contact an administrator',
+    resourceUnavailable: 'Resource unavailable or access denied',
+    allUsersPaused: 'Access for all users is paused while registration is open',
+    credentialDisabled: 'Disabled',
+    credentialExpired: 'Expired',
+    credentialRevoked: 'Revoked',
+    credentialRemoved: 'Removed',
+    localChanges: 'Local changes',
+    savedChanges: 'Saved changes',
+    confirmAllUsers: 'Allow all current and future users to view this knowledge base?',
+    confirmReplaceFaq: 'Replace all questions and answers in “{name}”? Existing entries will be deleted.',
+    refreshProgress: 'Refresh progress',
+    importSubmitted: 'Import submitted',
+    retryDirectory: 'Directory failed to load. Retry',
+    previewRestricted: 'Preview not permitted',
+    downloadFailed: 'Download failed',
+    selectKnowledgeBase: 'Select a knowledge base',
     tagAddAction: 'Add tags',
     documentCount: '{count} document | {count} documents',
     filters: 'Filters',
@@ -65,11 +83,8 @@ export default {
       myRole: 'My role',
       roleOwner: 'Owner',
       permissionOwner: 'Edit, manage settings, delete knowledge base',
-      permissionAdmin: 'Edit, manage sharing',
       permissionEditor: 'Edit documents and tags',
       permissionViewer: 'View and search only',
-      fromOrg: 'From space',
-      sharedAt: 'Shared at',
       lastUpdated: 'Last updated'
     },
     infoCard: {
@@ -83,7 +98,6 @@ export default {
       type: 'Type',
       createdAt: 'Created at',
       source: 'Source',
-      sharedTo: 'Shared to',
       enabled: 'Enabled',
       vectorStore: 'Vector store',
       fileStorage: 'File storage',
@@ -285,7 +299,8 @@ export default {
     questionsRegenerated: 'Retrieval questions refreshed',
     staleGeneratedQuestions: 'Generated from an earlier version; regenerate if needed',
     noGeneratedQuestions: 'No retrieval questions',
-    notInitialized: 'Knowledge base is not initialized. Please configure models in settings before uploading files',
+    contactOwnerForModels: 'Models are missing. Contact the knowledge base owner.',
+    notInitialized: 'Select models in the knowledge base before uploading. If none are available, contact an administrator.',
     missingStorageEngine: 'This knowledge base has no storage engine selected. Please configure a storage engine in settings before uploading content.',
     missingStorageEngineUpload: 'Please configure a storage engine before uploading content',
     goToStorageSettings: 'Go to Settings',
@@ -590,7 +605,7 @@ export default {
       TASK_STALLED: 'Stopped after no progress',
       TASK_STALLED_SUGGESTION: 'Processing made no progress past the time limit and had no task left in the queue, so it was marked as failed. Click Retry; if this keeps happening, check the service this stage depends on (document parsing, model, or vector store).',
       STORAGE_QUOTA_EXCEEDED: 'Storage quota exceeded',
-      STORAGE_QUOTA_EXCEEDED_SUGGESTION: 'The document parsed fine, but writing its index would exceed your workspace storage quota, so nothing was stored. Delete documents you no longer need, or ask an administrator to raise the quota, then retry.',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: 'The document parsed fine, but writing its index would exceed your system storage quota, so nothing was stored. Delete documents you no longer need, or ask an administrator to raise the quota, then retry.',
       UNKNOWN_SUGGESTION: 'Check the application logs for details.'
     }
   },
@@ -714,14 +729,10 @@ export default {
   },
   knowledgeList: {
     create: 'Create Knowledge Base',
-    subtitle: 'Manage and organize your knowledge bases, supporting document-based and FAQ-based knowledge bases',
-    sharedToOrgs: 'Shared to {count} space(s)',
-    uninitializedBanner: 'Some knowledge bases are not initialized. Configure model information in settings before adding documents.',
+    uninitializedBanner: 'Some knowledge bases need models. Select them in each knowledge base or contact an administrator if none are available.',
     empty: {
       title: 'No knowledge bases yet',
       description: 'Click "Create Knowledge Base" in the top-right corner to add your first one.',
-      sharedTitle: 'No shared knowledge bases',
-      sharedDescription: 'You can join a shared space or request others to share knowledge bases with you',
       favoritesTitle: 'No favorites yet',
       favoritesDescription: 'Star a knowledge base from its card to add it here',
       recentsTitle: 'Nothing here yet',
@@ -746,32 +757,12 @@ export default {
     sections: {
       pinned: 'Pinned',
       mine: 'Created by me',
-      tenantOthers: 'Workspace · Other members',
-      tenantReadonly: 'Workspace · View only',
-      sharedByMe: 'Shared by me',
-      sharedEditable: 'Shared with me · Can edit',
-      sharedReadonly: 'Shared with me · View only'
     },
     messages: {
       deleted: 'Knowledge base deleted',
       deleteFailed: 'Failed to delete knowledge base',
       duplicateSuccess: 'Knowledge base duplicate created (content not included)',
       duplicateFailed: 'Failed to create knowledge base duplicate'
-    },
-    detail: {
-      title: 'Shared Knowledge Base',
-      sourceType: 'Source',
-      sourceTypeKbShare: 'KB shared directly to this space',
-      sourceTypeAgent: 'Visible via shared agent',
-      sourceOrg: 'Space',
-      sourceFromAgent: 'Agent',
-      agentKbStrategy: 'Agent KB strategy',
-      agentKbStrategyAll: 'All knowledge bases',
-      agentKbStrategySelected: 'Selected knowledge bases',
-      agentKbStrategyNone: 'No knowledge bases',
-      sharedAt: 'Shared At',
-      myPermission: 'My Permission',
-      goToKb: 'Go to Knowledge Base'
     },
     features: {
       knowledgeGraph: 'Knowledge Graph',
@@ -831,7 +822,6 @@ export default {
         faq_entry: 'FAQ entry',
         knowledge_tag: 'Tag',
         data_source: 'Data source',
-        knowledge_base_share: 'Share',
         knowledge_move: 'Knowledge move',
         wiki: 'Wiki'
       },
@@ -879,9 +869,6 @@ export default {
         'datasource.sync_failed': 'Data source sync failed',
         'datasource.paused': 'Data source paused',
         'datasource.resumed': 'Data source resumed',
-        'kb.share_added': 'Share added',
-        'kb.share_permission_changed': 'Share permission changed',
-        'kb.share_removed': 'Share removed',
         'wiki.content_changed': 'Wiki content changed',
         'faq.import_started': 'FAQ import started',
         'faq.import_completed': 'FAQ import completed',
@@ -936,7 +923,6 @@ export default {
       multimodal: 'Image Processing',
       asr: 'Audio',
       datasource: 'Data Sources',
-      share: 'Sharing',
       activity: 'Activity'
     },
     errors: {
@@ -958,7 +944,6 @@ export default {
       descriptionPlaceholder: 'Enter knowledge base description (optional)',
       profile: {
         title: 'AI-generated description',
-        hint: 'Derived from the document profiles. It never overwrites the manual description above; agents read both to decide whether a question belongs to this knowledge base.',
         empty: 'Not generated yet. Upload documents, let their summaries finish, then use the button below.',
         noDocuments: 'No parsed documents in this knowledge base yet.',
         questions: 'Typical questions',
@@ -1292,16 +1277,8 @@ export default {
     },
     postCreateHint: {
       title: 'Created successfully',
-      footer: 'Keep adjusting settings, configure sharing and data sources, then click "Save and Close".',
-      followUpDesc: 'Configure data sources on the left, or use Share Management to publish to spaces'
-    },
-    share: {
-      description: 'Share the knowledge base with spaces so members can access and use it',
-      hintTitle: 'Sharing notes',
-      addShare: 'Share',
-      unshareConfirm: 'Are you sure you want to unshare from "{name}"?',
-      tip1: 'After sharing, space members will access this knowledge base based on the assigned permissions',
-      tip2: 'Editable permission allows members to modify content; Read-only permission only allows retrieval and Q&A'
+      footer: "Continue configuring or save and close.",
+      followUpDesc: "Configure data sources on the left. Manage access from the knowledge base list.",
     },
     messages: {
       loadModelsFailed: 'Failed to load model list',
@@ -1624,7 +1601,7 @@ export default {
       description: 'Choose which vector store this knowledge base writes to. The binding is permanent — to move an existing KB to a different store, create a new KB and re-index.',
       loading: 'Loading vector stores...',
       engineLabel: 'Vector store',
-      engineDesc: 'Pick a store from the global Vector Stores configuration, or leave as System default to use the workspace-wide RETRIEVE_DRIVER engine.',
+      engineDesc: 'Pick a store from the global Vector Stores configuration, or leave as System default to use the system-wide RETRIEVE_DRIVER engine.',
       boundLabel: 'Bound vector store',
       systemDefault: 'System default',
       immutableHint: 'Cannot be changed after creation. To migrate later, create a new KB bound to the desired store and re-index.',

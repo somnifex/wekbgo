@@ -6,7 +6,7 @@ import { isSettingValueDirty, resolveCurrentSetting } from './systemSettingsEdit
 test('treats scalar edits as dirty', () => {
   assert.equal(isSettingValueDirty(true, false), true)
   assert.equal(isSettingValueDirty(false, false), false)
-  assert.equal(isSettingValueDirty('invite', 'open'), true)
+  assert.equal(isSettingValueDirty('closed', 'self_serve'), true)
 })
 
 test('treats list edits as dirty by value, not by reference', () => {
@@ -16,8 +16,8 @@ test('treats list edits as dirty by value, not by reference', () => {
 })
 
 test('resolves the latest setting so a reused row does not keep the pre-save value', () => {
-  const stale = { key: 'tenant.auto_create_api_key', value: false }
-  const current = { key: 'tenant.auto_create_api_key', value: true }
+  const stale = { key: 'auth.allow_all_users', value: false }
+  const current = { key: 'auth.allow_all_users', value: true }
   const settingsByKey = new Map([[current.key, current]])
 
   const resolved = resolveCurrentSetting(settingsByKey, stale.key)
@@ -31,11 +31,11 @@ test('resolves the latest setting so a reused row does not keep the pre-save val
 })
 
 test('high-risk cancel restores the latest saved value, not the first-loaded object', () => {
-  const stale = { key: 'auth.registration_mode', value: 'open' }
-  const current = { key: 'auth.registration_mode', value: 'invite' }
+  const stale = { key: 'auth.registration_mode', value: 'self_serve' }
+  const current = { key: 'auth.registration_mode', value: 'closed' }
   const settingsByKey = new Map([[current.key, current]])
 
   const resolved = resolveCurrentSetting(settingsByKey, stale.key)
-  assert.equal(resolved?.value, 'invite')
+  assert.equal(resolved?.value, 'closed')
   assert.notEqual(stale.value, resolved?.value)
 })

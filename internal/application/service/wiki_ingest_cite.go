@@ -359,20 +359,11 @@ func (s *wikiIngestService) classifyChunkCitations(
 	return out, newSlugsAll, len(batches)
 }
 
-// resolveCitedChunks loads the content of every chunk referenced by the
-// given additions in a single batched query per knowledge ID, returning a
-// map[chunkID]content. Missing / out-of-tenant chunk IDs are silently skipped
-// (logged at warn level) so the Reduce phase can gracefully fall back to the
-// Details paraphrase.
 func (s *wikiIngestService) resolveCitedChunks(
 	ctx context.Context,
-	tenantID uint64,
+
 	additions []SlugUpdate,
 ) map[string]string {
-	// Group chunk IDs by knowledge ID — chunk repo queries are scoped by
-	// tenant but not by knowledge, so we could fetch everything in one go.
-	// We batch per knowledge anyway to keep the IN(...) list bounded for
-	// large multi-knowledge reduces.
 	byKnowledge := make(map[string]map[string]bool)
 	for _, add := range additions {
 		if add.KnowledgeID == "" {
@@ -403,7 +394,7 @@ func (s *wikiIngestService) resolveCitedChunks(
 		if len(ids) == 0 {
 			continue
 		}
-		chunks, err := s.chunkRepo.ListChunksByID(ctx, tenantID, ids)
+		chunks, err := s.chunkRepo.ListChunksByID(ctx, ids)
 		if err != nil {
 			logger.Warnf(ctx, "wiki ingest: failed to resolve cited chunks: %v", err)
 			continue
@@ -415,7 +406,7 @@ func (s *wikiIngestService) resolveCitedChunks(
 		// Reduce phase sees bare Markdown image links with no caption/OCR
 		// context, so image-heavy documents degrade to "copy verbatim" or
 		// "drop entirely" behavior on concept/entity pages.
-		imageInfoByID := searchutil.CollectImageInfoByChunkIDs(ctx, s.chunkRepo, tenantID, ids)
+		imageInfoByID := searchutil.CollectImageInfoByChunkIDs(ctx, s.chunkRepo, ids)
 
 		// Citation enrichment is an in-memory copy. Reload OCR Content for the
 		// same image-only parents here so Reduce does not lose that evidence
@@ -428,7 +419,7 @@ func (s *wikiIngestService) resolveCitedChunks(
 		}
 		ocrByParent := make(map[string][]*types.Chunk)
 		if len(scannedIDs) > 0 {
-			children, childErr := s.chunkRepo.ListChunksByParentIDs(ctx, tenantID, scannedIDs)
+			children, childErr := s.chunkRepo.ListChunksByParentIDs(ctx, scannedIDs)
 			if childErr != nil {
 				logger.Warnf(ctx, "wiki ingest: failed to resolve cited OCR: %v", childErr)
 			} else {

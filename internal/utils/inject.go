@@ -11,69 +11,7 @@ import (
 
 // This file provides comprehensive SQL validation and security features
 
-/*
-Example Usage:
-
-1. Basic SQL parsing:
-   result := ParseSQL("SELECT * FROM users WHERE age > 18")
-   fmt.Printf("Tables: %v\n", result.TableNames)
-   fmt.Printf("WHERE fields: %v\n", result.WhereFields)
-
-2. Simple validation with table whitelist:
-   parseResult, validation := ValidateSQL(
-       "SELECT * FROM users WHERE age > 18",
-       WithAllowedTables("users", "orders"),
-   )
-   if !validation.Valid {
-       for _, err := range validation.Errors {
-           fmt.Printf("Error: %s - %s\n", err.Type, err.Message)
-       }
-   }
-
-3. Check for SQL injection risks:
-   parseResult, validation := ValidateSQL(
-       "SELECT * FROM users WHERE id = 1 OR 1=1",
-       WithInjectionRiskCheck(),
-   )
-   if !validation.Valid {
-       fmt.Println("SQL injection risk detected!")
-   }
-
-4. Comprehensive security validation:
-   parseResult, validation := ValidateSQL(
-       "SELECT * FROM users WHERE age > 18",
-       WithInputValidation(6, 4096),
-       WithSelectOnly(),
-       WithSingleStatement(),
-       WithAllowedTables("users", "orders"),
-       WithDefaultSafeFunctions(),
-       WithNoSubqueries(),
-       WithNoCTEs(),
-       WithNoSystemColumns(),
-   )
-
-5. Use security defaults (recommended for production):
-   parseResult, validation := ValidateSQL(
-       "SELECT * FROM knowledge_bases WHERE name LIKE '%test%'",
-       WithSecurityDefaults(tenantID),
-   )
-
-6. Validate and secure SQL with tenant isolation:
-   securedSQL, validation, err := ValidateAndSecureSQL(
-       "SELECT * FROM knowledge_bases",
-       WithSecurityDefaults(tenantID),
-   )
-   // securedSQL will have tenant_id automatically injected:
-   // "SELECT * FROM knowledge_bases WHERE knowledge_bases.tenant_id = 123"
-
-7. Custom validation options:
-   parseResult, validation := ValidateSQL(
-       "SELECT COUNT(*), AVG(score) FROM sessions",
-       WithAllowedTables("sessions", "messages"),
-       WithAllowedFunctions("count", "avg", "sum"),
-       WithTenantIsolation(tenantID, "sessions"),
-   )
-*/
+/* SQL 解析、验证和知识库范围过滤。*/
 
 // SQLParseResult represents the parsed components of a SELECT SQL statement
 type SQLParseResult struct {
@@ -129,11 +67,6 @@ type sqlValidator struct {
 	checkSchemaAccess   bool
 	checkDangerousFuncs bool
 
-	// Tenant isolation
-	enableTenantInjection bool
-	tenantID              uint64
-	tablesWithTenantID    map[string]bool
-
 	// Soft delete filtering
 	enableSoftDeleteInjection bool
 	tablesWithDeletedAt       map[string]bool
@@ -154,9 +87,6 @@ type sqlValidator struct {
 // SearchScope describes one allowed knowledge scope for SQL query injection.
 // Empty KnowledgeIDs and TagIDs means the whole KB is in scope.
 type SearchScope struct {
-	// TenantID is the authorized owner of this KB. Zero uses the caller tenant
-	// when tenant isolation is enabled. Scopes must be authorized by the caller.
-	TenantID        uint64
 	KnowledgeBaseID string
 	KnowledgeIDs    []string
 	TagIDs          []string
@@ -579,29 +509,6 @@ func WithNoDangerousFunctions() SQLValidationOption {
 	}
 }
 
-// WithTenantIsolation enables automatic tenant_id injection for multi-tenant security
-func WithTenantIsolation(tenantID uint64, tables ...string) SQLValidationOption {
-	return func(v *sqlValidator) {
-		v.enableTenantInjection = true
-		v.tenantID = tenantID
-		v.tablesWithTenantID = make(map[string]bool)
-		if len(tables) == 0 {
-			// Default tables with tenant_id
-			// SECURITY: All tables with tenant_id column must be listed here
-			// to ensure proper tenant isolation and prevent cross-tenant data access
-			v.tablesWithTenantID = map[string]bool{
-				"knowledge_bases": true,
-				"knowledges":      true,
-				"chunks":          true,
-			}
-		} else {
-			for _, table := range tables {
-				v.tablesWithTenantID[strings.ToLower(table)] = true
-			}
-		}
-	}
-}
-
 // WithSoftDeleteFilter enables automatic deleted_at IS NULL injection.
 func WithSoftDeleteFilter(tables ...string) SQLValidationOption {
 	return func(v *sqlValidator) {
@@ -647,30 +554,21 @@ func WithChunkEnabledFilter() SQLValidationOption {
 // knowledge_id when knowledgeIDs is non-empty).
 func WithSearchScopeFilter(kbIDs []string, knowledgeIDs []string) SQLValidationOption {
 	return func(v *sqlValidator) {
-		if len(kbIDs) > 0 {
-			v.enableSearchScopeFilter = true
-			v.searchScopeKBIDs = kbIDs
-			v.searchScopeKnowledgeIDs = knowledgeIDs
-		}
+		v.enableSearchScopeFilter = true
+		v.searchScopeKBIDs = kbIDs
+		v.searchScopeKnowledgeIDs = knowledgeIDs
 	}
 }
 
-// WithSearchScopes restricts queries using structured OR scopes. Each scope can
-// represent a full KB, specific documents, or a tag-constrained KB. Nonzero
-// TenantID values grant access to that owner within that scope, so scopes must
-// come from server-side authorization, never directly from untrusted input.
 func WithSearchScopes(scopes []SearchScope) SQLValidationOption {
 	return func(v *sqlValidator) {
-		if len(scopes) == 0 {
-			return
-		}
 		v.enableSearchScopeFilter = true
 		v.searchScopes = append([]SearchScope(nil), scopes...)
 	}
 }
 
 // WithSecurityDefaults applies a comprehensive set of security validations
-func WithSecurityDefaults(tenantID uint64) SQLValidationOption {
+func WithSecurityDefaults() SQLValidationOption {
 	return func(v *sqlValidator) {
 		// Apply all security checks
 		WithInputValidation(6, 4096)(v)
@@ -682,12 +580,7 @@ func WithSecurityDefaults(tenantID uint64) SQLValidationOption {
 		WithNoSchemaAccess()(v)
 		WithNoDangerousFunctions()(v)
 		WithDefaultSafeFunctions()(v)
-		WithTenantIsolation(tenantID)(v)
 
-		// Default allowed tables
-		// SECURITY: Only tables with tenant_id column should be listed here
-		// Tables without tenant_id (messages, embeddings) are excluded to prevent
-		// cross-tenant data access vulnerabilities (CVE: Broken Access Control)
 		WithAllowedTables(
 			"knowledge_bases",
 			"knowledges",
@@ -702,7 +595,6 @@ func ValidateSQL(sql string, opts ...SQLValidationOption) (*SQLParseResult, *SQL
 	validator := &sqlValidator{
 		allowedTables:       make(map[string]bool),
 		allowedFunctions:    make(map[string]bool),
-		tablesWithTenantID:  make(map[string]bool),
 		tablesWithDeletedAt: make(map[string]bool),
 		minLength:           6,
 		maxLength:           4096,
@@ -892,8 +784,6 @@ func ValidateSQL(sql string, opts ...SQLValidationOption) (*SQLParseResult, *SQL
 	return result, validationResult
 }
 
-// ValidateAndSecureSQL validates SQL and returns a secured version with tenant isolation
-// This is a convenience function that combines validation and SQL rewriting
 func ValidateAndSecureSQL(sql string, opts ...SQLValidationOption) (string, *SQLValidationResult, error) {
 	// Parse and validate
 	_, validationResult := ValidateSQL(sql, opts...)
@@ -907,9 +797,7 @@ func ValidateAndSecureSQL(sql string, opts ...SQLValidationOption) (string, *SQL
 		return "", validationResult, fmt.Errorf("%s", errMsg)
 	}
 
-	// Find validator config to check if tenant injection is enabled
 	validator := &sqlValidator{
-		tablesWithTenantID:  make(map[string]bool),
 		tablesWithDeletedAt: make(map[string]bool),
 	}
 	for _, opt := range opts {
@@ -917,7 +805,7 @@ func ValidateAndSecureSQL(sql string, opts ...SQLValidationOption) (string, *SQL
 	}
 
 	// If no SQL rewriting is enabled, return original SQL
-	if !validator.enableTenantInjection && !validator.enableSoftDeleteInjection && !validator.enableHiddenKBFilter &&
+	if !validator.enableSoftDeleteInjection && !validator.enableHiddenKBFilter &&
 		!validator.enableChunkEnabledFilter && !validator.enableSearchScopeFilter {
 		return sql, validationResult, nil
 	}
@@ -945,7 +833,6 @@ func ValidateAndSecureSQL(sql string, opts ...SQLValidationOption) (string, *SQL
 				}
 				tables := map[string]string{strings.ToLower(rv.Relname): quoteSQLIdentifier(alias)}
 				fragment := "SELECT 1"
-				fragment = validator.injectTenantConditions(fragment, tables)
 				fragment = validator.injectSoftDeleteConditions(fragment, tables)
 				fragment = validator.injectHiddenKBFilter(fragment, tables)
 				fragment = validator.injectChunkEnabledFilter(fragment, tables)
@@ -1054,38 +941,6 @@ func InjectAndConditions(sql, filter string) string {
 	return out
 }
 
-// injectTenantConditions adds tenant_id filtering to the query
-func (v *sqlValidator) injectTenantConditions(sql string, tablesInQuery map[string]string) string {
-	if !v.enableTenantInjection {
-		return sql
-	}
-
-	// Build tenant conditions
-	var conditions []string
-	for tableName, alias := range tablesInQuery {
-		if v.tablesWithTenantID[tableName] {
-			// Structured scopes bind each owner to its own KB and document/tag
-			// restrictions below. A global caller filter would reject shared KBs.
-			if v.enableSearchScopeFilter && len(v.searchScopes) > 0 &&
-				(tableName == "knowledge_bases" || tableName == "knowledges" || tableName == "chunks") {
-				continue
-			}
-			if tableName == "tenants" {
-				conditions = append(conditions, fmt.Sprintf("%s.id = %d", alias, v.tenantID))
-			} else {
-				conditions = append(conditions, fmt.Sprintf("%s.tenant_id = %d", alias, v.tenantID))
-			}
-		}
-	}
-
-	if len(conditions) == 0 {
-		return sql
-	}
-
-	tenantFilter := strings.Join(conditions, " AND ")
-	return InjectAndConditions(sql, tenantFilter)
-}
-
 // injectSoftDeleteConditions adds deleted_at IS NULL filtering to the query.
 func (v *sqlValidator) injectSoftDeleteConditions(sql string, tablesInQuery map[string]string) string {
 	if !v.enableSoftDeleteInjection {
@@ -1133,12 +988,12 @@ func (v *sqlValidator) injectChunkEnabledFilter(sql string, tablesInQuery map[st
 // injectSearchScopeConditions restricts queries to the allowed knowledge bases
 // and (optionally) specific knowledge documents.
 func (v *sqlValidator) injectSearchScopeConditions(sql string, tablesInQuery map[string]string) string {
-	if !v.enableSearchScopeFilter || len(v.searchScopeKBIDs) == 0 {
-		if len(v.searchScopes) == 0 {
-			return sql
-		}
+	if !v.enableSearchScopeFilter {
+		return sql
 	}
-
+	if len(v.searchScopes) == 0 && len(v.searchScopeKBIDs) == 0 {
+		return InjectAndConditions(sql, "false")
+	}
 	if len(v.searchScopes) > 0 {
 		return v.injectStructuredSearchScopeConditions(sql, tablesInQuery)
 	}
@@ -1207,9 +1062,6 @@ func (v *sqlValidator) buildKnowledgeBaseScopeCondition(alias string, scopes []S
 			continue
 		}
 		clause := fmt.Sprintf("%s.id = %s", alias, quoteString(scope.KnowledgeBaseID))
-		if tenant := v.scopeTenantCondition(alias, scope); tenant != "" {
-			clause = "(" + clause + " AND " + tenant + ")"
-		}
 		clauses = append(clauses, clause)
 	}
 	if len(clauses) == 0 {
@@ -1241,9 +1093,6 @@ func (v *sqlValidator) buildScopeClause(alias, knowledgeIDColumn string, scope S
 			alias, knowledgeIDColumn, strings.Join(quoteStringSlice(scope.TagIDs), ", "),
 		))
 	}
-	if tenant := v.scopeTenantCondition(alias, scope); tenant != "" {
-		conditions = append(conditions, tenant)
-	}
 	if len(conditions) == 1 {
 		return conditions[0]
 	}
@@ -1274,19 +1123,6 @@ func (v *sqlValidator) buildChunkScopeCondition(alias string, scopes []SearchSco
 		return "false"
 	}
 	return joinOrClauses(clauses)
-}
-
-// scopeTenantCondition keeps ownership in the same OR branch as the KB and
-// document/tag restrictions. Missing ownership retains caller-only isolation.
-func (v *sqlValidator) scopeTenantCondition(alias string, scope SearchScope) string {
-	tenantID := scope.TenantID
-	if tenantID == 0 {
-		if !v.enableTenantInjection {
-			return ""
-		}
-		tenantID = v.tenantID
-	}
-	return fmt.Sprintf("%s.tenant_id = %d", alias, tenantID)
 }
 
 func joinOrClauses(clauses []string) string {

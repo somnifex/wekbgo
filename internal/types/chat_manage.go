@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"maps"
 	"slices"
 	"strings"
@@ -43,10 +42,6 @@ type PipelineRequest struct {
 	RerankTopK      int     `json:"rerank_top_k"`
 	RerankThreshold float64 `json:"rerank_threshold"`
 
-	// ChatModelTenantID is set internally after authorizing the source KB.
-	// It scopes only ChatModelID lookups, never retrieval or message storage.
-	ChatModelTenantID uint64 `json:"-"`
-
 	// Chat model parameters
 	ChatModelID      string           `json:"chat_model_id"`
 	SummaryConfig    SummaryConfig    `json:"summary_config"`
@@ -85,15 +80,13 @@ type PipelineRequest struct {
 	// File attachments support
 	Attachments MessageAttachments `json:"-"`
 
-	// IntentPromptOverrides holds agent-level intent prompt overrides for the
-	// query-understanding stage. Empty values fall back to tenant/global defaults.
 	IntentPromptOverrides map[string]string `json:"-"`
 
 	// Misc request-scoped config
-	TenantID            uint64 `json:"-"`
+
 	WebSearchEnabled    bool   `json:"-"`
-	WebSearchProviderID string `json:"-"` // Resolved from agent config or tenant default
-	WebSearchMaxResults int    `json:"-"` // Resolved from agent config or tenant default
+	WebSearchProviderID string `json:"-"`
+	WebSearchMaxResults int    `json:"-"`
 	WebFetchEnabled     bool   `json:"-"` // Auto-fetch full page content for web search results after rerank
 	WebFetchTopN        int    `json:"-"` // Max pages to fetch (default 3)
 	Language            string `json:"-"`
@@ -101,12 +94,6 @@ type PipelineRequest struct {
 
 // ChatModelContext scopes initialization of the selected chat model only.
 // Dedicated query-understanding and vision models retain their own request scope.
-func (c *PipelineRequest) ChatModelContext(ctx context.Context) context.Context {
-	if c.ChatModelTenantID == 0 {
-		return ctx
-	}
-	return WithExecutionTenant(ctx, c.ChatModelTenantID)
-}
 
 // CitationsEnabled returns the effective citation setting for this request.
 func (c *PipelineRequest) CitationsEnabled() bool {
@@ -307,9 +294,9 @@ func (c *ChatManage) Clone() *ChatManage {
 			scopeTagIDsCopy := make([]string, len(t.ScopeTagIDs))
 			copy(scopeTagIDsCopy, t.ScopeTagIDs)
 			searchTargets[i] = &SearchTarget{
-				Type:                    t.Type,
-				KnowledgeBaseID:         t.KnowledgeBaseID,
-				TenantID:                t.TenantID,
+				Type:            t.Type,
+				KnowledgeBaseID: t.KnowledgeBaseID,
+
 				KnowledgeIDs:            kidsCopy,
 				TagIDs:                  tagIDsCopy,
 				ScopeTagIDs:             scopeTagIDsCopy,
@@ -327,25 +314,25 @@ func (c *ChatManage) Clone() *ChatManage {
 
 	return &ChatManage{
 		PipelineRequest: PipelineRequest{
-			Query:                    c.Query,
-			SessionID:                c.SessionID,
-			UserID:                   c.UserID,
-			MaxRounds:                c.MaxRounds,
-			KnowledgeBaseIDs:         knowledgeBaseIDs,
-			KnowledgeIDs:             knowledgeIDs,
-			SearchTargets:            searchTargets,
-			VectorThreshold:          c.VectorThreshold,
-			KeywordThreshold:         c.KeywordThreshold,
-			EmbeddingTopK:            c.EmbeddingTopK,
-			VectorDatabase:           c.VectorDatabase,
-			DisableVectorMatch:       c.DisableVectorMatch,
-			DisableKeywordsMatch:     c.DisableKeywordsMatch,
-			ParentSlotAggregation:    c.ParentSlotAggregation,
-			RerankModelID:            c.RerankModelID,
-			RerankTopK:               c.RerankTopK,
-			RerankThreshold:          c.RerankThreshold,
-			ChatModelID:              c.ChatModelID,
-			ChatModelTenantID:        c.ChatModelTenantID,
+			Query:                 c.Query,
+			SessionID:             c.SessionID,
+			UserID:                c.UserID,
+			MaxRounds:             c.MaxRounds,
+			KnowledgeBaseIDs:      knowledgeBaseIDs,
+			KnowledgeIDs:          knowledgeIDs,
+			SearchTargets:         searchTargets,
+			VectorThreshold:       c.VectorThreshold,
+			KeywordThreshold:      c.KeywordThreshold,
+			EmbeddingTopK:         c.EmbeddingTopK,
+			VectorDatabase:        c.VectorDatabase,
+			DisableVectorMatch:    c.DisableVectorMatch,
+			DisableKeywordsMatch:  c.DisableKeywordsMatch,
+			ParentSlotAggregation: c.ParentSlotAggregation,
+			RerankModelID:         c.RerankModelID,
+			RerankTopK:            c.RerankTopK,
+			RerankThreshold:       c.RerankThreshold,
+			ChatModelID:           c.ChatModelID,
+
 			SummaryConfig:            c.SummaryConfig,
 			FallbackStrategy:         c.FallbackStrategy,
 			FallbackResponse:         c.FallbackResponse,
@@ -364,14 +351,14 @@ func (c *ChatManage) Clone() *ChatManage {
 			VLMModelID:               c.VLMModelID,
 			ChatModelSupportsVision:  c.ChatModelSupportsVision,
 			Attachments:              append(MessageAttachments(nil), c.Attachments...),
-			TenantID:                 c.TenantID,
-			WebSearchEnabled:         c.WebSearchEnabled,
-			WebSearchProviderID:      c.WebSearchProviderID,
-			WebSearchMaxResults:      c.WebSearchMaxResults,
-			WebFetchEnabled:          c.WebFetchEnabled,
-			WebFetchTopN:             c.WebFetchTopN,
-			Language:                 c.Language,
-			IntentPromptOverrides:    maps.Clone(c.IntentPromptOverrides),
+
+			WebSearchEnabled:      c.WebSearchEnabled,
+			WebSearchProviderID:   c.WebSearchProviderID,
+			WebSearchMaxResults:   c.WebSearchMaxResults,
+			WebFetchEnabled:       c.WebFetchEnabled,
+			WebFetchTopN:          c.WebFetchTopN,
+			Language:              c.Language,
+			IntentPromptOverrides: maps.Clone(c.IntentPromptOverrides),
 		},
 		PipelineState: PipelineState{
 			RewriteQuery:         c.RewriteQuery,

@@ -3,7 +3,6 @@ import { defineComponent } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
-import { useSettingsStore } from '@/stores/settings'
 import { autoSetup, userInfoFromApi } from '@/api/auth'
 import type { DeploymentCapabilityKey } from '@/config/deploymentCapabilities'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -31,7 +30,7 @@ function isLiteSpaDefaultEntry(to: RouteLocationNormalized) {
 }
 
 function isSafeLiteRestoreTarget(path: string) {
-  return path.startsWith('/platform/') && !path.startsWith('/platform/organizations')
+  return /^\/platform\/(knowledge-bases(?:\/[^/?#]+)?|settings)(?:[?#]|$)/.test(path)
 }
 
 function hasPendingOIDCCallback() {
@@ -43,6 +42,7 @@ function hasPendingOIDCCallback() {
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/:pathMatch(.*)*', redirect: '/platform/knowledge-bases' },
     {
       path: "/",
       redirect: "/platform/knowledge-bases",
@@ -52,36 +52,6 @@ const router = createRouter({
       name: "login",
       component: () => import("../views/auth/Login.vue"),
       meta: { requiresAuth: false, requiresInit: false }
-    },
-    {
-      path: "/register",
-      name: "registerByInvite",
-      // Share-link landing page reuses the Login form: the same Vue
-      // component renders both modes and detects ?token=xxx on mount
-      // to switch into invite-register flow. Avoids a parallel page
-      // that would duplicate the OIDC / language-switch / styling
-      // surface for one extra field.
-      component: () => import("../views/auth/Login.vue"),
-      meta: { requiresAuth: false, requiresInit: false }
-    },
-    {
-      path: "/onboarding/workspace",
-      name: "workspaceOnboarding",
-      component: () => import("../views/auth/WorkspaceOnboarding.vue"),
-      meta: { requiresAuth: true, requiresInit: false, requiresTenant: false }
-    },
-    {
-      path: "/join",
-      name: "joinOrganization",
-      // 重定向到组织列表页，并将 code 参数转换为 invite_code
-      redirect: (to) => {
-        const code = to.query.code as string
-        return {
-          path: '/platform/organizations',
-          query: code ? { invite_code: code } : {}
-        }
-      },
-      meta: { requiresInit: true, requiresAuth: true }
     },
     {
       path: "/platform",
@@ -108,12 +78,6 @@ const router = createRouter({
           component: () => import("../views/knowledge/KnowledgeBase.vue"),
           meta: { requiresInit: true, requiresAuth: true }
         },
-        {
-          path: "organizations",
-          name: "organizationList",
-          component: () => import("../views/organization/OrganizationList.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'organizations' }
-        },
       ],
     },
     // Dev-only markdown rendering test page
@@ -128,27 +92,11 @@ const router = createRouter({
 
 // 持久化 auto-setup / login 返回的认证信息到 store
 function persistLoginResponse(authStore: ReturnType<typeof useAuthStore>, response: any) {
-  const activeTenant = response.active_tenant || response.tenant
   if (response.user && response.token) {
-    const homeTenantId = response.user.tenant_id ?? activeTenant?.id ?? ''
-    authStore.setUser(userInfoFromApi(response.user, homeTenantId))
+    authStore.setUser(userInfoFromApi(response.user))
     authStore.setToken(response.token)
     if (response.refresh_token) {
       authStore.setRefreshToken(response.refresh_token)
-    }
-    if (activeTenant) {
-      authStore.setTenant({
-        id: String(activeTenant.id) || '',
-        name: activeTenant.name || '',
-        owner_id: response.user.id || '',
-        created_at: activeTenant.created_at || new Date().toISOString(),
-        updated_at: activeTenant.updated_at || new Date().toISOString()
-      })
-    } else {
-      authStore.setTenant(null)
-    }
-    if (Array.isArray(response.memberships)) {
-      authStore.setMemberships(response.memberships)
     }
   }
 }
@@ -166,8 +114,6 @@ async function hydrateSessionFromToken(authStore: ReturnType<typeof useAuthStore
     authStore.setRefreshToken(storedRefreshToken)
   }
 
-  // /auth/me 的落库逻辑只在 auth store 里维护一份（user / tenant / memberships /
-  // capabilities），这里只负责先把 token 放进 store。请求本身与启动、侧栏共用去重。
   return authStore.refreshFromAuthMe()
 }
 
@@ -199,29 +145,12 @@ router.beforeEach(async (to, from, next) => {
     }
   }
 
-  // Tenantless onboarding still requires a valid user token even though it
-  // deliberately skips the normal tenant/system-initialization gates.
-  if (to.path === '/onboarding/workspace') {
-    if (!authStore.isLoggedIn) {
-      const restored = await hydrateSessionFromToken(authStore)
-      if (!restored) {
-        next('/login')
-        return
-      }
-    }
-    if (authStore.hasValidTenant) {
-      next('/platform/knowledge-bases')
-    } else {
-      next()
-    }
-    return
-  }
 
   // 如果访问的是登录页面或初始化页面，直接放行
   if (to.meta.requiresAuth === false || to.meta.requiresInit === false) {
     // 如果已登录用户访问登录页面，重定向到知识库列表页面
     if (to.path === '/login' && authStore.isLoggedIn) {
-      next(authStore.hasValidTenant ? '/platform/knowledge-bases' : '/onboarding/workspace')
+      next('/platform/knowledge-bases')
       return
     }
     next()
@@ -233,11 +162,7 @@ router.beforeEach(async (to, from, next) => {
     if (!authStore.isLoggedIn) {
       const restored = await hydrateSessionFromToken(authStore)
       if (restored) {
-        next(
-          !authStore.hasValidTenant && to.meta.requiresTenant !== false
-            ? '/onboarding/workspace'
-            : to.fullPath,
-        )
+        next(to.fullPath)
         return
       }
 
@@ -261,10 +186,6 @@ router.beforeEach(async (to, from, next) => {
     }
   }
 
-  if (to.meta.requiresTenant !== false && !authStore.hasValidTenant) {
-    next('/onboarding/workspace')
-    return
-  }
 
   // 部署能力只描述“后端是否提供该功能”，不反映服务健康或是否已配置。
   // 探测失败时 Store 会 fail-open，真正的权限和可用性仍由后端接口校验。
@@ -291,14 +212,6 @@ router.beforeEach(async (to, from, next) => {
   next()
 })
 
-router.beforeResolve((to, from) => {
-  if ((to.name === 'globalCreatChat' || to.name === 'kbCreatChat') && to.fullPath !== from.fullPath) {
-    const settingsStore = useSettingsStore()
-    const references = settingsStore.consumeNewChatReferences()
-    if (references) settingsStore.setNewChatReferences(references.kbIds, references.fileIds)
-    else settingsStore.clearChatReferences()
-  }
-})
 
 router.afterEach((to) => {
   if (!isLiteEdition(useAuthStore())) return

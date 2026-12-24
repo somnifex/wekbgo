@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	gormsqlite "gorm.io/driver/sqlite"

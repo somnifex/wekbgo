@@ -6,14 +6,13 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
-// MCPEndpointRepository persists workspace MCP endpoints.
 type MCPEndpointRepository interface {
 	Create(ctx context.Context, ep *types.MCPEndpoint) error
 	GetByID(ctx context.Context, id string) (*types.MCPEndpoint, error)
 	GetByTokenHash(ctx context.Context, tokenHash string) (*types.MCPEndpoint, error)
-	ListByTenant(ctx context.Context, tenantID uint64) ([]*types.MCPEndpoint, error)
+	ListAll(ctx context.Context) ([]*types.MCPEndpoint, error)
 	Update(ctx context.Context, ep *types.MCPEndpoint) error
-	Delete(ctx context.Context, tenantID uint64, id string) error
+	Delete(ctx context.Context, ep *types.MCPEndpoint) error
 	TouchLastUsed(ctx context.Context, id string) error
 }
 
@@ -29,18 +28,16 @@ type MCPEndpointUpdate struct {
 	RateLimitPerMinute *int
 }
 
-// MCPEndpointService manages the lifecycle of workspace MCP endpoints and
-// resolves bearer tokens for the MCP server surface.
 type MCPEndpointService interface {
 	// Create stores a new endpoint and returns it together with the one-time
 	// plaintext token.
-	Create(ctx context.Context, tenantID uint64, ep *types.MCPEndpoint) (*types.MCPEndpoint, string, error)
-	Get(ctx context.Context, tenantID uint64, id string) (*types.MCPEndpoint, error)
-	List(ctx context.Context, tenantID uint64) ([]*types.MCPEndpoint, error)
-	Update(ctx context.Context, tenantID uint64, id string, upd MCPEndpointUpdate) (*types.MCPEndpoint, error)
-	Delete(ctx context.Context, tenantID uint64, id string) error
+	Create(ctx context.Context, ep *types.MCPEndpoint) (*types.MCPEndpoint, string, error)
+	Get(ctx context.Context, id string) (*types.MCPEndpoint, error)
+	List(ctx context.Context) ([]*types.MCPEndpoint, error)
+	Update(ctx context.Context, id string, upd MCPEndpointUpdate) (*types.MCPEndpoint, error)
+	Delete(ctx context.Context, id string) error
 	// RotateToken replaces the bearer token and returns the new plaintext.
-	RotateToken(ctx context.Context, tenantID uint64, id string) (*types.MCPEndpoint, string, error)
+	RotateToken(ctx context.Context, id string) (*types.MCPEndpoint, string, error)
 	// Authenticate resolves a bearer token presented on the MCP surface to an
 	// enabled endpoint whose ID matches. It returns ErrMCPEndpointNotFound or
 	// ErrMCPEndpointDisabled style sentinels on failure.

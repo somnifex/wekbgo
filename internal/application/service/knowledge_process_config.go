@@ -380,10 +380,9 @@ func mergeExtractConfig(base types.ExtractConfig, override *types.ExtractConfig)
 	return result
 }
 
-// MergeParserEngineOverrides merges upload overrides on top of tenant overrides safely.
-func MergeParserEngineOverrides(tenantOverrides map[string]string, uploadOverrides map[string]string) map[string]string {
+func MergeParserEngineOverrides(systemOverrides map[string]string, uploadOverrides map[string]string) map[string]string {
 	merged := make(map[string]string)
-	for k, v := range tenantOverrides {
+	for k, v := range systemOverrides {
 		merged[k] = v
 	}
 	for k, v := range uploadOverrides {

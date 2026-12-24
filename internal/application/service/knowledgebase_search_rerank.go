@@ -12,14 +12,6 @@ import (
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
 
-// resolveRerankModelID picks the rerank model for a retrieval API request:
-// the requested ID, else the tenant RetrievalConfig, else the tenant's first
-// rerank model. It returns the ID and its source (types.RerankModelSource*),
-// or an empty ID when the tenant has no rerank model.
-//
-// A requested ID must name an active rerank model of the tenant; anything
-// else is the caller's mistake and fails with a bad request instead of
-// silently falling back to another model.
 func resolveRerankModelID(
 	ctx context.Context,
 	modelService interfaces.ModelService,
@@ -39,7 +31,7 @@ func resolveRerankModelID(
 		return model.ID, types.RerankModelSourceRequest, nil
 	}
 	if rc != nil && rc.RerankModelID != "" {
-		return rc.RerankModelID, types.RerankModelSourceTenant, nil
+		return rc.RerankModelID, types.RerankModelSourceConfigured, nil
 	}
 	models, err := modelService.ListModels(ctx)
 	if err != nil {
@@ -89,18 +81,9 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 	}
 	topK = min(topK, maxRetrievalPoolSize)
 
-	var rc *types.RetrievalConfig
-	if tenantInfo, ok := types.TenantInfoFromContext(ctx); ok && tenantInfo != nil {
-		rc = tenantInfo.RetrievalConfig
-	}
-	// Rerank models belong to the caller. A shared KB request executes in
-	// the owner's tenant, so resolve models back in the caller's.
-	modelCtx := ctx
-	if caller := types.CallerFromContext(ctx); caller.TenantID != 0 {
-		modelCtx = types.WithExecutionTenant(ctx, caller.TenantID)
-	}
+	rc := readSetting[types.RetrievalConfig](ctx, s.settings, RetrievalConfigKey)
 	// Resolve before retrieving so a bad model_id costs nothing.
-	modelID, modelSource, err := resolveRerankModelID(modelCtx, s.modelService, opts.ModelID, rc)
+	modelID, modelSource, err := resolveRerankModelID(ctx, s.modelService, opts.ModelID, rc)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +117,7 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 	}
 	diag.CandidateCount = len(candidates)
 
-	final := s.rerankCandidates(modelCtx, modelID, params.QueryText, candidates, threshold, topK,
+	final := s.rerankCandidates(ctx, modelID, params.QueryText, candidates, threshold, topK,
 		reranking.ImageKeepScoreFor(params.VectorThreshold), diag)
 	diag.ResultCount = len(final)
 	logger.Infof(ctx, "Hybrid search rerank: kb=%s model=%s(%s) outcome=%s candidates=%d results=%d",

@@ -5,22 +5,24 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SpotlightGuide from '@/components/SpotlightGuide.vue'
 import {
   GLOBAL_USER_GUIDE_KEY,
   OPEN_NEW_USER_GUIDE_EVENT,
   isGlobalUserGuideDone,
 } from '@/config/contextualGuides'
+import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import type { SpotlightGuideStep } from '@/types/spotlightGuide'
 
 const uiStore = useUIStore()
+const authStore = useAuthStore()
 const active = ref(false)
 let openTimer: ReturnType<typeof setTimeout> | null = null
 let settingsOpenedByGuide = false
 
-const steps: SpotlightGuideStep[] = [
+const steps = computed<SpotlightGuideStep[]>(() => [
   { key: 'welcome' },
   {
     key: 'knowledge',
@@ -34,17 +36,18 @@ const steps: SpotlightGuideStep[] = [
     placement: 'right',
     before: () => uiStore.expandSidebar(),
   },
-  {
+  ...(authStore.isSystemAdmin ? [{
     key: 'models',
+    optional: true,
     target: '[data-guide="settings-add-model"], [data-guide="settings-models"]',
-    placement: 'left',
+    placement: 'left' as const,
     before: () => {
       uiStore.openSettings('models')
       settingsOpenedByGuide = true
     },
-  },
+  }] : []),
   { key: 'done' },
-]
+])
 
 const closeGuideSettings = () => {
   if (settingsOpenedByGuide) {

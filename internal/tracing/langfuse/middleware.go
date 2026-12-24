@@ -4,11 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"sort"
-	"strconv"
 	"strings"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/gin-gonic/gin"
+	"github.com/somnifex/wekbgo/internal/types"
 	"go.opentelemetry.io/otel/propagation"
 )
 
@@ -216,9 +215,6 @@ func shouldTrace(c *gin.Context) bool {
 func extractUserID(ctx context.Context) string {
 	if v, ok := ctx.Value(types.UserIDContextKey).(string); ok && v != "" {
 		return v
-	}
-	if v, ok := ctx.Value(types.TenantIDContextKey).(uint64); ok && v != 0 {
-		return "tenant:" + strconv.FormatUint(v, 10)
 	}
 	return ""
 }

@@ -212,7 +212,7 @@ func faqStandardQuestion(c *types.Chunk) string {
 func enrichChunkImageInfo(
 	ctx context.Context,
 	chunkRepo interfaces.ChunkRepository,
-	tenantID uint64,
+
 	chunks []*types.Chunk,
 ) {
 	if len(chunks) == 0 || chunkRepo == nil {
@@ -227,7 +227,7 @@ func enrichChunkImageInfo(
 	if len(ids) == 0 {
 		return
 	}
-	infoMap := searchutil.CollectImageInfoByChunkIDs(ctx, chunkRepo, tenantID, ids)
+	infoMap := searchutil.CollectImageInfoByChunkIDs(ctx, chunkRepo, ids)
 	if len(infoMap) == 0 {
 		return
 	}

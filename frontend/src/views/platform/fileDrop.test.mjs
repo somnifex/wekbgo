@@ -11,7 +11,7 @@ const handlers = ts.transpile(source.slice(
   source.indexOf('// 组件挂载时添加全局事件监听器'),
 ))
 
-function fixture(name, { kbId, settingsOpen = false } = {}) {
+function fixture(name, { kbId, settingsOpen = false, actions = [], type = 'document' } = {}) {
   const route = { name, params: { kbId } }
   const uiStore = { showSettingsModal: settingsOpen }
   const ismask = ref(false)
@@ -31,7 +31,7 @@ function fixture(name, { kbId, settingsOpen = false } = {}) {
     collectDroppedFiles: async event => { collected++; return event.dataTransfer.files },
     getKnowledgeBaseById: async id => {
       requests.push(id)
-      return { data: { summary_model_id: 'chat-model', embedding_model_id: 'embedding-model' } }
+      return { data: { type, allowed_actions: actions, summary_model_id: 'chat-model', embedding_model_id: 'embedding-model' } }
     },
     CustomEvent: class {
       constructor(type, options) { this.type = type; this.detail = options.detail }
@@ -83,7 +83,7 @@ test('settings opened over a knowledge base or chat own their file drops', async
 })
 
 test('unrelated pages and a knowledge route without an ID ignore global upload', async () => {
-  for (const name of ['knowledgeBaseList', 'agentList', 'organizationList', 'knowledgeBaseDetail']) {
+  for (const name of ['knowledgeBaseList', 'agentList', 'knowledgeBaseDetail']) {
     const f = fixture(name)
     f.handleGlobalDragEnter(fileDrag())
     await f.handleGlobalDrop(fileDrag())
@@ -93,8 +93,17 @@ test('unrelated pages and a knowledge route without an ID ignore global upload',
   }
 })
 
+test('global drops require upload permission and a document knowledge base', async () => {
+  for (const opts of [{}, { actions: ['content.edit'] }, { type: 'faq', actions: ['asset.upload'] }]) {
+    const f = fixture('knowledgeBaseDetail', { kbId: 'kb-1', ...opts })
+    await f.handleGlobalDrop(fileDrag())
+    assert.deepEqual(f.requests, ['kb-1'])
+    assert.deepEqual(f.dispatched, [])
+  }
+})
+
 test('knowledge file drops still validate initialization and reach the knowledge page', async () => {
-  const f = fixture('knowledgeBaseDetail', { kbId: 'kb-1' })
+  const f = fixture('knowledgeBaseDetail', { kbId: 'kb-1', actions: ['asset.upload'] })
   const event = fileDrag()
   f.handleGlobalDragEnter(event)
   assert.equal(f.ismask.value, true)

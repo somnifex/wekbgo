@@ -152,7 +152,7 @@ export default {
       description: 'Choose which vector store this knowledge base writes to. The binding is permanent — to move an existing KB to a different store, create a new KB and re-index.',
       loading: 'Loading vector stores...',
       engineLabel: 'Vector store',
-      engineDesc: 'Pick a store from the global Vector Stores configuration, or leave as System default to use the workspace-wide RETRIEVE_DRIVER engine.',
+      engineDesc: 'Pick a store from the global Vector Stores configuration, or leave as System default to use the system RETRIEVE_DRIVER engine.',
       boundLabel: 'Bound vector store',
       systemDefault: 'System default',
       immutableHint: 'Cannot be changed after creation. To migrate later, create a new KB bound to the desired store and re-index.',
@@ -478,14 +478,6 @@ export default {
       indexModeRequired: 'Выберите режим индексации для FAQ базы знаний',
       storageChangeConfirm: 'В базе знаний уже есть файлы. Смена хранилища может сделать старые файлы недоступными. Продолжить?'
     },
-    share: {
-      description: 'Share the knowledge base with spaces so members can access and use it',
-      hintTitle: 'Sharing notes',
-      addShare: 'Share',
-      unshareConfirm: 'Are you sure you want to unshare from "{name}"?',
-      tip1: 'After sharing, space members will access this knowledge base based on the assigned permissions',
-      tip2: 'Editable permission allows members to modify content; Read-only permission only allows retrieval and Q&A'
-    },
     buttons: {
       create: 'Создать базу знаний',
       save: 'Сохранить настройки',
@@ -496,8 +488,8 @@ export default {
     },
     postCreateHint: {
       title: 'База знаний создана',
-      footer: 'Продолжите настройку, настройте совместное использование и источники данных, затем нажмите «Сохранить и закрыть».',
-      followUpDesc: 'Настройте источники данных слева или опубликуйте базу в пространствах через «Управление общим доступом»'
+      footer: "Продолжите настройку или сохраните изменения и закройте окно.",
+      followUpDesc: "Настройте источники слева. Управляйте доступом в списке баз знаний.",
     },
     wikiBrowser: {
       editBtn: 'Редактировать',
@@ -824,7 +816,6 @@ export default {
       descriptionPlaceholder: 'Введите описание базы знаний (необязательно)',
       profile: {
         title: 'Описание, созданное ИИ',
-        hint: 'Формируется из агрегата профилей документов. Не заменяет ручное описание выше; агенты читают оба, решая, относится ли вопрос к этой базе знаний.',
         empty: 'Ещё не создано. Загрузите документы, дождитесь их резюме и нажмите кнопку ниже.',
         noDocuments: 'В базе знаний пока нет разобранных документов.',
         questions: 'Типичные вопросы',
@@ -854,7 +845,6 @@ export default {
       multimodal: 'Обработка изображений',
       asr: 'Аудио',
       datasource: 'Источники данных',
-      share: 'Sharing',
       activity: 'История активности'
     },
     navGroups: {
@@ -940,9 +930,6 @@ export default {
         'datasource.sync_failed': 'Ошибка синхронизации',
         'datasource.paused': 'Источник приостановлен',
         'datasource.resumed': 'Источник возобновлён',
-        'kb.share_added': 'Общий доступ добавлен',
-        'kb.share_permission_changed': 'Права доступа изменены',
-        'kb.share_removed': 'Общий доступ удалён',
         'wiki.content_changed': 'Содержимое Wiki обновлено',
         'faq.import_started': 'Импорт FAQ начат',
         'faq.import_completed': 'Импорт FAQ завершён',
@@ -970,7 +957,6 @@ export default {
         faq_entry: 'FAQ',
         knowledge_tag: 'Тег',
         data_source: 'Источник данных',
-        knowledge_base_share: 'Общий доступ',
         knowledge_move: 'Перемещение',
         wiki: 'Wiki'
       },
@@ -1001,29 +987,12 @@ export default {
   },
   knowledgeList: {
     create: 'Создать базу знаний',
-    subtitle: 'Управляйте и организуйте свои базы знаний, поддерживаются документные и FAQ-базы знаний',
-    sharedToOrgs: 'Shared to {count} space(s)',
-    uninitializedBanner: 'Некоторые базы знаний не инициализированы. Сначала настройте модели в разделе настроек, чтобы добавлять документы.',
+    uninitializedBanner: 'В некоторых базах знаний не выбраны модели. Выберите их в каждой базе. Если моделей нет, обратитесь к администратору.',
     features: {
       knowledgeGraph: 'Граф знаний включен',
       multimodal: 'Мультимодальность включена',
       questionGeneration: 'Генерация вопросов включена',
       wiki: 'Wiki'
-    },
-    detail: {
-      title: 'Shared Knowledge Base',
-      sourceType: 'Source',
-      sourceTypeKbShare: 'KB shared directly to this space',
-      sourceTypeAgent: 'Visible via shared agent',
-      sourceOrg: 'Space',
-      sourceFromAgent: 'Agent',
-      agentKbStrategy: 'Agent KB strategy',
-      agentKbStrategyAll: 'All knowledge bases',
-      agentKbStrategySelected: 'Selected knowledge bases',
-      agentKbStrategyNone: 'No knowledge bases',
-      sharedAt: 'Shared At',
-      myPermission: 'My Permission',
-      goToKb: 'Go to Knowledge Base'
     },
     messages: {
       deleted: 'База знаний удалена',
@@ -1034,11 +1003,6 @@ export default {
     sections: {
       pinned: 'Закреплённые',
       mine: 'Созданные мной',
-      tenantOthers: 'Рабочая область · Другие участники',
-      tenantReadonly: 'Рабочая область · Только просмотр',
-      sharedByMe: 'Расшарено мной',
-      sharedEditable: 'Доступно мне · Можно редактировать',
-      sharedReadonly: 'Доступно мне · Только просмотр'
     },
     pin: {
       pin: 'Закрепить',
@@ -1059,8 +1023,6 @@ export default {
     empty: {
       title: 'Базы знаний отсутствуют',
       description: 'Нажмите «Создать базу знаний» в левом быстром действии, чтобы добавить первую базу.',
-      sharedTitle: 'No shared knowledge bases',
-      sharedDescription: 'You can join a shared space or request others to share knowledge bases with you',
       favoritesTitle: 'No favorites yet',
       favoritesDescription: 'Star a knowledge base from its card to add it here',
       recentsTitle: 'Nothing here yet',
@@ -1228,7 +1190,7 @@ export default {
       TASK_STALLED: 'Остановлено из-за отсутствия прогресса',
       TASK_STALLED_SUGGESTION: 'Обработка не продвигалась дольше порога, и в очереди не осталось задач, поэтому она помечена как ошибочная. Нажмите «Повторить»; если это повторяется, проверьте сервис, от которого зависит этап (разбор документов, модель или векторное хранилище).',
       STORAGE_QUOTA_EXCEEDED: 'Превышена квота хранилища',
-      STORAGE_QUOTA_EXCEEDED_SUGGESTION: 'Документ разобран успешно, но запись индекса превысила бы квоту хранилища рабочего пространства, поэтому ничего не сохранено. Удалите ненужные документы, чтобы освободить место, или попросите администратора увеличить квоту, затем повторите попытку.',
+      STORAGE_QUOTA_EXCEEDED_SUGGESTION: 'Документ разобран успешно, но запись индекса превысила бы квоту хранилища системы, поэтому ничего не сохранено. Удалите ненужные документы, чтобы освободить место, или попросите администратора увеличить квоту, затем повторите попытку.',
       UNKNOWN_SUGGESTION: 'Проверьте логи приложения для подробностей.'
     },
     status: {
@@ -1364,6 +1326,24 @@ export default {
     }
   },
   knowledgeBase: {
+    modelUnavailable: 'Модель недоступна',
+    contactAdmin: 'Обратитесь к администратору',
+    resourceUnavailable: 'Ресурс недоступен или нет прав доступа',
+    allUsersPaused: 'Доступ для всех приостановлен на время открытой регистрации',
+    credentialDisabled: 'Отключено',
+    credentialExpired: 'Срок истёк',
+    credentialRevoked: 'Отозвано',
+    credentialRemoved: 'Удалено',
+    localChanges: 'Локальные изменения',
+    savedChanges: 'Сохранённые изменения',
+    confirmAllUsers: 'Разрешить всем нынешним и будущим пользователям просмотр этой базы знаний?',
+    confirmReplaceFaq: 'Заменить все вопросы и ответы в «{name}»? Текущие записи будут удалены.',
+    refreshProgress: 'Обновить ход выполнения',
+    importSubmitted: 'Импорт запущен',
+    retryDirectory: 'Не удалось загрузить оглавление. Повторить',
+    previewRestricted: 'Нет прав на предпросмотр',
+    downloadFailed: 'Не удалось скачать файл',
+    selectKnowledgeBase: 'Выберите базу знаний',
     tagAddAction: 'Добавить теги',
     documentCount: 'Документов: {count}',
     filters: 'Фильтры',
@@ -1561,7 +1541,8 @@ export default {
     questionsRegenerated: 'Вопросы для поиска обновлены',
     staleGeneratedQuestions: 'Вопросы созданы для предыдущей версии; при необходимости создайте их заново',
     noGeneratedQuestions: 'Нет вопросов для поиска',
-    notInitialized: 'База знаний не инициализирована. Пожалуйста, настройте модели в разделе настроек перед загрузкой файлов',
+    contactOwnerForModels: 'Модели не выбраны. Обратитесь к владельцу базы знаний.',
+    notInitialized: 'Перед загрузкой выберите модели в базе знаний. Если моделей нет, обратитесь к администратору.',
     missingStorageEngine: 'Для этой базы знаний не выбрано хранилище. Пожалуйста, настройте хранилище в параметрах перед загрузкой содержимого.',
     missingStorageEngineUpload: 'Пожалуйста, настройте хранилище перед загрузкой содержимого',
     goToStorageSettings: 'Перейти к настройкам',
@@ -1702,7 +1683,6 @@ export default {
       type: 'Тип',
       createdAt: 'Создано',
       source: 'Источник',
-      sharedTo: 'Общий доступ',
       enabled: 'Включено',
       vectorStore: 'Векторное хранилище',
       fileStorage: 'Файловое хранилище',
@@ -1717,11 +1697,8 @@ export default {
       myRole: 'Моя роль',
       roleOwner: 'Создатель',
       permissionOwner: 'Редактирование, управление настройками, удаление базы знаний',
-      permissionAdmin: 'Редактирование, управление общим доступом',
       permissionEditor: 'Редактирование документов и тегов',
       permissionViewer: 'Только просмотр',
-      fromOrg: 'Из пространства',
-      sharedAt: 'Дата общего доступа',
       lastUpdated: 'Последнее обновление'
     }
   },

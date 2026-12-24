@@ -80,11 +80,7 @@ func (s *knowledgeBaseService) embeddingTakesImages(ctx context.Context, kb *typ
 		model embedding.Embedder
 		err   error
 	)
-	if kb.TenantID != types.MustTenantIDFromContext(ctx) {
-		model, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		model, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
+	model, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
 		// The query embedding already resolved this model, so a failure here
 		// is transient; searching as text-only is the safe fallback.
@@ -278,7 +274,7 @@ func refillSearch(ctx context.Context, g *storeGroup, p types.RetrieveParams) (*
 	}
 	if err != nil {
 		logger.WarnWithFields(ctx, logger.Fields{
-			"tenant_id":  g.OwnerTenantID,
+
 			"kb_count":   len(g.KBIDs),
 			"store_kind": storeKindLabel(g.StoreID),
 			"retriever":  p.RetrieverType,

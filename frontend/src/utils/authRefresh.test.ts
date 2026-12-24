@@ -81,7 +81,6 @@ test('missing refresh token clears credentials, redirects, and throws an Error',
   const { store, location } = installBrowser()
   store.wekbgo_token = 'expired'
   store.wekbgo_user = '{}'
-  store.wekbgo_selected_tenant_id = '9'
 
   await assert.rejects(
     () => refreshAccessTokenShared({
@@ -93,7 +92,6 @@ test('missing refresh token clears credentials, redirects, and throws an Error',
     (err: unknown) => err instanceof Error && err.message === 'please-relogin',
   )
   assert.equal(store.wekbgo_token, undefined)
-  assert.equal(store.wekbgo_selected_tenant_id, undefined)
   assert.equal(location.href, '/login')
 })
 
@@ -101,7 +99,6 @@ test('a failed refresh clears the newly irrelevant session and redirects', async
   const { store, location } = installBrowser()
   store.wekbgo_refresh_token = 'rt-dead'
   store.wekbgo_token = 'expired'
-  store.wekbgo_selected_tenant_id = '9'
 
   await assert.rejects(
     () => refreshAccessTokenShared({
@@ -110,7 +107,6 @@ test('a failed refresh clears the newly irrelevant session and redirects', async
     /revoked/,
   )
   assert.equal(store.wekbgo_refresh_token, undefined)
-  assert.equal(store.wekbgo_selected_tenant_id, undefined)
   assert.equal(location.href, '/login')
 })
 
@@ -295,7 +291,6 @@ test('cleanup failure still rejects every queued caller and attempts the other k
   const { store, location } = installBrowser()
   store.wekbgo_refresh_token = 'rt-1'
   store.wekbgo_token = 'expired'
-  store.wekbgo_selected_tenant_id = '9'
   const removeItem = localStorage.removeItem
   localStorage.removeItem = (key: string) => {
     if (key === 'wekbgo_token') throw new DOMException('Storage access denied', 'SecurityError')
@@ -312,7 +307,6 @@ test('cleanup failure still rejects every queued caller and attempts the other k
   for (const result of await settled) {
     assert.deepEqual(result, { status: 'rejected', reason: refreshError })
   }
-  assert.equal(store.wekbgo_selected_tenant_id, undefined)
   assert.equal(location.href, '/login')
 
   localStorage.removeItem = removeItem

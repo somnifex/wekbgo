@@ -20,29 +20,6 @@ func DefaultLanguage() string {
 	return "zh-CN"
 }
 
-// TenantIDFromContext extracts the execution tenant ID from ctx.
-// Authorization should use CallerFromContext instead.
-// Returns (0, false) when the key is absent or the value is not uint64.
-func TenantIDFromContext(ctx context.Context) (uint64, bool) {
-	v, ok := ctx.Value(TenantIDContextKey).(uint64)
-	return v, ok
-}
-
-// MustTenantIDFromContext extracts the tenant ID from ctx, panicking if missing.
-func MustTenantIDFromContext(ctx context.Context) uint64 {
-	v, ok := TenantIDFromContext(ctx)
-	if !ok {
-		panic("types.TenantIDContextKey not set in context")
-	}
-	return v
-}
-
-// TenantInfoFromContext extracts the *Tenant from ctx.
-func TenantInfoFromContext(ctx context.Context) (*Tenant, bool) {
-	v, ok := ctx.Value(TenantInfoContextKey).(*Tenant)
-	return v, ok && v != nil
-}
-
 // RequestIDFromContext extracts the request ID string from ctx.
 func RequestIDFromContext(ctx context.Context) (string, bool) {
 	v, ok := ctx.Value(RequestIDContextKey).(string)
@@ -107,17 +84,16 @@ func IsEmbedQuery(ctx context.Context) bool {
 // initiated the operation, while tasks created by schedulers remain
 // attributable to the system.
 type TaskInitiator struct {
-	UserID     string     `json:"user_id,omitempty"`
-	Role       TenantRole `json:"role,omitempty"`
-	APIKeyID   uint64     `json:"api_key_id,omitempty"`
-	APIKeyName string     `json:"api_key_name,omitempty"`
+	UserID     string `json:"user_id,omitempty"`
+	APIKeyID   uint64 `json:"api_key_id,omitempty"`
+	APIKeyName string `json:"api_key_name,omitempty"`
 	// Agent is set when the task was submitted by an agent acting for UserID.
 	Agent *AuditAgentAction `json:"agent,omitempty"`
 }
 
 // AuditAPIKey is the display identity of the API key that initiated work.
 // It is not an authorization grant and must not be confused with
-// TenantAPIKeyScope.
+// APIKeyScope.
 type AuditAPIKey struct {
 	ID   uint64
 	Name string
@@ -150,7 +126,7 @@ func TaskInitiatorFromContext(ctx context.Context) TaskInitiator {
 	if key, ok := AuditAPIKeyFromContext(ctx); ok {
 		initiator.APIKeyID = key.ID
 		initiator.APIKeyName = key.Name
-	} else if scope, ok := TenantAPIKeyScopeFromContext(ctx); ok && (scope.KeyID > 0 || scope.Name != "") {
+	} else if scope, ok := APIKeyScopeFromContext(ctx); ok && (scope.KeyID > 0 || scope.Name != "") {
 		initiator.APIKeyID = scope.KeyID
 		initiator.APIKeyName = scope.Name
 	}
@@ -162,19 +138,16 @@ func TaskInitiatorFromContext(ctx context.Context) TaskInitiator {
 		return initiator
 	}
 	initiator.UserID = userID
-	initiator.Role = TenantRoleFromContext(ctx)
 	return initiator
 }
 
 // Apply restores a captured task initiator onto a worker context. Empty or
 // legacy payloads are a no-op and therefore retain the system-task fallback.
-// API key identity is restored for audit display only — not as TenantAPIKeyScope.
+// API key identity is restored for audit display only — not as APIKeyScope.
 func (i TaskInitiator) Apply(ctx context.Context) context.Context {
 	if i.UserID != "" {
 		ctx = context.WithValue(ctx, UserIDContextKey, i.UserID)
-		if i.Role.IsValid() {
-			ctx = context.WithValue(ctx, TenantRoleContextKey, i.Role)
-		}
+
 	}
 	if i.APIKeyID > 0 || i.APIKeyName != "" {
 		ctx = WithAuditAPIKey(ctx, AuditAPIKey{ID: i.APIKeyID, Name: i.APIKeyName})
@@ -185,17 +158,6 @@ func (i TaskInitiator) Apply(ctx context.Context) context.Context {
 	return ctx
 }
 
-// IsSyntheticUserID reports whether id refers to the synthetic system
-// user that the X-API-Key auth path attaches to each tenant
-// (User.ID = "system-<tenantID>"). These users have no real human
-// behind them and no tenant_members row, so RBAC ownership matching
-// against them is never meaningful — service-layer code that records
-// "the creator" should skip storing this ID and treat the resource as
-// tenant-owned instead.
-//
-// Kept minimal on purpose: the prefix and "all digits afterwards"
-// invariant comes from middleware/auth.go's User construction for the
-// API-key branch. If that prefix changes, update both sides.
 func IsSyntheticUserID(id string) bool {
 	const prefix = "system-"
 	if len(id) <= len(prefix) {
@@ -212,18 +174,6 @@ func IsSyntheticUserID(id string) bool {
 	return true
 }
 
-// TenantRoleFromContext extracts the caller's TenantRole in the currently
-// active tenant. Returns TenantRoleViewer when the key is absent so that
-// callers fail closed (least privilege) if the auth middleware did not
-// populate the role for some reason.
-func TenantRoleFromContext(ctx context.Context) TenantRole {
-	v, ok := ctx.Value(TenantRoleContextKey).(TenantRole)
-	if !ok || !v.IsValid() {
-		return TenantRoleViewer
-	}
-	return v
-}
-
 // IsSystemAdminFromContext extracts the system admin flag from ctx.
 // Returns false (fail-closed) when the key is absent.
 func IsSystemAdminFromContext(ctx context.Context) bool {
@@ -232,16 +182,6 @@ func IsSystemAdminFromContext(ctx context.Context) bool {
 		return false
 	}
 	return v
-}
-
-// SessionTenantIDFromContext extracts the session-owner tenant ID from ctx.
-// Falls back to TenantIDFromContext when the session key is absent.
-func SessionTenantIDFromContext(ctx context.Context) (uint64, bool) {
-	v, ok := ctx.Value(SessionTenantIDContextKey).(uint64)
-	if ok && v != 0 {
-		return v, true
-	}
-	return TenantIDFromContext(ctx)
 }
 
 // WithSessionID returns a derived context carrying the current session ID.
@@ -262,31 +202,6 @@ func SessionIDFromContext(ctx context.Context) (string, bool) {
 	}
 	v, ok := ctx.Value(SessionIDContextKey).(string)
 	return v, ok && v != ""
-}
-
-// WithSandboxTenantID records the session-owner tenant that session→sandbox
-// bindings must be keyed by, independently of the tenant the rest of the
-// pipeline runs as. Callers set it wherever they swap TenantIDContextKey for a
-// shared agent's workspace.
-func WithSandboxTenantID(ctx context.Context, tenantID uint64) context.Context {
-	if tenantID == 0 {
-		return ctx
-	}
-	return context.WithValue(ctx, SandboxTenantIDContextKey, tenantID)
-}
-
-// SandboxTenantIDFromContext returns the tenant to key session→sandbox
-// bindings by. It falls back to TenantIDFromContext, which is correct for every
-// path that never borrows another workspace's tenant: there the request tenant
-// already IS the session owner.
-func SandboxTenantIDFromContext(ctx context.Context) (uint64, bool) {
-	if ctx == nil {
-		return 0, false
-	}
-	if v, ok := ctx.Value(SandboxTenantIDContextKey).(uint64); ok && v != 0 {
-		return v, true
-	}
-	return TenantIDFromContext(ctx)
 }
 
 // WithMCPOAuthNonInteractive marks ctx as originating from a channel that cannot

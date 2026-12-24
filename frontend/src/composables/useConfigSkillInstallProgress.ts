@@ -85,7 +85,6 @@ export function useConfigSkillInstallProgress(options?: {
     const stopCurrent = () => { if (isCurrent()) stop(key) }
 
     const token = localStorage.getItem('wekbgo_token')
-    const tenantId = localStorage.getItem('wekbgo_selected_tenant_id')
     const url = `${getApiBaseUrl()}${configSkillInstallEventsUrl(configId, skillId)}`
 
     void fetchEventSource(url, {
@@ -94,7 +93,6 @@ export function useConfigSkillInstallProgress(options?: {
         Authorization: token ? `Bearer ${token}` : '',
         'Accept-Language': i18n.global.locale?.value || localStorage.getItem('locale') || 'zh-CN',
         'X-Request-ID': generateRandomString(12),
-        ...(tenantId ? { 'X-Tenant-ID': tenantId } : {}),
       },
       signal: controller.signal,
       openWhenHidden: true,

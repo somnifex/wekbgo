@@ -1,5 +1,6 @@
 export default {
   documentProgress: {
+    noScope: 'No knowledge bases with task access',
     queueView: 'Queue tasks',
     title: 'Document and Wiki progress',
     description: 'Inspect current ingestion and Wiki work separately. Failure history remains available after recovery.',
@@ -12,7 +13,7 @@ export default {
     totalCount: '{count} documents',
     batchStart: 'Start Wiki batch',
     confirmBatchScoped: 'Schedule up to {count} eligible waiting documents matching “{search}”, oldest first?',
-    confirmBatchAll: 'Schedule up to {count} eligible waiting documents across all workspaces, oldest first?',
+    confirmBatchAll: 'Schedule up to {count} eligible waiting documents, oldest first?',
     batchDisabledStatus: 'Switch to Unfinished or All documents to start a Wiki batch',
     batchDisabledEmpty: 'No documents match the current filter',
     confirmOne: 'Schedule Wiki work for “{title}” using its existing progress?',
@@ -108,8 +109,9 @@ export default {
       networkError: 'Network error, please try again later'
     },
     globalSettings: {
+      storageUsage: "Files {files} MiB · Indexes {index} MiB",
       title: 'System Settings',
-      description: 'Platform-wide runtime configuration. Saves take effect immediately for every workspace. Visible and editable by system administrators only.',
+      description: 'Platform-wide runtime configuration. Saves take effect immediately for every system. Visible and editable by system administrators only.',
       loading: 'Loading...',
       empty: 'No configurable system settings available',
       saving: 'Saving',
@@ -131,11 +133,7 @@ export default {
       sections: {
         access: {
           title: 'Registration & access',
-          description: 'Manage registration, password requirements, and workspace-creation rules.'
-        },
-        tenant: {
-          title: 'Workspace defaults',
-          description: 'Set initial quotas and compatibility behavior for new workspaces without rewriting existing workspaces.'
+          description: "Control whether new users can register themselves.",
         },
         runtime: {
           title: 'Runtime & concurrency',
@@ -223,7 +221,6 @@ export default {
           knowledgeBaseLabel: 'Knowledge base ID',
           knowledgeLabel: 'Document ID',
           taskIDLabel: 'Business task ID',
-          tenantLabel: 'Workspace ID',
           sourceLabel: 'Source ID',
           targetLabel: 'Target ID',
           sourceKBLabel: 'Source knowledge base',
@@ -280,7 +277,7 @@ export default {
           taskTypes: {
             documentProcess: 'Document parsing',
             manualProcess: 'Manual reprocessing',
-            temporaryDocumentProcess: 'Chat attachment parsing',
+            temporaryDocumentProcess: 'Temporary documents',
             postProcess: 'Document post-processing',
             summary: 'Summary generation',
             tableSummary: 'Table summary generation',
@@ -335,7 +332,7 @@ export default {
         },
         queueNames: {
           default: 'Document parsing',
-          chat_attachment: 'Chat attachments',
+          chat_attachment: 'Temporary documents',
           postprocess: 'Post-process',
           summary: 'Summaries',
           sync: 'Source sync',
@@ -347,7 +344,7 @@ export default {
         },
         queueDescriptions: {
           default: 'Document parse, manual reparse',
-          chat_attachment: 'Session-scoped chat upload parsing',
+          chat_attachment: 'Parse temporary uploads',
           postprocess: 'Parse finalization, enrichment fan-out',
           summary: 'Document & table summaries',
           sync: 'Manual & scheduled sync',
@@ -359,9 +356,10 @@ export default {
         }
       },
       keyLabels: {
+        storage: { quota_mb: "Storage limit (MiB)" },
         auth: {
           registration_mode: 'Registration mode',
-          default_tenant_mode: 'Default workspace provisioning',
+          allow_all_users: "Allow sharing with everyone during self-registration",
           complex_password_enabled: 'Require complex password'
         },
         ssrf: {
@@ -369,14 +367,6 @@ export default {
         },
         sandbox: {
           docker_enabled: 'Enable Docker sandbox'
-        },
-        tenant: {
-          max_owned_per_user: 'Max workspaces owned per user',
-          self_service_creation_enabled: 'Allow self-service workspace creation',
-          default_storage_quota_gb: 'Default storage quota for new workspaces (GB)',
-          default_storage_quota_mb: 'Default storage quota for new workspaces (MB)',
-          auto_create_api_key: 'Automatically create an API key for new workspaces',
-          auto_accept_invitation: 'Auto-join invited registered users'
         },
         asynq: {
           core_concurrency: 'Guaranteed core parse concurrency',
@@ -391,9 +381,10 @@ export default {
         }
       },
       keyDescriptions: {
+        storage: { quota_mb: "Limits the combined size of files and indexes. Set to 0 for unlimited storage." },
         auth: {
-          registration_mode: 'Registration mode. Open registration allows anyone to create an account; invitation registration requires a valid invitation link; disabled registration prevents account creation while existing accounts can still accept invitations. Changes take effect immediately.',
-          default_tenant_mode: 'Workspace provisioning after public registration. create_personal creates an Owner workspace; tenantless creates only the account until the user accepts an invitation or creates a workspace. Applies to new users only.',
+          registration_mode: "Control whether new users can register themselves.",
+          allow_all_users: "When registration is closed, owners can always share with everyone.",
           complex_password_enabled: 'Whether to require complex passwords. When enabled, passwords must contain uppercase and lowercase letters, numbers, and special characters. Changes take effect immediately and only apply to newly registered users or new password changes/resets. Special characters include {specialChars}'
         },
         ssrf: {
@@ -401,14 +392,6 @@ export default {
         },
         sandbox: {
           docker_enabled: 'Allow the Docker sandbox backend. A local docker.sock is equivalent to root on the host, so this stays off by default. Only a system admin can turn it on; the change takes effect immediately. Enable it only on a private single-node install that mounts the daemon socket or uses a TLS-protected remote tcp:// endpoint.'
-        },
-        tenant: {
-          max_owned_per_user: 'Maximum number of workspaces a non-superuser may own via self-service creation. Read on every workspace creation and takes effect immediately after saving. 0 uses the built-in default of 10; a negative value disables the cap entirely (not recommended on public deployments).',
-          self_service_creation_enabled: 'Whether non-superusers may create workspaces themselves. When disabled, regular users can only join existing workspaces by invitation; cross-workspace superusers remain exempt. Takes effect immediately.',
-          default_storage_quota_gb: 'Default storage quota (GB) assigned when a new workspace is created, covering vectors, originals, text, indexes, and related data. Read only at creation time — changes apply to newly created workspaces only and do not retroactively update existing workspaces. 0 or a negative value uses the built-in default of 10 GB.',
-          default_storage_quota_mb: 'Includes personal workspaces created at registration. Positive values override the GB setting; zero or negative values use GB. Each setting resolves from database, environment, then built-in default. Changes affect newly created workspaces only.',
-          auto_create_api_key: 'Automatically creates a full_access API key for a new workspace and returns its plaintext token in the create response. Use only for integrations that depend on the legacy behavior; it is disabled by default and explicit API-key creation is recommended.',
-          auto_accept_invitation: 'When enabled, inviting a registered user by email adds them as a member immediately instead of waiting for inbox confirmation. When off, the invitee must accept from their inbox. Takes effect immediately.'
         },
         asynq: {
           core_concurrency: 'Guaranteed per-process concurrency for document and manual parsing. Core may also borrow the shared elastic pool. Minimum 1; requires a service restart.',
@@ -419,28 +402,31 @@ export default {
           wiki_concurrency: 'Per-process concurrency for the dedicated Wiki worker pool, isolated from upstream tasks. Minimum 1; requires a service restart.'
         },
         model: {
-          max_concurrency: 'Default cap on concurrent background (ingestion/enrichment) calls to a single model, keyed by model ID and shared across replicas. Read on every call and applied immediately with no restart. 0 or a negative value disables the default cap (each model still honours its own limit configured in model management). Affects background tasks only, not interactive chat.'
+          max_concurrency: 'Background calls share a limit per model across replicas. Set to 0 to disable the default limit. Individual model limits still apply.'
         }
       },
       enumLabels: {
         auth: {
           registration_mode: {
             self_serve: 'Self-service (anyone can register)',
-            invite_register: 'Invitation registration (valid link required)',
-            invite_only: 'Registration disabled (existing accounts can accept invitations)'
+            closed: "Registration disabled",
           },
-          default_tenant_mode: {
-            create_personal: 'Create personal workspace',
-            tenantless: 'Do not create a workspace'
-          }
         }
       },
       confirm: {
+        allowWhenOpen: "Allow access for all users during open registration.",
+        pauseWhenOpen: "Suspend access for all users during open registration.",
+        accessGranted: "After saving, all current and future accounts can immediately view knowledge bases shared with everyone.",
+        accessSuspended: "After saving, access for everyone stops immediately. Direct grants remain active.",
+        available: "Access for everyone is available",
+        paused: "Access for everyone is suspended",
+        stopDocker: "Disable local Docker?",
+        resetAccess: "Resetting may immediately restore access to shared knowledge bases for all current and future accounts.",
         confirmBtn: 'Confirm save',
         cancelBtn: 'Cancel',
         emptyValue: '(empty)',
-        bodyAuthRegistrationMode: 'About to change "{label}" to: {value}\n\nIf switched to self_serve, anyone on the public internet can register an account — please confirm this is intended.',
-        bodySandboxDockerEnabled: 'Once on, workspace admins can point a sandbox at the local Docker daemon. A local docker.sock is equivalent to root on the host. Use this only on a private single-node install that mounts the daemon or uses a TLS-protected remote tcp:// endpoint.'
+        bodyAuthRegistrationMode: "Change registration to {value}.",
+        bodySandboxDockerEnabled: 'Once on, system admins can point a sandbox at the local Docker daemon. A local docker.sock is equivalent to root on the host. Use this only on a private single-node install that mounts the daemon or uses a TLS-protected remote tcp:// endpoint.'
       },
       listConfirm: {
         ssrf: {
@@ -474,7 +460,7 @@ export default {
       userList: {
         title: 'Platform users',
         rowLabel: 'User management',
-        rowDesc: 'View every registered user across workspaces, with pagination and username/email filtering.',
+        rowDesc: "Find accounts by username or email",
         searchPlaceholder: 'Filter by username or email',
         refresh: 'Refresh',
         active: 'Active',
@@ -490,7 +476,7 @@ export default {
         enable: 'Enable',
         disable: 'Disable',
         resetPassword: 'Reset password',
-        confirmDisable: 'Disable account {name}? Their active sessions will be revoked immediately.',
+        confirmDisable: "Disable {name}? All sessions will end immediately. Direct knowledge base permissions will be removed and will not return on reactivation.",
         confirmEnable: 'Enable account {name}?',
         enabledMsg: 'Enabled {name}',
         disabledMsg: 'Disabled {name}',
@@ -555,17 +541,10 @@ export default {
           acknowledgeBtn: 'I have saved the password'
         }
       },
-      bulkApply: {
-        label: 'Apply to all existing workspaces',
-        tooltip: 'Saving the value only affects new workspaces by default; click here to also overwrite every existing workspace.',
-        confirmBtn: 'Confirm apply',
-        confirmBody: 'Overwrite the storage quota of every existing workspace to {value} {unit}. Workspaces whose quota was tuned manually by operations will also be overwritten. Continue?',
-        success: 'Updated storage quota for {count} workspaces to {value} {unit}',
-        failed: 'Failed to apply to all workspaces'
-      },
       audit: {
+        unknown: "Other ({value})",
         tabLabel: 'Audit log',
-        description: 'Platform-level events: system setting changes, system admin grants/revocations, bulk quota syncs. Newest first.',
+        description: "System, account and permission changes",
         refresh: 'Refresh',
         retry: 'Retry',
         loading: 'Loading…',
@@ -588,6 +567,10 @@ export default {
           outcome: 'Result'
         },
         action: {
+          'system.api_key_updated': 'Application key updated',
+          'system.configuration_updated': 'System configuration updated',
+          'account.close': "Account closed",
+          'rbac.access_denied': "Access denied",
           'system.setting_changed': 'System setting changed',
           'system.admin_promoted': 'System admin granted',
           'system.api_key_created': 'Platform API key created',
@@ -602,12 +585,14 @@ export default {
           'system.queue_archived_purged': 'All failed tasks cleared'
         },
         outcome: {
+          accepted: "Accepted",
+          failed: "Failed",
+          partial: "Partially completed",
+          canceled: "Canceled",
           success: 'Success',
           denied: 'Denied'
         },
         target: {
-          bulkQuota: 'Bulk sync: default storage quota',
-          bulkQuotaDiff: 'Applied to {count} workspaces ({gb} GB)',
           promoteIdempotent: 'Target was already a system admin (idempotent)',
           revokeNoop: 'Target was not a system admin (idempotent)',
           requiredRole: 'Required role: {role}',

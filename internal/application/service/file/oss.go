@@ -173,10 +173,10 @@ func (s *ossFileService) CheckConnectivity(ctx context.Context) error {
 
 // SaveFile saves a file to OSS using the Uploader manager for large files.
 func (s *ossFileService) SaveFile(ctx context.Context,
-	file *multipart.FileHeader, tenantID uint64, knowledgeID string,
+	file *multipart.FileHeader, knowledgeID string,
 ) (string, error) {
 	ext := filepath.Ext(file.Filename)
-	objectName := fmt.Sprintf("%s%d/%s/%s%s", s.pathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("%sobjects/%s/%s%s", s.pathPrefix, knowledgeID, uuid.New().String(), ext)
 
 	src, err := file.Open()
 	if err != nil {
@@ -229,7 +229,7 @@ func (s *ossFileService) SaveFile(ctx context.Context,
 // SaveBytes saves bytes data to OSS.
 // If temp is true and temp bucket is configured, saves to temp bucket.
 // Otherwise saves to main bucket.
-func (s *ossFileService) SaveBytes(ctx context.Context, data []byte, tenantID uint64, fileName string, temp bool) (string, error) {
+func (s *ossFileService) SaveBytes(ctx context.Context, data []byte, fileName string, temp bool) (string, error) {
 	safeName, err := utils.SafeFileName(fileName)
 	if err != nil {
 		return "", fmt.Errorf("invalid file name: %w", err)
@@ -238,12 +238,12 @@ func (s *ossFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 
 	targetBucket := s.bucketName
 	client := s.client
-	objectName := fmt.Sprintf("%s%d/exports/%s%s", s.pathPrefix, tenantID, uuid.New().String(), ext)
+	objectName := fmt.Sprintf("%sexports/%s%s", s.pathPrefix, uuid.New().String(), ext)
 
 	if temp && s.tempClient != nil {
 		targetBucket = s.tempBucketName
 		client = s.tempClient
-		objectName = fmt.Sprintf("exports/%d/%s%s", tenantID, uuid.New().String(), ext)
+		objectName = fmt.Sprintf("exports/%s%s", uuid.New().String(), ext)
 	}
 
 	ctx, cancel := objectStorageTransferContext(ctx)
@@ -265,7 +265,7 @@ func (s *ossFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 // server-side CopyObject (no data leaves OSS). The destination uses the same
 // layout as SaveFile. Returns ErrCrossBackendCopy when srcPath is not an oss:// path.
 func (s *ossFileService) CopyFile(ctx context.Context,
-	srcPath string, tenantID uint64, knowledgeID string,
+	srcPath string, knowledgeID string,
 ) (string, error) {
 	srcBucket, srcKey, err := parseOssFilePath(srcPath)
 	if err != nil {
@@ -276,7 +276,7 @@ func (s *ossFileService) CopyFile(ctx context.Context,
 	}
 
 	ext := filepath.Ext(srcPath)
-	destKey := fmt.Sprintf("%s%d/%s/%s%s", s.pathPrefix, tenantID, knowledgeID, uuid.New().String(), ext)
+	destKey := fmt.Sprintf("%sobjects/%s/%s%s", s.pathPrefix, knowledgeID, uuid.New().String(), ext)
 
 	ctx, cancel := objectStorageTransferContext(ctx)
 	defer cancel()

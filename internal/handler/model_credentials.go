@@ -8,7 +8,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/handler/dto"
 	"github.com/somnifex/wekbgo/internal/logger"
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
@@ -48,11 +47,6 @@ type modelCredentialsPutRequest struct {
 func (h *ModelCredentialsHandler) Put(c *gin.Context) {
 	ctx := c.Request.Context()
 	id := c.Param("id")
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
-		return
-	}
 
 	var req modelCredentialsPutRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -115,11 +109,7 @@ func (h *ModelCredentialsHandler) DeleteField(c *gin.Context) {
 	ctx := c.Request.Context()
 	id := c.Param("id")
 	field := c.Param("field")
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	if tenantID == 0 {
-		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
-		return
-	}
+
 	if field != "api_key" && field != "app_secret" {
 		c.Error(errors.NewBadRequestError("unknown credential field: " + secutils.SanitizeForLog(field)))
 		return

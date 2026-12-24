@@ -33,7 +33,7 @@ export function useMentionFileBrowser(context: () => FileBrowserContext, api: Fi
     const controller = new AbortController();
     pending = controller;
     const access = context();
-    const options = { agent_id: access.agent_id, agent_source_tenant_id: access.agent_source_tenant_id, signal: controller.signal };
+    const options = { agent_id: access.agent_id, signal: controller.signal };
     const kb = { ...state.kb }, path = state.path, keyword = state.keyword.trim();
     const stale = () => generation !== seq || controller.signal.aborted || context().key !== access.key;
     requestedPage = page;

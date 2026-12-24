@@ -10,22 +10,20 @@ const source = readFileSync(new URL('./Input-field.vue', import.meta.url), 'utf8
 const selection = source.slice(source.indexOf('const initChatModelSelection ='), source.indexOf('const handleGoToConversationModels ='))
 const script = ts.transpileModule(selection, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
 
-function fixture(t, { saved = 'retired', agent = '', shared = false, embedded = false } = {}) {
+function fixture(t, { saved = 'retired', agent = '', embedded = false } = {}) {
   let loaded = false
   let failLoad = false
   const availableModels = ref([])
   const selectedModelId = ref(saved)
   const agentModelId = ref(agent)
-  const selectedSharedAgent = ref(shared ? {} : null)
   const scope = effectScope()
   t.after(() => scope.stop())
   const settingsStore = reactive({
-    selectedAgentSourceTenantId: shared ? 'source-workspace' : '',
     get conversationModels() { return { selectedChatModelId: selectedModelId.value } },
     updateConversationModels({ selectedChatModelId }) { selectedModelId.value = selectedChatModelId },
   })
   const api = scope.run(() => runInNewContext(script + '\n({ initChatModelSelection, loadChatModels })', {
-    availableModels, selectedModelId, selectedAgentId: ref('agent'), agentModelId, selectedSharedAgent,
+    availableModels, selectedModelId, selectedAgentId: ref('agent'), agentModelId,
     readLastChatModelID: () => saved, writeLastChatModelID: (value) => { saved = value },
     settingsStore, selectInitialModelId, props: { embeddedMode: embedded }, watch,
     console: { error() {} },
@@ -71,13 +69,6 @@ test('a valid saved override survives local agent hydration', async t => {
   assert.equal(f.saved(), 'first')
 })
 
-test('a shared agent can retain a model absent from the local catalog', async t => {
-  const f = fixture(t, { shared: true, agent: 'foreign', saved: 'foreign' })
-  f.availableModels.value = models
-  await f.loadChatModels()
-  assert.equal(f.selectedModelId.value, 'foreign')
-  assert.equal(f.saved(), 'foreign')
-})
 
 test('a failed catalog request preserves the stored preference', async t => {
   const f = fixture(t)

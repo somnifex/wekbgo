@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="keywords" content="WeKBGo,知识库,文档解析,混合检索,知识图谱,Wiki,MCP"/>
-    <meta name="description" content="WeKBGo 是基于 Go 构建的多租户知识库平台，支持多源同步、文档解析、知识图谱和混合检索。"/>
+    <meta name="description" content="WeKBGo 是基于 Go 构建的独立知识库，支持多源同步、文档解析、知识图谱和混合检索。"/>
     <link rel="shortcut icon" type="image/png" href="./public/favicon.ico"/>
     <link rel="apple-touch-icon" sizes="120x120" type="image/png" href="./public/favicon.ico"/>
 </head>
@@ -46,7 +46,7 @@
   try {
     if (localStorage.getItem('wekbgo_lite_mode') !== 'true') return;
     var saved = sessionStorage.getItem('wekbgo_lite_last_path');
-    if (!saved || saved.indexOf('/platform/') !== 0 || saved.indexOf('/platform/organizations') === 0) return;
+    if (!saved || saved.indexOf('/platform/') !== 0) return;
     var path = window.location.pathname;
     if (path !== '/' && path !== '/platform' && path !== '/platform/knowledge-bases') return;
     var target = saved.indexOf('#') >= 0 ? saved.slice(0, saved.indexOf('#')) : saved;

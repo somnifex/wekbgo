@@ -66,8 +66,6 @@ type MessageService interface {
 	// KnowledgeBaseID is managed internally; a model change requires an empty index.
 	UpdateChatHistoryConfig(ctx context.Context, config *types.ChatHistoryConfig) (*types.ChatHistoryConfig, error)
 
-	// ClearChatHistoryIndex pauses indexing and removes only the current workspace's
-	// chat-history knowledge, chunks and retrieval indexes, preserving conversations.
 	ClearChatHistoryIndex(ctx context.Context) (*types.ChatHistoryKBStats, error)
 
 	// GetSessionArtifacts returns every skill-produced MessageArtifact
@@ -76,9 +74,6 @@ type MessageService interface {
 	// to clean up storage blobs on session deletion.
 	GetSessionArtifacts(ctx context.Context, sessionID string) (types.MessageArtifacts, error)
 
-	// ListArtifactLibrary lists the latest version of every artifact across
-	// the caller's sessions, newest first. Tenant and owner scope come from
-	// ctx; query.TenantID and query.UserID are overwritten.
 	ListArtifactLibrary(ctx context.Context, query *types.ArtifactLibraryQuery) (*types.PageResult, error)
 
 	// DeleteSessionArtifact tombstones a skill-generated file (and optionally
@@ -163,10 +158,8 @@ type MessageRepository interface {
 	DeleteMessagesBySessionID(ctx context.Context, sessionID string) error
 	// GetFirstMessageOfUser gets the first message of a user
 	GetFirstMessageOfUser(ctx context.Context, sessionID string) (*types.Message, error)
-	// SearchMessagesByKeyword searches messages by keyword across sessions for a tenant
-	// OwnedSessionIDs narrows a set of session ids to the ones this person owns.
-	OwnedSessionIDs(ctx context.Context, tenantID uint64, ownerID string, sessionIDs []string) (map[string]bool, error)
-	SearchMessagesByKeyword(ctx context.Context, tenantID uint64, ownerID, keyword string, sessionIDs []string, limit int) ([]*types.MessageWithSession, error)
+	OwnedSessionIDs(ctx context.Context, ownerID string, sessionIDs []string) (map[string]bool, error)
+	SearchMessagesByKeyword(ctx context.Context, ownerID, keyword string, sessionIDs []string, limit int) ([]*types.MessageWithSession, error)
 	// GetMessagesByKnowledgeIDs retrieves messages by their associated Knowledge IDs
 	GetMessagesByKnowledgeIDs(ctx context.Context, knowledgeIDs []string) ([]*types.MessageWithSession, error)
 	// GetMessagesByRequestIDs retrieves messages by request ID inside one session
@@ -184,8 +177,6 @@ type MessageRepository interface {
 	// cheap even for long conversations. Empty slice + nil error means the
 	// session has no artifacts yet (never an error).
 	GetSessionArtifacts(ctx context.Context, sessionID string) (types.MessageArtifacts, error)
-	// ListArtifactLibrary returns one page of the latest artifact versions in
-	// the sessions query.TenantID / query.UserID can see, plus the total.
 	ListArtifactLibrary(
 		ctx context.Context, query *types.ArtifactLibraryQuery,
 	) ([]*types.ArtifactLibraryItem, int64, error)

@@ -11,10 +11,11 @@ func TestPermissionRoutes(t *testing.T) {
 		want         policy.Action
 	}{
 		{"GET", "/knowledge-bases/:id/files", policy.AssetPreview},
+		{"GET", "/knowledge-bases/:id/files/download", policy.AssetDownload},
 		{"GET", "/knowledge/:id/preview", policy.AssetPreview}, {"GET", "/knowledge/:id/download", policy.AssetDownload},
 		{"GET", "/knowledge/batch", policy.SearchCitationView}, {"GET", "/knowledge/search", policy.AssetView},
 		{"POST", "/knowledge-search", policy.SearchExecute}, {"POST", "/knowledge-bases/:id/knowledge/manual", policy.AssetUpload},
-		{"DELETE", "/knowledge-bases/:id/knowledge", policy.SpaceKeyManage}, {"GET", "/knowledge-bases/:id/shares", policy.MemberManage},
+		{"DELETE", "/knowledge-bases/:id/knowledge", policy.KBKeyManage}, {"GET", "/knowledge-bases/:id/permissions", policy.MemberManage},
 		{"POST", "/knowledge-bases/:id/rebuild-index", policy.IndexRebuild}, {"POST", "/knowledge/:id/cancel-parse", policy.TaskCancel},
 		{"GET", "/knowledge/:id/stages", policy.TaskView}, {"POST", "/knowledge/batch-delete", policy.ContentDelete},
 	} {

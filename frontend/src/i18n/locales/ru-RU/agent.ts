@@ -37,7 +37,6 @@ export default {
       chat: 'Могу кратко сказать, о чём был этот разговор и что получилось, проверить последний ответ и предложить, что спросить дальше.',
       message: 'Могу проверить источники и ключевые сведения этого ответа и подготовить материал для повторного использования.',
       artifacts: 'Могу разложить эти файлы по времени и типу, найти диалог, из которого каждый появился, и объяснить, как сохранить результат агента в файл.',
-      organizations: 'Могу показать, какие базы знаний и агенты доступны в каждом общем пространстве, и как создать пространство, вступить в него или пригласить участников.'
     },
     settingsPages: {
       fallback: {
@@ -71,22 +70,10 @@ export default {
         q3: 'Which conversations use these memories?'
       },
       envvars: {
-        description: 'I can explain where these environment variables are used, and how personal values differ from workspace ones.',
+        description: 'I can explain where these environment variables are used, and how personal values differ from system ones.',
         q1: 'Which skills or agents use these environment variables?',
         q2: 'How do I fill in my own secrets safely?',
-        q3: 'What is the difference between workspace and personal variables?'
-      },
-      tenant: {
-        description: 'I can show this workspace’s name, quota and basic info, and what you can edit.',
-        q1: 'What is this workspace’s name and storage quota?',
-        q2: 'How do I change the workspace name or description?',
-        q3: 'What happens when storage is almost full?'
-      },
-      members: {
-        description: 'I can list members and roles, explain invites, and what each role can do.',
-        q1: 'Who is in this workspace, and what are their roles?',
-        q2: 'How do I invite a new member?',
-        q3: 'What can an admin do that a regular member cannot?'
+        q3: 'What is the difference between system and personal variables?'
       },
       chathistory: {
         description: 'I can tell you whether chat-history search is on, what it can find, and how to build the index.',
@@ -95,15 +82,15 @@ export default {
         q3: 'How do I index past conversations?'
       },
       memory: {
-        description: 'I can tell workspace memory apart from personal memory, and how to keep workspace conventions.',
-        q1: 'How is workspace memory different from my personal memory?',
+        description: 'I can tell system memory apart from personal memory, and how to keep team conventions.',
+        q1: 'How is system memory different from my personal memory?',
         q2: 'Which memory rules are enabled now?',
-        q3: 'How do I make agents remember this workspace’s conventions?'
+        q3: 'How do I make agents remember my team’s conventions?'
       },
       ollama: {
-        description: 'I can walk you through connecting local Ollama and adding its models to this workspace.',
+        description: 'I can walk you through connecting local Ollama and adding its models to this deployment.',
         q1: 'How do I connect a local Ollama instance?',
-        q2: 'How do I add its models to this workspace after connecting?',
+        q2: 'How do I add its models to this deployment after connecting?',
         q3: 'What should I check if Ollama will not connect?'
       },
       vectorstore: {
@@ -143,9 +130,9 @@ export default {
         q3: 'What should I review or back up before upgrading?'
       },
       'system-global': {
-        description: 'I can walk through this deployment’s global settings, users and workspaces, and security switches.',
+        description: 'I can walk through this deployment’s global settings, users, and security switches.',
         q1: 'Which global settings does this deployment have?',
-        q2: 'How do I manage users and workspaces on the platform?',
+        q2: 'How do I manage users on the platform?',
         q3: 'What do the security switches control?'
       },
       'system-global-access': {
@@ -159,12 +146,6 @@ export default {
         q1: 'Which users are on this platform?',
         q2: 'How do I disable a user or change their permissions?',
         q3: 'How is a system admin different from a regular user?'
-      },
-      'system-global-tenant': {
-        description: 'I can explain workspace policy, default quotas, and what a new workspace inherits.',
-        q1: 'What defaults apply when someone creates a workspace?',
-        q2: 'How do I limit how many workspaces one person can create?',
-        q3: 'What is the default storage quota for a workspace?'
       },
       'system-global-runtime': {
         description: 'I can explain how runtime, task and resource options affect background work.',
@@ -185,9 +166,9 @@ export default {
         q3: 'Which of these should I avoid changing in production?'
       },
       'model-catalog': {
-        description: 'I can browse the model catalog and explain how to add a vendor model to this workspace.',
+        description: 'I can browse the model catalog and explain how to add a vendor model to this deployment.',
         q1: 'Which vendors and models can I connect from the catalog?',
-        q2: 'How do I add a catalog model to this workspace?',
+        q2: 'How do I add a catalog model to this deployment?',
         q3: 'What is still missing before I can use a vendor?'
       },
       'runtime-queues': {
@@ -197,20 +178,20 @@ export default {
         q3: 'How do I see the jobs running in a queue?'
       },
       'platform-api-keys': {
-        description: 'I can tell platform keys from workspace keys, and how to create or revoke them.',
-        q1: 'What is the difference between a platform API key and a workspace key?',
-        q2: 'How do I create a key that can only access one workspace?',
+        description: 'I can tell platform keys from application keys, and how to create or revoke them.',
+        q1: 'What is the difference between a platform API key and an application key?',
+        q2: 'How do I create a key that can only access one knowledge base?',
         q3: 'How do I revoke a leaked key immediately?'
       },
       'system-audit-log': {
         description: 'I can filter audit events, find risky actions, and say how long logs are kept.',
         q1: 'What high-risk actions happened recently?',
-        q2: 'How do I filter audit records by person or workspace?',
+        q2: 'How do I filter audit records by user or action?',
         q3: 'How long are these logs kept?'
       },
       'integration-im': {
         description: 'I can walk you through connecting Feishu or WeCom, and what to check when the bot is silent.',
-        q1: 'How do I connect Feishu or WeCom to this workspace?',
+        q1: 'How do I connect Feishu or WeCom to this deployment?',
         q2: 'How do people use an agent from the IM chat?',
         q3: 'What should I check if the bot is not receiving messages?'
       },
@@ -433,9 +414,6 @@ export default {
       artifactRecent: 'Какие файлы были созданы недавно?',
       artifactSources: 'Из какого диалога появился каждый из этих файлов?',
       artifactCreate: 'Как сохранить результат агента в файл?',
-      organizationShared: 'Какие базы знаний и агенты есть в каждом общем пространстве?',
-      organizationJoin: 'Как вступить в существующее общее пространство?',
-      organizationCreate: 'Как создать общее пространство и пригласить участников?'
     }
   },
   agentSettings: {
@@ -1353,7 +1331,6 @@ export default {
           create_tag: 'Создать тег базы знаний',
           update_tag: 'Обновить тег базы знаний',
           delete_tag: 'Удалить тег базы знаний',
-          list_shared: 'Получить список общих баз знаний'
         },
         faq: {
           batch_update: 'Изменить статусы и теги FAQ пакетно',
@@ -1403,11 +1380,6 @@ export default {
           get_queues: 'Состояние очередей задач',
           list_tasks: 'Задачи очереди'
         },
-        workspace: {
-          get: 'Информация о текущем пространстве',
-          update: 'Изменить профиль текущего пространства',
-          list_members: 'Участники текущего пространства'
-        },
         system: {
           get_info: 'Версия и сведения о системе'
         },
@@ -1451,8 +1423,8 @@ export default {
           uninstall: 'Удалить навык',
           set_enabled: 'Настроить включение навыка',
           list: 'Получить список доступных для запуска навыков',
-          list_catalog: 'Получить список навыков рабочего пространства',
-          get_catalog: 'Получить сведения о навыке рабочего пространства',
+          list_catalog: 'Получить список навыков системы',
+          get_catalog: 'Получить сведения о навыке системы',
           install_catalog: 'Установить навык из каталога в песочницы'
         },
         automation: {
@@ -1719,7 +1691,7 @@ export default {
       docked: 'Закреплённая',
       floating: 'Плавающая'
     },
-    workspaceGroup: 'Пространство',
+    systemGroup: 'Пространство',
     adminOnly: 'Только для администраторов',
     nameLabel: 'Имя ассистента',
     nameDescription: 'Имя, которое видят все участники. Оставьте пустым для имени по умолчанию.',
@@ -1781,11 +1753,9 @@ export default {
       title: 'Select Agent',
       current: 'Current',
       goToSettings: 'Settings',
-      sharedLabel: 'Shared',
       notReadyHint: 'Still needs: {items}',
       notReadyStatus: 'Setup needed',
       configureAction: 'Configure',
-      sharedNotReadyContact: 'Ask the sharing organization admin to finish setup',
       capabilitiesSection: 'Возможности',
       webSearchCapability: 'Web search',
       imageUploadCapability: 'Image upload',
@@ -1808,7 +1778,7 @@ export default {
       },
       postCreateHint: {
         title: 'Агент создан',
-        footer: 'Продолжите настройку, настройте совместное использование и публикацию, затем нажмите «Сохранить и закрыть».',
+        footer: "Продолжите настройку или сохраните изменения и закройте окно.",
         integrationDesc: 'Перейдите в раздел интеграций, чтобы настроить каналы IM, веб-встраивания и другие каналы публикации'
       },
       basicInfo: 'Basic Info',
@@ -1859,7 +1829,6 @@ export default {
       selectKnowledgeBases: 'Select Knowledge Bases',
       selectKnowledgeBasesDesc: 'Select knowledge bases to associate (including collaborative ones)',
       myKnowledgeBases: 'My Knowledge Bases',
-      sharedKnowledgeBases: 'Collaborative Knowledge Bases',
       retrieveKBOnlyWhenMentioned: 'Retrieve Only When Mentioned',
       retrieveKBOnlyWhenMentionedDesc: 'Off: auto-retrieve configured KBs; On: retrieve only when user {\'@\'} mentions',
       rerankModel: 'ReRank Model',
@@ -1953,25 +1922,9 @@ export default {
       confirmMessage: 'Are you sure you want to delete agent "{name}"? This action cannot be undone.',
       confirmButton: 'Confirm Delete'
     },
-    shareScope: {
-      title: 'Share Scope',
-      desc: 'Space members have read-only access to this agent and will use it according to your current configuration; your changes to the agent will sync to shared spaces. To allow space members to edit knowledge base content, share the knowledge base to the space.',
-      skillSecretsWarning: 'This agent uses skills. When space members use it, the skills run in this workspace\'s sandbox with the environment variables admins configured for them (such as API keys), and members can have the agent reveal those values. Share it only if that is acceptable.',
-      knowledgeBase: 'Knowledge bases',
-      chatModel: 'Chat model',
-      rerankModel: 'Rerank model',
-      webSearch: 'Web search',
-      mcp: 'MCP services',
-      kbAll: 'All knowledge bases',
-      kbSelected: '{count} selected',
-      kbNone: 'None',
-      modelConfigured: 'Configured',
-      modelNotSet: 'Not set',
-      enabled: 'On',
-      disabled: 'Off',
+    serviceScope: {
       mcpAll: 'All services',
       mcpSelected: '{count} selected',
-      mcpNone: 'None'
     },
     detail: {
       title: 'Agent Details',
@@ -1980,8 +1933,6 @@ export default {
     empty: {
       title: 'No Custom Agents',
       description: 'Click the button in the top right to create your first agent',
-      sharedTitle: 'No shared agents yet',
-      sharedDescription: 'You can join a space or ask others to share agents with you',
       favoritesTitle: 'No favorites yet',
       favoritesDescription: 'Star an agent from its card to add it here',
       recentsTitle: 'Nothing here yet',
@@ -1990,14 +1941,8 @@ export default {
     sections: {
       builtin: 'Встроенные',
       mine: 'Созданные мной',
-      tenantOthers: 'Рабочая область · Другие участники',
-      tenantReadonly: 'Рабочая область · Только просмотр',
-      sharedByMe: 'Расшарено мной',
-      sharedEditable: 'Доступно мне · Можно редактировать',
-      sharedReadonly: 'Доступно мне · Только просмотр'
     },
     tabs: {
-      sharedToMe: 'Shared to Me'
     },
     features: {
       webSearch: 'Web Search Enabled',

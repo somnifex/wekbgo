@@ -23,7 +23,7 @@
       :title="displayTitle"
       @dblclick="startTitleEdit"
     >
-      <t-icon v-if="session?.is_pinned" name="pin" size="12px" class="chat-header__pin" />
+      <AppIcon v-if="session?.is_pinned" name="pin" size="12px" class="chat-header__pin" />
       <span ref="titleTextRef" class="chat-header__title-text">{{ displayTitle }}</span>
     </h1>
     <router-link
@@ -32,14 +32,14 @@
       :to="`/platform/automations/${encodeURIComponent(automation.id)}`"
       :title="t('chatHeader.automationOpen', { name: automation.name })"
     >
-      <t-icon name="time" size="12px" />
+      <AppIcon name="time" size="12px" />
       <span>{{ automation.name }}</span>
     </router-link>
     <span
       v-else-if="!titleEditing && session?.kind === 'automation'"
       class="chat-header__automation"
     >
-      <t-icon name="time" size="12px" />
+      <AppIcon name="time" size="12px" />
       <span>{{ t('chatHeader.automationTask') }}</span>
     </span>
     <span
@@ -67,26 +67,26 @@
         @keydown.esc="dismissMenu"
         @click.stop
       >
-        <t-icon v-if="busyAction" name="loading" size="14px" class="chat-header__menu-loading" />
-        <t-icon v-else name="ellipsis" size="16px" />
+        <AppIcon v-if="busyAction" name="loading" size="14px" class="chat-header__menu-loading" />
+        <AppIcon v-else name="ellipsis" size="16px" />
       </button>
       <template #content>
         <div class="card-menu" @click.stop @keydown.esc="dismissMenu">
           <template v-if="menuMode === 'menu'">
             <button type="button" class="card-menu-item" @click="onMenuAction('rename')">
-              <t-icon class="icon" name="edit-1" />
+              <AppIcon class="icon" name="edit-1" />
               <span>{{ t('menu.renameSession') }}</span>
             </button>
             <button type="button" class="card-menu-item" @click="enterGrantsMode">
-              <t-icon class="icon" name="lock-on" />
+              <AppIcon class="icon" name="lock-on" />
               <span>{{ t('chatHeader.grants.menu') }}</span>
             </button>
             <button type="button" class="card-menu-item" @click="onMenuAction('copyMarkdown')">
-              <t-icon class="icon" name="file-copy" />
+              <AppIcon class="icon" name="file-copy" />
               <span>{{ t('chatHeader.copyMarkdown') }}</span>
             </button>
             <button type="button" class="card-menu-item danger" @click="enterConfirmMode('delete')">
-              <t-icon class="icon" name="delete" />
+              <AppIcon class="icon" name="delete" />
               <span>{{ t('chatHeader.deleteSession') }}</span>
             </button>
           </template>
@@ -162,7 +162,6 @@ interface ChatHeaderSession {
   title?: string
   description?: string
   kind?: string
-  tenant_id?: number | string
   is_pinned?: boolean
   host_workspace_dir?: string
 }

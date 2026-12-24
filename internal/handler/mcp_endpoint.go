@@ -5,16 +5,15 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
-	"github.com/gin-gonic/gin"
 )
 
-// MCPEndpointHandler manages the workspace's published MCP server endpoints.
 type MCPEndpointHandler struct {
 	svc interfaces.MCPEndpointService
 }
@@ -44,12 +43,11 @@ func stringValue(p *string) string {
 // ListToolCatalog returns the tools an endpoint can expose, grouped.
 //
 // @Summary      获取 MCP 端点工具目录
-// @Description  返回工作空间 MCP 端点可勾选的工具清单、分组和默认勾选项
+// @Description  返回MCP 端点可勾选的工具清单、分组和默认勾选项
 // @Tags         MCP端点
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}  "工具目录"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /mcp-endpoints/tools [get]
 func (h *MCPEndpointHandler) ListToolCatalog(c *gin.Context) {
 	groups := types.MCPEndpointToolGroups()
@@ -66,7 +64,7 @@ func (h *MCPEndpointHandler) ListToolCatalog(c *gin.Context) {
 // CreateMCPEndpoint creates an endpoint and returns it with the one-time token.
 //
 // @Summary      创建 MCP 端点
-// @Description  为当前工作空间发布一个 MCP 端点，响应中的 token 只返回一次
+// @Description  发布一个 MCP 端点，响应中的 token 只返回一次
 // @Tags         MCP端点
 // @Accept       json
 // @Produce      json
@@ -74,10 +72,9 @@ func (h *MCPEndpointHandler) ListToolCatalog(c *gin.Context) {
 // @Success      201      {object}  map[string]interface{}  "创建的端点，含一次性 token"
 // @Failure      400      {object}  map[string]interface{}  "请求参数错误"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /mcp-endpoints [post]
 func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+
 	var req mcpEndpointRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -99,7 +96,7 @@ func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
 	if req.RateLimitPerMinute != nil {
 		rate = *req.RateLimitPerMinute
 	}
-	ep, token, err := h.svc.Create(c.Request.Context(), tenantID, &types.MCPEndpoint{
+	ep, token, err := h.svc.Create(c.Request.Context(), &types.MCPEndpoint{
 		Name:               stringValue(req.Name),
 		Description:        stringValue(req.Description),
 		Enabled:            enabled,
@@ -115,18 +112,17 @@ func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"success": true, "data": mcpEndpointResponse(ep, token)})
 }
 
-// ListMCPEndpoints lists the workspace endpoints without tokens.
+// ListMCPEndpoints lists MCP endpoints without tokens.
 //
 // @Summary      获取 MCP 端点列表
 // @Tags         MCP端点
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}  "端点列表"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /mcp-endpoints [get]
 func (h *MCPEndpointHandler) ListMCPEndpoints(c *gin.Context) {
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	rows, err := h.svc.List(c.Request.Context(), tenantID)
+
+	rows, err := h.svc.List(c.Request.Context())
 	if err != nil {
 		writeMCPEndpointMgmtError(c, err)
 		return
@@ -147,12 +143,11 @@ func (h *MCPEndpointHandler) ListMCPEndpoints(c *gin.Context) {
 // @Success      200          {object}  map[string]interface{}  "端点详情"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /mcp-endpoints/{endpoint_id} [get]
 func (h *MCPEndpointHandler) GetMCPEndpoint(c *gin.Context) {
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+
 	id := secutils.SanitizeForLog(c.Param("endpoint_id"))
-	ep, err := h.svc.Get(c.Request.Context(), tenantID, id)
+	ep, err := h.svc.Get(c.Request.Context(), id)
 	if err != nil {
 		writeMCPEndpointMgmtError(c, err)
 		return
@@ -170,19 +165,19 @@ func (h *MCPEndpointHandler) GetMCPEndpoint(c *gin.Context) {
 // @Param        request      body      object  true  "要更新的字段，未提供的字段保持不变"
 // @Success      200          {object}  map[string]interface{}  "更新后的端点"
 // @Failure      400          {object}  map[string]interface{}  "请求参数错误"
+// @Failure      409          {object}  map[string]interface{}  "端点已变更，请刷新后重试"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /mcp-endpoints/{endpoint_id} [put]
 func (h *MCPEndpointHandler) UpdateMCPEndpoint(c *gin.Context) {
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+
 	id := secutils.SanitizeForLog(c.Param("endpoint_id"))
 	var req mcpEndpointRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	ep, err := h.svc.Update(c.Request.Context(), tenantID, id, interfaces.MCPEndpointUpdate{
+	ep, err := h.svc.Update(c.Request.Context(), id, interfaces.MCPEndpointUpdate{
 		Name:               req.Name,
 		Description:        req.Description,
 		Enabled:            req.Enabled,
@@ -205,14 +200,14 @@ func (h *MCPEndpointHandler) UpdateMCPEndpoint(c *gin.Context) {
 // @Produce      json
 // @Param        endpoint_id  path      string  true  "端点 ID"
 // @Success      200          {object}  handler.SuccessResponse  "删除成功"
+// @Failure      409          {object}  map[string]interface{}  "端点已变更，请刷新后重试"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /mcp-endpoints/{endpoint_id} [delete]
 func (h *MCPEndpointHandler) DeleteMCPEndpoint(c *gin.Context) {
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+
 	id := secutils.SanitizeForLog(c.Param("endpoint_id"))
-	if err := h.svc.Delete(c.Request.Context(), tenantID, id); err != nil {
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
 		writeMCPEndpointMgmtError(c, err)
 		return
 	}
@@ -227,14 +222,14 @@ func (h *MCPEndpointHandler) DeleteMCPEndpoint(c *gin.Context) {
 // @Produce      json
 // @Param        endpoint_id  path      string  true  "端点 ID"
 // @Success      200          {object}  map[string]interface{}  "含新 token 的端点"
+// @Failure      409          {object}  map[string]interface{}  "端点已变更，请刷新后重试"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /mcp-endpoints/{endpoint_id}/rotate-token [post]
 func (h *MCPEndpointHandler) RotateMCPEndpointToken(c *gin.Context) {
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+
 	id := secutils.SanitizeForLog(c.Param("endpoint_id"))
-	ep, token, err := h.svc.RotateToken(c.Request.Context(), tenantID, id)
+	ep, token, err := h.svc.RotateToken(c.Request.Context(), id)
 	if err != nil {
 		writeMCPEndpointMgmtError(c, err)
 		return
@@ -247,8 +242,8 @@ const MCPEndpointPath = "/mcp/"
 
 func mcpEndpointResponse(ep *types.MCPEndpoint, token string) gin.H {
 	row := gin.H{
-		"id":                    ep.ID,
-		"tenant_id":             ep.TenantID,
+		"id": ep.ID,
+
 		"name":                  ep.Name,
 		"description":           ep.Description,
 		"enabled":               ep.Enabled,
@@ -276,6 +271,12 @@ func writeMCPEndpointMgmtError(c *gin.Context, err error) {
 		var appErr *apperrors.AppError
 		if errors.As(err, &appErr) {
 			switch appErr.Code {
+			case apperrors.ErrConflict:
+				c.JSON(http.StatusConflict, gin.H{"error": appErr.Message})
+				return
+			case apperrors.ErrForbidden:
+				c.JSON(http.StatusForbidden, gin.H{"error": appErr.Message})
+				return
 			case apperrors.ErrNotFound:
 				c.JSON(http.StatusNotFound, gin.H{"error": appErr.Message})
 				return

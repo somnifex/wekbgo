@@ -27,9 +27,8 @@ export interface MemoryItem {
 }
 
 // MemorySettings is already merged server-side, so the UI never has to combine
-// a workspace switch with a personal one itself.
+
 export interface MemorySettings {
-  workspace_enabled: boolean
   user_enabled: boolean
   effective: boolean
   write_mode: string
@@ -46,7 +45,7 @@ export interface MemoryConfig {
   extract_delay_seconds: number
   /** Floor between two distillation runs for one person, in seconds. */
   extract_min_interval_seconds: number
-  /** Workspace-specific rules appended to the distillation prompt. */
+  /** Custom rules appended to the distillation prompt. */
   extract_instructions: string
   /** How many conversations must touch a topic before it becomes an interest. */
   interest_threshold: number
@@ -188,13 +187,3 @@ export function deleteMemoryDocument(id: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Workspace configuration, stored on the tenant like the other KV configs.
-// ---------------------------------------------------------------------------
-
-export function getTenantMemoryConfig() {
-  return get<{ success: boolean; data: MemoryConfig }>('/api/v1/tenants/kv/memory-config')
-}
-
-export function updateTenantMemoryConfig(config: MemoryConfig) {
-  return put<{ success: boolean; data: MemoryConfig }>('/api/v1/tenants/kv/memory-config', config)
-}

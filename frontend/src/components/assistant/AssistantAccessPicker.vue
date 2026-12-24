@@ -4,7 +4,7 @@
     <button type="button" class="assistant-access-trigger" :class="`is-${assistant.effectiveAccessLevel}`"
       :aria-label="`${t('assistant.access.title')}: ${t(`assistant.access.levels.${assistant.effectiveAccessLevel}.label`)}`"
       aria-haspopup="menu" :aria-expanded="open" @keydown.esc="open = false">
-      <t-icon :name="LEVEL_ICONS[assistant.effectiveAccessLevel]" class="assistant-access-trigger__icon" />
+      <AppIcon :name="LEVEL_ICONS[assistant.effectiveAccessLevel]" class="assistant-access-trigger__icon" />
       <span class="assistant-access-trigger__label">
         {{ t(`assistant.access.levels.${assistant.effectiveAccessLevel}.label`) }}
       </span>
@@ -21,14 +21,14 @@
           class="assistant-access-option" :class="{ selected: level === assistant.effectiveAccessLevel }"
           :aria-checked="level === assistant.effectiveAccessLevel" :disabled="!allowed(level)"
           @click="pick(level)">
-          <t-icon :name="LEVEL_ICONS[level]" class="assistant-access-option__icon" />
+          <AppIcon :name="LEVEL_ICONS[level]" class="assistant-access-option__icon" />
           <span class="assistant-access-option__text">
             <span class="assistant-access-option__label">{{ t(`assistant.access.levels.${level}.label`) }}</span>
             <span class="assistant-access-option__desc">
               {{ allowed(level) ? t(`assistant.access.levels.${level}.desc`) : t('assistant.access.capped') }}
             </span>
           </span>
-          <t-icon v-if="level === assistant.effectiveAccessLevel" name="check" size="14px"
+          <AppIcon v-if="level === assistant.effectiveAccessLevel" name="check" size="14px"
             class="assistant-access-option__check" />
         </button>
       </div>

@@ -14,9 +14,7 @@ type GraphSearchRepository interface {
 
 // GraphSearchEvidenceRepository reads validated, bounded source content.
 type GraphSearchEvidenceRepository interface {
-	// GetGraphSourceChunks joins live chunks/documents in exactly one owner
-	// tenant and KB, projecting bounded text in the same SQL read as validation.
-	GetGraphSourceChunks(context.Context, uint64, string, []string) ([]types.GraphSearchSourceChunk, error)
+	GetGraphSourceChunks(context.Context, string, []string) ([]types.GraphSearchSourceChunk, error)
 }
 
 // GraphSearchService requires an exact KB grant before any graph/database read.

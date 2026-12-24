@@ -20,17 +20,17 @@ func (r *wikiPageRepository) wikiLinkArraySQL(column string) string {
 }
 
 // wikiInLinkTarget 限定反链所属页面，缺失或已删除的目标维持原有的跳过语义。
-func (r *wikiPageRepository) wikiInLinkTarget(ctx context.Context, tenantID uint64, kbID, targetSlug string) *gorm.DB {
+func (r *wikiPageRepository) wikiInLinkTarget(ctx context.Context, kbID, targetSlug string) *gorm.DB {
 	return r.db.WithContext(ctx).Table("wiki_pages").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND slug = ? AND deleted_at IS NULL", tenantID, kbID, targetSlug)
+		Where("knowledge_base_id = ? AND slug = ? AND deleted_at IS NULL", kbID, targetSlug)
 }
 
 // AddInLink 在数据库当前数组上原子追加反链；已有反链不更新行，也不改更新时间。
 func (r *wikiPageRepository) AddInLink(
-	ctx context.Context, tenantID uint64, kbID, targetSlug, sourceSlug string,
+	ctx context.Context, kbID, targetSlug, sourceSlug string,
 ) error {
 	links := r.wikiLinkArraySQL("in_links")
-	query := r.wikiInLinkTarget(ctx, tenantID, kbID, targetSlug)
+	query := r.wikiInLinkTarget(ctx, kbID, targetSlug)
 	var value any
 	if r.wikiDialect() == "sqlite" {
 		query = query.Where("NOT EXISTS (SELECT 1 FROM json_each("+links+") WHERE value = ?)", sourceSlug)
@@ -45,10 +45,10 @@ func (r *wikiPageRepository) AddInLink(
 
 // RemoveInLink 原子移除该来源的全部重复反链，保留其他并发写入的来源和原数组顺序。
 func (r *wikiPageRepository) RemoveInLink(
-	ctx context.Context, tenantID uint64, kbID, targetSlug, sourceSlug string,
+	ctx context.Context, kbID, targetSlug, sourceSlug string,
 ) error {
 	links := r.wikiLinkArraySQL("in_links")
-	query := r.wikiInLinkTarget(ctx, tenantID, kbID, targetSlug)
+	query := r.wikiInLinkTarget(ctx, kbID, targetSlug)
 	var value any
 	if r.wikiDialect() == "sqlite" {
 		query = query.Where("EXISTS (SELECT 1 FROM json_each("+links+") WHERE value = ?)", sourceSlug)
@@ -63,11 +63,10 @@ func (r *wikiPageRepository) RemoveInLink(
 
 // UpdateLinks 只保存重建得到的链接；旧链接、正文或版本已变化时返回冲突，不覆盖并发写入。
 func (r *wikiPageRepository) UpdateLinks(ctx context.Context, previous, page *types.WikiPage) error {
-	if previous == nil || page == nil || previous.ID != page.ID || previous.TenantID != page.TenantID ||
-		previous.KnowledgeBaseID != page.KnowledgeBaseID || previous.Slug != page.Slug {
+	if previous == nil || page == nil || previous.ID != page.ID || previous.KnowledgeBaseID != page.KnowledgeBaseID || previous.Slug != page.Slug {
 		return fmt.Errorf("%w: wiki link update changed page identity", ErrWikiPageConflict)
 	}
-	query := r.wikiInLinkTarget(ctx, previous.TenantID, previous.KnowledgeBaseID, previous.Slug).
+	query := r.wikiInLinkTarget(ctx, previous.KnowledgeBaseID, previous.Slug).
 		Where("id = ? AND content = ? AND version = ?", previous.ID, previous.Content, previous.Version)
 	for _, snapshot := range []struct {
 		column string

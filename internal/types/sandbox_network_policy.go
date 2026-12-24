@@ -1,10 +1,3 @@
-// Sandbox network policy stored on a tenant sandbox config.
-//
-// One sandbox config carries one network policy, applied to every sandbox
-// created from it — chat sessions, skill installs and connectivity probes
-// alike. The provider-facing translation lives in internal/sandbox; this file
-// is only the stored shape, its secret handling, and its validation.
-
 package types
 
 import (
@@ -164,7 +157,7 @@ var (
 // ValidateSandboxNetworkPolicy rejects a policy the provider would refuse, or
 // would silently accept without doing what the admin meant. Errors are plain
 // values; the service layer wraps them as bad-request responses.
-func ValidateSandboxNetworkPolicy(cfg *TenantSandboxConfig) error {
+func ValidateSandboxNetworkPolicy(cfg *SandboxConfig) error {
 	if cfg == nil || cfg.Network == nil {
 		return nil
 	}

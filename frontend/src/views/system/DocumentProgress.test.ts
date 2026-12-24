@@ -7,9 +7,10 @@ function deferred<T>() {
   const promise = new Promise<T>(done => { resolve = done })
   return { promise, resolve }
 }
-const page = (id = '', total = id ? 1 : 0) => ({ data: { documents: id ? [{ id }] : [], total, page: 1, page_size: 25 } })
+const page = (id = '', total = id ? 1 : 0) => ({ data: { can_view: true, documents: id ? [{ id }] : [], total, page: 1, page_size: 25 } })
 function dependencies(overrides: Record<string, unknown> = {}, messages: Array<{ kind: string; params?: object }> = []) {
   return {
+    'lucide-vue-next': {},
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: object) => {
       if (params && (key.endsWith('.started') || key.endsWith('.startError'))) messages.push({ kind: key, params })
       return key
@@ -46,6 +47,7 @@ test('detail requests keep the latest document and ignore results after unmount'
   const first = deferred<any>()
   const second = deferred<any>()
   const { vm, close } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    listDocumentProgress: async () => page('second'),
     getDocumentProgress: (id: string) => id === 'first' ? first.promise : second.promise,
   }))
   const old = vm.openDetail('first')
@@ -56,6 +58,24 @@ test('detail requests keep the latest document and ignore results after unmount'
   first.resolve({ data: { document: { id: 'first' }, failures: [] } })
   await old
   assert.equal(vm.detail.document.id, 'second')
+})
+
+test('revoked access clears an open progress detail and the document list', async t => {
+  const f = fixture(t)
+  let allowed = true
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    listDocumentProgress: async () => allowed ? page('doc') : { data: { ...page().data, can_view: false } },
+  }))
+  await flush()
+  await vm.openDetail('doc')
+  assert.equal(vm.detail.document.id, 'doc')
+  allowed = false
+  await vm.reload()
+  await flush()
+  assert.equal(vm.canView, false)
+  assert.equal(vm.documents.length, 0)
+  assert.equal(vm.detailVisible, false)
+  assert.equal(vm.detail, undefined)
 })
 
 test('Wiki starts validate counts, retain search scope and suppress duplicate clicks', async t => {

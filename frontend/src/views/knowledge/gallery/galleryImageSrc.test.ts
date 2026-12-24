@@ -24,3 +24,11 @@ test('browser-renderable URLs are used as is', () => {
   assert.equal(galleryImageRequest('https://cdn.example.com/a.png', 'kb-1'), null)
   assert.equal(galleryImageRequest('', 'kb-1'), null)
 })
+
+test('图库下载使用知识库下载接口，不复用预览请求或外部链接', () => {
+  const url = 'local://images/first.png'
+  assert.equal(galleryImageRequest(url, 'kb-1', 'download')?.url,
+    '/api/v1/knowledge-bases/kb-1/files/download?file_path=' + encodeURIComponent(url))
+  assert.equal(galleryImageRequest(url, '', 'download'), null)
+  assert.equal(galleryImageRequest('https://example.com/first.png', 'kb-1', 'download'), null)
+})

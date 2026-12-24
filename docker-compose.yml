@@ -61,7 +61,6 @@ services:
       - SERVER_PORT=8080
       - WEKBGO_LANGUAGE=${WEKBGO_LANGUAGE:-zh-CN}
       - AUTO_MIGRATE=${AUTO_MIGRATE:-true}
-      - AUTO_RECOVER_DIRTY=${AUTO_RECOVER_DIRTY:-true}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-}
       - DB_DRIVER=${DB_DRIVER:-postgres}
       - DB_HOST=${DB_HOST:-postgres}

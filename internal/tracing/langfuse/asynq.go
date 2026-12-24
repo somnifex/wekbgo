@@ -3,10 +3,9 @@ package langfuse
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 
-	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/hibiken/asynq"
+	"github.com/somnifex/wekbgo/internal/types"
 	"go.opentelemetry.io/otel/propagation"
 	oteltrace "go.opentelemetry.io/otel/trace"
 )
@@ -176,13 +175,10 @@ func spanInputFromPayload(payload []byte) interface{} {
 
 // userIDFromCtx mirrors middleware.extractUserID but accepts a raw context
 // (no gin.Context) so both HTTP and asynq paths share the same fallback
-// logic: explicit UserID → tenant:<id> → empty.
+// logic: explicit UserID → empty.
 func userIDFromCtx(ctx context.Context) string {
 	if v, ok := ctx.Value(types.UserIDContextKey).(string); ok && v != "" {
 		return v
-	}
-	if v, ok := ctx.Value(types.TenantIDContextKey).(uint64); ok && v != 0 {
-		return "tenant:" + strconv.FormatUint(v, 10)
 	}
 	return ""
 }

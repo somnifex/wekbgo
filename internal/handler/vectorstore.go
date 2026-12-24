@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/gin-gonic/gin"
 )
 
 // VectorStoreHandler handles HTTP requests for vector store CRUD
@@ -50,17 +50,10 @@ type TestStoreRequest struct {
 
 // --- helpers ---
 
-// getTenantID extracts tenant ID from gin context (set by auth middleware).
-func (h *VectorStoreHandler) getTenantID(c *gin.Context) uint64 {
-	return c.GetUint64(types.TenantIDContextKey.String())
-}
-
-// getOwnedStore loads a store and verifies it belongs to the given tenant.
-// Returns (nil, status, msg) on failure so callers can respond immediately.
 func (h *VectorStoreHandler) getOwnedStore(
-	ctx context.Context, tenantID uint64, id string,
+	ctx context.Context, id string,
 ) (*types.VectorStore, int, string) {
-	store, err := h.repo.GetByID(ctx, tenantID, id)
+	store, err := h.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, http.StatusInternalServerError, "failed to query vector store"
 	}
@@ -79,7 +72,7 @@ func envStoreReadonlyError() gin.H {
 
 // CreateStore godoc
 // @Summary      Create vector store
-// @Description  Create a new vector store configuration for the current workspace
+// @Description  Create a new vector store configuration
 // @Tags         VectorStore
 // @Accept       json
 // @Produce      json
@@ -94,12 +87,6 @@ func envStoreReadonlyError() gin.H {
 func (h *VectorStoreHandler) CreateStore(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": "unauthorized: workspace context missing"})
-		return
-	}
-
 	var req CreateStoreRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Warnf(ctx, "Invalid create vector store request: %v", err)
@@ -108,7 +95,7 @@ func (h *VectorStoreHandler) CreateStore(c *gin.Context) {
 	}
 
 	store := &types.VectorStore{
-		TenantID:         tenantID,
+
 		Name:             req.Name,
 		EngineType:       req.EngineType,
 		ConnectionConfig: req.ConnectionConfig,
@@ -129,7 +116,7 @@ func (h *VectorStoreHandler) CreateStore(c *gin.Context) {
 
 // ListStores godoc
 // @Summary      List vector stores
-// @Description  List all vector stores for the current workspace, including environment-configured and user-created stores
+// @Description  List all vector stores, including environment-configured and user-created stores
 // @Tags         VectorStore
 // @Produce      json
 // @Success 200 {object} handler.DataResponse{data=[]types.VectorStoreResponse}   "List of vector stores (env + DB)"
@@ -140,13 +127,7 @@ func (h *VectorStoreHandler) CreateStore(c *gin.Context) {
 func (h *VectorStoreHandler) ListStores(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": "unauthorized: workspace context missing"})
-		return
-	}
-
-	dbStores, err := h.repo.List(ctx, tenantID)
+	dbStores, err := h.repo.List(ctx)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to list vector stores: %v", err)
 		c.Error(errors.NewInternalServerError(err.Error()))
@@ -187,12 +168,6 @@ func (h *VectorStoreHandler) ListStores(c *gin.Context) {
 func (h *VectorStoreHandler) GetStore(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": "unauthorized: workspace context missing"})
-		return
-	}
-
 	id := c.Param("id")
 
 	// Handle env store
@@ -210,7 +185,7 @@ func (h *VectorStoreHandler) GetStore(c *gin.Context) {
 	}
 
 	// DB store
-	store, status, msg := h.getOwnedStore(ctx, tenantID, id)
+	store, status, msg := h.getOwnedStore(ctx, id)
 	if status != http.StatusOK {
 		c.JSON(status, gin.H{"success": false, "error": msg})
 		return
@@ -240,12 +215,6 @@ func (h *VectorStoreHandler) GetStore(c *gin.Context) {
 func (h *VectorStoreHandler) UpdateStore(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": "unauthorized: workspace context missing"})
-		return
-	}
-
 	id := c.Param("id")
 
 	// env stores are read-only
@@ -255,7 +224,7 @@ func (h *VectorStoreHandler) UpdateStore(c *gin.Context) {
 	}
 
 	// Ownership check
-	if _, status, msg := h.getOwnedStore(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedStore(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"success": false, "error": msg})
 		return
 	}
@@ -267,9 +236,9 @@ func (h *VectorStoreHandler) UpdateStore(c *gin.Context) {
 	}
 
 	updated := &types.VectorStore{
-		ID:       id,
-		TenantID: tenantID,
-		Name:     req.Name,
+		ID: id,
+
+		Name: req.Name,
 	}
 
 	if err := h.service.UpdateStore(ctx, updated); err != nil {
@@ -279,7 +248,7 @@ func (h *VectorStoreHandler) UpdateStore(c *gin.Context) {
 	}
 
 	// Re-fetch to return full state
-	result, err := h.repo.GetByID(ctx, tenantID, id)
+	result, err := h.repo.GetByID(ctx, id)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to re-fetch vector store %s after update: %v", id, err)
 	}
@@ -309,12 +278,6 @@ func (h *VectorStoreHandler) UpdateStore(c *gin.Context) {
 func (h *VectorStoreHandler) DeleteStore(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": "unauthorized: workspace context missing"})
-		return
-	}
-
 	id := c.Param("id")
 
 	// env stores are read-only
@@ -324,12 +287,12 @@ func (h *VectorStoreHandler) DeleteStore(c *gin.Context) {
 	}
 
 	// Ownership check
-	if _, status, msg := h.getOwnedStore(ctx, tenantID, id); status != http.StatusOK {
+	if _, status, msg := h.getOwnedStore(ctx, id); status != http.StatusOK {
 		c.JSON(status, gin.H{"success": false, "error": msg})
 		return
 	}
 
-	if err := h.service.DeleteStore(ctx, tenantID, id); err != nil {
+	if err := h.service.DeleteStore(ctx, id); err != nil {
 		logger.Warnf(ctx, "Failed to delete vector store %s: %v", id, err)
 		c.Error(err)
 		return
@@ -367,12 +330,6 @@ func (h *VectorStoreHandler) ListStoreTypes(c *gin.Context) {
 func (h *VectorStoreHandler) TestStoreByID(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": "unauthorized: workspace context missing"})
-		return
-	}
-
 	id := c.Param("id")
 
 	// env store — test with unmasked config
@@ -393,7 +350,7 @@ func (h *VectorStoreHandler) TestStoreByID(c *gin.Context) {
 	}
 
 	// DB store
-	store, status, msg := h.getOwnedStore(ctx, tenantID, id)
+	store, status, msg := h.getOwnedStore(ctx, id)
 	if status != http.StatusOK {
 		c.JSON(status, gin.H{"success": false, "error": msg})
 		return
@@ -431,12 +388,6 @@ func (h *VectorStoreHandler) TestStoreByID(c *gin.Context) {
 // @Router       /vector-stores/test [post]
 func (h *VectorStoreHandler) TestStoreRaw(c *gin.Context) {
 	ctx := c.Request.Context()
-
-	tenantID := h.getTenantID(c)
-	if tenantID == 0 {
-		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": "unauthorized: workspace context missing"})
-		return
-	}
 
 	var req TestStoreRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

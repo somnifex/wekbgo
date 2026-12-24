@@ -13,7 +13,6 @@ import (
 // FileAccess is a request-local result, produced before storage is opened.
 // Physical locators are not a substitute for KB/message authorization.
 type FileAccess struct {
-	OwnerTenantID    uint64
 	Path             string
 	Filename         string
 	StorageBackendID string
@@ -47,7 +46,7 @@ func resolveFile(
 		if err != nil || path != resource.PhysicalPath {
 			return file, nil, ErrNotFound
 		}
-		file.OwnerTenantID = resource.TenantID
+
 		file.StorageBackendID = resource.StorageBackendID
 		if strings.TrimSpace(resource.OriginalName) != "" {
 			file.Filename = resource.OriginalName
@@ -57,7 +56,7 @@ func resolveFile(
 }
 
 // ResolveKBFile requires the route's exact KB grant and an independent live
-// explicit binding check. Rewriting the execution tenant is insufficient.
+// explicit binding check.
 func ResolveKBFile(
 	ctx context.Context,
 	grant *KBAccess,
@@ -66,34 +65,30 @@ func ResolveKBFile(
 	bindings interfaces.KBResourceLookup,
 ) (FileAccess, error) {
 	var empty FileAccess
-	if grant == nil || grant.KnowledgeBase == nil || grant.KnowledgeBase.ID != kbID ||
-		grant.Caller != types.CallerFromContext(ctx) || !grant.Permission.HasPermission(types.OrgRoleViewer) {
+	if grant == nil || grant.KnowledgeBase == nil || grant.KnowledgeBase.ID != kbID || grant.authorizedID != kbID ||
+		grant.Caller != types.CallerFromContext(ctx) || !grant.Permission.HasPermission(types.KBRead) {
 		return empty, ErrForbidden
 	}
-	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID); err != nil {
+	if err := types.AuthorizeAPIKeyKnowledgeBases(ctx, kbID); err != nil {
 		return empty, err
 	}
-	file, resource, err := resolveFile(ctx, catalog, reference)
+	file, _, err := resolveFile(ctx, catalog, reference)
 	if err != nil {
 		return empty, err
 	}
-	owner := grant.EffectiveTenantID
-	if owner == 0 || (resource != nil && resource.TenantID != owner) {
-		return empty, ErrForbidden
-	}
-	if err := secutils.ValidateKBScopedStoragePath(file.Path, owner); err != nil {
+	if err := secutils.ValidateKBScopedStoragePath(file.Path); err != nil {
 		return empty, ErrForbidden
 	}
 	if bindings == nil {
 		return empty, ErrForbidden
 	}
-	bound, err := bindings.IsReferencedByKnowledgeBase(ctx, owner, kbID, reference)
+	bound, err := bindings.IsReferencedByKnowledgeBase(ctx, kbID, reference)
 	if err != nil {
 		return empty, fmt.Errorf("check KB file binding: %w", err)
 	}
 	if !bound {
 		return empty, ErrForbidden
 	}
-	file.OwnerTenantID = owner
+
 	return file, nil
 }

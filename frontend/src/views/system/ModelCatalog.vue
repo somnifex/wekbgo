@@ -7,7 +7,7 @@
             <h2>{{ t('modelCatalog.title') }}</h2>
             <t-popup placement="bottom-left" trigger="hover" show-arrow :overlay-inner-style="{ maxWidth: 'min(420px, calc(100vw - 64px))' }">
               <button type="button" class="hint-trigger" :aria-label="t('modelCatalog.howItWorks')">
-                <t-icon name="help-circle" size="16px" />
+                <AppIcon name="help-circle" size="16px" />
               </button>
               <template #content>
                 <div class="hint-popover">
@@ -25,14 +25,14 @@
         </div>
         <div class="section-header__actions">
           <t-button theme="primary" variant="text" class="header-action" :disabled="!state" @click="openAdd">
-            <template #icon><t-icon name="add" /></template>
+            <template #icon><AppIcon name="add" /></template>
             {{ t('modelCatalog.add') }}
           </t-button>
           <t-dropdown :options="moreOptions" placement="bottom-right" attach="body" trigger="click" :disabled="!state"
             @click="onMore">
             <t-button variant="text" class="header-action header-action--muted" :disabled="!state">
               {{ t('modelCatalog.more') }}
-              <template #suffix><t-icon name="chevron-down" /></template>
+              <template #suffix><AppIcon name="chevron-down" /></template>
             </t-button>
           </t-dropdown>
           <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importOverlay" />
@@ -61,7 +61,7 @@
     <template v-else>
       <div class="catalog-toolbar">
         <t-input v-model="search" clearable class="catalog-toolbar__search" :placeholder="t('modelCatalog.search')">
-          <template #prefix-icon><t-icon name="search" /></template>
+          <template #prefix-icon><AppIcon name="search" /></template>
         </t-input>
         <t-select v-model="providerFilter" clearable filterable class="catalog-toolbar__select"
           :placeholder="t('modelCatalog.allProviders')" :options="providerOptions" />
@@ -74,7 +74,7 @@
           <span>{{ t('modelCatalog.summary', { count: filteredRows.length, version: state.version }) }}</span>
           <button type="button" class="catalog-refresh" :disabled="loading" :title="t('common.refresh')"
             :aria-label="t('common.refresh')" @click="load">
-            <t-icon :name="loading ? 'loading' : 'refresh'" :class="{ 'catalog-refresh--spin': loading }" />
+            <AppIcon :name="loading ? 'loading' : 'refresh'" :class="{ 'catalog-refresh--spin': loading }" />
           </button>
         </div>
       </div>
@@ -151,7 +151,7 @@
           <p class="drawer-hint">
             {{ t(selectedInherited ? 'modelCatalog.fieldsHint' : 'modelCatalog.customHint') }}
             <a v-if="selected.model.source" :href="String(selected.model.source)" target="_blank" rel="noopener noreferrer"
-              class="drawer-link">{{ t('modelCatalog.sourceLink') }}<t-icon name="jump" /></a>
+              class="drawer-link">{{ t('modelCatalog.sourceLink') }}<AppIcon name="jump" /></a>
           </p>
           <div v-for="field in editFields" :key="field.key" class="drawer-row"
             :class="{ 'drawer-row--stacked': field.kind === 'levels' }">

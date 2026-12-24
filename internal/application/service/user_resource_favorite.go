@@ -29,16 +29,16 @@ func NewUserResourceFavoriteService(repo interfaces.UserResourceFavoriteReposito
 }
 
 func (s *userResourceFavoriteService) List(
-	ctx context.Context, userID string, tenantID uint64, resourceType string,
+	ctx context.Context, userID string, resourceType string,
 ) ([]*types.UserResourceFavorite, error) {
 	if !types.IsValidFavoriteResourceType(resourceType) {
 		return nil, ErrFavoriteInvalidType
 	}
-	return s.repo.List(ctx, userID, tenantID, resourceType)
+	return s.repo.List(ctx, userID, resourceType)
 }
 
 func (s *userResourceFavoriteService) Add(
-	ctx context.Context, userID string, tenantID uint64, resourceType, resourceID string,
+	ctx context.Context, userID string, resourceType, resourceID string,
 ) error {
 	if !types.IsValidFavoriteResourceType(resourceType) {
 		return ErrFavoriteInvalidType
@@ -46,12 +46,12 @@ func (s *userResourceFavoriteService) Add(
 	if strings.TrimSpace(resourceID) == "" {
 		return ErrFavoriteEmptyID
 	}
-	_, err := s.repo.Add(ctx, userID, tenantID, resourceType, resourceID)
+	_, err := s.repo.Add(ctx, userID, resourceType, resourceID)
 	return err
 }
 
 func (s *userResourceFavoriteService) Remove(
-	ctx context.Context, userID string, tenantID uint64, resourceType, resourceID string,
+	ctx context.Context, userID string, resourceType, resourceID string,
 ) error {
 	if !types.IsValidFavoriteResourceType(resourceType) {
 		return ErrFavoriteInvalidType
@@ -59,6 +59,6 @@ func (s *userResourceFavoriteService) Remove(
 	if strings.TrimSpace(resourceID) == "" {
 		return ErrFavoriteEmptyID
 	}
-	_, err := s.repo.Remove(ctx, userID, tenantID, resourceType, resourceID)
+	_, err := s.repo.Remove(ctx, userID, resourceType, resourceID)
 	return err
 }

@@ -16,7 +16,7 @@ function harness() {
   let onProgress
   const context = { props, attachments, pollTimers: new Map(), disposed: false, sessionEpoch: 0, watch,
     emit: (...args) => emitted.push(args), t: x => x,
-    uploadTemporaryAttachment: (sessionId, file, agent, tenant, parser, progress) => { calls.push(['upload', sessionId]); onProgress = progress; return pending.promise },
+    uploadTemporaryAttachment: (sessionId, file, agent, parser, progress) => { calls.push(['upload', sessionId]); onProgress = progress; return pending.promise },
     deleteTemporaryAttachment: async (...args) => { calls.push(['delete', ...args]) },
     getTemporaryAttachment: (...args) => { calls.push(['get', ...args]); return pollPending.promise },
     setTimeout, clearTimeout,

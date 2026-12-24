@@ -1,5 +1,6 @@
 export default {
   documentProgress: {
+    noScope: '진행 상황을 확인할 수 있는 지식 베이스가 없습니다',
     queueView: '큐 작업',
     title: '자료 및 Wiki 진행 상황',
     description: '수집과 Wiki의 현재 처리 상태를 각각 확인합니다. 복구 후에도 원래 실패 기록은 유지됩니다.',
@@ -12,7 +13,7 @@ export default {
     totalCount: '총 {count}개 자료',
     batchStart: 'Wiki 일괄 시작',
     confirmBatchScoped: '검색어 “{search}” 범위에서 가장 오래 기다린 자료부터 최대 {count}개의 Wiki 처리를 예약할까요?',
-    confirmBatchAll: '전체 워크스페이스에서 가장 오래 기다린 자료부터 최대 {count}개의 Wiki 처리를 예약할까요?',
+    confirmBatchAll: '전체 시스템에서 가장 오래 기다린 자료부터 최대 {count}개의 Wiki 처리를 예약할까요?',
     batchDisabledStatus: '“미완료” 또는 “모든 자료”로 전환하면 Wiki 일괄 시작을 사용할 수 있습니다',
     batchDisabledEmpty: '현재 필터 조건에 해당하는 자료가 없습니다',
     confirmOne: '“{title}”의 기존 진행 상황을 유지하면서 Wiki 처리를 예약할까요?',
@@ -104,8 +105,9 @@ export default {
     graphDatabaseEngineDescription: '현재 사용 중인 그래프 데이터베이스 엔진',
     unknown: '알 수 없음',
     globalSettings: {
+      storageUsage: "파일 {files} MiB · 인덱스 {index} MiB",
       title: '시스템 설정',
-      description: '플랫폼 전역 런타임 설정입니다. 저장하면 모든 워크스페이스에 즉시 적용됩니다. 시스템 관리자만 보고 수정할 수 있습니다.',
+      description: '플랫폼 전역 런타임 설정입니다. 저장하면 모든 사용자에 즉시 적용됩니다. 시스템 관리자만 보고 수정할 수 있습니다.',
       loading: '로딩 중...',
       empty: '설정 가능한 시스템 항목이 없습니다',
       saving: '저장 중',
@@ -119,8 +121,9 @@ export default {
       modifiedAt: '마지막 수정: {value}',
       tagInputPlaceholder: '엔터로 항목 추가. 예: example.com / *.foo.com / 10.0.0.0/8',
       audit: {
+        unknown: "기타({value})",
         tabLabel: '감사 로그',
-        description: '플랫폼 수준의 작업을 기록합니다: 시스템 설정 변경, 시스템 관리자 부여/회수, 할당량 일괄 동기화 등. 최신순으로 표시됩니다.',
+        description: "시스템 설정, 계정 및 권한 변경 내역",
         refresh: '새로고침',
         retry: '다시 시도',
         loading: '로딩 중...',
@@ -143,18 +146,24 @@ export default {
           details: '원본 상세'
         },
         target: {
-          bulkQuota: '일괄 동기화: 기본 저장 할당량',
-          bulkQuotaDiff: '{count}개 워크스페이스에 적용됨 ({gb} GB)',
           promoteIdempotent: '이미 시스템 관리자임 (멱등)',
           revokeNoop: '원래 시스템 관리자가 아니었음 (멱등)',
           requiredRole: '필요 역할: {role}',
           valueNull: '(없음)'
         },
         outcome: {
+          accepted: "접수됨",
+          failed: "실패",
+          partial: "일부 성공",
+          canceled: "취소됨",
           success: '성공',
           denied: '거부'
         },
         action: {
+          'system.api_key_updated': '애플리케이션 키 업데이트',
+          'system.configuration_updated': '시스템 설정 업데이트',
+          'account.close': "계정 삭제",
+          'rbac.access_denied': "접근 거부",
           'system.setting_changed': '시스템 설정 변경',
           'system.admin_promoted': '시스템 관리자 부여',
           'system.api_key_created': '플랫폼 API 키 생성',
@@ -183,18 +192,10 @@ export default {
           generic: '감사 로그 로드 실패'
         }
       },
-      bulkApply: {
-        label: '모든 기존 워크스페이스에 적용',
-        tooltip: '저장한 값은 기본적으로 새로 생성되는 워크스페이스에만 적용됩니다. 이 버튼을 누르면 현재 값을 모든 기존 워크스페이스에도 덮어씁니다.',
-        confirmBtn: '적용 확인',
-        confirmBody: '모든 기존 워크스페이스의 저장 용량을 {value} {unit}로 덮어씁니다. 운영팀이 개별로 조정한 워크스페이스의 용량도 함께 덮어쓰여집니다. 계속하시겠습니까?',
-        success: '{count}개 워크스페이스의 저장 용량을 {value} {unit}로 갱신했습니다',
-        failed: '모든 워크스페이스에 적용 실패'
-      },
       userList: {
         title: '플랫폼 사용자 목록',
         rowLabel: '사용자 관리',
-        rowDesc: '워크스페이스 전체의 등록 사용자를 페이지네이션 및 사용자 이름/이메일 필터와 함께 표시합니다.',
+        rowDesc: "사용자 이름 또는 이메일로 계정 찾기",
         searchPlaceholder: '사용자 이름 또는 이메일로 필터링',
         refresh: '새로고침',
         active: '활성',
@@ -210,7 +211,7 @@ export default {
         enable: '활성화',
         disable: '비활성화',
         resetPassword: '비밀번호 재설정',
-        confirmDisable: '{name} 계정을 비활성화할까요? 활성 세션이 즉시 취소됩니다.',
+        confirmDisable: "{name} 계정을 비활성화할까요? 모든 세션이 즉시 종료됩니다. 직접 부여된 지식 베이스 권한은 삭제되며 다시 활성화해도 복원되지 않습니다.",
         confirmEnable: '{name} 계정을 활성화할까요?',
         enabledMsg: '{name} 활성화됨',
         disabledMsg: '{name} 비활성화됨',
@@ -305,28 +306,32 @@ export default {
         }
       },
       confirm: {
+        allowWhenOpen: "가입을 허용할 때 전체 사용자 보기를 허용합니다.",
+        pauseWhenOpen: "가입을 허용할 때 전체 사용자 보기를 중지합니다.",
+        accessGranted: "저장하면 현재 및 향후 계정 모두가 전체 공개된 지식 베이스를 즉시 볼 수 있습니다.",
+        accessSuspended: "저장하면 전체 공개가 즉시 중지되며 직접 부여한 권한은 유지됩니다.",
+        available: "전체 사용자 보기 허용됨",
+        paused: "전체 사용자 보기 중지됨",
+        stopDocker: "로컬 Docker를 사용 중지할까요?",
+        resetAccess: "초기화하면 현재 및 향후 모든 계정에 전체 공개 지식 베이스 접근 권한이 즉시 복원될 수 있습니다.",
         confirmBtn: '저장 확인',
         cancelBtn: '취소',
         emptyValue: '(비어 있음)',
-        bodyAuthRegistrationMode: '「{label}」을(를) {value}(으)로 변경하려고 합니다.\n\nself_serve로 전환하면 인터넷의 누구나 계정을 만들 수 있습니다. 의도된 동작인지 확인해 주세요.',
-        bodySandboxDockerEnabled: '켜면 워크스페이스 관리자가 로컬 Docker 데몬을 샌드박스로 지정할 수 있습니다. 로컬 docker.sock은 호스트 root와 같습니다. 데몬을 마운트했거나 TLS가 있는 원격 tcp:// 를 쓰는 프라이빗 단일 노드에서만 사용하세요.'
+        bodyAuthRegistrationMode: "가입 방식을 {value}(으)로 변경합니다.",
+        bodySandboxDockerEnabled: '켜면 시스템 관리자가 로컬 Docker 데몬을 샌드박스로 지정할 수 있습니다. 로컬 docker.sock은 호스트 root와 같습니다. 데몬을 마운트했거나 TLS가 있는 원격 tcp:// 를 쓰는 프라이빗 단일 노드에서만 사용하세요.'
       },
       enumLabels: {
         auth: {
-          default_tenant_mode: {
-            create_personal: '개인 공간 자동 생성',
-            tenantless: '공간을 자동 생성하지 않음'
-          },
           registration_mode: {
             self_serve: '셀프 가입 (누구나 가입 가능)',
-            invite_register: '초대 가입 (유효한 링크 필요)',
-            invite_only: '가입 금지 (기존 계정은 초대 수락 가능)'
+            closed: "가입 비활성화",
           }
         }
       },
       keyDescriptions: {
+        storage: { quota_mb: "파일과 인덱스의 총 크기를 제한합니다. 0은 무제한입니다." },
         model: {
-          max_concurrency: '백그라운드 작업(문서 색인/보강)이 단일 모델에 대해 갖는 기본 동시 호출 상한이며, 모델 ID 기준으로 모든 복제본이 공유합니다. 매 호출마다 실시간으로 읽고 재시작 없이 즉시 적용됩니다. 0 또는 음수는 기본 상한을 해제합니다(각 모델은 모델 관리에서 설정한 자체 상한을 계속 준수함). 백그라운드 작업에만 영향을 주며 대화형 채팅에는 영향을 주지 않습니다.'
+          max_concurrency: '모델별로 모든 복제본이 백그라운드 동시 호출 한도를 공유합니다. 0은 기본 제한을 해제합니다. 개별 모델 한도는 유지됩니다.'
         },
         asynq: {
           core_concurrency: '문서 및 수동 파싱의 프로세스별 보장 동시성입니다. 공유 탄력 풀도 사용할 수 있습니다. 최소 1, 서비스 재시작이 필요합니다.',
@@ -336,14 +341,6 @@ export default {
           shared_concurrency: '핵심 파싱과 콘텐츠 보강이 적체에 따라 공유하는 프로세스별 탄력 동시성입니다. 최소 1, 서비스 재시작이 필요합니다.',
           wiki_concurrency: '상위 작업과 분리된 전용 Wiki 워커 풀의 프로세스별 동시성입니다. 최소값은 1이며 적용하려면 서비스를 재시작해야 합니다.'
         },
-        tenant: {
-          max_owned_per_user: '슈퍼유저가 아닌 사용자가 셀프 서비스로 소유할 수 있는 최대 워크스페이스 수입니다. 워크스페이스 생성 시마다 읽으며 저장 즉시 적용됩니다. 0은 내장 기본값 10을 사용하고, 음수는 제한을 완전히 해제합니다(공개 배포에는 권장하지 않음).',
-          self_service_creation_enabled: '비슈퍼유저가 공간을 직접 만들 수 있는지 설정합니다. 비활성화하면 일반 사용자는 초대로만 기존 공간에 참여할 수 있으며, 크로스 워크스페이스 슈퍼유저는 계속 만들 수 있습니다.',
-          default_storage_quota_gb: '신규 워크스페이스 생성 시 기본으로 할당되는 저장 용량(GB)으로, 벡터·원본·텍스트·인덱스 등을 포함합니다. 생성 시에만 읽으며, 변경은 이후 생성되는 워크스페이스에만 적용되고 기존 워크스페이스에는 소급되지 않습니다. 0 또는 음수는 내장 기본값 10GB를 사용합니다.',
-          default_storage_quota_mb: '가입 시 생성되는 개인 공간에도 적용됩니다. 양수는 GB 설정보다 우선하며 0 이하는 GB 설정을 사용합니다. 각 설정은 데이터베이스, 환경 변수, 기본값 순으로 적용되며 새 공간에만 영향을 줍니다.',
-          auto_create_api_key: '신규 워크스페이스에 full_access API Key를 자동 생성하고 생성 응답에 평문 token을 반환합니다. 기존 동작에 의존하는 연동에만 사용하세요. 기본값은 비활성화입니다.',
-          auto_accept_invitation: '켜면 워크스페이스 관리자가 이메일로 가입된 사용자를 초대할 때 상대가 바로 멤버가 되며, 받은편지함에서 수락할 필요가 없습니다. 끄면 「초대 발송 → 상대가 수락」 흐름을 유지합니다. 저장 즉시 적용됩니다.'
-        },
         ssrf: {
           whitelist: 'SSRF 보호 허용 목록입니다. example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1 형식을 입력할 수 있습니다. 저장 즉시 적용됩니다. SSRF_WHITELIST_EXTRA 환경 변수는 배포자가 관리하며 여기서 덮어쓰지 않습니다.'
         },
@@ -351,12 +348,13 @@ export default {
           docker_enabled: 'Docker 샌드박스 백엔드를 허용할지 설정합니다. 로컬 docker.sock은 호스트 root와 같으므로 기본값은 꺼짐입니다. 시스템 관리자만 켤 수 있으며 저장 즉시 적용됩니다. 데몬 소켓을 마운트했거나 TLS가 있는 원격 tcp:// 를 쓰는 프라이빗 단일 노드에서만 켜세요.'
         },
         auth: {
-          registration_mode: '가입 모드입니다. 공개 가입은 누구나 계정을 만들 수 있고, 초대 가입은 유효한 초대 링크가 필요합니다. 가입 금지 상태에서도 기존 계정은 초대를 수락할 수 있습니다. 저장 즉시 적용됩니다.',
-          default_tenant_mode: '공개 가입 후 공간 초기화 정책입니다. create_personal은 개인 공간을 만들고 Owner를 부여하며, tenantless는 초대 수락 또는 직접 공간 생성 전까지 계정만 만듭니다.',
+          registration_mode: "사용자가 직접 가입할 수 있는지 설정합니다.",
+          allow_all_users: "가입 중지 시 소유자는 언제든 전체 공개를 선택할 수 있습니다.",
           complex_password_enabled: '복잡한 비밀번호를 사용할지 여부입니다. 활성화하면 비밀번호에 대문자, 소문자, 숫자 및 특수 문자가 포함되어야 합니다. 변경 사항은 즉시 적용되며, 새로 가입하는 사용자 또는 비밀번호를 새로 변경하거나 재설정하는 경우에만 적용됩니다. 특수 문자는 다음을 포함합니다: {specialChars}'
         }
       },
       keyLabels: {
+        storage: { quota_mb: "저장 용량 한도(MiB)" },
         model: {
           max_concurrency: '모델 기본 동시 처리 상한'
         },
@@ -368,14 +366,6 @@ export default {
           shared_concurrency: '공유 탄력 동시성',
           wiki_concurrency: 'Wiki 워커 동시성'
         },
-        tenant: {
-          max_owned_per_user: '사용자당 최대 워크스페이스 수',
-          self_service_creation_enabled: '사용자 공간 직접 생성 허용',
-          default_storage_quota_gb: '신규 워크스페이스 기본 저장 용량 (GB)',
-          default_storage_quota_mb: '신규 워크스페이스 기본 저장 용량 (MB)',
-          auto_create_api_key: '신규 워크스페이스 API Key 자동 생성',
-          auto_accept_invitation: '등록된 사용자 초대 시 자동 가입'
-        },
         ssrf: {
           whitelist: 'SSRF 보호 허용 목록'
         },
@@ -384,7 +374,7 @@ export default {
         },
         auth: {
           registration_mode: '가입 모드',
-          default_tenant_mode: '기본 공간 프로비저닝',
+          allow_all_users: "가입 허용 시 전체 사용자 보기 허용",
           complex_password_enabled: '복잡한 비밀번호 사용'
         }
       },
@@ -445,7 +435,6 @@ export default {
           knowledgeBaseLabel: '지식 베이스 ID',
           knowledgeLabel: '문서 ID',
           taskIDLabel: '비즈니스 작업 ID',
-          tenantLabel: '워크스페이스 ID',
           sourceLabel: '소스 ID',
           targetLabel: '대상 ID',
           sourceKBLabel: '소스 지식 베이스',
@@ -502,7 +491,7 @@ export default {
           taskTypes: {
             documentProcess: '문서 파싱',
             manualProcess: '수동 재처리',
-            temporaryDocumentProcess: '채팅 첨부 파일 파싱',
+            temporaryDocumentProcess: '임시 문서 처리',
             postProcess: '문서 후처리',
             summary: '요약 생성',
             tableSummary: '표 요약 생성',
@@ -569,7 +558,7 @@ export default {
         },
         queueNames: {
           default: '문서 파싱',
-          chat_attachment: '대화 첨부파일 파싱',
+          chat_attachment: '임시 문서 처리',
           postprocess: '후처리 오케스트레이션',
           summary: '요약 생성',
           sync: '데이터 소스 동기화',
@@ -581,7 +570,7 @@ export default {
         },
         queueDescriptions: {
           default: '문서 파싱, 수동 재파싱',
-          chat_attachment: '세션 내 업로드 첨부파일 파싱',
+          chat_attachment: '임시 업로드 문서 분석',
           postprocess: '파싱 마무리, 보강 분배',
           summary: '문서 요약, 테이블 요약',
           sync: '수동 및 예약 동기화',
@@ -609,13 +598,9 @@ export default {
           description: '백그라운드 워커 풀과 모델 서비스의 동시 처리 용량을 설정합니다.',
           restartHint: '워커 설정은 재시작 후 적용'
         },
-        tenant: {
-          title: '워크스페이스 기본값',
-          description: '기존 워크스페이스를 변경하지 않고 신규 워크스페이스의 초기 할당량과 호환 동작을 설정합니다.'
-        },
         access: {
           title: '가입 및 액세스',
-          description: '가입 방식, 비밀번호 요구 사항, 공간 생성 규칙을 관리합니다.'
+          description: "사용자가 직접 가입할 수 있는지 설정합니다.",
         }
       },
       priorityHint: {

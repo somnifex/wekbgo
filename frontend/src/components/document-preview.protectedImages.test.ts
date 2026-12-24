@@ -16,8 +16,8 @@ import { resolveProtectedFileAccess, setDefaultProtectedFileAccess } from '../ut
 
 const require = createRequire(import.meta.url)
 
-const SHARED_KB_A = '11111111-1111-4111-8111-111111111111'
-const SHARED_KB_B = '22222222-2222-4222-8222-222222222222'
+const SOURCE_KB_A = '11111111-1111-4111-8111-111111111111'
+const SOURCE_KB_B = '22222222-2222-4222-8222-222222222222'
 const IMAGE_A = 'resource://ShArEdDoCiMg0000000001'
 const IMAGE_B = 'resource://ShArEdDoCiMg0000000002'
 const IMAGE_C = 'resource://ShArEdDoCiMg0000000003'
@@ -117,7 +117,6 @@ function installBrowserEnv(onFetch: (url: string, init?: RequestInit) => Promise
     value: {
       getItem(key: string) {
         if (key === 'wekbgo_token') return 'jwt-token'
-        if (key === 'wekbgo_selected_tenant_id') return '10006'
         return null
       },
     },
@@ -259,7 +258,7 @@ async function mountDocumentPreview(opts: {
   return { props, container, dispose: () => app.unmount() }
 }
 
-test('DocumentPreview hydrates shared-KB markdown images via KB-scoped proxy, not /files', async t => {
+test('DocumentPreview hydrates authorized KB markdown images via KB-scoped proxy, not /files', async t => {
   const requests: string[] = []
   t.after(installBrowserEnv(async (url) => {
     requests.push(url)
@@ -268,18 +267,18 @@ test('DocumentPreview hydrates shared-KB markdown images via KB-scoped proxy, no
 
   let detailCalls = 0
   const mounted = await mountDocumentPreview({
-    initialProps: { knowledgeId: 'doc-1', knowledgeBaseId: SHARED_KB_A },
+    initialProps: { knowledgeId: 'doc-1', knowledgeBaseId: SOURCE_KB_A },
     previewKnowledgeFile: async () => new Blob([`# 架构\n![示意图](${IMAGE_A})`], { type: 'text/markdown' }),
     getKnowledgeDetails: async () => {
       detailCalls++
-      return { data: { knowledge_base_id: SHARED_KB_A } }
+      return { data: { knowledge_base_id: SOURCE_KB_A } }
     },
   })
   t.after(mounted.dispose)
 
   assert.equal(detailCalls, 0, 'explicit knowledgeBaseId should not make an extra metadata call')
   assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_A}/files?file_path=${encodeURIComponent(IMAGE_A)}`,
+    `/api/v1/knowledge-bases/${SOURCE_KB_A}/files?file_path=${encodeURIComponent(IMAGE_A)}`,
   ])
   assert.match(mounted.container.images[0].src, /^blob:/)
 })
@@ -307,13 +306,13 @@ test('DocumentPreview resolves knowledge_base_id lazily when caller only passes 
   // doc-a resolves late and must not trigger a fetch for doc-a's stale KB.
   mounted.props.knowledgeId = 'doc-b'
   await flush()
-  fastDocBDetails.resolve({ data: { knowledge_base_id: SHARED_KB_B } })
+  fastDocBDetails.resolve({ data: { knowledge_base_id: SOURCE_KB_B } })
   await flush()
-  slowDocADetails.resolve({ data: { knowledge_base_id: SHARED_KB_A } })
+  slowDocADetails.resolve({ data: { knowledge_base_id: SOURCE_KB_A } })
   await flush()
 
   assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_B}/files?file_path=${encodeURIComponent(IMAGE_B)}`,
+    `/api/v1/knowledge-bases/${SOURCE_KB_B}/files?file_path=${encodeURIComponent(IMAGE_B)}`,
   ])
   assert.match(mounted.container.images[0].src, /^blob:/)
 })
@@ -329,7 +328,7 @@ test('DocumentPreview discards a late Markdown download after switching document
   const slowDocABlob = deferred<Blob>()
   const fastDocBBlob = deferred<Blob>()
   const mounted = await mountDocumentPreview({
-    initialProps: { knowledgeId: 'doc-late-a', knowledgeBaseId: SHARED_KB_A },
+    initialProps: { knowledgeId: 'doc-late-a', knowledgeBaseId: SOURCE_KB_A },
     previewKnowledgeFile: (id) => id === 'doc-late-a' ? slowDocABlob.promise : fastDocBBlob.promise,
   })
   t.after(mounted.dispose)
@@ -337,7 +336,7 @@ test('DocumentPreview discards a late Markdown download after switching document
   // Switch to doc-b before doc-a's file download completes; doc-b renders first,
   // then doc-a resolves late and must not overwrite doc-b's HTML or hydrated image.
   mounted.props.knowledgeId = 'doc-fast-b'
-  mounted.props.knowledgeBaseId = SHARED_KB_B
+  mounted.props.knowledgeBaseId = SOURCE_KB_B
   await flush()
   fastDocBBlob.resolve(new Blob([`# Doc B\n![图B](${IMAGE_F})`], { type: 'text/markdown' }))
   await flush()
@@ -351,15 +350,15 @@ test('DocumentPreview discards a late Markdown download after switching document
 
   assert.equal(mounted.container.innerHTML, htmlAfterB, 'late doc-a download must not replace doc-b HTML')
   assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_B}/files?file_path=${encodeURIComponent(IMAGE_F)}`,
+    `/api/v1/knowledge-bases/${SOURCE_KB_B}/files?file_path=${encodeURIComponent(IMAGE_F)}`,
   ])
 })
 
-test('DocumentPreview routes markdown artifact previews through message proxy, falls back to /files for workspace-only images, and preserves embed plane', async t => {
+test('DocumentPreview routes markdown artifact previews through message proxy, falls back to /files for account-owned images, and preserves embed plane', async t => {
   const requests: string[] = []
   t.after(installBrowserEnv(async (url) => {
     requests.push(url)
-    // Shared-KB image is authorized on the message proxy; workspace-only image
+    // Authorized KB image is authorized on the message proxy; account-owned image
     // inside the artifact body gets 403 on the message proxy and 200 on /files.
     if (url.startsWith('/api/v1/sessions/sess-1/messages/msg-1/files?')) {
       if (url.includes(encodeURIComponent(IMAGE_A))) {
@@ -368,7 +367,7 @@ test('DocumentPreview routes markdown artifact previews through message proxy, f
       return new Response(null, { status: 403 })
     }
     if (url.startsWith('/files?') && url.includes(encodeURIComponent(IMAGE_E))) {
-      return new Response(new Blob(['workspace-png'], { type: 'image/png' }), { status: 200 })
+      return new Response(new Blob(['account-png'], { type: 'image/png' }), { status: 200 })
     }
     if (url.startsWith('/api/v1/embed/ch-1/files?')) {
       if (url.includes(encodeURIComponent(IMAGE_B))) {
@@ -382,7 +381,7 @@ test('DocumentPreview routes markdown artifact previews through message proxy, f
 
   const artifact = await mountDocumentPreview({
     initialProps: { sessionId: 'sess-1', messageId: 'msg-1', artifactIndex: 0 },
-    downloadArtifact: async () => new Blob([`![shared](${IMAGE_A})\n![workspace](${IMAGE_E})`], { type: 'text/markdown' }),
+    downloadArtifact: async () => new Blob([`![shared](${IMAGE_A})\n![account](${IMAGE_E})`], { type: 'text/markdown' }),
   })
   t.after(artifact.dispose)
 
@@ -399,7 +398,7 @@ test('DocumentPreview routes markdown artifact previews through message proxy, f
   requests.length = 0
   setDefaultProtectedFileAccess({ mode: 'embed', channelId: 'ch-1', token: 'embed-tok' })
   const embedded = await mountDocumentPreview({
-    initialProps: { knowledgeId: 'doc-1', knowledgeBaseId: SHARED_KB_A },
+    initialProps: { knowledgeId: 'doc-1', knowledgeBaseId: SOURCE_KB_A },
     previewKnowledgeFile: async () => new Blob([`![chart](${IMAGE_B})`], { type: 'text/markdown' }),
   })
   t.after(embedded.dispose)
@@ -471,7 +470,7 @@ test('ContentPopup hydrates HTML protected images with KB-scoped proxy when know
     setup: () => () => h(exports.default, {
       content: `<img alt="图" src="${IMAGE_C}">`,
       isHtml: true,
-      knowledgeBaseId: SHARED_KB_A,
+      knowledgeBaseId: SOURCE_KB_A,
     }),
   })
   app.mount({} as any)
@@ -479,7 +478,7 @@ test('ContentPopup hydrates HTML protected images with KB-scoped proxy when know
   await flush()
 
   assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_A}/files?file_path=${encodeURIComponent(IMAGE_C)}`,
+    `/api/v1/knowledge-bases/${SOURCE_KB_A}/files?file_path=${encodeURIComponent(IMAGE_C)}`,
   ])
   assert.match(container.images[0].src, /^blob:/)
 })
@@ -517,25 +516,25 @@ test('AgentStreamDisplay wiki drawer uses KB-scoped proxy, re-hydrates on reopen
     protectedFileAccess: computed(() => ({ mode: 'message', sessionId: 'sess-1', messageId: 'msg-1' })),
     MessagePlugin: { warning() {} },
     console,
-    getWikiPage: (kbId: string) => kbId === SHARED_KB_A ? reqA.promise : reqB.promise,
+    getWikiPage: (kbId: string) => kbId === SOURCE_KB_A ? reqA.promise : reqB.promise,
   })
 
   // Open KB A then quickly switch to KB B; KB B resolves first, then stale KB A resolves.
-  const loadA = state.openWikiDrawer(SHARED_KB_A, 'page-a')
-  const loadB = state.openWikiDrawer(SHARED_KB_B, 'page-b')
-  reqB.resolve({ data: { slug: 'page-b', knowledge_base_id: SHARED_KB_B, content: `![图B](${IMAGE_D})` } })
+  const loadA = state.openWikiDrawer(SOURCE_KB_A, 'page-a')
+  const loadB = state.openWikiDrawer(SOURCE_KB_B, 'page-b')
+  reqB.resolve({ data: { slug: 'page-b', knowledge_base_id: SOURCE_KB_B, content: `![图B](${IMAGE_D})` } })
   await loadB
   container.innerHTML = state.wikiDrawerContent.value
   state.wikiDrawerBodyRef.value = container
   await flush()
 
-  reqA.resolve({ data: { slug: 'page-a', knowledge_base_id: SHARED_KB_A, content: `![图A](${IMAGE_E})` } })
+  reqA.resolve({ data: { slug: 'page-a', knowledge_base_id: SOURCE_KB_A, content: `![图A](${IMAGE_E})` } })
   await loadA
   await flush()
 
-  assert.equal(state.currentWikiKbId.value, SHARED_KB_B)
+  assert.equal(state.currentWikiKbId.value, SOURCE_KB_B)
   assert.deepEqual(requests, [
-    `/api/v1/knowledge-bases/${SHARED_KB_B}/files?file_path=${encodeURIComponent(IMAGE_D)}`,
+    `/api/v1/knowledge-bases/${SOURCE_KB_B}/files?file_path=${encodeURIComponent(IMAGE_D)}`,
   ])
   assert.match(container.images[0].src, /^blob:/)
 

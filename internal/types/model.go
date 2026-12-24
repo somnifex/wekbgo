@@ -61,7 +61,6 @@ type ModelUsageResource struct {
 	Bindings []ModelUsageBinding `json:"bindings"`
 }
 
-// ModelUsageMemory describes workspace-level long-term-memory model pins.
 type ModelUsageMemory struct {
 	Bindings []ModelUsageBinding `json:"bindings"`
 }
@@ -71,10 +70,6 @@ type ModelUsageMemory struct {
 // under-count the references that actually block deletion.
 const ModelUsageListLimit = 50
 
-// ModelUsageDetails explains every active tenant-scoped reference that blocks
-// model deletion. KnowledgeBases and Agents may be truncated to
-// ModelUsageListLimit entries; KnowledgeBaseTotal and AgentTotal are the
-// untruncated counts used by the deletion guard and UI headings.
 type ModelUsageDetails struct {
 	KnowledgeBases     []ModelUsageResource `json:"knowledge_bases"`
 	Agents             []ModelUsageResource `json:"agents"`
@@ -202,13 +197,6 @@ const ModelIDMaxLen = 64
 // ModelDisplayNameMaxLen matches models.display_name VARCHAR(255).
 const ModelDisplayNameMaxLen = 255
 
-// DefaultBuiltinModelTenantID is the tenant id that built-in models are
-// assigned to when YAML does not specify one. Kept in sync with the seed
-// value of tenants_id_seq in migrations/versioned/000000_init.up.sql
-// (and the equivalent SQLite init); changing one without the other will
-// break visibility of built-in models for the default tenant.
-const DefaultBuiltinModelTenantID uint64 = 10000
-
 // Model represents the AI model
 type Model struct {
 	// Unique identifier of the model. The actual DB schema width is
@@ -216,8 +204,7 @@ type Model struct {
 	// GORM's struct tag is documented to match so AutoMigrate paths
 	// produce the same shape.
 	ID string `yaml:"id"          json:"id"          gorm:"type:varchar(64);primaryKey"`
-	// Workspace ID
-	TenantID uint64 `yaml:"tenant_id"   json:"tenant_id"`
+
 	// Name of the model
 	Name string `yaml:"name"        json:"name"`
 	// Optional user-facing display name. Runtime calls still use Name.
@@ -231,13 +218,9 @@ type Model struct {
 	// Model parameters in JSON format
 	Parameters ModelParameters `yaml:"parameters"  json:"parameters"  gorm:"type:json"`
 	// Whether the model is the default model
-	IsDefault bool `yaml:"is_default"  json:"is_default"`
-	// DefaultFor lists workspace default purposes (model types or "Utility").
-	// It is projected by ListModels, never stored; a vision-capable chat model
-	// can be the vision default independently of the chat default.
+	IsDefault  bool     `yaml:"is_default"  json:"is_default"`
 	DefaultFor []string `yaml:"-" json:"default_for,omitempty" gorm:"-"`
-	// Whether the model is a builtin model (visible to all tenants)
-	IsBuiltin bool `yaml:"is_builtin"  json:"is_builtin"  gorm:"default:false"`
+	IsBuiltin  bool     `yaml:"is_builtin"  json:"is_builtin"  gorm:"default:false"`
 	// ManagedBy identifies which subsystem owns this row's lifecycle.
 	// Empty / "" = manually created (UI / API / hand-written SQL); the YAML
 	// builtin-models loader leaves these untouched.

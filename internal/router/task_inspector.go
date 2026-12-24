@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/hibiken/asynq"
+	"github.com/redis/go-redis/v9"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/hibiken/asynq"
-	"github.com/redis/go-redis/v9"
 )
 
 // NewAsynqInspector constructs an *asynq.Inspector pointed at the same
@@ -51,7 +51,6 @@ type knowledgeIDProbe struct {
 }
 
 type runtimeTaskPayloadProbe struct {
-	TenantID        uint64   `json:"tenant_id,omitempty"`
 	KnowledgeBaseID string   `json:"knowledge_base_id,omitempty"`
 	KBID            string   `json:"kb_id,omitempty"`
 	KnowledgeID     string   `json:"knowledge_id,omitempty"`
@@ -366,7 +365,7 @@ func runtimePayloadTime(value int64) *time.Time {
 func runtimeTaskActions(info types.RuntimeTaskInfo) []types.RuntimeTaskAction {
 	actions := make([]types.RuntimeTaskAction, 0, 3)
 	if _, cancellable := taskTypesForKnowledgeCancel[info.Type]; cancellable &&
-		info.TenantID > 0 && info.KnowledgeID != "" {
+		info.KnowledgeID != "" {
 		switch info.State {
 		case types.RuntimeTaskPending, types.RuntimeTaskActive,
 			types.RuntimeTaskScheduled, types.RuntimeTaskRetry:
@@ -398,22 +397,22 @@ func projectRuntimeTask(task *asynq.TaskInfo, worker runtimeWorkerMetadata) (typ
 		enqueuedAt = probe.CreatedAt
 	}
 	info := types.RuntimeTaskInfo{
-		ID:              task.ID,
-		Queue:           task.Queue,
-		Type:            task.Type,
-		State:           state,
-		LastError:       task.LastErr,
-		LastFailedAt:    runtimeTaskTime(task.LastFailedAt),
-		NextProcessAt:   runtimeTaskTime(task.NextProcessAt),
-		StartedAt:       runtimeTaskTime(worker.started),
-		CompletedAt:     runtimeTaskTime(task.CompletedAt),
-		Deadline:        runtimeTaskTime(task.Deadline),
-		EnqueuedAt:      runtimePayloadTime(enqueuedAt),
-		Retried:         task.Retried,
-		MaxRetry:        task.MaxRetry,
-		IsOrphaned:      task.IsOrphaned,
-		Worker:          worker.worker,
-		TenantID:        probe.TenantID,
+		ID:            task.ID,
+		Queue:         task.Queue,
+		Type:          task.Type,
+		State:         state,
+		LastError:     task.LastErr,
+		LastFailedAt:  runtimeTaskTime(task.LastFailedAt),
+		NextProcessAt: runtimeTaskTime(task.NextProcessAt),
+		StartedAt:     runtimeTaskTime(worker.started),
+		CompletedAt:   runtimeTaskTime(task.CompletedAt),
+		Deadline:      runtimeTaskTime(task.Deadline),
+		EnqueuedAt:    runtimePayloadTime(enqueuedAt),
+		Retried:       task.Retried,
+		MaxRetry:      task.MaxRetry,
+		IsOrphaned:    task.IsOrphaned,
+		Worker:        worker.worker,
+
 		KnowledgeBaseID: kbID,
 		KnowledgeID:     probe.KnowledgeID,
 		TaskID:          probe.TaskID,

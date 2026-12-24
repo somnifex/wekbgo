@@ -10,20 +10,12 @@ import {
  * Canonical English labels for audit / KB-activity runtime keys.
  * Used when locale files or git history lack a registered key during prune/regenerate.
  */
-const TENANT_MEMBER_AUDIT_ACTION_LABELS_EN: Record<string, string> = {
-  'rbac.member_added': 'Member added',
-  'rbac.member_removed': 'Member removed',
-  'rbac.member_role_changed': 'Role changed',
-  'rbac.member_left': 'Member left',
-  'rbac.access_denied': 'Access denied',
-  'rbac.invitation_sent': 'Invitation sent',
-  'rbac.invitation_accepted': 'Invitation accepted',
-  'rbac.invitation_declined': 'Invitation declined',
-  'rbac.invitation_revoked': 'Invitation revoked',
-  'rbac.invitation_expired': 'Invitation expired',
-}
 
 const SYSTEM_GLOBAL_AUDIT_ACTION_LABELS_EN: Record<string, string> = {
+  'system.api_key_updated': 'Application key updated',
+  'system.configuration_updated': 'System configuration updated',
+  'account.close': 'Account closed',
+  'rbac.access_denied': 'Access denied',
   'system.setting_changed': 'System setting changed',
   'system.admin_promoted': 'System admin granted',
   'system.api_key_created': 'Platform API key created',
@@ -66,9 +58,6 @@ const KB_ACTIVITY_ACTION_LABELS_EN: Record<string, string> = {
   'datasource.sync_failed': 'Data source sync failed',
   'datasource.paused': 'Data source paused',
   'datasource.resumed': 'Data source resumed',
-  'kb.share_added': 'Share added',
-  'kb.share_permission_changed': 'Share permission changed',
-  'kb.share_removed': 'Share removed',
   'wiki.content_changed': 'Wiki content changed',
   'faq.import_started': 'FAQ import started',
   'faq.import_completed': 'FAQ import completed',
@@ -113,7 +102,6 @@ function flattenBag(root: string, labels: Record<string, string>): Record<string
 }
 
 export const AUDIT_ACTION_LOCALE_DEFAULTS: Readonly<Record<string, string>> = {
-  ...flattenBag(AUDIT_ACTION_I18N_ROOTS.tenantMember, TENANT_MEMBER_AUDIT_ACTION_LABELS_EN),
   ...flattenBag(AUDIT_ACTION_I18N_ROOTS.systemGlobal, SYSTEM_GLOBAL_AUDIT_ACTION_LABELS_EN),
   ...flattenBag(AUDIT_ACTION_I18N_ROOTS.kbActivity, KB_ACTIVITY_ACTION_LABELS_EN),
   ...flattenBag(KB_ACTIVITY_I18N_ROOTS.outcomes, KB_ACTIVITY_OUTCOME_LABELS_EN),

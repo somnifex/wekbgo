@@ -90,15 +90,16 @@ const checkKnowledgeBaseInitialization = async (): Promise<boolean> => {
     try {
         const kbResponse = await getKnowledgeBaseById(currentKbId);
         const kb = kbResponse.data;
+        if (!kb?.allowed_actions?.includes('asset.upload') || kb.type === 'faq') return false;
         
         if (!kb.summary_model_id) {
-            MessagePlugin.warning(t('knowledgeBase.notInitialized'));
+            MessagePlugin.warning(t(kb.allowed_actions.includes('kb.key.manage') ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
             return false;
         }
         const strategy = kb.indexing_strategy;
         const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled;
         if (needsEmbedding && !kb.embedding_model_id) {
-            MessagePlugin.warning(t('knowledgeBase.notInitialized'));
+            MessagePlugin.warning(t(kb.allowed_actions.includes('kb.key.manage') ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
             return false;
         }
         return true;
@@ -165,7 +166,9 @@ const handleGlobalDrop = async (event: DragEvent) => {
     dragCounter = 0;
     ismask.value = false;
 
+    const targetKbId = getCurrentKbId();
     const droppedFiles = await collectDroppedFiles(event);
+    if (targetKbId !== getCurrentKbId()) return;
     if (droppedFiles.length === 0) {
         MessagePlugin.warning(t('knowledgeBase.dragFileNotText'));
         return;
@@ -180,7 +183,7 @@ const handleGlobalDrop = async (event: DragEvent) => {
     }
     
     const isInitialized = await checkKnowledgeBaseInitialization();
-    if (!isInitialized) {
+    if (!isInitialized || targetKbId !== getCurrentKbId()) {
         return;
     }
 

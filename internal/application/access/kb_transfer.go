@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"fmt"
+
 	"github.com/somnifex/wekbgo/internal/application/access/policy"
 
 	"github.com/somnifex/wekbgo/internal/types"
@@ -19,7 +20,6 @@ const (
 
 type kbTransferGrant struct {
 	caller                            types.Caller
-	tenant                            uint64
 	source, target, taskID, creatorID string
 	operation                         KBTransferOperation
 	create                            bool
@@ -35,63 +35,68 @@ func WithKBTransfer(
 	taskID string,
 	create bool,
 ) (context.Context, error) {
-	caller := types.CallerFromContext(ctx)
+
 	if taskID == "" {
 		return ctx, ErrForbidden
 	}
-	if err := validateTransferPair(source, target, caller.TenantID, operation, create); err != nil {
+	if err := validateTransferPair(source, target, operation, create); err != nil {
 		return ctx, err
 	}
 	if err := transferAPIScope(ctx, source.ID, target.ID, operation, create); err != nil {
 		return ctx, err
 	}
-	if ok, err := CheckPolicy(ctx, source.ID, source.TenantID, policy.AssetDownload, ""); err != nil || !ok {
+	if ok, err := CheckPolicy(ctx, source.ID, policy.AssetDownload); err != nil || !ok {
 		return ctx, ErrForbidden
 	}
 	if operation == KBTransferMove {
-		if ok, err := CheckPolicy(ctx, source.ID, source.TenantID, policy.ContentDelete, ""); err != nil || !ok {
+		if ok, err := CheckPolicy(ctx, source.ID, policy.ContentEdit); err != nil || !ok {
+			return ctx, ErrForbidden
+		}
+		if ok, err := CheckPolicy(ctx, source.ID, policy.ContentDelete); err != nil || !ok {
 			return ctx, ErrForbidden
 		}
 	}
 	if !create {
 		if operation == KBTransferClone {
-			if ok, err := CheckPolicy(ctx, target.ID, target.TenantID, policy.ContentDelete, ""); err != nil || !ok {
+			if ok, err := CheckPolicy(ctx, target.ID, policy.ContentDelete); err != nil || !ok {
 				return ctx, ErrForbidden
 			}
 		}
-		if ok, err := CheckPolicy(ctx, target.ID, target.TenantID, policy.ContentEdit, ""); err != nil || !ok {
+		if ok, err := CheckPolicy(ctx, target.ID, policy.ContentEdit); err != nil || !ok {
 			return ctx, ErrForbidden
 		}
 	}
-	required := types.OrgRoleViewer
+	required := types.KBRead
 	if operation == KBTransferMove {
-		required = types.OrgRoleEditor
+		required = types.KBWrite
 	}
-	if !HasKBGrant(ctx, source.ID, source.TenantID, required) ||
-		(!create && !HasKBGrant(ctx, target.ID, target.TenantID, types.OrgRoleEditor)) {
+	if !HasKBGrant(ctx, source.ID, required) ||
+		(!create && !HasKBGrant(ctx, target.ID, types.KBWrite)) {
 		return ctx, ErrForbidden
 	}
 	return withTransferGrant(ctx, source, target, operation, taskID, create, false), nil
 }
 
 // WithKBTransferTask continues an admitted task. Both KBs must first be loaded
-// with their persisted owners (or a reserved new clone destination). This scope
-// cannot authorize a different pair or upgrade the worker into a tenant user.
+// with their persisted owners (or a reserved new clone destination).
 func WithKBTransferTask(
 	ctx context.Context,
 	source, target *types.KnowledgeBase,
-	expectedTenant uint64,
 	operation KBTransferOperation,
 	taskID string,
 	create bool,
 ) (context.Context, error) {
-	if taskID == "" {
+	if taskID == "" || authenticatedRequest(ctx) {
 		return ctx, ErrForbidden
 	}
-	if err := validateTransferPair(source, target, expectedTenant, operation, create); err != nil {
+	if err := validateTransferPair(source, target, operation, create); err != nil {
 		return ctx, err
 	}
-	ctx = types.WithExecutionTenant(ctx, expectedTenant)
+	row, ok := ctx.Value(verifiedTransferKey{}).(TaskScope)
+	if !ok || row.ID != taskID || row.SourceID != source.ID || row.TargetID != target.ID || row.CreateTarget != create ||
+		(operation == KBTransferClone && row.Kind != types.TypeKBClone) || (operation == KBTransferMove && row.Kind != types.TypeKnowledgeMove) {
+		return ctx, ErrForbidden
+	}
 	return withTransferGrant(ctx, source, target, operation, taskID, create, true), nil
 }
 
@@ -105,7 +110,6 @@ func withTransferGrant(
 	caller := types.CallerFromContext(ctx)
 	grant := kbTransferGrant{
 		caller:    caller,
-		tenant:    source.TenantID,
 		source:    source.ID,
 		target:    target.ID,
 		taskID:    taskID,
@@ -113,13 +117,13 @@ func withTransferGrant(
 		operation: operation,
 		create:    create,
 	}
-	required := types.OrgRoleViewer
+	required := types.KBRead
 	if operation == KBTransferMove {
-		required = types.OrgRoleEditor
+		required = types.KBWrite
 	}
 	ctx = context.WithValue(ctx, types.KBGrantsContextKey, []kbGrant{
-		{caller: caller, kbID: source.ID, tenantID: source.TenantID, permission: required, task: task},
-		{caller: caller, kbID: target.ID, tenantID: target.TenantID, permission: types.OrgRoleEditor, task: task},
+		{caller: caller, kbID: source.ID, permission: required, task: task},
+		{caller: caller, kbID: target.ID, permission: types.KBWrite, task: task},
 	})
 	return context.WithValue(ctx, types.KBTransferContextKey, grant)
 }
@@ -130,7 +134,7 @@ func RequireKBTransfer(ctx context.Context, source, target *types.KnowledgeBase,
 	if !ok || grant.caller != types.CallerFromContext(ctx) || grant.operation != operation {
 		return ErrForbidden
 	}
-	if err := validateTransferPair(source, target, grant.tenant, operation, grant.create); err != nil {
+	if err := validateTransferPair(source, target, operation, grant.create); err != nil {
 		return err
 	}
 	if grant.source != source.ID || grant.target != target.ID {
@@ -160,13 +164,10 @@ func TransferTaskID(ctx context.Context) string {
 
 func validateTransferPair(
 	source, target *types.KnowledgeBase,
-	tenant uint64,
 	operation KBTransferOperation,
 	create bool,
 ) error {
-	if source == nil || target == nil || tenant == 0 || source.ID == "" || target.ID == "" ||
-		source.TenantID != tenant ||
-		target.TenantID != tenant {
+	if source == nil || target == nil || source.ID == "" || target.ID == "" {
 		return ErrForbidden
 	}
 	if source.ID == target.ID {
@@ -188,14 +189,14 @@ func transferAPIScope(
 	if !create {
 		ids = append(ids, targetID)
 	}
-	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, ids...); err != nil {
+	if err := types.AuthorizeAPIKeyKnowledgeBases(ctx, ids...); err != nil {
 		return err
 	}
 	capability := types.APIKeyCapabilityManageKnowledgeBases
 	if operation == KBTransferMove {
 		capability = types.APIKeyCapabilityIngest
 	}
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && !scope.FullAccess &&
+	if scope, ok := types.APIKeyScopeFromContext(ctx); ok &&
 		!scope.HasCapability(capability) {
 		return ErrForbidden
 	}

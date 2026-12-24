@@ -483,7 +483,7 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
         :aria-label="t('preview.zoomOut')" :title="t('preview.zoomOut')"
         @click="setZoom(zoom - 0.2)"
       >
-        <template #icon><t-icon name="zoom-out" /></template>
+        <template #icon><AppIcon name="zoom-out" /></template>
       </t-button>
       <span class="pdf-source-viewer__zoom">{{ Math.round(zoom * 100) }}%</span>
       <t-button
@@ -491,7 +491,7 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
         :aria-label="t('preview.zoomIn')" :title="t('preview.zoomIn')"
         @click="setZoom(zoom + 0.2)"
       >
-        <template #icon><t-icon name="zoom-in" /></template>
+        <template #icon><AppIcon name="zoom-in" /></template>
       </t-button>
     </div>
   </div>

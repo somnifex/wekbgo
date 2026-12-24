@@ -12,7 +12,7 @@ export interface ChunkingSample {
 
 const MARKDOWN_SAMPLE = `# WeKBGo 知识框架
 
-WeKBGo 是一个基于 Go 的多租户知识库平台，支持文档解析、混合检索、Wiki 和知识图谱。本文介绍其设计动机、架构与典型用法。
+WeKBGo 是一个基于 Go 的独立知识库服务，支持文档解析、混合检索、Wiki 和知识图谱。本文介绍其设计动机、架构与典型用法。
 
 ## 设计动机
 
@@ -172,7 +172,7 @@ docker compose build
 检查代理网络与 \`OPENAI_BASE_URL\` 配置；本地无外网时切换到 Ollama 或国内大模型。
 
 ### Q14: token 用量在哪里看？
-开启 Langfuse 后，每个会话、每次推理、每个工具调用的 token 消耗都有完整 trace，可按时间、空间、模型聚合。
+开启 Langfuse 后，每个会话、每次推理、每个工具调用的 token 消耗都有完整 trace，可按时间、知识库、模型聚合。
 
 ### Q15: 如何接入私有 LLM？
 实现 \`internal/models/chat/provider/Provider\` 接口，注册到 provider 工厂，配置文件中加一条记录即可，约 100-200 行代码。
@@ -215,7 +215,7 @@ const CHAPTER_SAMPLE = `第 1 章 引言
 
 2.2.1 用户与权限
 
-用户、组织、共享空间、角色与权限规则集中在 user-service 中。RBAC 模型支持继承与覆盖，外部 OIDC 接入通过适配层完成。
+每个知识库独立管理成员和权限。外部 OIDC 接入通过适配层完成。
 
 2.2.2 内容与索引
 

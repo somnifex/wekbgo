@@ -5,6 +5,7 @@ import { reactive } from 'vue'
 import { fixture, flush } from '../test-utils/vueFixture.ts'
 
 function setup(t: TestContext, options: {
+  admin?: boolean
   newUser?: boolean
   settings?: boolean
 } = {}) {
@@ -25,6 +26,7 @@ function setup(t: TestContext, options: {
   const dependencies = {
     '@/config/contextualGuides': guides,
     '@/stores/ui': { useUIStore: () => ui },
+    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: !!options.admin }) },
   }
   const mount = () => f.component(new URL('./NewUserGuide.vue', import.meta.url), dependencies)
   return { ...f, mount, ui, guides, saved, dependencies }
@@ -34,6 +36,7 @@ test('existing users can start page tours without an assistant introduction', as
   const f = setup(t)
   const { vm } = f.mount()
   assert.equal(f.guides.isGlobalUserGuideDone(), true)
+  assert.deepEqual(Array.from(vm.steps, (step: any) => step.key), ['welcome', 'knowledge', 'settings', 'done'])
   t.mock.timers.tick(1000)
   assert.equal(vm.active, false)
   f.guides.openNewUserGuide()
@@ -41,12 +44,14 @@ test('existing users can start page tours without an assistant introduction', as
 })
 
 test('new users see KBgo features once and guide-owned settings close on finish', async t => {
-  const f = setup(t, { newUser: true })
+  const f = setup(t, { newUser: true, admin: true })
   const first = f.mount()
   t.mock.timers.tick(700)
   assert.equal(first.vm.active, true)
   assert.deepEqual(Array.from(first.vm.steps, (step: any) => step.key), ['welcome', 'knowledge', 'settings', 'models', 'done'])
-  first.vm.steps.find((step: any) => step.key === 'models').before()
+  const models = first.vm.steps.find((step: any) => step.key === 'models')
+  assert.equal(models.optional, true)
+  models.before()
   assert.equal(f.ui.showSettingsModal, true)
   first.vm.onFinish()
   assert.equal(f.ui.showSettingsModal, false)

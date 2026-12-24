@@ -107,8 +107,6 @@ func getJwtSecret() string {
 type userService struct {
 	userRepo         interfaces.UserRepository
 	tokenRepo        interfaces.AuthTokenRepository
-	tenantService    interfaces.TenantService
-	memberService    interfaces.TenantMemberService
 	config           *config.Config
 	systemSettingSvc interfaces.SystemSettingService
 }
@@ -118,15 +116,11 @@ func NewUserService(
 	configInfo *config.Config,
 	userRepo interfaces.UserRepository,
 	tokenRepo interfaces.AuthTokenRepository,
-	tenantService interfaces.TenantService,
-	memberService interfaces.TenantMemberService,
 	systemSettingSvc interfaces.SystemSettingService,
 ) interfaces.UserService {
 	return &userService{
 		userRepo:         userRepo,
 		tokenRepo:        tokenRepo,
-		tenantService:    tenantService,
-		memberService:    memberService,
 		config:           configInfo,
 		systemSettingSvc: systemSettingSvc,
 	}
@@ -163,46 +157,20 @@ func (s *userService) Register(ctx context.Context, req *types.RegisterRequest) 
 		return nil, errors.New("failed to process password")
 	}
 
-	provisioning := req.TenantProvisioning
-	if provisioning == "" {
-		provisioning = types.TenantProvisioningCreatePersonal
-	}
-	if !provisioning.IsValid() {
-		return nil, fmt.Errorf("invalid tenant provisioning mode %q", provisioning)
-	}
-
-	var createdTenant *types.Tenant
-	if provisioning == types.TenantProvisioningCreatePersonal {
-		// Note: RetrieverEngines is left empty - system will use defaults
-		// from RETRIEVE_DRIVER env.
-		tenant := &types.Tenant{
-			Name:        fmt.Sprintf("%s's Workspace", secutils.SanitizeForLog(req.Username)),
-			Description: "Default workspace",
-			Status:      "active",
-		}
-
-		createdTenant, err = s.tenantService.CreateTenant(ctx, tenant)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to create workspace")
-			return nil, errors.New("failed to create workspace")
-		}
-	}
-
-	// Create user
 	user := &types.User{
 		ID:           uuid.New().String(),
 		Username:     req.Username,
 		Email:        req.Email,
 		PasswordHash: string(hashedPassword),
-		TenantID:     0,
-		IsActive:     true,
-		CreatedAt:    time.Now(),
-		UpdatedAt:    time.Now(),
-	}
-	if createdTenant != nil {
-		user.TenantID = createdTenant.ID
+		IsActive:     true, OIDCIssuer: req.OIDCIssuer, OIDCSubject: req.OIDCSubject,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
 	}
 
+	if req.OIDCSubject != "" {
+		only := true
+		user.Preferences.OidcOnlyLogin = &only
+	}
 	if shouldPromoteBootstrapSystemAdmin(ctx, s.userRepo, req.Email) {
 		user.IsSystemAdmin = true
 	}
@@ -210,26 +178,7 @@ func (s *userService) Register(ctx context.Context, req *types.RegisterRequest) 
 	err = s.userRepo.CreateUser(ctx, user)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to create user: %v", err)
-		if createdTenant != nil {
-			if rollbackErr := s.tenantService.DeleteTenant(ctx, createdTenant.ID); rollbackErr != nil {
-				logger.Errorf(ctx, "Failed to roll back tenant %d after user creation failure: %v", createdTenant.ID, rollbackErr)
-			}
-		}
 		return nil, errors.New("failed to create user")
-	}
-
-	// Bootstrap an Owner membership so the registrant has full control over
-	// the tenant their account just created. Failure here only logs — the
-	// user record exists and the auth middleware's orphan-tenant recovery
-	// path will recreate the membership on next login.
-	if createdTenant != nil && s.memberService != nil {
-		if _, err := s.memberService.EnsureOwner(ctx, user.ID, createdTenant.ID); err != nil {
-			logger.Errorf(ctx, "Failed to create owner membership for user %s tenant %d: %v",
-				user.ID, createdTenant.ID, err)
-			_ = s.userRepo.DeleteUser(ctx, user.ID)
-			_ = s.tenantService.DeleteTenant(ctx, createdTenant.ID)
-			return nil, errors.New("failed to finalise workspace ownership")
-		}
 	}
 
 	if user.IsSystemAdmin {
@@ -251,7 +200,8 @@ func shouldPromoteBootstrapSystemAdmin(
 	ctx context.Context, userRepo interfaces.UserRepository, email string,
 ) bool {
 	bootstrapEmail := strings.TrimSpace(os.Getenv(BootstrapSystemAdminEmailEnv))
-	if bootstrapEmail == "" || !strings.EqualFold(strings.TrimSpace(email), bootstrapEmail) {
+	// Match the exact address stored by Register, as startup lookup and the unique email index do.
+	if bootstrapEmail == "" || email != bootstrapEmail {
 		return false
 	}
 	_, total, err := userRepo.ListSystemAdmins(ctx, 0, 1)
@@ -311,14 +261,7 @@ func (s *userService) Login(ctx context.Context, req *types.LoginRequest) (*type
 		}, nil
 	}
 	logger.Info(ctx, "Password verification successful")
-
-	// Generate tokens. Resolve the target tenant once so the JWT claim
-	// and the tenant we return below agree — otherwise an honoured
-	// "last active tenant" preference would mint a token for tenant N
-	// but tell the client they're in their home tenant.
-	logger.Info(ctx, "Generating tokens")
-	resolvedTenantID := s.resolveLoginTenantID(ctx, user)
-	accessToken, refreshToken, err := s.generateTokensForTenant(ctx, user, resolvedTenantID)
+	accessToken, refreshToken, err := s.GenerateTokens(ctx, user)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to generate tokens: %v", err)
 		return &types.LoginResponse{
@@ -327,156 +270,14 @@ func (s *userService) Login(ctx context.Context, req *types.LoginRequest) (*type
 		}, nil
 	}
 	logger.Info(ctx, "Tokens generated successfully")
-
-	// Get tenant information. A zero resolved ID is a valid tenantless
-	// identity, not a failed tenant lookup.
-	var tenant *types.Tenant
-	if resolvedTenantID > 0 {
-		tenant, err = s.tenantService.GetTenantByID(ctx, resolvedTenantID)
-		if err != nil {
-			logger.Warn(ctx, "Failed to get tenant info")
-		} else {
-			logger.Info(ctx, "Tenant information retrieved successfully")
-		}
-	}
-
-	memberships := s.buildMembershipsForUser(ctx, user, tenant)
-
 	logger.Info(ctx, "User logged in successfully")
 	return &types.LoginResponse{
 		Success:      true,
 		Message:      "Login successful",
 		User:         user,
-		ActiveTenant: tenant,
-		Memberships:  memberships,
 		Token:        accessToken,
 		RefreshToken: refreshToken,
 	}, nil
-}
-
-// buildMembershipsForUser returns the user's tenant memberships projected
-// into the login-response shape. activeTenant (if non-nil and matching one
-// of the rows) is used to reuse its already-fetched name without a second
-// DB lookup; other tenants are looked up individually. Errors are logged
-// but never propagated — a missing memberships array degrades gracefully
-// to length 0 rather than failing the whole login.
-//
-// When the membership service is unavailable (e.g. in tests that wire only
-// part of the dependency graph), this falls back to a single synthesized
-// row built from User.TenantID + the active tenant so callers always get
-// at least one entry.
-func (s *userService) BuildLoginMemberships(
-	ctx context.Context,
-	user *types.User,
-	activeTenant *types.Tenant,
-) []types.Membership {
-	return s.buildMembershipsForUser(ctx, user, activeTenant)
-}
-
-func (s *userService) buildMembershipsForUser(
-	ctx context.Context,
-	user *types.User,
-	activeTenant *types.Tenant,
-) []types.Membership {
-	if user == nil {
-		return []types.Membership{}
-	}
-	// Only synthesise a membership from User.TenantID when the membership
-	// service is entirely unavailable (partial DI graphs / legacy tests).
-	// Once ListByUser is reachable, an empty or fully-filtered result is
-	// authoritative: inventing a row from a stale users.tenant_id is what
-	// kept removed workspaces visible in the space switcher (#2586).
-	if s.memberService == nil {
-		return synthFallbackMembership(user, activeTenant)
-	}
-	rows, err := s.memberService.ListByUser(ctx, user.ID)
-	if err != nil {
-		logger.Warnf(ctx, "Failed to list memberships for user %s: %v", user.ID, err)
-		return []types.Membership{}
-	}
-	if len(rows) == 0 {
-		return []types.Membership{}
-	}
-	// 收集需要批量查询名称的 tenant id（跳过 activeTenant 因为它已经在手）。
-	needsLookup := make([]uint64, 0, len(rows))
-	for _, m := range rows {
-		if m == nil || m.Status != types.TenantMemberStatusActive {
-			continue
-		}
-		if activeTenant != nil && m.TenantID == activeTenant.ID {
-			continue
-		}
-		needsLookup = append(needsLookup, m.TenantID)
-	}
-	tenantByID := map[uint64]*types.Tenant{}
-	if len(needsLookup) > 0 {
-		if found, terr := s.tenantService.GetTenantsByIDs(ctx, needsLookup); terr == nil {
-			tenantByID = found
-		} else {
-			logger.Warnf(ctx, "Failed to batch-load tenants for memberships (user=%s): %v",
-				user.ID, terr)
-		}
-	}
-
-	out := make([]types.Membership, 0, len(rows))
-	for _, m := range rows {
-		if m == nil || m.Status != types.TenantMemberStatusActive {
-			continue
-		}
-		name := ""
-		if activeTenant != nil && m.TenantID == activeTenant.ID {
-			name = activeTenant.Name
-		} else if t, ok := tenantByID[m.TenantID]; ok && t != nil {
-			name = t.Name
-		}
-		// Drop memberships whose tenant row is gone (deleted tenant or
-		// stale tenant_members left over from before cascade delete).
-		if strings.TrimSpace(name) == "" {
-			continue
-		}
-		out = append(out, types.Membership{
-			TenantID:   m.TenantID,
-			TenantName: name,
-			Role:       m.Role,
-		})
-	}
-	return out
-}
-
-// synthFallbackMembership returns a single-row membership list inferred
-// from User.TenantID. Used only when the membership service itself is
-// unavailable (partial DI graphs in tests, or a rollout window where the
-// service has not been wired yet) so the response shape stays consistent.
-//
-// Callers that successfully queried tenant_members must NOT use this
-// helper: an empty membership list is authoritative and synthesising
-// from users.tenant_id would re-surface workspaces the user was removed
-// from (#2586).
-//
-// The fallback role is intentionally TenantRoleViewer (least privilege):
-// the login response only feeds UI rendering, and the backend re-derives
-// the real role from tenant_members on every request. If membership data
-// is temporarily unavailable, showing a Viewer UI is preferable to
-// granting a misleading Owner UI that would surface admin controls the
-// backend will then 403. Once the membership row appears (via the auth
-// middleware's home-tenant auto-promotion or an admin invitation) the
-// next /auth/me-style refresh will upgrade the UI to the real role.
-func synthFallbackMembership(user *types.User, activeTenant *types.Tenant) []types.Membership {
-	if user == nil || user.TenantID == 0 {
-		// Always return a non-nil slice so the login response carries an
-		// empty array rather than `null`, preserving the documented
-		// "always populated" contract on LoginResponse.Memberships.
-		return []types.Membership{}
-	}
-	name := ""
-	if activeTenant != nil && activeTenant.ID == user.TenantID {
-		name = activeTenant.Name
-	}
-	return []types.Membership{{
-		TenantID:   user.TenantID,
-		TenantName: name,
-		Role:       types.TenantRoleViewer,
-	}}
 }
 
 // GetOIDCAuthorizationURL builds the OIDC authorization URL.
@@ -501,7 +302,8 @@ func (s *userService) GetOIDCAuthorizationURL(ctx context.Context, redirectURI s
 		}
 	}
 
-	state, err := secutils.SignOIDCState(&secutils.OIDCStatePayload{
+	closeSession, _ := ctx.Value(closureSessionKey{}).(string)
+	state, err := secutils.SignOIDCState(&secutils.OIDCStatePayload{CloseSession: closeSession,
 		Nonce:       nonce,
 		RedirectURI: strings.TrimSpace(redirectURI),
 		PKCEEnabled: cfg.PKCEEnabled,
@@ -516,6 +318,11 @@ func (s *userService) GetOIDCAuthorizationURL(ctx context.Context, redirectURI s
 	query.Set("redirect_uri", redirectURI)
 	query.Set("scope", strings.Join(cfg.Scopes, " "))
 	query.Set("state", state)
+	if closeSession != "" {
+		query.Set("prompt", "login")
+		query.Set("max_age", "0")
+		query.Set("nonce", nonce)
+	}
 	if cfg.PKCEEnabled {
 		challenge := sha256.Sum256([]byte(codeVerifier))
 		query.Set("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:]))
@@ -539,14 +346,10 @@ func (s *userService) GetOIDCAuthorizationURL(ctx context.Context, redirectURI s
 	}, nil
 }
 
-// LoginWithOIDC exchanges code for tokens, loads user info, provisions user if
-// needed, and returns local login tokens. provisioning is the default tenant
-// mode applied only when a brand-new local user is auto-created; it is resolved
-// by the caller from the shared auth.default_tenant_mode policy.
 func (s *userService) LoginWithOIDC(
 	ctx context.Context,
 	code, redirectURI string,
-	provisioning types.TenantProvisioningMode,
+	allowRegistration bool,
 	codeVerifier string,
 ) (*types.OIDCCallbackResponse, error) {
 	if strings.TrimSpace(code) == "" {
@@ -574,50 +377,40 @@ func (s *userService) LoginWithOIDC(
 		return nil, errors.New("OIDC provider did not return email")
 	}
 
+	issuer := strings.TrimSpace(cfg.IssuerURL)
+	if issuer == "" || userInfo.Subject == "" {
+		return nil, errors.New("missing OIDC identity")
+	}
 	user, err := s.userRepo.GetUserByEmail(ctx, userInfo.Email)
 	if err != nil && !isUserLookupNotFound(err) {
 		return nil, fmt.Errorf("failed to query user by email: %w", err)
 	}
 	isNewUser := false
 	if isUserLookupNotFound(err) || user == nil {
-		user, err = s.provisionOIDCUser(ctx, userInfo, provisioning)
+		if !allowRegistration {
+			return nil, errors.New("registration disabled")
+		}
+		user, err = s.provisionOIDCUser(ctx, userInfo, issuer)
 		if err != nil {
 			return nil, err
 		}
 		isNewUser = true
+	} else if user.OIDCIssuer != issuer || user.OIDCSubject != userInfo.Subject {
+		return nil, errors.New("OIDC identity does not match the registered account")
 	}
 
 	if !user.IsActive {
 		return &types.OIDCCallbackResponse{Success: false, Message: "Account is disabled"}, nil
 	}
 
-	// Resolve target tenant once so the JWT claim and the tenant we
-	// return below stay in sync; see Login for the rationale.
-	resolvedTenantID := s.resolveLoginTenantID(ctx, user)
-	accessToken, refreshToken, err := s.generateTokensForTenant(ctx, user, resolvedTenantID)
+	accessToken, refreshToken, err := s.GenerateTokens(ctx, user)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate local tokens: %w", err)
 	}
-
-	// 拉取 tenant + memberships，让 OIDC 登录的返回结构与本地登录一致，
-	// 前端无须为 OIDC 单独走一次 /auth/me 才能拿到角色。
-	var tenant *types.Tenant
-	if resolvedTenantID > 0 {
-		if t, terr := s.tenantService.GetTenantByID(ctx, resolvedTenantID); terr == nil {
-			tenant = t
-		} else {
-			logger.Warnf(ctx, "OIDC login: failed to load tenant %d for user %s: %v",
-				resolvedTenantID, user.ID, terr)
-		}
-	}
-	memberships := s.buildMembershipsForUser(ctx, user, tenant)
-
 	return &types.OIDCCallbackResponse{
 		Success:      true,
 		Message:      "登录成功",
 		User:         user,
-		Tenant:       tenant,
-		Memberships:  memberships,
 		Token:        accessToken,
 		RefreshToken: refreshToken,
 		IsNewUser:    isNewUser,
@@ -645,11 +438,6 @@ func (s *userService) GetUserByUsername(ctx context.Context, username string) (*
 	return s.userRepo.GetUserByUsername(ctx, username)
 }
 
-// GetUserByTenantID gets the first user (owner) of a tenant
-func (s *userService) GetUserByTenantID(ctx context.Context, tenantID uint64) (*types.User, error) {
-	return s.userRepo.GetUserByTenantID(ctx, tenantID)
-}
-
 // UpdateUser updates user information
 func (s *userService) UpdateUser(ctx context.Context, user *types.User) error {
 	user.UpdatedAt = time.Now()
@@ -665,9 +453,15 @@ var (
 
 // SetUserActive changes status and revokes sessions atomically with the
 // repository's self-disable and last-active-admin guards.
+var ErrLastKBOwner = errors.New("transfer the last knowledge base ownership first")
+
 func (s *userService) SetUserActive(ctx context.Context, userID, actorID string, active bool) (*types.User, error) {
 	u, err := s.userRepo.SetUserActive(ctx, userID, actorID, active)
-	return u, membershipError(err)
+	var pg interface{ SQLState() string }
+	if errors.As(err, &pg) && pg.SQLState() == "KBP01" {
+		return nil, ErrLastKBOwner
+	}
+	return u, err
 }
 
 // ListAllUsers lists every platform user newest-first for the system-admin
@@ -735,18 +529,6 @@ func (s *userService) UpdateUserPreferences(
 			merged.BrowserSearchInstructions = &value
 		}
 	}
-	if patch.LastActiveTenantID != nil {
-		// *0 = "forget my preference, fall back to home on next login";
-		// any positive value = set/replace. We do not validate membership
-		// here — invalid values get culled on the next login via
-		// resolveLoginTenantID, keeping this endpoint cheap.
-		if *patch.LastActiveTenantID == 0 {
-			merged.LastActiveTenantID = nil
-		} else {
-			v := *patch.LastActiveTenantID
-			merged.LastActiveTenantID = &v
-		}
-	}
 	if patch.Gallery != nil {
 		// Whole-object replace per key: the gallery sends its complete
 		// current state (mode + full status map) on every change, so there
@@ -779,11 +561,6 @@ func (s *userService) UpdateUserPreferences(
 		return types.UserPreferences{}, err
 	}
 	return merged, nil
-}
-
-// DeleteUser deletes a user.
-func (s *userService) DeleteUser(ctx context.Context, id string) error {
-	return s.userRepo.DeleteUser(ctx, id)
 }
 
 // ChangePassword changes user password after verifying the current
@@ -864,13 +641,8 @@ func (s *userService) AdminResetPassword(ctx context.Context, userID, newPasswor
 //
 // An absent password generates a random one, returned exactly once.
 // Any provided password, must satisfy ValidatePasswordPolicy.
-//
-// Delegates to Register, so duplicate checks, tenant provisioning and Owner
-// membership bootstrapping match public registration.
-func (s *userService) AdminCreateUser(
-	ctx context.Context,
+func (s *userService) AdminCreateUser(ctx context.Context,
 	req *types.AdminCreateUserRequest,
-	provisioning types.TenantProvisioningMode,
 ) (*types.User, string, error) {
 	if req == nil || strings.TrimSpace(req.Username) == "" || strings.TrimSpace(req.Email) == "" {
 		return nil, "", errors.New("username and email are required")
@@ -898,10 +670,9 @@ func (s *userService) AdminCreateUser(
 	}
 
 	user, err := s.Register(ctx, &types.RegisterRequest{
-		Username:           strings.TrimSpace(req.Username),
-		Email:              strings.TrimSpace(req.Email),
-		Password:           password,
-		TenantProvisioning: provisioning,
+		Username: strings.TrimSpace(req.Username),
+		Email:    strings.TrimSpace(req.Email),
+		Password: password,
 	})
 	// WARN: idempotency is sequential only. Two concurrent creates of the
 	// same identity can race past Register's check; the loser gets a 500,
@@ -971,214 +742,18 @@ func (s *userService) ValidatePassword(ctx context.Context, userID string, passw
 	return bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password))
 }
 
-// GenerateTokens generates access and refresh tokens for user. The
-// access token's tenant_id claim defaults to user.TenantID (home), but
-// if the user has persisted a still-valid "last active tenant"
-// preference we honour it instead — so login (and the refresh-token
-// rotation path that also calls into here) lands the user back where
-// they left off across devices. SwitchTenant remains the explicit tool
-// for switching to an arbitrary membership.
 func (s *userService) GenerateTokens(
 	ctx context.Context,
 	user *types.User,
 ) (accessToken, refreshToken string, err error) {
-	return s.generateTokensForTenant(ctx, user, s.resolveLoginTenantID(ctx, user))
-}
-
-// resolveLoginTenantID picks the tenant whose ID should be encoded in a
-// freshly minted access token. The contract:
-//
-//  1. If the user has no LastActiveTenantID preference set (or it points
-//     at home), return home — the historical behaviour. A tenantless user
-//     with an active membership adopts their earliest membership instead;
-//     this repairs partial invitation/admin-assignment flows.
-//  2. Otherwise validate the preference: the tenant must still exist and
-//     the user must still have an active membership (or be a cross-tenant
-//     superuser). Validation failure logs a warning, best-effort clears
-//     the stale preference (so we don't waste a DB round-trip on every
-//     subsequent login), and falls back to home.
-//
-// This is intentionally a private method on userService so it can reach
-// memberService / tenantService / userRepo. Errors from the validation
-// path never fail login; the worst case is the user lands in home.
-func (s *userService) resolveLoginTenantID(ctx context.Context, user *types.User) uint64 {
-	if user == nil {
-		return 0
-	}
-	pref := user.Preferences.LastActiveTenantID
-	if pref == nil || *pref == 0 || *pref == user.TenantID {
-		return s.homeOrFirstMembershipTenant(ctx, user)
-	}
-	preferred := *pref
-
-	// Tenant must still exist.
-	if s.tenantService != nil {
-		if _, err := s.tenantService.GetTenantByID(ctx, preferred); err != nil {
-			logger.Warnf(ctx,
-				"resolveLoginTenantID: preferred tenant %d not loadable for user %s, "+
-					"clearing preference and falling back to home: %v",
-				preferred, user.ID, err)
-			s.clearLastActiveTenantPreference(ctx, user)
-			return s.homeOrFirstMembershipTenant(ctx, user)
-		}
-	}
-
-	// Membership (or cross-tenant superuser) must still be valid. Mirrors
-	// the gate in SwitchTenant so the two entry points stay consistent.
-	if !user.CanAccessAllTenants {
-		if s.memberService == nil {
-			logger.Warnf(ctx,
-				"resolveLoginTenantID: member service unavailable; falling back to home for user %s",
-				user.ID)
-			return user.TenantID
-		}
-		member, err := s.memberService.GetMembership(ctx, user.ID, preferred)
-		if err != nil || member == nil || member.Status != types.TenantMemberStatusActive {
-			logger.Warnf(ctx,
-				"resolveLoginTenantID: user %s no longer has active membership in tenant %d, "+
-					"clearing preference and falling back to home (err=%v)",
-				user.ID, preferred, err)
-			s.clearLastActiveTenantPreference(ctx, user)
-			return s.homeOrFirstMembershipTenant(ctx, user)
-		}
-	}
-
-	return preferred
-}
-
-// homeOrFirstMembershipTenant returns the user's home tenant, or — for a
-// tenantless identity (TenantID == 0) — the earliest active membership.
-// Shared by the happy path and the stale-preference fallbacks so a
-// tenantless session with a valid membership never gets a zero-tenant
-// token when a usable tenant is available (repairs partial
-// invitation/admin-assignment flows). resolveFirstMembershipTenant
-// best-effort persists the resolved tenant as the new home.
-//
-// When users.tenant_id is non-zero we still verify an active membership
-// still exists (mirroring resolveLoginTenantID's check on
-// LastActiveTenantID). A dangling home pointer is common after
-// RemoveMember: the membership row is soft-deleted but users.tenant_id
-// was historically left untouched, which made the removed workspace
-// reappear via synthFallbackMembership (#2586). Superusers that can
-// access every tenant skip the membership gate.
-func (s *userService) homeOrFirstMembershipTenant(ctx context.Context, user *types.User) uint64 {
-	if user == nil {
-		return 0
-	}
-	if user.TenantID == 0 {
-		return s.resolveFirstMembershipTenant(ctx, user)
-	}
-	if user.CanAccessAllTenants || s.memberService == nil {
-		return user.TenantID
-	}
-	member, err := s.memberService.GetMembership(ctx, user.ID, user.TenantID)
-	if err == nil && member != nil && member.Status == types.TenantMemberStatusActive {
-		return user.TenantID
-	}
-	logger.Warnf(ctx,
-		"homeOrFirstMembershipTenant: user %s home tenant %d has no active membership, "+
-			"clearing stale home and re-resolving (err=%v)",
-		user.ID, user.TenantID, err)
-	s.clearStaleHomeTenant(ctx, user)
-	return s.resolveFirstMembershipTenant(ctx, user)
-}
-
-// clearStaleHomeTenant best-effort zeroes users.tenant_id (and a
-// LastActiveTenantID that pointed at the same workspace) after the home
-// membership is observed to be gone. Failures are logged but never
-// fail login: the in-memory user is already corrected for this request.
-func (s *userService) clearStaleHomeTenant(ctx context.Context, user *types.User) {
-	if user == nil {
-		return
-	}
-	staleHome := user.TenantID
-	user.TenantID = 0
-	if user.Preferences.LastActiveTenantID != nil && *user.Preferences.LastActiveTenantID == staleHome {
-		user.Preferences.LastActiveTenantID = nil
-	}
-	if s.userRepo == nil {
-		return
-	}
-	if err := s.userRepo.UpdateUser(ctx, user); err != nil {
-		logger.Warnf(ctx,
-			"clearStaleHomeTenant: failed to persist cleared home for user %s (was tenant %d): %v",
-			user.ID, staleHome, err)
-	}
-}
-
-// resolveFirstMembershipTenant makes a tenantless identity usable when an
-// active membership already exists (for example, an invitation was accepted
-// but persisting the default tenant failed). ListByUser is stably ordered by
-// join time, so the earliest valid membership is deterministic. Persisting it
-// as home is best-effort: even if the repair write fails, the freshly issued
-// token can still be scoped to the membership and the next login retries.
-func (s *userService) resolveFirstMembershipTenant(ctx context.Context, user *types.User) uint64 {
-	if user == nil || s.memberService == nil {
-		return 0
-	}
-	members, err := s.memberService.ListByUser(ctx, user.ID)
-	if err != nil {
-		logger.Warnf(ctx, "resolveLoginTenantID: failed to list memberships for tenantless user %s: %v", user.ID, err)
-		return 0
-	}
-	for _, member := range members {
-		if member == nil || member.TenantID == 0 || member.Status != types.TenantMemberStatusActive {
-			continue
-		}
-		if s.tenantService != nil {
-			if _, err := s.tenantService.GetTenantByID(ctx, member.TenantID); err != nil {
-				logger.Warnf(ctx, "resolveLoginTenantID: tenant %d for tenantless user %s is unavailable: %v",
-					member.TenantID, user.ID, err)
-				continue
-			}
-		}
-
-		user.TenantID = member.TenantID
-		if s.userRepo != nil {
-			if err := s.userRepo.UpdateUser(ctx, user); err != nil {
-				logger.Warnf(ctx, "resolveLoginTenantID: failed to persist tenant %d for tenantless user %s: %v",
-					member.TenantID, user.ID, err)
-				user.TenantID = 0
-			}
-		}
-		return member.TenantID
-	}
-	return 0
-}
-
-// clearLastActiveTenantPreference is the best-effort cleanup half of
-// resolveLoginTenantID. Failures here are logged but never propagated:
-// the in-memory user already has the preference cleared for this login,
-// and the next login will re-attempt the cleanup.
-func (s *userService) clearLastActiveTenantPreference(ctx context.Context, user *types.User) {
-	if user == nil {
-		return
-	}
-	user.Preferences.LastActiveTenantID = nil
-	if err := s.userRepo.UpdateUser(ctx, user); err != nil {
-		logger.Warnf(ctx,
-			"clearLastActiveTenantPreference: failed to persist cleared preference for user %s: %v",
-			user.ID, err)
-	}
-}
-
-// generateTokensForTenant is the shared implementation behind
-// GenerateTokens and SwitchTenant. It encodes activeTenantID into the
-// access token's tenant_id claim so the auth middleware scopes future
-// requests there.
-func (s *userService) generateTokensForTenant(
-	ctx context.Context,
-	user *types.User,
-	activeTenantID uint64,
-) (accessToken, refreshToken string, err error) {
 	// Generate access token (expires in 24 hours)
 	accessClaims := jwt.MapClaims{
-		"user_id":   user.ID,
-		"email":     user.Email,
-		"tenant_id": activeTenantID,
-		"exp":       time.Now().Add(24 * time.Hour).Unix(),
-		"iat":       time.Now().Unix(),
-		"type":      "access",
+		"jti":     uuid.NewString(),
+		"user_id": user.ID,
+		"email":   user.Email,
+		"exp":     time.Now().Add(24 * time.Hour).Unix(),
+		"iat":     time.Now().Unix(),
+		"type":    "access",
 	}
 
 	accessTokenObj := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)
@@ -1189,6 +764,7 @@ func (s *userService) generateTokensForTenant(
 
 	// Generate refresh token (expires in 7 days)
 	refreshClaims := jwt.MapClaims{
+		"jti":     uuid.NewString(),
 		"user_id": user.ID,
 		"exp":     time.Now().Add(7 * 24 * time.Hour).Unix(),
 		"iat":     time.Now().Unix(),
@@ -1236,117 +812,7 @@ func (s *userService) generateTokensForTenant(
 	return accessToken, refreshToken, nil
 }
 
-// SwitchTenant verifies that user has an active membership in
-// targetTenantID and issues a new token pair scoped to that tenant.
-// The previous refresh token (if provided) is revoked so the old session
-// can no longer roll forward into the source tenant.
-//
-// On success the target is also recorded as the user's last-active-
-// tenant preference. Refresh tokens do not carry tenant_id, so
-// RefreshToken / the next login re-resolve from this preference;
-// a successful switch therefore has to persist it before minting
-// tokens. A write failure aborts the switch so we never return a
-// token pair whose later refresh would bounce to a different workspace.
-//
-// Returns ErrMembershipNotFound when the user is not a member of the
-// target tenant. Cross-tenant superuser access (CanAccessAllTenants)
-// is allowed without a membership row, mirroring the auth middleware's
-// resolveTenantRole behaviour.
-func (s *userService) SwitchTenant(
-	ctx context.Context,
-	user *types.User,
-	targetTenantID uint64,
-	currentRefreshToken string,
-) (*types.LoginResponse, error) {
-	if user == nil {
-		return nil, errors.New("user is required")
-	}
-	if targetTenantID == 0 {
-		return nil, errors.New("target workspace ID is required")
-	}
-
-	// Verify membership unless the caller is a cross-tenant superuser
-	// switching outside their home tenant.
-	if !user.CanAccessAllTenants || targetTenantID == user.TenantID {
-		if s.memberService == nil {
-			return nil, errors.New("workspace membership service unavailable")
-		}
-		member, err := s.memberService.GetMembership(ctx, user.ID, targetTenantID)
-		if err != nil {
-			return nil, fmt.Errorf("lookup membership: %w", err)
-		}
-		if member == nil || member.Status != types.TenantMemberStatusActive {
-			return nil, ErrMembershipNotFound
-		}
-	}
-
-	tenant, err := s.tenantService.GetTenantByID(ctx, targetTenantID)
-	if err != nil {
-		return nil, fmt.Errorf("load target workspace: %w", err)
-	}
-
-	// Persist before minting tokens so a 200 response is also a
-	// durable landing-preference update. RefreshToken re-reads this
-	// field; writing after issue would leave a window where access
-	// is scoped to targetTenantID but refresh falls back to home.
-	if err := s.recordLastActiveTenant(ctx, user, targetTenantID); err != nil {
-		return nil, fmt.Errorf("record last-active-tenant preference: %w", err)
-	}
-
-	accessToken, refreshToken, err := s.generateTokensForTenant(ctx, user, targetTenantID)
-	if err != nil {
-		return nil, fmt.Errorf("generate tokens: %w", err)
-	}
-
-	// Best-effort revoke of the previous refresh token. Failure is
-	// logged but not fatal — the new tokens are already issued and the
-	// old refresh token will expire naturally.
-	if strings.TrimSpace(currentRefreshToken) != "" {
-		if err := s.RevokeToken(ctx, currentRefreshToken); err != nil {
-			logger.Warnf(ctx, "Failed to revoke previous refresh token during tenant switch: %v", err)
-		}
-	}
-
-	memberships := s.buildMembershipsForUser(ctx, user, tenant)
-
-	return &types.LoginResponse{
-		Success:      true,
-		Message:      "Workspace switched",
-		User:         user,
-		ActiveTenant: tenant,
-		Memberships:  memberships,
-		Token:        accessToken,
-		RefreshToken: refreshToken,
-	}, nil
-}
-
-// recordLastActiveTenant records tenantID as the user's last-active-
-// tenant preference so fresh logins and refresh-token rotations land
-// in the last activated workspace. Switching home writes the home ID
-// rather than clearing; resolveLoginTenantID treats *home the same as
-// nil today. (The SPA still sends 0 when switching home — landing is
-// equivalent unless home tenant_id is later rewritten while the old
-// home membership remains.) Errors are returned to the caller.
-func (s *userService) recordLastActiveTenant(ctx context.Context, user *types.User, tenantID uint64) error {
-	if user == nil || tenantID == 0 {
-		return nil
-	}
-	patch := types.UserPreferences{LastActiveTenantID: &tenantID}
-	merged, err := s.UpdateUserPreferences(ctx, user.ID, patch)
-	if err != nil {
-		return err
-	}
-	// Reflect the persisted preferences in the switch response.
-	user.Preferences = merged
-	return nil
-}
-
-// ValidateToken validates an access token. The second return value is
-// the JWT's `tenant_id` claim — i.e. the tenant the token was minted
-// for, which may differ from user.TenantID after a /auth/switch-tenant
-// call. Tokens minted before tenant-level RBAC don't carry the claim;
-// in that case we fall back to user.TenantID for backward compatibility.
-func (s *userService) ValidateToken(ctx context.Context, tokenString string) (*types.User, uint64, error) {
+func (s *userService) ValidateToken(ctx context.Context, tokenString string) (*types.User, error) {
 	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
@@ -1355,21 +821,21 @@ func (s *userService) ValidateToken(ctx context.Context, tokenString string) (*t
 	})
 
 	if err != nil || !token.Valid {
-		return nil, 0, errors.New("invalid token")
+		return nil, errors.New("invalid token")
 	}
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return nil, 0, errors.New("invalid token claims")
+		return nil, errors.New("invalid token claims")
 	}
 
 	userID, ok := claims["user_id"].(string)
 	if !ok {
-		return nil, 0, errors.New("invalid user ID in token")
+		return nil, errors.New("invalid user ID in token")
 	}
 
 	if isRefreshTokenClaims(claims) {
-		return nil, 0, errors.New("refresh token cannot be used as access token")
+		return nil, errors.New("refresh token cannot be used as access token")
 	}
 
 	// Check if token is revoked. A failed lookup is an infrastructure error and
@@ -1377,33 +843,28 @@ func (s *userService) ValidateToken(ctx context.Context, tokenString string) (*t
 	// revocation that never happened and sends operators down the wrong path.
 	tokenRecord, err := s.tokenRepo.GetTokenByValue(ctx, tokenString)
 	if err != nil {
-		return nil, 0, fmt.Errorf("look up token: %w", err)
+		return nil, fmt.Errorf("look up token: %w", err)
 	}
-	if tokenRecord == nil || tokenRecord.IsRevoked {
-		return nil, 0, errors.New("token is revoked")
+	if tokenRecord == nil || tokenRecord.UserID != userID || tokenRecord.IsRevoked {
+		return nil, errors.New("token is revoked")
 	}
-	if tokenRecord.TokenType == "refresh_token" {
-		return nil, 0, errors.New("refresh token cannot be used as access token")
+	if tokenRecord.TokenType != "access_token" {
+		return nil, errors.New("refresh token cannot be used as access token")
 	}
 
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 
 	// Defence in depth: a token minted before the account was disabled must
 	// stop working even if revocation missed it. Login also rejects disabled
 	// accounts, but long-lived access tokens are checked here per request.
 	if !user.IsActive {
-		return nil, 0, errors.New("account is disabled")
+		return nil, errors.New("account is disabled")
 	}
 
-	// Extract active tenant from the JWT. Anything missing or unparseable
-	// falls back to the user's home tenant so old tokens (and tokens issued
-	// by code paths that don't yet set the claim) keep working.
-	activeTenantID := tenantIDFromClaims(claims, user.TenantID)
-
-	return user, activeTenantID, nil
+	return user, nil
 }
 
 func redactAuthToken(token *types.AuthToken) *types.AuthToken {
@@ -1470,37 +931,6 @@ func userIDFromSignedToken(tokenString string) (string, error) {
 	return userID, nil
 }
 
-// tenantIDFromClaims pulls the active tenant ID out of a parsed JWT
-// claim map. Returns fallback when the claim is missing or has an
-// unrecognised type. Extracted as a free function so it can be unit
-// tested without standing up the full userService dependency graph.
-//
-// JSON numbers come back as float64 from jwt.MapClaims; the int64 /
-// uint64 branches cover legacy code paths and tests that build claims
-// directly. Negative values are treated as missing.
-func tenantIDFromClaims(claims jwt.MapClaims, fallback uint64) uint64 {
-	raw, ok := claims["tenant_id"]
-	if !ok {
-		return fallback
-	}
-	switch v := raw.(type) {
-	case float64:
-		if v > 0 {
-			return uint64(v)
-		}
-	case int64:
-		if v > 0 {
-			return uint64(v)
-		}
-	case uint64:
-		if v > 0 {
-			return v
-		}
-	}
-	return fallback
-}
-
-// RefreshToken refreshes access token using refresh token
 func (s *userService) RefreshToken(
 	ctx context.Context,
 	refreshTokenString string,
@@ -1537,7 +967,7 @@ func (s *userService) RefreshToken(
 	if err != nil {
 		return "", "", fmt.Errorf("look up refresh token: %w", err)
 	}
-	if tokenRecord == nil || tokenRecord.IsRevoked {
+	if tokenRecord == nil || tokenRecord.UserID != userID || tokenRecord.IsRevoked {
 		return "", "", errors.New("refresh token is revoked")
 	}
 	if tokenRecord.TokenType != "refresh_token" {
@@ -1552,7 +982,12 @@ func (s *userService) RefreshToken(
 
 	// Revoke old refresh token
 	tokenRecord.IsRevoked = true
-	_ = s.tokenRepo.UpdateToken(ctx, tokenRecord)
+	if !user.IsActive {
+		return "", "", errors.New("account is disabled")
+	}
+	if err := s.tokenRepo.UpdateToken(ctx, tokenRecord); err != nil {
+		return "", "", err
+	}
 
 	// Generate new tokens
 	return s.GenerateTokens(ctx, user)
@@ -1807,6 +1242,9 @@ func (s *userService) resolveOIDCUserInfo(ctx context.Context, cfg *config.OIDCA
 			}
 			logger.Warnf(ctx, "Failed to fetch OIDC userinfo, using verified id_token claims: %v", err)
 		} else {
+			if verifiedFromIDToken && claims["sub"] != userInfoClaims["sub"] {
+				return nil, errors.New("OIDC userinfo subject mismatch")
+			}
 			for k, v := range userInfoClaims {
 				claims[k] = v
 			}
@@ -1865,15 +1303,10 @@ func (s *userService) fetchOIDCUserInfo(ctx context.Context, endpoint, accessTok
 }
 
 // provisionOIDCUser auto-creates a local account for a first-time OIDC
-// login. The provisioning mode is decided by the caller (the OIDC callback
-// handler resolves it from the same auth.default_tenant_mode system-setting
-// that governs public password registration) so both entry points share a
-// single deployment policy. An empty mode falls back to create_personal via
-// Register's own defaulting.
 func (s *userService) provisionOIDCUser(
 	ctx context.Context,
 	info *types.OIDCUserInfo,
-	provisioning types.TenantProvisioningMode,
+	issuer string,
 ) (*types.User, error) {
 	username := s.generateOIDCUsername(ctx, info)
 	randomPassword, err := generateRandomString(32)
@@ -1882,21 +1315,15 @@ func (s *userService) provisionOIDCUser(
 	}
 
 	user, err := s.Register(ctx, &types.RegisterRequest{
-		Username:           username,
-		Email:              info.Email,
-		Password:           randomPassword,
-		TenantProvisioning: provisioning,
+		Username:   username,
+		Email:      info.Email,
+		Password:   randomPassword,
+		OIDCIssuer: issuer, OIDCSubject: info.Subject,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to auto-provision OIDC user: %w", err)
 	}
 
-	oidcOnly := true
-	user.Preferences.OidcOnlyLogin = &oidcOnly
-	user.UpdatedAt = time.Now()
-	if err := s.userRepo.UpdateUser(ctx, user); err != nil {
-		return nil, fmt.Errorf("failed to mark OIDC-only login preference: %w", err)
-	}
 	return user, nil
 }
 
@@ -2163,7 +1590,8 @@ func (s *userService) verifyOIDCIDToken(
 		return jwks.rsaKeyForKid(kid)
 	}
 
-	claims := jwt.MapClaims{}
+	claims := jwt.MapClaims{
+		"jti": uuid.NewString()}
 	if _, err := jwt.NewParser(
 		jwt.WithValidMethods([]string{"RS256", "RS384", "RS512"}),
 		jwt.WithExpirationRequired(),

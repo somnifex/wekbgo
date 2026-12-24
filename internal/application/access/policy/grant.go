@@ -15,11 +15,10 @@ const (
 	APIKey      SubjectKind = "api_key"
 )
 
-// Subject 使用原始认证租户，不能用切换后的执行租户构造。
+// Subject 只取服务端认证后的主体。
 type Subject struct {
-	Kind     SubjectKind
-	ID       string
-	TenantID uint64
+	Kind SubjectKind
+	ID   string
 }
 
 type Actor struct {
@@ -43,12 +42,11 @@ const (
 	Deleted   State = "deleted"
 )
 
-// Resource 来自服务端。平台资源的 TenantID 固定为 0，知识库必须有真实归属。
-// Published 独立于可用状态。未发布的库仅对已获授权的本租户用户可见。
+// Resource 由服务端解析，子资源按其真实父库授权。
+// Published 独立于可用状态。未发布的库仅对已获授权的登录用户可见。
 type Resource struct {
 	Kind      ResourceKind
 	ID        string
-	TenantID  uint64
 	State     State
 	Published bool
 }
@@ -56,7 +54,6 @@ type Resource struct {
 type ScopeMode string
 
 const (
-	All      ScopeMode = "all"
 	Selected ScopeMode = "selected"
 	None     ScopeMode = "none"
 )
@@ -67,25 +64,17 @@ type Scope struct {
 }
 
 func (s Scope) contains(id string) bool {
-	switch s.Mode {
-	case All:
-		return len(s.IDs) == 0
-	case Selected:
-		return slices.Contains(s.IDs, id)
-	default:
-		return false
-	}
+	return s.Mode == Selected && slices.Contains(s.IDs, id)
 }
 
 type SourceKind string
 
 const (
-	DirectMember      SourceKind = "direct_member"
-	RoleBinding       SourceKind = "role_binding"
-	OrganizationShare SourceKind = "organization_share"
-	ApplicationGrant  SourceKind = "application"
-	KeyGrant          SourceKind = "api_key"
-	PlatformGrant     SourceKind = "platform"
+	DirectMember     SourceKind = "direct_member"
+	RoleBinding      SourceKind = "role_binding"
+	ApplicationGrant SourceKind = "application"
+	KeyGrant         SourceKind = "api_key"
+	PlatformGrant    SourceKind = "platform"
 )
 
 // Grant 是一个来源内不可拆分的授权。SourceID 标识具体绑定，不能使用密钥原文。
@@ -95,7 +84,6 @@ type Grant struct {
 	SourceID            string
 	Subject             Subject
 	ResourceKind        ResourceKind
-	ResourceTenantID    uint64
 	Scope               Scope
 	Preset              Preset
 	Actions             []Action
@@ -104,26 +92,22 @@ type Grant struct {
 	StartsAt, ExpiresAt time.Time
 }
 
-// GrantSource 每次读取当前有效的绑定及限制。组织共享须先核实双方成员关系，
-// 并按共享角色、组织成员角色和调用者租户角色限制动作。读取不完整时返回错误。
+// GrantSource 每次读取当前有效的绑定及限制，读取不完整时返回错误。
 type GrantSource interface {
 	Grants(ctx context.Context, subject Subject, resource Resource) ([]Grant, error)
 }
 
 func (g Grant) matches(s Subject, r Resource) bool {
-	if g.Subject != s || g.ResourceKind != r.Kind || g.ResourceTenantID != r.TenantID ||
+	if g.Subject != s || g.ResourceKind != r.Kind ||
 		!g.Scope.contains(r.ID) || strings.TrimSpace(g.SourceID) == "" {
 		return false
 	}
 	if r.Kind == Platform {
-		return g.Source == PlatformGrant && g.Scope.Mode == Selected && s.Kind != Application
-	}
-	if s.TenantID != r.TenantID {
-		return s.Kind == User && g.Source == OrganizationShare && g.Scope.Mode == Selected
+		return g.Source == PlatformGrant && s.Kind != Application
 	}
 	switch s.Kind {
 	case User:
-		return g.Source == RoleBinding || (g.Source == DirectMember && g.Scope.Mode == Selected)
+		return g.Source == RoleBinding || g.Source == DirectMember
 	case Application:
 		return g.Source == ApplicationGrant
 	case APIKey:

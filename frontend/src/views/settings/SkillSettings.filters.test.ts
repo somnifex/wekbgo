@@ -61,7 +61,7 @@ async function fixture(initial: SkillCatalogItem[], host = false) {
     '@/utils': {},
     '@/types/mention': { SKILL_ICON: 'tools' },
     '@/utils/assistantDataChange': { useAssistantDataChange() {} },
-    'tdesign-icons-vue-next': {},
+    'lucide-vue-next': {},
   }
   runInNewContext(compiled, {
     exports,

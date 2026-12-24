@@ -68,10 +68,10 @@ export default {
     storageEngine: 'Storage Engine',
     sandbox: {
       title: 'Sandbox Config',
-      description: 'Configure isolated runtimes for agent skill scripts. Each agent picks one workspace config.',
+      description: 'Configure isolated runtimes for agent skill scripts. Each agent picks one system config.',
       pageHintTitle: 'What is a sandbox?',
-      pageHint: 'A sandbox is the isolated environment where agent skill scripts run. A workspace can have several configs (Docker, E2B, CubeSandbox); each agent picks one. Skills are installed on the Skill Management page into the selected config\'s image. Scripts stay disabled until a config is selected.',
-      editorDescription: 'Configure a workspace runtime. Docker, CubeSandbox, and E2B use the same management flow.',
+      pageHint: 'A sandbox is the isolated environment where agent skill scripts run. A system can have several configs (Docker, E2B, CubeSandbox); each agent picks one. Skills are installed on the Skill Management page into the selected config\'s image. Scripts stay disabled until a config is selected.',
+      editorDescription: 'Configure a system runtime. Docker, CubeSandbox, and E2B use the same management flow.',
       stepConnection: 'Connect',
       stepTemplate: 'Template',
       stepRuntime: 'Runtime',
@@ -91,8 +91,6 @@ export default {
       backend: 'Sandbox',
       backendType: 'Sandbox type',
       backendTypePlaceholder: 'Select a sandbox type',
-      scriptPolicyLabel: 'Allow skill scripts to run in sandboxes',
-      scriptPolicyDesc: 'When off, agents in this workspace can only read skill content. Remote sandboxes already running are released once their sessions end.',
       backendDescriptions: {
         cube: 'Self-hosted MicroVM cluster for private or on-premises deployments',
         e2b: 'Managed MicroVM service or an E2B-compatible deployment',
@@ -101,7 +99,7 @@ export default {
       dockerDisabledAlert: 'Docker sandbox is not enabled on this deployment',
       dockerDisabledHint: 'A local docker.sock is equivalent to root on the host. For a single-machine private install, a system admin can enable it under Settings → System settings → Network security.',
       dockerDisabledCard: 'Docker sandbox is disabled on this deployment; this config will not create containers',
-      dockerHostRisk: 'Empty or unix:// uses the Docker daemon on the WeKBGo host, which is equivalent to root on that machine. Use this only for a private single-node install. Prefer Cube or E2B when multiple workspaces share a host. Remote tcp:// endpoints require a TLS certificate directory.',
+      dockerHostRisk: 'Empty or unix:// uses the Docker daemon on the WeKBGo host, which is equivalent to root on that machine. Use this only for a private single-node install. Prefer Cube or E2B when multiple system share a host. Remote tcp:// endpoints require a TLS certificate directory.',
       addConfig: 'Add sandbox',
       viewClusterGuide: 'Cluster setup guide',
       configName: 'Config name',
@@ -156,7 +154,7 @@ export default {
       addRule: 'Add rule',
       addHeader: 'Add header',
       removeRule: 'Remove rule',
-      noConfigs: 'No sandbox yet. Agents without a workspace configuration will not run skill scripts.',
+      noConfigs: 'No sandbox yet. Agents without a system configuration will not run skill scripts.',
       identityFieldHint: 'While this config owns sandboxes, these cannot be changed: backend type, API endpoint, API key, sandbox domain, proxy endpoint.',
       connectionLockedBySkills: 'This sandbox already has skills. Connection, credentials, and DNS would retarget the skill snapshot, and DNS only applies after a template rebuild. Create a new sandbox instead.',
       connectionLockedByInFlight: 'A skill is still installing or being removed. Connection, credentials, and DNS cannot change until that finishes.',
@@ -185,19 +183,14 @@ export default {
       forceDeleteTitle: 'Sandbox usage cannot be verified',
       forceDeleteConfirm: 'The backend cannot be reached to verify whether sandboxes remain. If it is gone for good you can force-delete this config; if it is only temporarily unreachable, forcing it leaves any remaining sandboxes with nobody to reclaim them. Force delete anyway?',
       forceDelete: 'Force delete',
-      disableScripts: 'Disable sandbox execution',
-      enableScripts: 'Enable sandbox execution',
-      disableScriptsConfirm: 'All agents in this workspace — will no longer run skill scripts in a sandbox. They can still read skill content. Existing remote sandboxes are not destroyed automatically; end or delete the related sessions to release them. Continue?',
-      scriptsDisabled: 'Sandbox execution disabled for this workspace',
-      scriptsEnabled: 'Sandbox execution restored for this workspace',
       policySaveFailed: 'Failed to update sandbox execution policy',
       legacyConfig: 'Deprecated',
-      namedBackendHint: 'Workspace configuration is the only runtime source. Agents without one cannot execute skill scripts.',
+      namedBackendHint: 'system configuration is the only runtime source. Agents without one cannot execute skill scripts.',
       wekbgoTemplateTitle: 'WeKBGo standard template',
       wekbgoDockerImage: 'WeKBGo standard image',
       wekbgoDockerImageHint: 'Each session gets its own long-lived container. Scripts, shell commands and files all share it until the session ends or the idle timeout reclaims it.',
       wekbgoTemplateOverview: 'WeKBGo provides the standard runtime. Templates are discovered after connecting and the standard one is created when missing.',
-      wekbgoTemplateDescription: 'Includes the Python, Node.js, CLI tools, workspace path, and non-root execution user expected by WeKBGo skills.',
+      wekbgoTemplateDescription: 'Includes the Python, Node.js, CLI tools, system path, and non-root execution user expected by WeKBGo skills.',
       recommendedTag: 'Recommended',
       cardTemplateConfigured: 'Template configured',
       cardCredentialMissing: 'API key missing',
@@ -371,7 +364,7 @@ export default {
       userSandboxesInInventory: '{count} of them are shared user sandboxes; each affects all of that user\'s sessions on this config.',
       userSandboxesTitle: 'Shared user sandboxes',
       userSandboxOwner: 'Owner',
-      userSandboxOwnerOtherWorkspace: 'A user from another workspace',
+      unknownUser: "Unknown user",
       userSandboxLiveSessions: 'Sessions',
       userSandboxEmptySince: 'Empty since',
       userSandboxReclaimAfter: 'Reclaimed after',
@@ -382,7 +375,7 @@ export default {
       skillInstalledGroup: 'Installed',
       skillUploadClick: 'Click to upload a zip bundle',
       skillUploadDrag: 'or drop a file here',
-      skillUploadHint: 'Install writes the skill onto the current image and takes a new snapshot. This can take several minutes. The current chat turn is not interrupted; open sessions rebuild their sandbox on the next turn, which clears the session workspace scratch.',
+      skillUploadHint: 'Install writes the skill onto the current image and takes a new snapshot. This can take several minutes. The current chat turn is not interrupted; open sessions rebuild their sandbox on the next turn, which clears the session system scratch.',
       skillUploadHintNewSession: 'Install writes the skill onto the current image and takes a new snapshot. This can take several minutes. Already-open sessions keep their current sandbox until they end; only newly started sessions pick up this install.',
       skillUploadHintShared: 'Installing builds a new image and may take several minutes. Existing shared sandboxes stay unchanged; only newly created sandboxes use the new image.',
       skillSourceSection: 'Install from a source',
@@ -405,7 +398,7 @@ export default {
       skillStatusRemoving: 'Removing',
       skillStatusLabel: 'Status',
       skillDisableHint: 'Disable = the skill is invisible to the agent, files stay in the image. Changes take effect on the session\'s next execution.',
-      skillDeleteHint: 'Delete removes the skill directory from the image and takes a new snapshot. The current chat turn is not interrupted; open sessions rebuild their sandbox on the next turn, which clears the session workspace scratch.',
+      skillDeleteHint: 'Delete removes the skill directory from the image and takes a new snapshot. The current chat turn is not interrupted; open sessions rebuild their sandbox on the next turn, which clears the session system scratch.',
       skillDeleteHintNewSession: 'Delete removes the skill directory from the image and takes a new snapshot. Already-open sessions keep their current sandbox until they end; only newly started sessions lose this skill.',
       skillDeleteHintShared: 'Deleting removes the skill from the image and builds a new image. Files in existing shared sandboxes stay unchanged; only newly created sandboxes use the new image.',
       skillRemoveInProgress: 'Uninstalling',
@@ -478,29 +471,29 @@ export default {
         toggle: 'Environment variables',
         toggleHide: 'Hide environment variables',
         none: 'This skill declared no environment variables.',
-        workspaceTitle: 'Workspace-wide values',
-        workspaceHint: 'Every member who has not set their own value uses the value here. Members set their own under Settings → Sandbox secrets.',
+        systemTitle: 'system-wide values',
+        systemHint: 'Every member who has not set their own value uses the value here. Members set their own under Settings → Sandbox secrets.',
         required: 'Required',
         isSet: 'Set',
         notSet: 'Not set',
         placeholderSet: 'Stored, type to replace',
         placeholderUnset: 'Enter a value',
         save: 'Save',
-        saveSuccess: 'Workspace values saved',
-        saveFailed: 'Could not save the workspace values.',
+        saveSuccess: 'system values saved',
+        saveFailed: 'Could not save the system values.',
         clear: 'Clear',
-        clearConfirm: 'Clear the workspace value for {name}? The declaration stays. Members without their own value will then be missing it.',
-        clearSuccess: 'Workspace value cleared.',
+        clearConfirm: 'Clear the system value for {name}? The declaration stays. Members without their own value will then be missing it.',
+        clearSuccess: 'system value cleared.',
         valueTooLong: 'A value cannot exceed {max} bytes.'
       }
     },
     skills: {
       title: 'Skill Management',
-      description: 'Skills live in the workspace catalog. Register them first, then install onto one or more sandboxes. An agent can only enable skills that are ready on its sandbox.',
+      description: 'Skills live in the system catalog. Register them first, then install onto one or more sandboxes. An agent can only enable skills that are ready on its sandbox.',
       helpTooltip: 'A catalog skill does not have to be installed anywhere. Scripts only run after the skill is installed into the sandbox image the agent uses. Docker, Cube, and E2B images are not interchangeable — install once per sandbox.',
       hostTarget: 'This computer',
       host: {
-        description: 'Skills live in the workspace catalog. An agent can enable one after it is installed on this computer.',
+        description: 'Skills live in the system catalog. An agent can enable one after it is installed on this computer.',
         helpTooltip: 'A catalog skill can stay uninstalled. Scripts run only after it is installed on this computer.',
         emptyDesc: 'No skills yet. Add one and it can be installed on this computer.',
         addStepInstallDesc: 'Confirm the parsed skill, then choose the install model. It will be installed on this computer.',
@@ -520,7 +513,7 @@ export default {
         removeWaiting: 'Uninstall started. Waiting for progress…',
         removeSandboxReady: 'Preparing the local directory',
         removeRemoved: 'Files deleted',
-        envWorkspaceHint: 'Members who have not set their own value use this one. They can set a personal value under Settings → Environment variables.'
+        envSystemHint: 'Members who have not set their own value use this one. They can set a personal value under Settings → Environment variables.'
       },
       goSandboxSettings: 'Configure sandboxes',
       noConfigsDesc: 'No sandbox yet. Skills need an image to install into.',
@@ -529,7 +522,7 @@ export default {
       addProgress: 'Add progress',
       addStepRegister: 'Register',
       addStepInstall: 'Install',
-      addStepRegisterDesc: 'Paste a source or upload a zip to add the skill to the workspace catalog.',
+      addStepRegisterDesc: 'Paste a source or upload a zip to add the skill to the system catalog.',
       addStepInstallDesc: 'Confirm the parsed skill, then choose which sandboxes to install into. You can skip this and install later from the list.',
       addFinish: 'Done',
       addRegisteredAs: 'Registered as “{name}”',
@@ -587,11 +580,8 @@ export default {
     mcpService: 'MCP Service',
     versionInfo: 'Version Info',
     taskQueue: 'Task Queues',
-    tenantInfo: 'Workspace Info',
-    workspaceSettings: 'Workspace Settings',
     navGroups: {
       account: 'Account',
-      workspace: 'Workspace',
       modelsRuntime: 'Models',
       dataExtensions: 'Data & Extensions',
       systemAdministration: 'System Administration',
@@ -599,11 +589,12 @@ export default {
     },
     roleDenied: {
       title: 'Insufficient permissions',
-      desc: 'Your role can\'t access this settings page. Ask an admin of this workspace to grant the required role.'
+      desc: 'Your role can\'t access this settings page. Ask an admin of this system to grant the required role.'
     },
     capabilityUnavailable: 'This feature is not supported by the current deployment. You have been returned to an available page.',
     system: 'System Settings',
     parser: {
+      checking: "Testing connection",
       title: 'Parser Engine',
       description: 'Document parser engine status and configuration. Settings here take priority over server environment variables. Leave empty to use environment variable defaults.',
       supportedFileTypes: 'Supported Formats',
@@ -787,7 +778,7 @@ export default {
     },
     hostApprovalDefault: {
       title: 'Default execution approval',
-      description: 'When the agent deletes a file or writes outside the workspace, this chooses whether to ask you each time or let the model approve it. New chats start here; switch the current chat to the left of the input box.'
+      description: 'When the agent deletes a file or writes outside the working directory, this chooses whether to ask you each time or let the model approve it. New chats start here; switch the current chat to the left of the input box.'
     }
   },
   webSearchSettings: {
@@ -874,7 +865,7 @@ export default {
   memorySettings: {
     title: 'My memory',
     description: 'What the assistant remembers about you across conversations. You can review, edit and delete anything here; deleted memories are never used again.',
-    workspaceDisabled: 'Long-term memory is off for this workspace. This switch takes effect once an admin turns it on.',
+    disabled: 'Long-term memory is off for this system. This switch takes effect once an admin turns it on.',
     enableLabel: 'Use long-term memory for me',
     enableDescription: 'When off, the assistant neither reads nor adds your memories. Existing ones are kept and resume when you turn it back on.',
     agentDisabledHint: 'An individual agent can also turn long-term memory off for itself. In a conversation with such an agent your memories are neither read nor added to; other agents are unaffected.',
@@ -1059,13 +1050,13 @@ export default {
     loadFailed: 'Could not load sandbox secrets.',
     retry: 'Try again',
     noConfigTitle: 'No sandbox configured',
-    noConfigDescription: 'This workspace has no sandbox backend yet, so there is nothing to set keys for.',
+    noConfigDescription: 'This system has no sandbox backend yet, so there is nothing to set keys for.',
     sandboxTitle: 'Always passed in a chosen sandbox',
     sandboxHint: 'Passed only to commands you run in that sandbox. Most people never need this; you can also supply values in the conversation.',
     sandboxEmpty: 'Nothing added yet.',
     sandboxPick: 'Which sandbox',
     skillTitle: 'Keys a skill needs',
-    skillHint: 'Each skill declares what it needs. Save them here ahead of time, or supply them in the conversation. Workspace admins can also fill in shared values on the skill card.',
+    skillHint: 'Each skill declares what it needs. Save them here ahead of time, or supply them in the conversation. system admins can also fill in shared values on the skill card.',
     skillEmptyTitle: 'No skill has asked for keys yet',
     skillEmptyDesc: 'After you install a skill that declares credentials, the fields to fill in will show up here.',
     skillOnSandbox: 'Sandbox: {name}',
@@ -1073,7 +1064,7 @@ export default {
     skillReady: 'Saved on this page',
     requiredTag: 'Required',
     statusUnset: 'Not set',
-    statusWorkspace: 'Using the workspace value',
+    statusSystem: 'Using the system value',
     statusUser: 'Set by you',
     setValue: 'Set',
     replaceValue: 'Replace',
@@ -1094,107 +1085,54 @@ export default {
     deleteConfirm: 'Delete {name}? It will no longer be passed to anything you run on this sandbox.',
     deleteSuccess: 'Variable deleted.',
     clear: 'Remove my value',
-    clearConfirm: 'Remove your own value for {name}? The workspace value, if there is one, applies again afterwards.',
+    clearConfirm: 'Remove your own value for {name}? The system value, if there is one, applies again afterwards.',
     clearSuccess: 'Your value was removed.',
     updatedAt: 'You set this on {time}'
   },
   defaultSettings: {
     loadFailed: 'Could not load defaults. Retry before editing.',
     title: 'Defaults',
-    description: 'Manage the models and search engine this workspace uses by default, in one place.',
-    introTitle: 'Used whenever a resource does not pick its own',
-    introDescription: 'A model chosen on an agent, knowledge base or conversation always wins. Otherwise the workspace default here applies, and if none is set, the deployment\'s built-in default is used.',
-    readOnly: 'Only workspace admins can change these. You can see which defaults are in effect.',
+    readOnly: 'Only system admins can change these. You can see which defaults are in effect.',
     modelGroup: 'Models',
-    webSearchGroup: 'Web search',
     unsetPlaceholder: 'Not set (system default)',
-    followChatPlaceholder: 'Not set (follow default chat model)',
+    followChatPlaceholder: "Use default generation model",
     slots: {
       chat: {
-        label: 'Default chat model',
-        description: 'Used by new agents and Q&A, and as the fallback for background tasks.',
-        none: 'No chat model is available, so Q&A and background generation will not work.'
+        label: "Default generation model",
+        none: "No generation models available"
       },
       utility: {
         label: 'Lightweight generation model',
-        description: 'Used for short tasks such as session titles, MCP usage instructions and memory extraction. A faster, cheaper model works well.',
-        none: 'No chat model is available, so titles and instructions cannot be generated.'
+        none: "No generation models available"
       },
       embedding: {
         label: 'Default embedding model',
-        description: 'Preselected for new knowledge bases. Existing knowledge bases are unchanged.',
         none: 'No embedding model is available, so knowledge bases cannot be created.'
       },
       rerank: {
         label: 'Default rerank model',
-        description: 'Used by searches and built-in agents that have no rerank model of their own.',
         none: 'No rerank model is available, so search results keep their retrieval order.'
       },
       vlm: {
         label: 'Default vision model',
-        description: 'Default choice for image understanding and multimodal parsing.',
         none: 'No vision model is available, so image understanding is unavailable.'
       },
       asr: {
         label: 'Default speech recognition model',
-        description: 'Default choice for audio and video transcription.',
         none: 'No speech recognition model is available, so transcription is unavailable.'
       }
     },
     hints: {
-      workspace: 'Using the workspace setting.',
+      configured: 'Using the system setting.',
       system: 'Not set. Currently using the system default: {name}',
       auto: 'Not set. Currently using the first available model: {name}',
-      followChat: 'Not set. Following the default chat model: {name}',
+      followChat: "Use default generation model · {name}",
       staleFallback: 'The selected model was deleted or is unavailable. Currently falling back to: {name}',
       staleNone: 'The selected model was deleted or is unavailable, and there is nothing to fall back to.'
-    },
-    webSearch: {
-      label: 'Default search engine',
-      description: 'Used when web search is on for an agent that has no search engine of its own.',
-      unset: 'No default search engine. Agents without their own search engine cannot search the web.',
-      placeholder: 'Select a search engine'
     },
     toasts: {
       saveSuccess: 'Defaults saved',
       saveFailed: 'Save failed: {message}'
-    }
-  },
-  memoryWorkspaceSettings: {
-    title: 'Long-term memory',
-    description: 'Let the assistant remember what members tell it — who they are, how they like to work, stable facts and what they are working on — across conversations.',
-    introTitle: 'Off by default, you have to turn it on',
-    introDescription: 'Long-term memory retains what members say in conversations, so it does not arrive enabled. Once on, each member has their own isolated memory space and can review, edit, delete or switch it off entirely under "My memory". Active profile and preference memories are included in every later turn; facts and ongoing tasks are recalled only when the question is related.',
-    enableLabel: 'Enable long-term memory in this workspace',
-    enableDescription: 'When off, no conversation in this workspace reads or writes memory.',
-    writeModeLabel: 'How memories are written',
-    writeModeDescription: 'Controls what gets remembered.',
-    writeModeExplicit: 'Explicit only',
-    writeModeAuto: 'Distill automatically',
-    writeModeExplicitHint: 'Only records what a member explicitly asks to remember, plus entries added by hand. No extra model call.',
-    writeModeAutoHint: 'Additionally makes one background model call after a conversation to distill what is worth keeping from what the member said.',
-    extractModelLabel: 'Distillation model',
-    extractModelDescription: 'Leave blank to use the model the conversation itself used.',
-    extractDelayLabel: 'Distillation delay',
-    extractDelayDescription: 'How long a finished turn waits before distillation runs. Waiting lets one model call cover the several messages a user usually sends in a row.',
-    extractMinIntervalLabel: 'Minimum interval between runs',
-    extractMinIntervalDescription: 'The floor between two distillation runs for one person, used to bound cost. Messages produced inside the interval are not dropped — they are carried over to the next run.',
-    vectorRecallLabel: 'Match memory by meaning',
-    vectorRecallDescription: 'Adds semantic matching on top of wording, so a memory still surfaces after the user re-phrases the subject — and most memories get re-phrased eventually. Costs one embedding call per turn, and falls back to wording-only matching on timeout.',
-    embeddingModelLabel: 'Memory embedding model',
-    embeddingModelDescription: 'Semantic recall uses this one model, independent of whichever embedding models knowledge bases bind. Leave blank for wording-only matching. After a change, new memories use the new model immediately; existing ones stay wording-only until they are re-embedded.',
-    conditioningLabel: 'Let memory shape retrieval',
-    conditioningDescription: 'Memory takes part in query rewriting and document ranking rather than only being appended to the answer prompt. This is where memory earns its keep in a knowledge-base product.',
-    interestThresholdLabel: 'Questions before a topic becomes an interest',
-    interestThresholdDescription: 'A subject is recorded only after it has come up this many times. Setting it to 1 records every passing question, which is usually too noisy.',
-    instructionsLabel: 'Custom distillation rules',
-    instructionsDescription: 'Workspace rules appended to the distillation prompt, for policies the product cannot guess — for example "never record customer names".',
-    instructionsPlaceholder: 'One rule per line, for example: never record customer names',
-    maxItemsLabel: 'Memories per member',
-    maxItemsDescription: 'Beyond this, the lowest ranked memories are archived by importance and recency. Archived memories stay visible under "My memory".',
-    toasts: {
-      saveSuccess: 'Long-term memory settings saved',
-      saveFailed: 'Failed to save: {message}'
     }
   },
   chatHistorySettings: {
@@ -1210,9 +1148,9 @@ export default {
     statsNotConfigured: 'Message indexing not configured',
     statsNotConfiguredDesc: 'Enable and select an embedding model to start auto-indexing conversation messages',
     clearIndexLabel: 'Clear Message Index',
-    clearIndexDescription: 'Pause indexing and remove this workspace’s message search index. Conversations and messages are kept.',
+    clearIndexDescription: 'Pause indexing and remove the system’s message search index. Conversations and messages are kept.',
     clearIndexButton: 'Clear Index',
-    clearIndexConfirm: 'Clear the message index for everyone in this workspace? Indexing will be paused. Conversations and messages will not be deleted, and old messages will not be automatically re-indexed. This cannot be undone.',
+    clearIndexConfirm: 'Clear the message index for everyone in this system? Indexing will be paused. Conversations and messages will not be deleted, and old messages will not be automatically re-indexed. This cannot be undone.',
     toasts: {
       saveSuccess: 'Message management configuration saved',
       saveFailed: 'Failed to save configuration: {message}',

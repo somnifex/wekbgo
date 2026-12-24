@@ -51,12 +51,11 @@ func TestWikiPageWriteSnapshotClearPreservesContext(t *testing.T) {
 
 func TestWikiPageWriteSnapshotMatchesGuardedFields(t *testing.T) {
 	base := &WikiPage{
-		ID: "page", TenantID: 1, KnowledgeBaseID: "kb", Slug: "concept/page", Version: 1,
+		ID: "page", KnowledgeBaseID: "kb", Slug: "concept/page", Version: 1,
 		Content: "body", PageMetadata: JSON(`{"n":9007199254740992,"a":1}`),
 	}
 	changes := map[string]func(*WikiPage){
 		"page":        func(p *WikiPage) { p.ID = "other" },
-		"tenant":      func(p *WikiPage) { p.TenantID++ },
 		"kb":          func(p *WikiPage) { p.KnowledgeBaseID = "other" },
 		"slug":        func(p *WikiPage) { p.Slug = "other" },
 		"version":     func(p *WikiPage) { p.Version++ },

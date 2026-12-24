@@ -11,7 +11,7 @@
 
     <t-loading :loading="loading" size="small" class="backend-list-loading">
       <t-empty
-        v-if="!loading && backends.length === 0 && !authStore.hasRole('admin')"
+        v-if="!loading && backends.length === 0 && !authStore.isSystemAdmin"
         :description="t('settings.storageBackend.empty')"
       />
       <div v-else-if="!loading" class="backend-grid">
@@ -55,7 +55,7 @@
                   @click="(data: any) => handleMenuAction(data.value, backend)"
                 >
                   <t-button variant="text" shape="square" size="small" class="backend-card__action-btn">
-                    <t-icon name="ellipsis" />
+                    <Ellipsis :size="16" />
                   </t-button>
                 </t-dropdown>
               </div>
@@ -71,13 +71,13 @@
         </div>
 
         <button
-          v-if="authStore.hasRole('admin')"
+          v-if="authStore.isSystemAdmin"
           type="button"
           class="backend-card backend-card--add"
           @click="openCreate"
         >
           <span class="backend-card--add__icon" aria-hidden="true">
-            <add-icon />
+            <Plus :size="20" />
           </span>
           <span class="backend-card--add__label">{{ t('settings.storageBackend.add') }}</span>
         </button>
@@ -149,13 +149,13 @@
             <div class="form-item">
               <label class="form-label required">Access Key / Secret ID</label>
               <t-input v-model="form.config.access_key_id" placeholder="***" clearable>
-                <template #prefix-icon><t-icon name="lock-on" /></template>
+                <template #prefix-icon><LockKeyhole :size="16" /></template>
               </t-input>
             </div>
             <div class="form-item">
               <label class="form-label required">Secret Key</label>
               <t-input v-model="form.config.secret_access_key" type="password" placeholder="***" clearable>
-                <template #prefix-icon><t-icon name="lock-on" /></template>
+                <template #prefix-icon><LockKeyhole :size="16" /></template>
               </t-input>
             </div>
           </template>
@@ -209,8 +209,8 @@
       <template #footer-left>
         <t-button variant="outline" :loading="testing" @click="testRaw">
           <template #icon>
-            <t-icon v-if="!testing && rawTestResult === 'ok'" name="check-circle-filled" class="status-icon available" />
-            <t-icon v-else-if="!testing && rawTestResult === 'error'" name="close-circle-filled" class="status-icon unavailable" />
+            <CircleCheck v-if="!testing && rawTestResult === 'ok'" :size="16" class="status-icon available" />
+            <CircleX v-else-if="!testing && rawTestResult === 'error'" :size="16" class="status-icon unavailable" />
           </template>
           {{ t('settings.storageBackend.testConnection') }}
         </t-button>
@@ -220,9 +220,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon } from 'tdesign-icons-vue-next'
+import { Plus, Ellipsis, LockKeyhole, CircleCheck, CircleX } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
@@ -271,9 +271,9 @@ function backendMeta(backend: StorageBackend): string {
   return backend.config.endpoint || backend.config.bucket_name || backend.config.path_prefix || t('settings.storageBackend.localStorage')
 }
 
-const canEdit = (backend: StorageBackend) => authStore.hasRole('admin') && backend.source !== 'env'
-const canDelete = (backend: StorageBackend) => authStore.hasRole('admin') && backend.source !== 'env'
-const canSetDefault = (backend: StorageBackend) => backend.id !== defaultID.value && authStore.hasRole('admin')
+const canEdit = (backend: StorageBackend) => authStore.isSystemAdmin && backend.source !== 'env'
+const canDelete = (backend: StorageBackend) => authStore.isSystemAdmin && backend.source !== 'env'
+const canSetDefault = (backend: StorageBackend) => backend.id !== defaultID.value && authStore.isSystemAdmin
 // 测试连接对所有可见用户开放，因此每张卡至少有一个动作。
 const hasActions = (_backend: StorageBackend) => true
 
@@ -310,11 +310,19 @@ async function load() {
 function resetConfig() { form.config = blankConfig(); rawTestResult.value = null }
 function openCreate() { editing.value = null; form.name = ''; form.provider = providers.value[0] || 'local'; form.config = blankConfig(); rawTestResult.value = null; visible.value = true }
 function openEdit(backend: StorageBackend) { editing.value = backend; form.name = backend.name; form.provider = backend.provider; form.config = { ...blankConfig(), ...backend.config }; rawTestResult.value = null; visible.value = true }
+let draftVersion = 0
+watch([form, visible], () => {
+  draftVersion++
+  rawTestResult.value = null
+  if (!visible.value) form.config = blankConfig()
+}, { deep: true, flush: 'sync' })
 async function testRaw() {
+  const version = draftVersion
   testing.value = true
   rawTestResult.value = null
   try {
-    const r: any = editing.value ? await testStorageBackendByID(editing.value.id) : await testStorageBackend(form)
+    const r: any = editing.value ? await testStorageBackendByID(editing.value.id, form.config) : await testStorageBackend(form)
+    if (version !== draftVersion) return
     if (r.success) { rawTestResult.value = 'ok'; MessagePlugin.success(t('settings.storageBackend.testSuccess')) }
     else { rawTestResult.value = 'error'; MessagePlugin.error(r.error || t('settings.storageBackend.testFailed')) }
   } finally { testing.value = false }

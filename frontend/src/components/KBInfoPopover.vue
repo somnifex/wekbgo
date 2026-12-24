@@ -46,37 +46,6 @@
               </span>
             </div>
           </section>
-          <section class="setting-drawer__section">
-            <h4 class="setting-drawer__section-title">
-              {{ t('knowledgeBase.infoCard.access') }}
-            </h4>
-            <div class="kb-info-card-row">
-              <span class="kb-info-card-label">{{ t('knowledgeBase.accessInfo.myRole') }}</span>
-              <span class="kb-info-card-value">
-                <t-tag size="small" :theme="roleTagTheme">
-                  {{ accessRoleLabel }}
-                </t-tag>
-                <span class="kb-info-card-hint">{{ accessPermissionSummary }}</span>
-              </span>
-            </div>
-            <div v-if="currentSharedKb" class="kb-info-card-row">
-              <span class="kb-info-card-label">{{ t('knowledgeBase.accessInfo.fromOrg') }}</span>
-              <span class="kb-info-card-value">
-                「{{ currentSharedKb.org_name }}」 · {{ t('knowledgeBase.accessInfo.sharedAt') }}
-                {{ formatStringDate(new Date(currentSharedKb.shared_at)) }}
-              </span>
-            </div>
-            <div v-else-if="effectiveKBPermission" class="kb-info-card-row">
-              <span class="kb-info-card-label">{{ t('knowledgeBase.infoCard.source') }}</span>
-              <span class="kb-info-card-value">{{ t('knowledgeList.detail.sourceTypeAgent') }}</span>
-            </div>
-            <div v-if="(kbInfo.share_count ?? 0) > 0" class="kb-info-card-row">
-              <span class="kb-info-card-label">{{ t('knowledgeBase.infoCard.sharedTo') }}</span>
-              <span class="kb-info-card-value">
-                {{ t('knowledgeList.sharedToOrgs', { count: kbInfo.share_count }) }}
-              </span>
-            </div>
-          </section>
           <section v-if="capabilities.length" class="setting-drawer__section">
             <h4 class="setting-drawer__section-title">
               {{ t('knowledgeBase.infoCard.capabilities') }}
@@ -158,7 +127,7 @@
       class="kb-info-button"
       :class="{ 'has-warning': kbInfo?.vector_store_status === 'unavailable' }"
     >
-      <t-icon name="info-circle" size="16px" />
+      <AppIcon name="info-circle" size="16px" />
     </button>
   </t-popup>
   </t-tooltip>
@@ -168,7 +137,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import VectorStoreBadge from '@/components/VectorStoreBadge.vue'
-import { useOrganizationStore } from '@/stores/organization'
 import { useAuthStore } from '@/stores/auth'
 import { formatStringDate } from '@/utils'
 
@@ -185,60 +153,6 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const orgStore = useOrganizationStore()
-const authStore = useAuthStore()
-
-// "Owner" here mirrors the per-page guards: the original creator
-// (creator_id) — not "in my tenant". creator_id is unset for legacy
-// KBs created before that gate existed; those fall through to the
-// role/share check.
-const isOwner = computed<boolean>(() => {
-  const kb = props.kbInfo
-  if (!kb) return false
-  const creatorId = kb.creator_id || ''
-  const userId = authStore.user?.id || ''
-  if (!creatorId) return false
-  // A creator demoted to Viewer no longer manages it (access.CreatorRoleFloor).
-  return creatorId === userId && authStore.hasRole('contributor')
-})
-
-const currentSharedKb = computed(() => {
-  const id = props.kbInfo?.id
-  if (!id) return null
-  return orgStore.sharedKnowledgeBases?.find?.((s: any) => s.knowledge_base?.id === id) ?? null
-})
-
-const isViaShare = computed<boolean>(() => !!currentSharedKb.value)
-
-const effectiveKBPermission = computed<string>(() => {
-  const id = props.kbInfo?.id || ''
-  return orgStore.getKBPermission?.(id) || props.kbInfo?.my_permission || ''
-})
-
-const accessRoleLabel = computed<string>(() => {
-  if (!isViaShare.value && isOwner.value) return t('knowledgeBase.accessInfo.roleOwner')
-  const perm = effectiveKBPermission.value
-  if (perm) return t(`organization.role.${perm}`)
-  return '--'
-})
-
-const accessPermissionSummary = computed<string>(() => {
-  if (!isViaShare.value && isOwner.value) return t('knowledgeBase.accessInfo.permissionOwner')
-  const perm = effectiveKBPermission.value
-  if (perm === 'admin') return t('knowledgeBase.accessInfo.permissionAdmin')
-  if (perm === 'editor') return t('knowledgeBase.accessInfo.permissionEditor')
-  if (perm === 'viewer') return t('knowledgeBase.accessInfo.permissionViewer')
-  return '--'
-})
-
-type RoleTheme = 'success' | 'primary' | 'warning' | 'default'
-const roleTagTheme = computed<RoleTheme>(() => {
-  if (!isViaShare.value && isOwner.value) return 'success'
-  const perm = effectiveKBPermission.value
-  if (perm === 'admin') return 'primary'
-  if (perm === 'editor') return 'warning'
-  return 'default'
-})
 
 // KB.UpdatedAt is auto-bumped by GORM only when the KB row itself is
 // touched (rename, config edit, …). For a freshly created KB whose

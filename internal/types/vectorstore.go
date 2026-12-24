@@ -33,14 +33,10 @@ func IsEnvStoreID(id string) bool {
 // In production: os.Getenv, in tests: custom lookup function.
 type EnvLookupFunc func(string) string
 
-// VectorStore represents a configured vector database instance for a workspace.
-// Each workspace can register multiple VectorStore entries (even of the same engine type)
-// to support multi-store scenarios (e.g., ES-hot + ES-warm clusters).
 type VectorStore struct {
 	// Unique identifier (UUID, auto-generated)
 	ID string `yaml:"id" json:"id" gorm:"type:varchar(36);primaryKey"`
-	// Workspace ID for scoping
-	TenantID uint64 `yaml:"tenant_id" json:"tenant_id"`
+
 	// User-friendly name, e.g., "elasticsearch-hot"
 	Name string `yaml:"name" json:"name" gorm:"type:varchar(255);not null"`
 	// Engine type: postgres, elasticsearch, qdrant, milvus, weaviate, sqlite
@@ -107,9 +103,7 @@ func (v *VectorStore) Validate() error {
 	if !validEngineTypes[v.EngineType] {
 		return errors.NewValidationError(fmt.Sprintf("unsupported engine type: %s", v.EngineType))
 	}
-	if v.TenantID == 0 {
-		return errors.NewValidationError("tenant_id is required")
-	}
+
 	return nil
 }
 
@@ -527,9 +521,9 @@ func ValidateIndexConfig(ic IndexConfig) error {
 // Kept as package-level constants so handlers and services share a single
 // vocabulary instead of repeating magic strings.
 const (
-	StoreSourceEnv         = "env"         // env-driven (RETRIEVE_DRIVER)
-	StoreSourceUser        = "user"        // DB-managed VectorStore row
-	StoreSourceShared      = "shared"      // cross-tenant access — metadata suppressed
+	StoreSourceEnv         = "env"  // env-driven (RETRIEVE_DRIVER)
+	StoreSourceUser        = "user" // DB-managed VectorStore row
+	StoreSourceShared      = "shared"
 	StoreSourceUnavailable = "unavailable" // bound store row missing / registry miss
 )
 
@@ -548,8 +542,6 @@ type StoreDisplay struct {
 	Status     string `json:"vector_store_status,omitempty"` // "available" / "unavailable"
 }
 
-// DefaultStoreDisplay is the display payload for KBs that fall back to the
-// tenant's env stores (VectorStoreID == nil).
 func DefaultStoreDisplay() StoreDisplay {
 	return StoreDisplay{
 		Name:   "System default",
@@ -568,10 +560,6 @@ func UnavailableStoreDisplay() StoreDisplay {
 	}
 }
 
-// SharedStoreDisplay is returned for cross-tenant shared KB views so that
-// the underlying owner-tenant store's name and engine remain hidden — only
-// the fact that "this KB is shared" leaks, which is already implied by the
-// share grant itself.
 func SharedStoreDisplay() StoreDisplay {
 	return StoreDisplay{
 		Source: StoreSourceShared,

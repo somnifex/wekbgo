@@ -4,29 +4,15 @@ import (
 	stderrors "errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
-	"github.com/gin-gonic/gin"
 )
 
-// ChunkHandler defines HTTP handlers for chunk operations.
-//
-// All KB-access checks (own / org-shared / via shared agent) are now
-// performed by the route-level g.KBAccessRead*FromKnowledgeIDParam /
-// g.KBAccessWrite*FromKnowledgeIDParam / g.KBAccess*FromChunkIDParam
-// guards in router.go — the guard rewrites c.Request.Context() to
-// carry the effective tenant ID, so the handler reads tenant from
-// context the way it always did.
-//
-// kgService is retained because the route-level *creator-ownership*
-// lookup KBCreatorLookupFromKnowledgeIDParam still walks
-// knowledge_id -> kb_id to resolve creator_id (separate axis from
-// access — that lookup answers "is the caller the creator of THIS
-// resource", not "does the caller's tenant have access").
 type ChunkHandler struct {
 	service   interfaces.ChunkService
 	kgService interfaces.KnowledgeService
@@ -39,7 +25,7 @@ func NewChunkHandler(service interfaces.ChunkService, kgService interfaces.Knowl
 
 // GetChunkByIDOnly godoc
 // @Summary      通过ID获取分块
-// @Description  仅通过分块ID获取分块详情（不需要knowledge_id）；支持共享知识库下的分块访问
+// @Description  仅通过分块ID获取分块详情（不需要knowledge_id）
 // @Tags         分块管理
 // @Accept       json
 // @Produce      json
@@ -63,9 +49,6 @@ func (h *ChunkHandler) GetChunkByIDOnly(c *gin.Context) {
 		return
 	}
 
-	// Get chunk by ID without tenant filter (chunk may belong to shared
-	// KB; the route-level KB-access guard already verified read
-	// permission against the parent KB before we got here).
 	chunk, err := h.service.GetChunkByIDOnly(ctx, chunkID)
 	if err != nil {
 		if err == service.ErrChunkNotFound {
@@ -140,8 +123,6 @@ func (h *ChunkHandler) ListKnowledgeChunks(c *gin.Context) {
 		}
 	}
 
-	// The route-level guard has rewritten the request's tenant context
-	// to the effective tenant for shared KBs.
 	result, err := h.service.ListPagedChunksByKnowledgeID(ctx, knowledgeID, &pagination, chunkType)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
@@ -168,12 +149,6 @@ type UpdateChunkRequest struct {
 	ExpectedRevision *int `json:"expected_revision" minimum:"0" extensions:"x-agent,x-agent-required"`
 }
 
-// fetchChunkAndVerifyOwnership fetches a chunk by ID and verifies it
-// belongs to the URL :knowledge_id (defence in depth: the route-level
-// KB-access guard already ensured the caller has write access to the
-// KB; this check stops a same-tenant attacker from passing one
-// knowledge_id while addressing a chunk owned by a different
-// knowledge in the same KB).
 func (h *ChunkHandler) fetchChunkAndVerifyOwnership(c *gin.Context) (*types.Chunk, string, error) {
 	ctx := c.Request.Context()
 

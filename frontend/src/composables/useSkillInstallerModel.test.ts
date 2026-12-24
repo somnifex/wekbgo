@@ -111,7 +111,7 @@ test('the last chat model is scoped per user: another account does not inherit t
   assert.equal(f.model.installerModelId.value, 'model-u1')
 
   // Same browser, a different account signs in (session expiry / crash
-  // recovery — no logout or tenant-switch handler ran).
+  // recovery — no logout handler ran).
   f.store.set('wekbgo_user', JSON.stringify({ id: 'u2' }))
   await f.model.loadInstallerModel()
   assert.equal(f.model.installerModelId.value, '', 'u2 must not inherit u1’s remembered model')

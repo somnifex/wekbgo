@@ -5,9 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"slices"
 	"strings"
+
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/somnifex/wekbgo/internal/application/access"
@@ -16,7 +17,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/storageurl"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
 
 // resourceBindingLookup is the catalog surface the resolver needs: the
@@ -84,7 +84,6 @@ func rewriteStructuredContent(ctx context.Context, rewriter *storageurl.Rewriter
 }
 
 type resourceStorageKey struct {
-	tenantID  uint64
 	backendID string
 	provider  string
 }
@@ -129,21 +128,8 @@ func (r *resourceURLResolver) ResolveFileService(reference string) interfaces.Fi
 	return nil
 }
 
-// boundKnowledgeBases returns the live KBs that explicitly bind reference under
-// its owner tenant. Legacy provider paths carry their owner in the path.
 func (r *resourceURLResolver) boundKnowledgeBases(reference string) []string {
-	physical, resource, err := r.server.resourceCatalog.ResolvePath(r.ctx, reference)
-	if err != nil {
-		return nil
-	}
-	owner := secutils.ParseTenantIDFromStoragePath(physical)
-	if resource != nil {
-		owner = resource.TenantID
-	}
-	if owner == 0 {
-		return nil
-	}
-	origins, err := r.bindings.GetMessageFileBindings(r.ctx, owner, reference, "")
+	origins, err := r.bindings.GetMessageFileBindings(r.ctx, reference, "")
 	if err != nil {
 		logger.Warnf(r.ctx, "[MCP] failed to look up resource bindings: %v", err)
 		return nil
@@ -154,24 +140,20 @@ func (r *resourceURLResolver) boundKnowledgeBases(reference string) []string {
 	return origins.KnowledgeBaseIDs
 }
 
-// knowledgeBaseScope authorizes one KB for this endpoint. A restricted endpoint
-// accepts only its allowlist; an unrestricted one accepts any KB the caller can
-// view, which covers the shared KBs `ask` reaches through the agent's own KB
-// selection. Owned and shared KBs alike go through the same viewer grant.
 func (r *resourceURLResolver) knowledgeBaseScope(kbID string) *resourceKBScope {
 	if scope, ok := r.kbs[kbID]; ok {
 		return scope
 	}
 	scope := &resourceKBScope{}
 	r.kbs[kbID] = scope
-	if r.endpoint.RestrictsKnowledgeBases() && !slices.Contains(r.endpoint.KnowledgeBaseIDs, kbID) {
+	if !slices.Contains(r.endpoint.KnowledgeBaseIDs, kbID) {
 		return scope
 	}
 	kb, err := r.server.kbService.GetKnowledgeBaseByIDOnly(r.ctx, kbID)
 	if err != nil || kb == nil {
 		return scope
 	}
-	grant, ctx, err := r.server.authorizeKB(access.WithPolicyAction(r.ctx, policy.AssetPreview), kb, types.OrgRoleViewer)
+	grant, ctx, err := r.server.authorizeKB(access.WithPolicyAction(r.ctx, policy.AssetPreview), kb, types.KBRead)
 	if err != nil {
 		logResourceAccessError(r.ctx, "resolve grant", kbID, err)
 		return scope
@@ -190,18 +172,12 @@ func logResourceAccessError(ctx context.Context, step, kbID string, err error) {
 	logger.Warnf(ctx, "[MCP] resource URL %s failed for knowledge base %s: %v", step, kbID, err)
 }
 
-// fileService opens the owner's storage. ctx comes from authorizeKB, so it
-// already carries the owner's TenantInfo for shared knowledge bases.
 func (r *resourceURLResolver) fileService(ctx context.Context, file access.FileAccess) interfaces.FileService {
-	tenant, _ := types.TenantInfoFromContext(ctx)
-	if tenant == nil || tenant.ID != file.OwnerTenantID {
-		return nil
-	}
 	backendID, _, _ := types.ParseStorageBackendPath(file.Path)
 	if file.StorageBackendID != "" {
 		backendID = file.StorageBackendID
 	}
-	key := resourceStorageKey{file.OwnerTenantID, backendID, types.ParseProviderScheme(file.Path)}
+	key := resourceStorageKey{backendID, types.ParseProviderScheme(file.Path)}
 	fileService := r.files[key]
 	if fileService == nil {
 		// The backend resolver wraps resource handles with revocable grant links.
@@ -209,8 +185,8 @@ func (r *resourceURLResolver) fileService(ctx context.Context, file access.FileA
 			return nil
 		}
 		var ok bool
-		fileService, _, ok = filesvc.ResolveTenantFileService(
-			ctx, "MCP resource URL", tenant, backendID, key.provider, storageurl.LocalStorageBaseDir(),
+		fileService, _, ok = filesvc.ResolveInstanceFileService(
+			ctx, "MCP resource URL", backendID, key.provider, storageurl.LocalStorageBaseDir(),
 			r.server.storageResolver,
 		)
 		if !ok || fileService == nil {
@@ -221,8 +197,6 @@ func (r *resourceURLResolver) fileService(ctx context.Context, file access.FileA
 	return &resourceURLFileService{FileService: fileService, ctx: ctx}
 }
 
-// Carry the authorized owner's context through the shared rewriter, which
-// otherwise passes the original endpoint tenant to GetFileURL.
 type resourceURLFileService struct {
 	interfaces.FileService
 	ctx context.Context

@@ -1,2 +1,0 @@
--- No-op: extension SQL upgrades cannot be reversed by a schema rollback.
--- Restore a pre-upgrade database backup together with the matching old image.

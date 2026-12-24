@@ -1,32 +1,4 @@
 <template>
-  <!--
-    SystemSettings — platform-wide tunables (system_settings table) for
-    SystemAdmin. Gated server-side by RequireSystemAdmin middleware;
-    the route also has meta.requiresSystemAdmin so non-admins never
-    reach this component (see frontend/src/router/index.ts).
-
-    Layout follows the outer Toolbox page: header action, contextual
-    description, and an icon tabbar with the user search alongside it.
-    The settings modal supplies the outer width and padding.
-
-    UI principle: every control auto-persists, no Save button. The
-    commit signal differs by control type so the user isn't surprised
-    by writes while they're still composing:
-
-      - Switch / Select (single-pick)         → @change. Selecting an
-                                                 option IS the commit
-                                                 signal; there's no
-                                                 "in-progress" state.
-      - Input / InputNumber                   → @blur (not @change —
-                                                 t-input-number fires
-                                                 @change on every digit).
-      - SSRF whitelist (string_list)          → controlled tag-input +
-                                                 per-tag inline popconfirm.
-
-    auth.registration_mode triggers an
-    inline t-popconfirm (same as Reset / bulk-apply) before persisting;
-    cancelling rolls the in-progress edit back to the canonical value.
-  -->
   <div class="system-settings">
     <div class="section-header">
       <div class="section-header__titlewrap">
@@ -37,7 +9,7 @@
         <p>{{ activeSectionDescription }}</p>
         <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '420px' }">
           <button type="button" class="hint-trigger" :aria-label="t('system.globalSettings.priorityHint.disclosure')">
-            <t-icon name="info-circle" size="16px" />
+            <Info :size="16" />
           </button>
           <template #content>
             <div class="hint-popover">
@@ -62,7 +34,7 @@
     </div>
 
     <div v-else-if="settings.length === 0" class="empty-state">
-      <t-icon name="info-circle" size="24px" />
+      <Info :size="24" />
       <span>{{ t('system.globalSettings.empty') }}</span>
     </div>
 
@@ -74,7 +46,7 @@
             :aria-selected="activeSettingsSection === tab.key" :tabindex="activeSettingsSection === tab.key ? 0 : -1"
             :aria-controls="tab.key === 'users' ? 'system-settings-users' : 'system-settings-values'"
             @click="showPanel(tab.key)" @keydown="onTabKeydown($event, tab.key)">
-            <t-icon :name="tab.icon" size="16px" />
+            <component :is="tab.icon" :size="16" />
             <span>{{ tab.label }}</span>
           </button>
         </div>
@@ -104,7 +76,13 @@
                   :title="t('system.globalSettings.badgeOverrideTooltip')">{{ t('system.globalSettings.badgeOverride')
                   }}</t-tag>
               </div>
-              <p v-if="settingDescription(item)" class="desc">{{ settingDescription(item) }}</p>
+              <p v-if="item.key !== 'auth.registration_mode' && settingDescription(item)" class="desc">{{ settingDescription(item) }}</p>
+              <p v-if="item.key === 'auth.allow_all_users'" class="desc" role="status">
+                {{ t(allUsersAllowed ? 'system.globalSettings.confirm.available' : 'system.globalSettings.confirm.paused') }}
+              </p>
+              <p v-if="usage && item.key === 'storage.quota_mb'" class="desc">
+                {{ t('system.globalSettings.storageUsage', { files: (usage.object_bytes / 1048576).toFixed(2), index: (usage.index_bytes / 1048576).toFixed(2) }) }}
+              </p>
               <div v-if="modifiedMeta(item)" class="setting-meta">
                 {{ t('system.globalSettings.modifiedAt', { value: modifiedMeta(item) }) }}
               </div>
@@ -121,36 +99,11 @@
             action close to the value it affects.
           -->
               <div class="setting-control-row">
-                <t-popconfirm v-if="hasEnum(item) && isHighRiskKey(item.key)"
-                  v-model:visible="highRiskPopconfirm.visible" :content="highRiskPopconfirm.content"
-                  :theme="highRiskPopconfirm.theme" :confirm-btn="highRiskPopconfirm.confirmBtn"
-                  :cancel-btn="t('system.globalSettings.confirm.cancelBtn')"
-                  :popup-props="PROGRAMMATIC_POPCONFIRM_PROPS" placement="left"
-                  @confirm="highRiskPopconfirm.finish(true)" @cancel="highRiskPopconfirm.finish(false)"
-                  @visible-change="highRiskPopconfirm.onVisibleChange">
-                  <div class="setting-control-anchor">
-                    <t-select v-model="editValues[item.key]" :options="enumOptions(item)"
-                      :aria-label="keyLabel(item.key)" :disabled="savingKey === item.key" class="setting-input"
-                      @change="onHighRiskSelectChange(item)" />
-                  </div>
-                </t-popconfirm>
-                <t-select v-else-if="hasEnum(item)" v-model="editValues[item.key]" :options="enumOptions(item)"
-                  :aria-label="keyLabel(item.key)" :disabled="savingKey === item.key" class="setting-input"
+                <t-select v-if="hasEnum(item)" v-model="editValues[item.key]" :options="enumOptions(item)"
+                  :aria-label="keyLabel(item.key)" :disabled="!!savingKey || !!pendingChange" class="setting-input"
                   @change="onChange(item)" />
-                <t-popconfirm v-else-if="item.value_type === 'bool' && isHighRiskKey(item.key)"
-                  v-model:visible="highRiskPopconfirm.visible" :content="highRiskPopconfirm.content"
-                  :theme="highRiskPopconfirm.theme" :confirm-btn="highRiskPopconfirm.confirmBtn"
-                  :cancel-btn="t('system.globalSettings.confirm.cancelBtn')"
-                  :popup-props="PROGRAMMATIC_POPCONFIRM_PROPS" placement="left"
-                  @confirm="highRiskPopconfirm.finish(true)" @cancel="highRiskPopconfirm.finish(false)"
-                  @visible-change="highRiskPopconfirm.onVisibleChange">
-                  <div class="setting-control-anchor">
-                    <t-switch v-model="editValues[item.key]" :aria-label="keyLabel(item.key)"
-                      :disabled="savingKey === item.key" @change="onHighRiskBoolChange(item)" />
-                  </div>
-                </t-popconfirm>
                 <t-switch v-else-if="item.value_type === 'bool'" v-model="editValues[item.key]"
-                  :aria-label="keyLabel(item.key)" :disabled="savingKey === item.key" @change="onChange(item)" />
+                  :aria-label="keyLabel(item.key)" :disabled="!!savingKey || !!pendingChange" @change="onChange(item)" />
                 <t-input-number v-else-if="item.value_type === 'int'" v-model="editValues[item.key]"
                   :placeholder="placeholderFor(item)" :aria-label="keyLabel(item.key)"
                   :disabled="savingKey === item.key" theme="normal" :step="1" :min="minimumFor(item)"
@@ -183,7 +136,7 @@
                 </div>
                 <div v-else-if="savedKey === item.key" class="setting-save-state setting-save-state--success"
                   role="status">
-                  <t-icon name="check-circle-filled" />
+                  <CircleCheck :size="16" />
                   <span>{{ t('system.globalSettings.saved') }}</span>
                 </div>
               </div>
@@ -196,35 +149,17 @@
             override exists, so the button only appears where it can do
             something.
           -->
-              <div v-if="hasOverride(item) || hasBulkAction(item)" class="setting-control-actions">
-                <!--
-              Both quota rows apply the effective default (MB takes precedence)
-              to every existing tenant. We do this as a separate explicit action rather
-              than auto-cascade on save so a SystemAdmin who tweaks the
-              default while triaging a single new-tenant question
-              doesn't accidentally rewrite production quotas. Disabled
-              while either quota row is dirty, so the confirmation
-              always describes the saved effective default.
-            -->
-                <t-popconfirm v-if="hasBulkAction(item)" :content="bulkActionConfirmBody()"
-                  :confirm-btn="{ content: t('system.globalSettings.bulkApply.confirmBtn'), theme: 'primary' }"
-                  :cancel-btn="{ content: t('system.globalSettings.confirm.cancelBtn') }" placement="left"
-                  @confirm="runBulkAction(item)">
-                  <t-button variant="text" size="small" :disabled="quotaActionDisabled"
-                    :title="t('system.globalSettings.bulkApply.tooltip')" class="setting-bulk-btn">
-                    <template #icon><t-icon name="usergroup" /></template>
-                    {{ t('system.globalSettings.bulkApply.label') }}
-                  </t-button>
-                </t-popconfirm>
+              <div v-if="hasOverride(item)" class="setting-control-actions">
 
                 <t-popconfirm v-if="hasOverride(item)"
-                  :content="t('system.globalSettings.reset.confirmBody', { label: keyLabel(item.key) })"
+                  :content="t('system.globalSettings.reset.confirmBody', { label: keyLabel(item.key) }) +
+                    (item.key === 'auth.registration_mode' || item.key === 'auth.allow_all_users' ? ' ' + t('system.globalSettings.confirm.resetAccess') : '')"
                   :confirm-btn="{ content: t('system.globalSettings.reset.confirmBtn'), theme: 'warning' }"
                   :cancel-btn="{ content: t('system.globalSettings.confirm.cancelBtn') }" placement="left"
                   @confirm="resetSetting(item)">
                   <t-button variant="text" size="small" :disabled="savingKey === item.key"
                     :title="t('system.globalSettings.reset.tooltip')" class="setting-reset-btn">
-                    <template #icon><t-icon name="refresh" /></template>
+                    <template #icon><RefreshCw :size="16" /></template>
                     {{ t('system.globalSettings.reset.label') }}
                   </t-button>
                 </t-popconfirm>
@@ -235,26 +170,32 @@
       </section>
       <div class="sr-only" role="status" aria-live="polite">{{ saveAnnouncement }}</div>
     </template>
+    <t-dialog width="min(480px, calc(100vw - 32px))" :visible="!!pendingChange" :header="pendingChange ? keyLabel(pendingChange.item.key) : ''"
+      :confirm-btn="{content: t('system.globalSettings.confirm.confirmBtn'), theme: 'danger'}"
+      :cancel-btn="t('system.globalSettings.confirm.cancelBtn')"
+      @close="pendingChange = null" @cancel="pendingChange = null" @confirm="approveChange">
+      <p v-if="pendingChange">{{ pendingChange.message }}</p>
+    </t-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import { CircleCheck, Ellipsis, Info, Lock, RefreshCw, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-vue-next'
 import { ref, reactive, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import {
   listSystemSettings,
+  getStorageUsage,
   updateSystemSetting,
   resetSystemSetting,
-  applyDefaultStorageQuotaToAllTenants,
   type SystemSettingItem,
 } from '@/api/system'
 import UserManagement from './UserManagement.vue'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { PASSWORD_SPECIAL_CHARS } from '@/utils/passwordPolicy'
 import { isSettingValueDirty, resolveCurrentSetting } from './systemSettingsEdit'
-import { STORAGE_QUOTA_KEYS, resolveStorageQuota, formatStorageQuota } from './storageQuota'
 
 const deploymentCapabilities = useDeploymentCapabilitiesStore()
 
@@ -284,16 +225,17 @@ function settingDescription(item: { key: string; description?: string }): string
   return item.description ?? ''
 }
 
-// Enum keys whose change triggers a whole-value inline popconfirm before
+// Changes to privileged settings require a dedicated confirmation before
 // PUT. ssrf.whitelist is not here — it uses per-tag confirm instead.
 const HIGH_RISK_KEYS = new Set<string>([
   'auth.registration_mode',
+  'auth.allow_all_users',
   'sandbox.docker_enabled',
 ])
 
 const HIGH_IMPACT_KEYS = new Set<string>([
   'auth.registration_mode',
-  'tenant.auto_create_api_key',
+  'auth.allow_all_users',
   'ssrf.whitelist',
   'sandbox.docker_enabled',
 ])
@@ -358,7 +300,7 @@ function createInlinePopconfirm() {
 }
 
 const ssrfPopconfirm = createInlinePopconfirm()
-const highRiskPopconfirm = createInlinePopconfirm()
+const pendingChange = ref<{ item: SystemSettingItem; value: unknown; message: string } | null>(null)
 
 // Friendly labels for enum options live in i18n
 // (system.globalSettings.enumLabels.<key>.<value>). Falls back to the
@@ -370,6 +312,7 @@ function enumLabel(itemKey: string, optionValue: string): string {
 
 const emptyListPlaceholder = computed(() => t('system.globalSettings.tagInputPlaceholder'))
 
+const usage = ref<Awaited<ReturnType<typeof getStorageUsage>>>()
 const settings = ref<SystemSettingItem[]>([])
 const loading = ref(false)
 const savingKey = ref<string | null>(null)
@@ -377,7 +320,7 @@ const savedKey = ref<string | null>(null)
 const saveAnnouncement = ref('')
 let savedKeyTimer: ReturnType<typeof setTimeout> | null = null
 
-type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'security' | 'other'
+type SettingsSection = 'users' | 'access' | 'runtime' | 'security' | 'other'
 
 // Product-oriented order, rather than the registry's alphabetical key order.
 // Unknown/out-of-band rows remain visible in a conditional "Other" tab so the
@@ -386,18 +329,11 @@ type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'security' | 
 const SETTINGS_SECTION_KEYS: Record<Exclude<SettingsSection, 'other' | 'users'>, readonly string[]> = {
   access: [
     'auth.registration_mode',
+    'auth.allow_all_users',
     'auth.complex_password_enabled',
-    'auth.default_tenant_mode',
-    'tenant.self_service_creation_enabled',
-    'tenant.max_owned_per_user',
-  ],
-  tenant: [
-    'tenant.default_storage_quota_gb',
-    'tenant.default_storage_quota_mb',
-    'tenant.auto_create_api_key',
-    'tenant.auto_accept_invitation',
   ],
   runtime: [
+    'storage.quota_mb',
     'asynq.core_concurrency',
     'asynq.enrichment_concurrency',
     'asynq.postprocess_concurrency',
@@ -416,18 +352,17 @@ const unknownSettings = computed(() => settings.value.filter((item) => !knownSet
 const hasUnknownSettings = computed(() => unknownSettings.value.length > 0)
 
 const sectionTabs = computed(() => {
-  const tabs: { key: SettingsSection; icon: string; label: string }[] = [
-    { key: 'access', icon: 'lock-on', label: t('system.globalSettings.sections.access.title') },
-    { key: 'users', icon: 'usergroup', label: t('system.globalSettings.userList.rowLabel') },
-    { key: 'tenant', icon: 'folder', label: t('system.globalSettings.sections.tenant.title') },
-    { key: 'runtime', icon: 'server', label: t('system.globalSettings.sections.runtime.title') },
-    { key: 'security', icon: 'secured', label: t('system.globalSettings.sections.security.title') },
+  const tabs: { key: SettingsSection; icon: LucideIcon; label: string }[] = [
+    { key: 'access', icon: Lock, label: t('system.globalSettings.sections.access.title') },
+    { key: 'users', icon: Users, label: t('system.globalSettings.userList.rowLabel') },
+    { key: 'runtime', icon: Server, label: t('system.globalSettings.sections.runtime.title') },
+    { key: 'security', icon: ShieldCheck, label: t('system.globalSettings.sections.security.title') },
   ]
-  if (hasUnknownSettings.value) tabs.push({ key: 'other', icon: 'ellipsis', label: t('system.globalSettings.sections.other.title') })
+  if (hasUnknownSettings.value) tabs.push({ key: 'other', icon: Ellipsis, label: t('system.globalSettings.sections.other.title') })
   return tabs
 })
 
-const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'tenant', 'runtime', 'security', 'other']
+const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'runtime', 'security', 'other']
 
 function panelFromQuery(): SettingsSection | null {
   const raw = Array.isArray(route.query.panel) ? route.query.panel[0] : route.query.panel
@@ -635,6 +570,9 @@ async function loadSettings() {
   try {
     const list = await listSystemSettings()
     settings.value = list
+    if (list.some(item => item.key === 'storage.quota_mb')) {
+      usage.value = await getStorageUsage().catch(() => undefined)
+    }
     // Reset edit values to the canonical state on every load — no
     // partial drafts survive a refresh, which avoids the "I came back
     // and my unsaved edits look saved" trap.
@@ -653,71 +591,28 @@ async function loadSettings() {
   }
 }
 
-// onChange persists non-SSRF settings. SSRF whitelist and system admins
-// have dedicated handlers with inline popconfirm.
 async function onChange(item: SystemSettingItem) {
   const currentItem = resolveCurrentSetting(settingsByKey.value, item.key)
   if (!currentItem) return
   if (!isDirty(currentItem)) return
 
-  // SSRF whitelist gets the per-entry confirm flow — same shape as the
-  // admin tag-input above. Adding or removing each host/CIDR is its
-  // own privileged change (a single bad CIDR can punch a hole through
-  // the egress firewall), so we ask once per delta instead of once
-  // per "save". This matches the operator's mental model: every tag
-  // they touch is acknowledged on its own.
-  await persistSetting(currentItem)
-}
-
-async function onHighRiskSelectChange(item: SystemSettingItem) {
-  const currentItem = resolveCurrentSetting(settingsByKey.value, item.key)
-  if (!currentItem) return
-  const newValue = editValues[item.key]
-  if (!isDirty(currentItem)) return
-
-  // Revert the select immediately so cancel leaves the saved value
-  // visible; re-apply only after the inline popconfirm is confirmed.
-  editValues[item.key] = currentItem.value
-
-  const ok = await highRiskPopconfirm.ask({
-    content: highRiskConfirmBody(currentItem, newValue),
-    theme: 'danger',
-    confirmBtn: {
-      content: t('system.globalSettings.confirm.confirmBtn'),
-      theme: 'danger',
-    },
-  })
-  if (!ok) return
-
-  editValues[item.key] = newValue
-  await persistSetting(currentItem)
-}
-
-async function onHighRiskBoolChange(item: SystemSettingItem) {
-  const currentItem = resolveCurrentSetting(settingsByKey.value, item.key)
-  if (!currentItem) return
-  const newValue = editValues[item.key]
-  if (!isDirty(currentItem)) return
-
-  editValues[item.key] = currentItem.value
-  if (newValue !== true) {
-    editValues[item.key] = newValue
-    await persistSetting(currentItem)
+  if (isHighRiskKey(item.key)) {
+    const value = editValues[item.key]
+    editValues[item.key] = currentItem.value
+    if (!pendingChange.value && !savingKey.value) {
+      pendingChange.value = { item: currentItem, value, message: highRiskConfirmBody(currentItem, value) }
+    }
     return
   }
-
-  const ok = await highRiskPopconfirm.ask({
-    content: t('system.globalSettings.confirm.bodySandboxDockerEnabled'),
-    theme: 'danger',
-    confirmBtn: {
-      content: t('system.globalSettings.confirm.confirmBtn'),
-      theme: 'danger',
-    },
-  })
-  if (!ok) return
-
-  editValues[item.key] = true
   await persistSetting(currentItem)
+}
+
+async function approveChange() {
+  const change = pendingChange.value
+  pendingChange.value = null
+  if (!change || savingKey.value || settingsByKey.value.get(change.item.key) !== change.item) return
+  editValues[change.item.key] = change.value
+  await persistSetting(change.item)
 }
 
 function confirmSsrfListEntryChange(
@@ -805,55 +700,29 @@ async function handleSSRFListChange(item: SystemSettingItem) {
   }
 }
 
+const registrationMode = computed(() => settingsByKey.value.get('auth.registration_mode')?.value)
+const savedPermission = computed(() => settingsByKey.value.get('auth.allow_all_users')?.value === true)
+const allUsersAllowed = computed(() => registrationMode.value === 'closed' || savedPermission.value)
+
 function highRiskConfirmBody(item: SystemSettingItem, value: unknown): string {
-  const renderedValue = Array.isArray(value)
-    ? value.length === 0
-      ? t('system.globalSettings.confirm.emptyValue')
-      : value.join(', ')
-    : String(value)
-  return t('system.globalSettings.confirm.bodyAuthRegistrationMode', {
-    label: keyLabel(item.key),
-    value: renderedValue,
-  })
+  if (item.key === 'sandbox.docker_enabled') {
+    return t(value ? 'system.globalSettings.confirm.bodySandboxDockerEnabled' : 'system.globalSettings.confirm.stopDocker')
+  }
+  const modeChange = item.key === 'auth.registration_mode'
+  const mode = modeChange ? value : registrationMode.value
+  const permission = modeChange ? savedPermission.value : value === true
+  const title = modeChange
+    ? t('system.globalSettings.confirm.bodyAuthRegistrationMode', { value: enumLabel(item.key, String(value)) })
+    : t(permission ? 'system.globalSettings.confirm.allowWhenOpen' : 'system.globalSettings.confirm.pauseWhenOpen')
+  return [title, t(mode === 'closed' || permission
+    ? 'system.globalSettings.confirm.accessGranted' : 'system.globalSettings.confirm.accessSuspended')].join(' ')
 }
-
-function hasBulkAction(item: SystemSettingItem): boolean {
-  return STORAGE_QUOTA_KEYS.some((key) => key === item.key)
-}
-
-const quotaActionDisabled = computed(() => savingKey.value !== null ||
-  settings.value.some((item) => hasBulkAction(item) && isDirty(item)))
 
 async function refreshSandboxDockerCapability(key: string) {
   if (key !== 'sandbox.docker_enabled') return
   await deploymentCapabilities.ensureLoaded(true)
 }
 
-function bulkActionConfirmBody(): string {
-  return t('system.globalSettings.bulkApply.confirmBody', resolveStorageQuota(settings.value))
-}
-
-async function runBulkAction(item: SystemSettingItem) {
-  if (!hasBulkAction(item) || quotaActionDisabled.value) return
-  savedKey.value = null
-  savingKey.value = item.key
-  try {
-    const result = await applyDefaultStorageQuotaToAllTenants()
-    MessagePlugin.success(
-      t('system.globalSettings.bulkApply.success', {
-        count: result.affected,
-        ...formatStorageQuota(result.quota_bytes),
-      }),
-    )
-    markSettingSaved(item)
-  } catch (err: any) {
-    const msg = err?.message || t('system.globalSettings.bulkApply.failed')
-    saveAnnouncement.value = msg
-    MessagePlugin.error(msg)
-  } finally {
-    savingKey.value = null
-  }
-}
 
 // resetSetting drops the DB override and reloads the row so the UI
 // reflects the resolved fallback (ENV value if set, otherwise the
@@ -1066,7 +935,7 @@ onUnmounted(() => {
   &:hover { color: var(--td-text-color-primary); }
   &[aria-selected='true'] {
     color: var(--td-text-color-primary);
-    > .t-icon { color: var(--td-brand-color); }
+    > .lucide { color: var(--td-brand-color); }
     &::after { background: var(--td-brand-color); }
   }
   &:focus-visible {

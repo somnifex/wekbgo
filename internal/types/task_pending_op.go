@@ -20,16 +20,12 @@ type TaskPendingOp struct {
 	// Auto-increment row id. Tie-break for PeekBatch / ClaimBatch
 	// after fail_count, and the row key for DeleteByIDs / IncrFailCount.
 	ID int64 `json:"id" gorm:"primaryKey;autoIncrement"`
-	// Tenant scope mirrored from the enclosing object so per-tenant
-	// retention / quota queries don't have to join.
-	TenantID uint64 `json:"tenant_id" gorm:"index"`
+
 	// Free-form task identifier (e.g. "wiki:ingest"). Should match an
 	// asynq task type when applicable, but the queue itself doesn't
 	// enforce that — it's just a string.
 	TaskType string `json:"task_type" gorm:"type:varchar(64)"`
-	// Logical scope, e.g. "knowledge_base" / "knowledge" / "tenant".
-	// Read together with ScopeID.
-	Scope string `json:"scope" gorm:"type:varchar(32)"`
+	Scope    string `json:"scope" gorm:"type:varchar(32)"`
 	// Identifier within the scope (e.g. kbID for scope="knowledge_base").
 	ScopeID string `json:"scope_id" gorm:"type:varchar(64)"`
 	// Operation kind. Service-defined: e.g. "ingest" / "retract" for

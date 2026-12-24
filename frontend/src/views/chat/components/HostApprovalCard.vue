@@ -1,7 +1,7 @@
 <template>
   <div class="host-approval" :class="{ 'is-resolved': resolved }">
     <div class="host-approval__header">
-      <t-icon class="host-approval__icon" :name="headerIcon" />
+      <AppIcon class="host-approval__icon" :name="headerIcon" />
       <span class="host-approval__title">{{ $t(titleKey) }}</span>
       <span v-if="!resolved && secondsLeft >= 0" class="host-approval__timer" :class="timerClass">
         {{ formatCountdown(secondsLeft) }}
@@ -45,7 +45,7 @@
         </div>
         <template v-if="host.write_preview">
           <button type="button" class="host-approval__toggle" @click="previewExpanded = !previewExpanded">
-            <t-icon :name="previewExpanded ? 'chevron-down' : 'chevron-right'" />
+            <AppIcon :name="previewExpanded ? 'chevron-down' : 'chevron-right'" />
             {{ $t('agentStream.hostApproval.preview') }}
           </button>
           <pre v-if="previewExpanded" class="host-approval__code is-muted">{{ host.write_preview }}</pre>
@@ -65,7 +65,7 @@
       </template>
 
       <div v-if="showsRerunNotice(host, resolved)" class="host-approval__notice">
-        <t-icon name="info-circle" />
+        <AppIcon name="info-circle" />
         <span>{{ $t('agentStream.hostApproval.firstAttemptRan') }}</span>
       </div>
 
@@ -76,7 +76,7 @@
 
       <template v-if="host.denial_snippet">
         <button type="button" class="host-approval__toggle" @click="snippetExpanded = !snippetExpanded">
-          <t-icon :name="snippetExpanded ? 'chevron-down' : 'chevron-right'" />
+          <AppIcon :name="snippetExpanded ? 'chevron-down' : 'chevron-right'" />
           {{ $t('agentStream.hostApproval.snippet') }}
         </button>
         <pre v-if="snippetExpanded" class="host-approval__code is-muted">{{ host.denial_snippet }}</pre>

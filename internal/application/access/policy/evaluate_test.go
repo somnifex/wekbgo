@@ -16,11 +16,11 @@ func (b bindings) Grants(context.Context, Subject, Resource) ([]Grant, error) { 
 var instant = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 func fixture(kind SubjectKind, preset Preset) (Request, Grant) {
-	subject := Subject{Kind: kind, ID: "one", TenantID: 1}
+	subject := Subject{Kind: kind, ID: "one"}
 	q := Request{Actor: Actor{subject, true}, Action: SearchExecute,
-		Resource: Resource{Kind: KnowledgeBase, ID: "A", TenantID: 1, State: Active, Published: true}}
+		Resource: Resource{Kind: KnowledgeBase, ID: "A", State: Active, Published: true}}
 	source := map[SubjectKind]SourceKind{User: DirectMember, Application: ApplicationGrant, APIKey: KeyGrant}[kind]
-	g := Grant{Source: source, SourceID: string(source), Subject: subject, ResourceKind: KnowledgeBase, ResourceTenantID: 1,
+	g := Grant{Source: source, SourceID: string(source), Subject: subject, ResourceKind: KnowledgeBase,
 		Scope: Scope{Selected, []string{"A"}}, Preset: preset, Active: true}
 	return q, g
 }
@@ -35,14 +35,14 @@ func check(t *testing.T, q Request, want string, grants ...Grant) Decision {
 }
 
 func TestPresetMatrix(t *testing.T) {
-	viewer := []Action{SpaceView, AssetView, SearchExecute, SearchAnswerUse}
+	viewer := []Action{KBView, AssetView, SearchExecute, SearchAnswerUse}
 	editor := slices.Concat(viewer, []Action{ContentEdit, AssetUpload, AssetMetadata, AssetConvert, TaskView})
-	owner := slices.Concat(editor, []Action{SpaceDescribe, SpaceRename, SpacePublish, SpaceKeyManage, MemberView, MemberManage,
+	owner := slices.Concat(editor, []Action{KBDescribe, KBRename, KBPublish, KBKeyManage, MemberView, MemberManage,
 		AssetPreview, AssetDownload, AssetEnable, SearchCitationView, ContentDelete, IndexRebuild, TaskCancel})
-	retrieve := []Action{SpaceView, SearchExecute}
+	retrieve := []Action{KBView, SearchExecute}
 	read := slices.Concat(retrieve, []Action{AssetView, SearchCitationView, AssetPreview, AssetDownload})
 	maintain := slices.Concat(read, []Action{AssetUpload, AssetEnable, AssetMetadata, AssetConvert})
-	if len(actions) != len(owner)+2 {
+	if len(actions) != len(owner)+1 {
 		t.Fatal("请同步更新动作矩阵及平台动作测试")
 	}
 	for _, tc := range []struct {
@@ -72,7 +72,7 @@ func TestPresetMatrix(t *testing.T) {
 func TestRoleBindingsAndRevocation(t *testing.T) {
 	q, member := fixture(User, Viewer)
 	a, b := member, member
-	a.Source, a.SourceID, a.Preset, a.Actions = RoleBinding, "publish-A", "", []Action{SpacePublish, SearchExecute}
+	a.Source, a.SourceID, a.Preset, a.Actions = RoleBinding, "publish-A", "", []Action{KBPublish, SearchExecute}
 	b.Source, b.SourceID, b.Preset, b.Scope = RoleBinding, "edit-B", Editor, Scope{Selected, []string{"B"}}
 	grants := bindings{member, a, b}
 	d := check(t, q, "granted", grants...)
@@ -81,7 +81,7 @@ func TestRoleBindingsAndRevocation(t *testing.T) {
 	}
 	q.Action = ContentEdit
 	check(t, q, "no_matching_grant", grants...)
-	q.Action = SpacePublish
+	q.Action = KBPublish
 	check(t, q, "granted", grants...)
 	q.Resource.ID = "B"
 	check(t, q, "no_matching_grant", grants...)
@@ -112,7 +112,7 @@ func TestExplicitDenyAndValidity(t *testing.T) {
 			t.Fatalf("拒绝来源错误 %+v", d)
 		}
 	}
-	q.Action = SpaceView
+	q.Action = KBView
 	check(t, q, "granted", g, block)
 	q.Action = SearchExecute
 	block.ExpiresAt = instant
@@ -128,11 +128,11 @@ func TestExplicitDenyAndValidity(t *testing.T) {
 func TestKeyScope(t *testing.T) {
 	q, g := fixture(APIKey, Retrieve)
 	ids := []string{"A"}
-	for _, s := range []Scope{{}, {Mode: None}, {Mode: Selected}, {Mode: All, IDs: ids}, {Mode: "other", IDs: ids}, {Mode: Selected, IDs: []string{"B"}}} {
+	for _, s := range []Scope{{}, {Mode: None}, {Mode: Selected}, {Mode: "all", IDs: ids}, {Mode: "other", IDs: ids}, {Mode: Selected, IDs: []string{"B"}}} {
 		g.Scope = s
 		check(t, q, "no_matching_grant", g)
 	}
-	for _, s := range []Scope{{Mode: All}, {Mode: Selected, IDs: ids}} {
+	for _, s := range []Scope{{Mode: Selected, IDs: ids}} {
 		g.Scope = s
 		q.Action = SearchExecute
 		check(t, q, "granted", g)
@@ -140,7 +140,7 @@ func TestKeyScope(t *testing.T) {
 		check(t, q, "no_matching_grant", g)
 	}
 	q.Action = SearchExecute
-	q.Resource.TenantID, g.ResourceTenantID, g.Scope = 2, 2, Scope{Mode: All}
+	g.Scope = Scope{Mode: "all"}
 	check(t, q, "no_matching_grant", g)
 }
 
@@ -172,7 +172,7 @@ func TestDelegatedIntersection(t *testing.T) {
 	q.Credential = &uq.Actor
 	check(t, q, "invalid_credential", app, user, key)
 	q.Credential = nil
-	q.OnBehalfOf.TenantID = 2
+	q.OnBehalfOf.Kind = APIKey
 	check(t, q, "invalid_delegation", app, user)
 }
 
