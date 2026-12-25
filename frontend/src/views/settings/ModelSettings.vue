@@ -142,7 +142,8 @@
               <p class="model-card__subtitle">
                 <span class="model-card__vendor">
                   <img v-if="vendorIcon(model)" :src="vendorIcon(model)" class="model-card__vendor-icon" alt="" />
-                  <span>{{ vendorLabel(model) }}</span>
+                  <span :title="vendorLabel(model)">{{ model.channelName || vendorLabel(model) }}</span>
+                  <t-tag v-if="model.disabled" size="small" theme="warning">{{ t('modelChannels.disabled') }}</t-tag>
                 </span>
                 <template v-if="model._modelType === 'embedding' && model.dimension">
                   <span class="model-card__sep">·</span>
@@ -304,7 +305,7 @@
     <!-- 模型编辑器抽屉 -->
     <ModelEditorDialog v-model:visible="showDialog" :model-type="currentModelType" :model-data="editingModel"
       :draft="modelDraft" :save-model="handleModelSave" />
-    <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
+    <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels.filter(model => (!model.status || model.status === 'active') && model.channel?.status !== 'disabled')" />
 
   </div>
 </template>
@@ -339,6 +340,7 @@ import { useUIStore } from '@/stores/ui'
 import { focusKbEditorSection } from '@/config/contextualGuides'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useModelProvidersStore } from '@/stores/modelProviders'
+import { useModelChannelsStore } from '@/stores/modelChannels'
 import { docsUrl } from '@/utils/docsUrl'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
@@ -353,6 +355,7 @@ const authStore = useAuthStore()
 const uiStore = useUIStore()
 const chatResources = useChatResourcesStore()
 const providersStore = useModelProvidersStore()
+const channelsStore = useModelChannelsStore()
 const router = useRouter()
 const route = useRoute()
 type ModelType = 'chat' | 'embedding' | 'rerank' | 'vllm' | 'asr'
@@ -403,10 +406,6 @@ const backendTypeToModelType: Record<string, ModelType> = {
 }
 
 // 将后端模型格式转换为旧的前端格式（附带 _modelType 便于渲染）
-// apiKey is always blank here: the server's main GET response does not
-// include it (see internal/handler/dto/model.go — ModelParametersDTO omits
-// secret fields). Credential read/write happens inside the editor dialog
-// via the dedicated /credentials subresource.
 function convertToLegacyFormat(model: ModelConfig) {
   return {
     id: model.id!,
@@ -414,9 +413,10 @@ function convertToLegacyFormat(model: ModelConfig) {
     displayName: model.display_name || '',
     source: model.source,
     modelName: model.name,
-    baseUrl: model.parameters.base_url || '',
-    apiKey: '',
-    provider: model.parameters.provider || '',
+    provider: model.parameters.provider || model.channel?.provider || '',
+    channelName: model.channel?.name,
+    disabled: model.channel?.status === 'disabled',
+    channelId: model.channel_id || '',
     dimension: model.parameters.embedding_parameters?.dimension,
     supportsDimensionOverride: model.parameters.embedding_parameters?.supports_dimension_override || false,
     isBuiltin: model.is_builtin || false,
@@ -424,10 +424,6 @@ function convertToLegacyFormat(model: ModelConfig) {
     contextWindow: model.parameters.context_window || undefined,
     maxConcurrency: model.parameters.max_concurrency,
     maxOutputTokens: model.parameters.max_output_tokens || undefined,
-    customHeaders: model.parameters.custom_headers
-      ? Object.entries(model.parameters.custom_headers).map(([key, value]) => ({ key, value: String(value) }))
-      : [],
-    // 厂商额外字段 / 高级覆盖原样带入编辑器（thinking_control 单独拆出，仅旧数据才有）
     extraConfig: Object.fromEntries(
       Object.entries(model.parameters.extra_config || {}).filter(([key]) => key !== 'thinking_control'),
     ) as Record<string, string>,
@@ -435,9 +431,6 @@ function convertToLegacyFormat(model: ModelConfig) {
     spec: model.parameters.spec || null,
     capabilities: model.capabilities,
     _modelType: backendTypeToModelType[model.type] || 'chat' as ModelType,
-    // Preserve the credential metadata map so the editor dialog can render
-    // the "Configured" state without an extra round-trip.
-    credentials: model.credentials,
   }
 }
 
@@ -550,11 +543,12 @@ const loadModels = async () => {
   loading.value = true
   // 厂商图标 / 本地化名称来自目录 store；与模型列表并行加载，失败不影响卡片渲染。
   void providersStore.ensureLoaded('').catch(() => {})
+  void channelsStore.load().catch(() => {})
   try {
     const models = await listModels()
     allModels.value = models
 
-    // 智能体编辑器会继续拿 60s TTL 里的旧 context_window，刷新页面才对。
+    // 同步更新共享模型快照，避免智能体编辑器等调用方继续读取旧的 context_window 等字段。
     chatResources.replaceModels(models)
   } catch (error: any) {
     console.error('加载模型列表失败:', error)
@@ -612,6 +606,7 @@ const editModel = (type: ModelType, model: any) => {
 
 // 保存模型
 const handleModelSave = async (modelData: any) => {
+  if (!modelData.channelId) throw new Error(t('modelChannels.select'))
   const saveType: ModelType = modelData.modelType ?? currentModelType.value
   currentModelType.value = saveType
 
@@ -628,47 +623,12 @@ const handleModelSave = async (modelData: any) => {
       throw new Error(t('modelSettings.toasts.displayNameTooLong'))
     }
 
-    if (modelData.source === 'remote') {
-      if (!modelData.baseUrl || !modelData.baseUrl.trim()) {
-        throw new Error(t('modelSettings.toasts.baseUrlRequired'))
-      }
-
-      try {
-        new URL(modelData.baseUrl.trim())
-      } catch {
-        throw new Error(t('modelSettings.toasts.baseUrlInvalid'))
-      }
-    }
-
     if (saveType === 'embedding') {
       if (!modelData.dimension || modelData.dimension < 128 || modelData.dimension > 4096) {
         throw new Error(t('modelSettings.toasts.dimensionInvalid'))
       }
     }
 
-    const customHeadersMap: Record<string, string> = {}
-    if (Array.isArray(modelData.customHeaders)) {
-      for (const item of modelData.customHeaders) {
-        const key = (item?.key ?? '').trim()
-        const value = (item?.value ?? '').trim()
-        if (key && value) {
-          customHeadersMap[key] = value
-        }
-      }
-    }
-
-    // api_key flows in only on initial create (modelData.apiKey is wiped on
-    // every edit-mode open). Edits to existing models commit credentials via
-    // the /credentials subresource (handled inside ModelEditorDialog).
-    const trimmedApiKey = (modelData.apiKey ?? '').trim()
-    const apiKeyFields: { api_key?: string } =
-      !editingModel.value && trimmedApiKey ? { api_key: trimmedApiKey } : {}
-    const trimmedAppSecret = (modelData.appSecret ?? '').trim()
-    const appSecretFields: { app_secret?: string } =
-      !editingModel.value && trimmedAppSecret ? { app_secret: trimmedAppSecret } : {}
-    // extra_config: vendor extra fields + advanced overrides (already trimmed
-    // by the editor) plus the legacy thinking_control for rows that still
-    // carry it. Empty values are dropped so cleared keys disappear.
     const extraConfig: Record<string, string> = {}
     if (modelData.source === 'remote') {
       for (const [key, value] of Object.entries(modelData.extraConfig || {})) {
@@ -682,11 +642,6 @@ const handleModelSave = async (modelData: any) => {
         delete extraConfig.thinking_control
       }
     }
-    // Always send extra_config for remote models, even when it ends up empty:
-    // PUT /models/:id restores the stored map when the field is absent
-    // (internal/handler/model.go), so omitting it would make "clear the last
-    // vendor field / protocol override" silently no-op. Local rows keep the
-    // omit-when-empty behaviour — this form never edits their extra_config.
     const extraConfigFields = modelData.source === 'remote'
       ? { extra_config: extraConfig }
       : {}
@@ -704,21 +659,18 @@ const handleModelSave = async (modelData: any) => {
     } else {
       delete baseSpec.compat
     }
-    const specFields = Object.keys(baseSpec).length > 0 ? { spec: baseSpec } : {}
+    const isEditing = Boolean(editingModel.value && editingModel.value.id)
+    const specFields = Object.keys(baseSpec).length > 0 ? { spec: baseSpec } : (isEditing ? { spec: null } : {})
 
-    const apiModelData: ModelConfig = {
+    const apiModelData: Omit<ModelConfig, 'source' | 'description'> & { description?: string } = {
       name: modelData.modelName.trim(),
       display_name: modelData.displayName?.trim() || '',
       type: getModelType(saveType),
-      source: modelData.source,
-      description: '',
+      channel_id: modelData.channelId,
+      ...(isEditing ? {} : { description: '' }),
       parameters: {
-        base_url: modelData.baseUrl?.trim() || '',
-        ...apiKeyFields,
-        ...appSecretFields,
-        provider: modelData.provider || '',
         ...extraConfigFields,
-        ...(Object.keys(customHeadersMap).length > 0 ? { custom_headers: customHeadersMap } : {}),
+
         ...(saveType === 'embedding' && modelData.dimension ? {
           embedding_parameters: {
             dimension: modelData.dimension,
@@ -731,28 +683,23 @@ const handleModelSave = async (modelData: any) => {
         } : saveType === 'chat' ? {
           supports_vision: modelData.supportsVision ?? false
         } : {}),
-        ...((saveType === 'chat' || saveType === 'vllm')
-          && Number(modelData.contextWindow) >= 1024
-          ? { context_window: Math.round(Number(modelData.contextWindow)) }
-          : {}),
-        ...((saveType === 'chat' || saveType === 'vllm')
-          && Number(modelData.maxOutputTokens) > 0
-          ? { max_output_tokens: Math.round(Number(modelData.maxOutputTokens)) }
-          : {}),
+        ...((saveType === 'chat' || saveType === 'vllm') ? {
+          context_window: Number(modelData.contextWindow) >= 1024 ? Math.round(Number(modelData.contextWindow)) : 0,
+          max_output_tokens: Number(modelData.maxOutputTokens) > 0 ? Math.round(Number(modelData.maxOutputTokens)) : 0,
+        } : {}),
         ...specFields,
         // 后台并发上限：仅 chat/embedding/vllm 受治理，>0 才写入（0/空沿用全局默认）。
         ...(['chat', 'embedding', 'vllm'].includes(saveType)
-          && Number(modelData.maxConcurrency) > 0
-          ? { max_concurrency: Number(modelData.maxConcurrency) }
+          ? { max_concurrency: Number(modelData.maxConcurrency) > 0 ? Number(modelData.maxConcurrency) : 0 }
           : {})
       }
     }
 
-    if (editingModel.value && editingModel.value.id) {
+    if (isEditing && editingModel.value?.id) {
       await updateModelAPI(editingModel.value.id, apiModelData)
       MessagePlugin.success(t('modelSettings.toasts.updated'))
     } else {
-      await createModel(apiModelData)
+      await createModel({ ...apiModelData, description: apiModelData.description ?? '' })
       MessagePlugin.success(t('modelSettings.toasts.added'))
     }
 
@@ -870,7 +817,7 @@ const handleMenuAction = (data: { value: string }, type: ModelType, model: any) 
   }
 }
 
-// 复制模型。name 与凭证由服务端从源记录复制；这里只生成不重复的展示名。
+// 复制模型。仅提交不重复的展示名，副本沿用源模型的配置与渠道。
 const copyModel = async (_type: ModelType, modelId: string) => {
   const source = allModels.value.find(m => m.id === modelId)
   if (!source?.id || copyingModelId.value) {

@@ -121,6 +121,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewChunkRepository))
 	must(container.Provide(repository.NewKnowledgeTagRepository))
 	must(container.Provide(repository.NewModelRepository))
+	must(container.Provide(repository.NewModelChannelRepository))
+	must(container.Provide(service.NewModelChannelService))
 	must(container.Provide(repository.NewUserRepository))
 	must(container.Provide(repository.NewAuthTokenRepository))
 	must(container.Provide(repository.NewSystemSettingRepository))
@@ -234,7 +236,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewAuthHandler))
 	must(container.Provide(service.NewDocumentProgressService))
 	must(container.Provide(handler.NewSystemHandler))
-	must(container.Provide(handler.NewModelCredentialsHandler))
+	must(container.Provide(handler.NewModelChannelHandler))
 	must(container.Provide(handler.NewDataSourceCredentialsHandler))
 	must(container.Provide(handler.NewVectorStoreHandler))
 	must(container.Provide(handler.NewStorageBackendHandler))
@@ -267,8 +269,8 @@ func must(err error) {
 }
 
 // initLangfuse initializes the Langfuse ingestion client.
-// Configuration is read from LANGFUSE_* environment variables (see
-// website-docs/03-features/16-observability.md). Returns a disabled manager if credentials are absent —
+// Configuration is read from LANGFUSE_* environment variables (see .env.example).
+// Returns a disabled manager if credentials are absent —
 // never an error — so deployments that don't use Langfuse are unaffected.
 func initLangfuse() (*langfuse.Manager, error) {
 	cfg := langfuse.LoadConfigFromEnv()
@@ -388,6 +390,7 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		// Post-migration: declarative built-in models from config/builtin_models.yaml (optional).
 		// The loader validates each row's catalog parameters through this hook;
 		// the wiring lives here because internal/types cannot import the catalog.
+		types.ValidateBuiltinChannel = service.ValidateChannel
 		types.ValidateModelParameters = modelruntime.ValidateRow
 		if err := types.LoadBuiltinModelsConfig(context.Background(), db, config.ConfigDir()); err != nil {
 			logger.Warnf(context.Background(), "Load builtin models config failed: %v", err)

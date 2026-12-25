@@ -38,7 +38,7 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   const sandboxConfigs = ref<SandboxConfigRecord[]>([])
 
   const validKnowledgeBases = computed(() => rawKnowledgeBases.value.filter(isKbModelReady))
-  const chatModels = computed(() => allModels.value.filter((m) => m.type === 'KnowledgeQA'))
+  const chatModels = computed(() => allModels.value.filter((m) => m.type === 'KnowledgeQA' && (!m.status || m.status === 'active')))
 
   const knowledgeBasesResource = createCachedResource(
     async () => {

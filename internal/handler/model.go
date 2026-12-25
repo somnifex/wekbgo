@@ -8,9 +8,8 @@ import (
 	"strings"
 	"time"
 
-	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
-
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/handler/dto"
@@ -45,15 +44,35 @@ func NewModelHandler(service interfaces.ModelService) *ModelHandler {
 // dto.NewModelResponse — handlers must use it for every body that contains a
 // model. The previous hideSensitiveInfo helper has been removed.
 
-// CreateModelRequest defines the structure for model creation requests
-// Contains all fields required to create a new model in the system
+type ModelInput struct {
+	Name        string          `json:"name"`
+	DisplayName string          `json:"display_name"`
+	Type        types.ModelType `json:"type"`
+	Description string          `json:"description"`
+	Parameters  ModelOptions    `json:"parameters"`
+}
+type ModelOptions struct {
+	EmbeddingParameters types.EmbeddingParameters `json:"embedding_parameters"`
+	ParameterSize       string                    `json:"parameter_size"`
+	SupportsVision      bool                      `json:"supports_vision"`
+	ContextWindow       int                       `json:"context_window"`
+	MaxOutputTokens     int                       `json:"max_output_tokens"`
+	MaxConcurrency      int                       `json:"max_concurrency"`
+	ExtraConfig         map[string]string         `json:"extra_config"`
+	Spec                *types.ModelSpecOverride  `json:"spec"`
+}
+
+func (p ModelOptions) params() types.ModelParameters {
+	return types.ModelParameters{EmbeddingParameters: p.EmbeddingParameters, ParameterSize: p.ParameterSize, SupportsVision: p.SupportsVision, ContextWindow: p.ContextWindow, MaxOutputTokens: p.MaxOutputTokens, MaxConcurrency: p.MaxConcurrency, ExtraConfig: p.ExtraConfig, Spec: p.Spec}.ModelOnly()
+}
+func (r ModelInput) model(id string) *types.Model {
+	return &types.Model{ChannelID: id, Name: r.Name, DisplayName: r.DisplayName, Type: r.Type, Description: r.Description, Parameters: r.Parameters.params()}
+}
+
+// CreateModelRequest defines the structure for model creation requests.
 type CreateModelRequest struct {
-	Name        string                `json:"name"        binding:"required"`
-	DisplayName string                `json:"display_name"`
-	Type        types.ModelType       `json:"type"        binding:"required"`
-	Source      types.ModelSource     `json:"source"      binding:"required"`
-	Description string                `json:"description"`
-	Parameters  types.ModelParameters `json:"parameters"  binding:"required"`
+	ChannelID string `json:"channel_id" binding:"required"`
+	ModelInput
 }
 
 // CreateModel godoc
@@ -83,35 +102,11 @@ func (h *ModelHandler) CreateModel(c *gin.Context) {
 	logger.Infof(ctx, "Creating model, Model name: %s, Model type: %s",
 		secutils.SanitizeForLog(req.Name), secutils.SanitizeForLog(string(req.Type)))
 
-	// SSRF validation for model BaseURL
-	if req.Parameters.BaseURL != "" {
-		if err := secutils.ValidateURLForSSRF(req.Parameters.BaseURL); err != nil {
-			logger.Warnf(ctx, "SSRF validation failed for model BaseURL: %v", err)
-			c.Error(errors.NewBadRequestError(secutils.FormatSSRFError("Base URL", req.Parameters.BaseURL, err)))
-			return
-		}
-	}
-	if err := validateCatalogParameters(req.Name, req.Type, &req.Parameters); err != nil {
-		_ = c.Error(errors.NewBadRequestError(err.Error()))
-		return
-	}
-
-	model := &types.Model{
-
-		Name:        secutils.SanitizeForLog(req.Name),
-		DisplayName: secutils.SanitizeForLog(req.DisplayName),
-		Type:        types.ModelType(secutils.SanitizeForLog(string(req.Type))),
-		Source:      req.Source,
-		Description: secutils.SanitizeForLog(req.Description),
-		Parameters:  req.Parameters,
-	}
-
+	model := req.model(req.ChannelID)
 	if err := h.service.CreateModel(ctx, model); err != nil {
-		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		channelError(c, err)
 		return
 	}
-
 	logger.Infof(
 		ctx,
 		"Model created successfully, ID: %s, Name: %s",
@@ -126,8 +121,7 @@ func (h *ModelHandler) CreateModel(c *gin.Context) {
 }
 
 // CopyModelRequest is the body of POST /models/:id/copy. Only the display
-// name is client-supplied. The model name and credentials come from the
-// stored source row.
+// name is client-supplied. The copy shares its source channel.
 type CopyModelRequest struct {
 	// Display name of the new copy; the upstream model identifier stays unchanged.
 	DisplayName string `json:"display_name" binding:"required" extensions:"x-agent"`
@@ -147,7 +141,7 @@ type CopyModelRequest struct {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent {"id":"model.copy","risk":"write","role":"admin","target":"model.get","label":"name"}
-// @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The upstream model name, connection parameters and saved credentials are copied on the backend; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings. Active local models are reused without downloading again; copying an unfinished or failed local model starts a background download, so read the returned model_id with model.get until its status is active or download_failed."
+// @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings. Active local models are reused without downloading again; copying an unfinished or failed local model starts a background download, so read the returned model_id with model.get until its status is active or download_failed."
 // @Router       /models/{id}/copy [post]
 func (h *ModelHandler) CopyModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -218,7 +212,7 @@ func (h *ModelHandler) GetModel(c *gin.Context) {
 	}
 
 	logger.Infof(ctx, "Retrieving model, ID: %s", id)
-	model, err := h.service.GetModelByID(ctx, id)
+	model, err := h.service.GetModelForEdit(ctx, id)
 	if err != nil {
 		if err == service.ErrModelNotFound {
 			logger.Warnf(ctx, "Model not found, ID: %s", id)
@@ -712,12 +706,11 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 // UpdateModelRequest defines the structure for model update requests
 // Contains fields that can be updated for an existing model
 type UpdateModelRequest struct {
-	Name        string                `json:"name"`
-	DisplayName *string               `json:"display_name"`
-	Description string                `json:"description"`
-	Parameters  types.ModelParameters `json:"parameters"`
-	Source      types.ModelSource     `json:"source"`
-	Type        types.ModelType       `json:"type"`
+	Name        string       `json:"name"`
+	DisplayName *string      `json:"display_name"`
+	Description *string      `json:"description"`
+	Parameters  ModelOptions `json:"parameters"`
+	ChannelID   string       `json:"channel_id"`
 }
 
 // UpdateModel godoc
@@ -746,14 +739,20 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	}
 
 	var req UpdateModelRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var raw map[string]json.RawMessage
+	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
+		logger.Error(ctx, "Failed to parse request parameters", err)
+		c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	if err := c.ShouldBindBodyWith(&raw, binding.JSON); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 
 	logger.Infof(ctx, "Retrieving model information, ID: %s", id)
-	model, err := h.service.GetModelByID(ctx, id)
+	model, err := h.service.GetModelForEdit(ctx, id)
 	if err != nil {
 		if err == service.ErrModelNotFound {
 			logger.Warnf(ctx, "Model not found, ID: %s", id)
@@ -772,70 +771,50 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	if req.DisplayName != nil {
 		model.DisplayName = secutils.SanitizeForLog(*req.DisplayName)
 	}
-	model.Description = req.Description
+	if req.Description != nil {
+		model.Description = secutils.SanitizeForLog(*req.Description)
+	}
 
-	// SSRF validation for updated model BaseURL
-	if req.Parameters.BaseURL != "" {
-		if err := secutils.ValidateURLForSSRF(req.Parameters.BaseURL); err != nil {
-			logger.Warnf(ctx, "SSRF validation failed for model BaseURL: %v", err)
-			c.Error(errors.NewBadRequestError(secutils.FormatSSRFError("Base URL", req.Parameters.BaseURL, err)))
+	if req.ChannelID != "" {
+		model.ChannelID = req.ChannelID
+	}
+	// PUT is used by the editor for all model types, but each type only sends
+	// the fields it exposes. Merge the explicitly supplied parameter fields
+	// so editing a display name or moving a channel cannot erase capabilities
+	// that were omitted from this request.
+	p := model.Parameters.ModelOnly()
+	if rawParams, ok := raw["parameters"]; ok && string(rawParams) != "null" {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(rawParams, &fields); err != nil {
+			c.Error(errors.NewBadRequestError("invalid parameters"))
 			return
 		}
+		if _, ok := fields["embedding_parameters"]; ok {
+			p.EmbeddingParameters = req.Parameters.EmbeddingParameters
+		}
+		if _, ok := fields["parameter_size"]; ok {
+			p.ParameterSize = req.Parameters.ParameterSize
+		}
+		if _, ok := fields["supports_vision"]; ok {
+			p.SupportsVision = req.Parameters.SupportsVision
+		}
+		if _, ok := fields["context_window"]; ok {
+			p.ContextWindow = req.Parameters.ContextWindow
+		}
+		if _, ok := fields["max_output_tokens"]; ok {
+			p.MaxOutputTokens = req.Parameters.MaxOutputTokens
+		}
+		if _, ok := fields["max_concurrency"]; ok {
+			p.MaxConcurrency = req.Parameters.MaxConcurrency
+		}
+		if _, ok := fields["extra_config"]; ok {
+			p.ExtraConfig = req.Parameters.ExtraConfig
+		}
+		if _, ok := fields["spec"]; ok {
+			p.Spec = req.Parameters.Spec
+		}
 	}
-	effectiveName, effectiveType := req.Name, req.Type
-	if effectiveName == "" {
-		effectiveName = model.Name
-	}
-	if effectiveType == "" {
-		effectiveType = model.Type
-	}
-	if err := validateCatalogParameters(effectiveName, effectiveType, &req.Parameters); err != nil {
-		_ = c.Error(errors.NewBadRequestError(err.Error()))
-		return
-	}
-	// Credentials (api_key, app_secret) NEVER flow through this endpoint —
-	// they live behind the /credentials subresource. Force-preserve them by
-	// snapshotting the stored values before copying request fields in, so
-	// that even a misbehaving caller that puts api_key in the body cannot
-	// clobber a stored credential. Log a warning to spot stale callers.
-	storedAPIKey := model.Parameters.APIKey
-	storedAppSecret := model.Parameters.AppSecret
-	if req.Parameters.APIKey != "" && req.Parameters.APIKey != storedAPIKey {
-		logger.Warnf(ctx,
-			"deprecated: api_key in PUT /models/%s body is ignored; use PUT /credentials instead", id)
-	}
-	if req.Parameters.AppSecret != "" && req.Parameters.AppSecret != storedAppSecret {
-		logger.Warnf(ctx,
-			"deprecated: app_secret in PUT /models/%s body is ignored; use PUT /credentials instead", id)
-	}
-	newParams := req.Parameters
-	newParams.APIKey = storedAPIKey
-	newParams.AppSecret = storedAppSecret
-	// Preserve backend-managed fields not sent by the frontend either.
-	newParams.ParameterSize = model.Parameters.ParameterSize
-	if newParams.InterfaceType == "" {
-		newParams.InterfaceType = model.Parameters.InterfaceType
-	}
-	// extra_config is replaced wholesale here, but GET redacts the vendor's
-	// secret extra fields (dto.NewModelResponse), so a UI round-trip carries
-	// no value for them — keep the stored secret unless the caller sent a new
-	// one. This also covers the request that omits extra_config entirely.
-	// Both vendor identities are passed: moving the row to another vendor
-	// must drop the old credential, not merge it back in.
-	newParams.ExtraConfig = dto.PreserveStoredSecretExtras(
-		model.Parameters.ExtraConfig, newParams.ExtraConfig,
-		dto.VendorRef{Provider: model.Parameters.Provider, BaseURL: model.Parameters.BaseURL},
-		dto.VendorRef{Provider: newParams.Provider, BaseURL: newParams.BaseURL},
-	)
-	model.Parameters = newParams
-
-	// SDK updates omit source and type. Keep the stored source and persist
-	// the effective type used for parameter validation when they are absent.
-	if req.Source != "" {
-		model.Source = req.Source
-	}
-	model.Type = effectiveType
-
+	model.Parameters = p
 	logger.Infof(ctx, "Updating model, ID: %s, Name: %s", id, model.Name)
 	if err := h.service.UpdateModel(ctx, model); err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
@@ -897,7 +876,7 @@ func (h *ModelHandler) PatchModel(c *gin.Context) {
 		return
 	}
 
-	model, err := h.service.GetModelByID(ctx, id)
+	model, err := h.service.GetModelForEdit(ctx, id)
 	if err != nil {
 		if err == service.ErrModelNotFound {
 			_ = c.Error(errors.NewNotFoundError("Model not found"))
@@ -941,7 +920,7 @@ func (h *ModelHandler) PatchModel(c *gin.Context) {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"model.delete","risk":"destructive","role":"admin","target":"model.get","label":"name"}
-// @x-agent-hint "Deletes a model with its saved key. Refused while a knowledge base, agent or long-term memory still uses it; the error names them, so tell the user what to switch first. Cannot be undone."
+// @x-agent-hint "Deletes one model while preserving its channel. Refused while a knowledge base, agent or long-term memory still uses it; the error names them, so tell the user what to switch first. Cannot be undone."
 // @Router       /models/{id} [delete]
 func (h *ModelHandler) DeleteModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -976,12 +955,4 @@ func (h *ModelHandler) DeleteModel(c *gin.Context) {
 		"success": true,
 		"message": "Model deleted",
 	})
-}
-
-// validateCatalogParameters rejects protocol / compat overrides the catalog
-// cannot interpret (unknown extra_config.api, unknown compat keys, bad
-// reasoning levels) so a typo fails at save time instead of at the first
-// call. Every model type is checked; see modelruntime.ValidateRow.
-func validateCatalogParameters(name string, modelType types.ModelType, params *types.ModelParameters) error {
-	return modelruntime.ValidateRow(name, modelType, params)
 }

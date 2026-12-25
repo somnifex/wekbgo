@@ -58,6 +58,9 @@
         <div v-if="currentSection === 'models'" class="section">
           <ModelSettings />
         </div>
+        <div v-if="currentSection === 'model-channels'" class="section">
+          <ModelChannelSettings />
+        </div>
 
         <!-- 默认配置（系统默认模型） -->
         <div v-if="currentSection === 'defaults'" class="section">
@@ -141,6 +144,7 @@ import SystemInfo from './SystemInfo.vue'
 import UserProfile from './UserProfile.vue'
 import GeneralSettings from './GeneralSettings.vue'
 import ModelSettings from './ModelSettings.vue'
+import ModelChannelSettings from './ModelChannelSettings.vue'
 import ModelCatalog from '../system/ModelCatalog.vue'
 import OllamaSettings from './OllamaSettings.vue'
 import DefaultSettings from './DefaultSettings.vue'
@@ -228,6 +232,7 @@ const registeredItems = computed(() => {
     { key: 'general', icon: Settings, label: t('general.title') },
     { key: 'ollama', icon: Server, label: 'Ollama' },
     { key: 'models', icon: Layers, label: t('settings.modelManagement') },
+    { key: 'model-channels', icon: Cloud, label: t('modelChannels.title') },
     { key: 'defaults', icon: SlidersHorizontal, label: t('defaultSettings.title') },
     { key: 'vectorstore', icon: Database, label: t('settings.vectorStoreEngine') },
     { key: 'parser', icon: FileSearch, label: t('settings.parserEngine') },
@@ -257,7 +262,7 @@ const navGroups = computed<NavGroup[]>(() => {
     {
       key: 'models_runtime',
       label: t('settings.navGroups.modelsRuntime'),
-      items: pickItems(['models', 'defaults', 'ollama']),
+      items: pickItems(['model-channels', 'models', 'defaults', 'ollama']),
     },
     {
       key: 'integrations',
@@ -452,10 +457,6 @@ onUnmounted(() => {
 </style>
 
 <style lang="less" scoped>
-/* 遮罩层 */
-/* 弹窗容器 */
-/* 关闭按钮 */
-/* 左侧导航栏：略紧凑于最初版，字号与留白适中 */
 .expand-icon {
   margin-left: 4px;
   font-size: var(--app-text-base);
@@ -572,8 +573,6 @@ onUnmounted(() => {
   }
 }
 
-/* 弹窗动画 */
-/* 滚动条样式 */
 .role-denied {
   display: flex;
   flex-direction: column;

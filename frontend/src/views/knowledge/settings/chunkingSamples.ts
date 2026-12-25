@@ -102,10 +102,10 @@ Agent 引擎执行经典 ReAct 循环：
 
 ## 进一步阅读
 
-- API 文档：\`website-docs/04-api/01-api-overview.md\`
+- API 文档：\`docs/integrations.md\`
 - 配置项清单：\`config/config.yaml\` 与 \`.env.example\`
-- 故障排查：\`website-docs/01-getting-started/05-troubleshooting.md\`
-- 产品介绍：\`website-docs/01-getting-started/01-introduction.md\``
+- 故障排查：\`docs/deployment.md\`
+- 产品介绍：\`README.md\``
 
 const FAQ_SAMPLE = `# WeKBGo 部署与使用 FAQ
 

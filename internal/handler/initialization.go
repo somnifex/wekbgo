@@ -59,6 +59,7 @@ type InitializationHandler struct {
 	config *config.Config
 
 	modelService     interfaces.ModelService
+	channels         interfaces.ModelChannelRepository
 	kbService        interfaces.KnowledgeBaseService
 	kbRepository     interfaces.KnowledgeBaseRepository
 	knowledgeService interfaces.KnowledgeService
@@ -73,6 +74,7 @@ func NewInitializationHandler(
 	config *config.Config,
 
 	modelService interfaces.ModelService,
+	channels interfaces.ModelChannelRepository,
 	kbService interfaces.KnowledgeBaseService,
 	kbRepository interfaces.KnowledgeBaseRepository,
 	knowledgeService interfaces.KnowledgeService,
@@ -85,6 +87,7 @@ func NewInitializationHandler(
 		config: config,
 
 		modelService:     modelService,
+		channels:         channels,
 		kbService:        kbService,
 		kbRepository:     kbRepository,
 		knowledgeService: knowledgeService,
@@ -161,36 +164,11 @@ type KBModelConfigRequest struct {
 
 // InitializationRequest 初始化请求结构
 type InitializationRequest struct {
-	LLM struct {
-		Source    string `json:"source" binding:"required"`
-		ModelName string `json:"modelName" binding:"required"`
-		BaseURL   string `json:"baseUrl"`
-		APIKey    string `json:"apiKey"`
-	} `json:"llm" binding:"required"`
-
-	Embedding struct {
-		Source    string `json:"source" binding:"required"`
-		ModelName string `json:"modelName" binding:"required"`
-		BaseURL   string `json:"baseUrl"`
-		APIKey    string `json:"apiKey"`
-		Dimension int    `json:"dimension"` // 添加embedding维度字段
-	} `json:"embedding" binding:"required"`
-
-	Rerank struct {
-		Enabled   bool   `json:"enabled"`
-		ModelName string `json:"modelName"`
-		BaseURL   string `json:"baseUrl"`
-		APIKey    string `json:"apiKey"`
-	} `json:"rerank"`
-
-	Multimodal struct {
-		Enabled bool `json:"enabled"`
-		VLM     *struct {
-			ModelName     string `json:"modelName"`
-			BaseURL       string `json:"baseUrl"`
-			APIKey        string `json:"apiKey"`
-			InterfaceType string `json:"interfaceType"` // "ollama" or "openai"
-		} `json:"vlm,omitempty"`
+	LLMModelID       string `json:"llmModelId" binding:"required"`
+	EmbeddingModelID string `json:"embeddingModelId" binding:"required"`
+	Multimodal       struct {
+		Enabled          bool   `json:"enabled"`
+		ModelID          string `json:"modelId"`
 		StorageType      string `json:"storageType"`
 		StorageBackendID string `json:"storageBackendId"`
 	} `json:"multimodal"`
@@ -573,7 +551,7 @@ func (h *InitializationHandler) InitializeByKB(c *gin.Context) {
 		return
 	}
 
-	if err := h.validateInitializationConfigs(ctx, req); err != nil {
+	if err := validateNodeExtractConfig(ctx, req); err != nil {
 		c.Error(err)
 		return
 	}
@@ -586,7 +564,7 @@ func (h *InitializationHandler) InitializeByKB(c *gin.Context) {
 		return
 	}
 
-	processedModels, err := h.processInitializationModels(ctx, kb, kbIdStr, req)
+	processedModels, err := h.processInitializationModels(ctx, req)
 	if err != nil {
 		c.Error(err)
 		return
@@ -647,78 +625,6 @@ func (h *InitializationHandler) getKnowledgeBaseForInitialization(ctx context.Co
 	return kb, nil
 }
 
-// canUpdateModels mirrors the PUT /models/:id guard: rewriting a stored
-// model changes every KB and agent that uses it, so initializing a KB must not
-// let a KB creator do what the model settings page reserves for admins.
-func (h *InitializationHandler) canUpdateModels(ctx context.Context) bool {
-	return types.IsSystemAdminFromContext(ctx)
-}
-
-func (h *InitializationHandler) validateInitializationConfigs(ctx context.Context, req *InitializationRequest) error {
-	// SSRF validation for all user-supplied BaseURLs
-	urlsToCheck := []struct {
-		label string
-		url   string
-	}{
-		{"LLM BaseURL", req.LLM.BaseURL},
-		{"Embedding BaseURL", req.Embedding.BaseURL},
-		{"Rerank BaseURL", req.Rerank.BaseURL},
-	}
-	if req.Multimodal.VLM != nil {
-		urlsToCheck = append(urlsToCheck, struct {
-			label string
-			url   string
-		}{"VLM BaseURL", req.Multimodal.VLM.BaseURL})
-	}
-	for _, u := range urlsToCheck {
-		if u.url != "" {
-			if err := utils.ValidateURLForSSRF(u.url); err != nil {
-				logger.Warnf(ctx, "SSRF validation failed for %s: %v", u.label, err)
-				return errors.NewBadRequestError(utils.FormatSSRFError(u.label, u.url, err))
-			}
-		}
-	}
-
-	if err := h.validateMultimodalConfig(ctx, req); err != nil {
-		return err
-	}
-	if err := validateRerankConfig(ctx, req); err != nil {
-		return err
-	}
-	return validateNodeExtractConfig(ctx, req)
-}
-
-func (h *InitializationHandler) validateMultimodalConfig(ctx context.Context, req *InitializationRequest) error {
-	if !req.Multimodal.Enabled {
-		return nil
-	}
-
-	if req.Multimodal.VLM == nil {
-		logger.Error(ctx, "Multimodal enabled but missing VLM configuration")
-		return errors.NewBadRequestError("启用多模态时需要配置VLM信息")
-	}
-	if req.Multimodal.VLM.InterfaceType == "ollama" {
-		req.Multimodal.VLM.BaseURL = os.Getenv("OLLAMA_BASE_URL") + "/v1"
-	}
-	if req.Multimodal.VLM.ModelName == "" || req.Multimodal.VLM.BaseURL == "" {
-		logger.Error(ctx, "VLM configuration incomplete")
-		return errors.NewBadRequestError("VLM配置不完整")
-	}
-
-	return nil
-}
-
-func validateRerankConfig(ctx context.Context, req *InitializationRequest) error {
-	if !req.Rerank.Enabled {
-		return nil
-	}
-	if req.Rerank.ModelName == "" || req.Rerank.BaseURL == "" {
-		logger.Error(ctx, "Rerank configuration incomplete")
-		return errors.NewBadRequestError("Rerank配置不完整")
-	}
-	return nil
-}
-
 func validateNodeExtractConfig(ctx context.Context, req *InitializationRequest) error {
 	if !req.NodeExtract.Enabled {
 		return nil
@@ -738,183 +644,22 @@ func validateNodeExtractConfig(ctx context.Context, req *InitializationRequest) 
 	return nil
 }
 
-type modelDescriptor struct {
-	modelType     types.ModelType
-	name          string
-	source        types.ModelSource
-	description   string
-	baseURL       string
-	apiKey        string
-	dimension     int
-	interfaceType string
-}
-
-func buildModelDescriptors(req *InitializationRequest) []modelDescriptor {
-	descriptors := []modelDescriptor{
-		{
-			modelType:   types.ModelTypeKnowledgeQA,
-			name:        utils.SanitizeForLog(req.LLM.ModelName),
-			source:      types.ModelSource(req.LLM.Source),
-			description: "LLM Model for Knowledge QA",
-			baseURL:     utils.SanitizeForLog(req.LLM.BaseURL),
-			apiKey:      req.LLM.APIKey,
-		},
-		{
-			modelType:   types.ModelTypeEmbedding,
-			name:        utils.SanitizeForLog(req.Embedding.ModelName),
-			source:      types.ModelSource(req.Embedding.Source),
-			description: "Embedding Model",
-			baseURL:     utils.SanitizeForLog(req.Embedding.BaseURL),
-			apiKey:      req.Embedding.APIKey,
-			dimension:   req.Embedding.Dimension,
-		},
-	}
-
-	if req.Rerank.Enabled {
-		descriptors = append(descriptors, modelDescriptor{
-			modelType:   types.ModelTypeRerank,
-			name:        utils.SanitizeForLog(req.Rerank.ModelName),
-			source:      types.ModelSourceRemote,
-			description: "Rerank Model",
-			baseURL:     utils.SanitizeForLog(req.Rerank.BaseURL),
-			apiKey:      req.Rerank.APIKey,
-		})
-	}
-
-	if req.Multimodal.Enabled && req.Multimodal.VLM != nil {
-		descriptors = append(descriptors, modelDescriptor{
-			modelType:     types.ModelTypeVLLM,
-			name:          utils.SanitizeForLog(req.Multimodal.VLM.ModelName),
-			source:        types.ModelSourceRemote,
-			description:   "VLM Model",
-			baseURL:       utils.SanitizeForLog(req.Multimodal.VLM.BaseURL),
-			apiKey:        req.Multimodal.VLM.APIKey,
-			interfaceType: req.Multimodal.VLM.InterfaceType,
-		})
-	}
-
-	return descriptors
-}
-
-func (h *InitializationHandler) processInitializationModels(
-	ctx context.Context,
-	kb *types.KnowledgeBase,
-	kbIdStr string,
-	req *InitializationRequest,
-) ([]*types.Model, error) {
-	descriptors := buildModelDescriptors(req)
-	var processedModels []*types.Model
-
-	for _, descriptor := range descriptors {
-		model := descriptor.toModel()
-
-		existingModelID := h.findExistingModelID(kb, descriptor.modelType)
-
-		var existingModel *types.Model
-		if existingModelID != "" {
-			var err error
-			existingModel, err = h.modelService.GetModelByID(ctx, existingModelID)
-			if err != nil {
-				logger.Warnf(ctx, "Failed to get existing model %s: %v, will create new one", existingModelID, err)
-				existingModel = nil
-			}
-		}
-
-		if existingModel != nil {
-			if !h.canUpdateModels(ctx) {
-				return nil, errors.NewForbiddenError("修改已有模型配置需要系统管理员权限")
-			}
-			existingModel.Name = model.Name
-			existingModel.Source = model.Source
-			existingModel.Description = model.Description
-			descriptor.applyToStoredParameters(&existingModel.Parameters)
-			existingModel.UpdatedAt = time.Now()
-
-			if err := h.modelService.UpdateModel(ctx, existingModel); err != nil {
-				logger.ErrorWithFields(ctx, err, map[string]interface{}{
-					"model_id": model.ID,
-					"kb_id":    kbIdStr,
-				})
-				return nil, errors.NewInternalServerError("更新模型失败: " + err.Error())
-			}
-			processedModels = append(processedModels, existingModel)
+func (h *InitializationHandler) processInitializationModels(ctx context.Context, req *InitializationRequest) ([]*types.Model, error) {
+	var rows []*types.Model
+	for _, slot := range []struct {
+		id   string
+		kind types.ModelType
+	}{{req.LLMModelID, types.ModelTypeKnowledgeQA}, {req.EmbeddingModelID, types.ModelTypeEmbedding}, {req.Multimodal.ModelID, types.ModelTypeVLLM}} {
+		if slot.kind == types.ModelTypeVLLM && !req.Multimodal.Enabled {
 			continue
 		}
-
-		if err := h.modelService.CreateModel(ctx, model); err != nil {
-			logger.ErrorWithFields(ctx, err, map[string]interface{}{
-				"model_id": model.ID,
-				"kb_id":    kbIdStr,
-			})
-			return nil, errors.NewInternalServerError("创建模型失败: " + err.Error())
+		m, err := h.modelService.GetModelByID(ctx, slot.id)
+		if err != nil || !m.SupportsType(slot.kind) {
+			return nil, errors.NewBadRequestError("missing or unavailable model: " + string(slot.kind))
 		}
-		processedModels = append(processedModels, model)
+		rows = append(rows, m)
 	}
-
-	return processedModels, nil
-}
-
-// applyToStoredParameters merges the initialization payload into the
-// parameters of a model row that already exists.
-//
-// The wizard collects four fields (endpoint, key, interface type, embedding
-// dimension); everything else on the row — provider, extra_config, custom
-// headers, spec, concurrency, context window — was configured in the model
-// editor. Assigning toModel()'s parameters wholesale erased all of it, and
-// blanked the stored API key whenever the payload carried none, so a KB that
-// was merely re-initialized came back with a model nobody could call. Only
-// the fields the payload actually carries are written; an empty one means
-// "not submitted", not "clear it".
-func (descriptor modelDescriptor) applyToStoredParameters(params *types.ModelParameters) {
-	if descriptor.baseURL != "" {
-		params.BaseURL = descriptor.baseURL
-	}
-	if descriptor.apiKey != "" {
-		params.APIKey = descriptor.apiKey
-	}
-	if descriptor.interfaceType != "" {
-		params.InterfaceType = descriptor.interfaceType
-	}
-	if descriptor.modelType == types.ModelTypeEmbedding && descriptor.dimension > 0 {
-		params.EmbeddingParameters.Dimension = descriptor.dimension
-	}
-}
-
-func (descriptor modelDescriptor) toModel() *types.Model {
-	model := &types.Model{
-		Type:        descriptor.modelType,
-		Name:        descriptor.name,
-		Source:      descriptor.source,
-		Description: descriptor.description,
-		Parameters: types.ModelParameters{
-			BaseURL:       descriptor.baseURL,
-			APIKey:        descriptor.apiKey,
-			InterfaceType: descriptor.interfaceType,
-		},
-		IsDefault: false,
-		Status:    types.ModelStatusActive,
-	}
-
-	if descriptor.modelType == types.ModelTypeEmbedding {
-		model.Parameters.EmbeddingParameters = types.EmbeddingParameters{
-			Dimension: descriptor.dimension,
-		}
-	}
-
-	return model
-}
-
-func (h *InitializationHandler) findExistingModelID(kb *types.KnowledgeBase, modelType types.ModelType) string {
-	switch modelType {
-	case types.ModelTypeEmbedding:
-		return kb.EmbeddingModelID
-	case types.ModelTypeKnowledgeQA:
-		return kb.SummaryModelID
-	case types.ModelTypeVLLM:
-		return kb.VLMConfig.ModelID
-	default:
-		return ""
-	}
+	return rows, nil
 }
 
 func (h *InitializationHandler) applyKnowledgeBaseInitialization(
@@ -922,7 +667,7 @@ func (h *InitializationHandler) applyKnowledgeBaseInitialization(
 	req *InitializationRequest,
 	processedModels []*types.Model,
 ) {
-	embeddingModelID, llmModelID, vlmModelID := extractModelIDs(processedModels)
+	embeddingModelID, llmModelID, vlmModelID := req.EmbeddingModelID, req.LLMModelID, req.Multimodal.ModelID
 
 	kb.SummaryModelID = llmModelID
 	kb.EmbeddingModelID = embeddingModelID
@@ -965,23 +710,6 @@ func (h *InitializationHandler) applyKnowledgeBaseInitialization(
 			})
 		}
 	}
-}
-
-func extractModelIDs(processedModels []*types.Model) (embeddingModelID, llmModelID, vlmModelID string) {
-	for _, model := range processedModels {
-		if model == nil {
-			continue
-		}
-		switch model.Type {
-		case types.ModelTypeEmbedding:
-			embeddingModelID = model.ID
-		case types.ModelTypeKnowledgeQA:
-			llmModelID = model.ID
-		case types.ModelTypeVLLM:
-			vlmModelID = model.ID
-		}
-	}
-	return
 }
 
 // CheckOllamaStatus godoc
@@ -1452,7 +1180,7 @@ func (h *InitializationHandler) GetCurrentConfigByKB(c *gin.Context) {
 
 	for _, modelID := range modelIDs {
 		if modelID != "" {
-			model, err := h.modelService.GetModelByID(ctx, modelID)
+			model, err := h.modelService.GetModelForEdit(ctx, modelID)
 			if err != nil {
 				logger.Warn(ctx, "Failed to get model", err)
 				// 如果模型不存在或获取失败，继续处理其他模型
@@ -1489,67 +1217,22 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 	config := map[string]interface{}{
 		"hasFiles": hasFiles,
 	}
-	includeIntegrationDetail := dto.CanViewIntegrationSecrets(ctx)
-
-	// 按类型分组模型
 	for _, model := range models {
 		if model == nil {
 			continue
 		}
-		// Hide sensitive information for builtin models and viewers.
-		baseURL := model.Parameters.BaseURL
-		if model.IsBuiltin || !includeIntegrationDetail {
-			baseURL = ""
+		item := map[string]any{"modelId": model.ID, "modelName": model.Name, "source": model.Source, "channelId": model.ChannelID}
+		if model.ID == kb.SummaryModelID {
+			config["llm"] = item
 		}
-
-		switch model.Type {
-		case types.ModelTypeKnowledgeQA:
-			config["llm"] = map[string]interface{}{
-				"source":    string(model.Source),
-				"modelName": model.Name,
-				"baseUrl":   baseURL,
-				"credentials": map[string]bool{
-					"apiKey": model.Parameters.APIKey != "" && !model.IsBuiltin,
-				},
-			}
-		case types.ModelTypeEmbedding:
-			config["embedding"] = map[string]interface{}{
-				"source":    string(model.Source),
-				"modelName": model.Name,
-				"baseUrl":   baseURL,
-				"dimension": model.Parameters.EmbeddingParameters.Dimension,
-				"credentials": map[string]bool{
-					"apiKey": model.Parameters.APIKey != "" && !model.IsBuiltin,
-				},
-			}
-		case types.ModelTypeRerank:
-			config["rerank"] = map[string]interface{}{
-				"enabled":   true,
-				"modelName": model.Name,
-				"baseUrl":   baseURL,
-				"credentials": map[string]bool{
-					"apiKey": model.Parameters.APIKey != "" && !model.IsBuiltin,
-				},
-			}
-		case types.ModelTypeVLLM:
-			if config["multimodal"] == nil {
-				config["multimodal"] = map[string]interface{}{
-					"enabled": true,
-				}
-			}
-			multimodal := config["multimodal"].(map[string]interface{})
-			multimodal["vlm"] = map[string]interface{}{
-				"modelName":     model.Name,
-				"baseUrl":       baseURL,
-				"interfaceType": model.Parameters.InterfaceType,
-				"modelId":       model.ID,
-				"credentials": map[string]bool{
-					"apiKey": model.Parameters.APIKey != "" && !model.IsBuiltin,
-				},
-			}
+		if model.ID == kb.EmbeddingModelID {
+			item["dimension"] = model.Parameters.EmbeddingParameters.Dimension
+			config["embedding"] = item
+		}
+		if model.ID == kb.VLMConfig.ModelID {
+			config["multimodal"] = map[string]any{"enabled": true, "vlm": item, "modelId": model.ID}
 		}
 	}
-
 	// 按模型与当前存储配置判断多模态设置。
 	storageProvider := kb.GetStorageProvider()
 	hasMultimodal := (kb.VLMConfig.IsEnabled() ||
@@ -1573,18 +1256,6 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 		}
 		if kb.VLMConfig.CustomInstructions != "" {
 			multimodal["customInstructions"] = kb.VLMConfig.CustomInstructions
-		}
-	}
-
-	// 如果没有Rerank模型，设置rerank为disabled
-	if config["rerank"] == nil {
-		config["rerank"] = map[string]interface{}{
-			"enabled":   false,
-			"modelName": "",
-			"baseUrl":   "",
-			"credentials": map[string]bool{
-				"apiKey": false,
-			},
 		}
 	}
 
@@ -1656,138 +1327,76 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 	return config
 }
 
-// ModelTestRequest 统一的"测试连接"请求体。
-//
-// 四种模型（chat/embedding/rerank/asr）的测试接口共享同一份结构，以便：
-//   - 前端只需维护一份表单 → 后端映射。
-//   - 后端可以直接把请求转成 *types.Model，再调用各包的 ConfigFromModel，
-//     与生产路径（service.modelService.GetXxxModel）走完全相同的装配流程，
-//     彻底消除过去每个测试端点手工拼 Config 的样板代码。
-//
-// 所有 provider/model 通用字段都在这里集中声明；若未来新增字段（比如现在的
-// custom_headers），只需改一处，生产路径和测试路径会同时生效。
+// ModelTestRequest describes a draft against a saved channel, or a saved model.
 type ModelTestRequest struct {
-	Spec                      *types.ModelSpecOverride `json:"spec,omitempty"`
-	Source                    string                   `json:"source"` // 为空时按需默认为 "remote"
-	ModelName                 string                   `json:"modelName" binding:"required"`
-	BaseURL                   string                   `json:"baseUrl"`
-	APIKey                    string                   `json:"apiKey"`
-	Provider                  string                   `json:"provider"`
-	InterfaceType             string                   `json:"interfaceType,omitempty"`
+	ChannelID                 string                   `json:"channelId,omitempty"`
+	ModelID                   string                   `json:"modelId,omitempty"`
+	ModelName                 string                   `json:"modelName,omitempty"`
+	Vision                    bool                     `json:"vision,omitempty"`
 	Dimension                 int                      `json:"dimension,omitempty"`
 	SupportsDimensionOverride bool                     `json:"supportsDimensionOverride,omitempty"`
-	CustomHeaders             map[string]string        `json:"customHeaders,omitempty"`
 	ExtraConfig               map[string]string        `json:"extraConfig,omitempty"`
-	// AppSecret 用于 LKEAP / Volcengine Rerank 等需要第二段密钥的场景（对应模型 Parameters.AppSecret）。
-	AppSecret string `json:"appSecret,omitempty"`
-	// ModelID, when set, instructs the handler to substitute any missing
-	// secrets (APIKey, AppSecret via ExtraConfig) from the stored model
-	// record before assembling the test client. This lets the "Test
-	// connection" button work on existing models without making the
-	// frontend reload — and ship — the plaintext API key. Other fields
-	// (BaseURL, ModelName, etc.) on this request still override the
-	// stored values, so a user can validate a new endpoint against the
-	// existing credentials in one click.
-	ModelID string `json:"modelId,omitempty"`
+	Spec                      *types.ModelSpecOverride `json:"spec,omitempty"`
 }
 
-// fillSecretsFromStoredModel mutates req in place: if req.ModelID is set
-// and a secret field on the request is empty, the corresponding value from
-// the stored (and decrypted) model is copied in. The stored ExtraConfig is
-// filled in as well when the request does not carry one — provider-specific
-// settings (thinking_control, api_version, remote_model_name, ...) must
-// apply to the connection test exactly as they apply to real traffic, and
-// the frontend only sends extraConfig when the user actively edits it.
-// Non-empty request values are always preferred — they represent the user
-// actively typing a new key they want to verify. Missing or inaccessible
-// model is treated as a no-op (the connection test will fail downstream
-// with a clearer "missing apiKey" error than we could produce here).
-func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, req *ModelTestRequest) {
-	if req == nil || req.ModelID == "" {
-		return
+func (h *InitializationHandler) loadTestModel(c *gin.Context, req ModelTestRequest, kind types.ModelType) *types.Model {
+	ctx := c.Request.Context()
+	if (req.ChannelID == "") == (req.ModelID == "") {
+		_ = c.Error(errors.NewBadRequestError("provide either channelId or modelId"))
+		return nil
 	}
-	// A request that already carries every secret needs no lookup — but a
-	// secret stored in extra_config (LKEAP / Volcengine secret_key) is
-	// redacted by GET, so "extraConfig is present" does not mean it is
-	// complete.
-	if req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
-		dto.HasAllSecretExtras(req.Provider, req.BaseURL, req.ExtraConfig) {
-		return
-	}
-	stored, err := h.modelService.GetModelByID(ctx, req.ModelID)
-	if err != nil || stored == nil {
-		logger.Warnf(ctx, "test-connection: stored model %s not found, leaving secrets empty: %v",
-			utils.SanitizeForLog(req.ModelID), err)
-		return
-	}
-	if req.Spec == nil && req.Provider == stored.Parameters.Provider {
-		req.Spec = stored.Parameters.Spec
-	}
-	if req.APIKey == "" {
-		req.APIKey = stored.Parameters.APIKey
-	}
-	if req.AppSecret == "" {
-		req.AppSecret = stored.Parameters.AppSecret
-	}
-	// Same contract as PUT /models/{id}: an absent or masked secret extra
-	// falls back to the stored value, a real one the user just typed wins —
-	// and a test against a different vendor gets no stored credential, which
-	// belongs to the integration the row is being moved away from.
-	req.ExtraConfig = dto.PreserveStoredSecretExtras(
-		stored.Parameters.ExtraConfig, req.ExtraConfig,
-		dto.VendorRef{Provider: stored.Parameters.Provider, BaseURL: stored.Parameters.BaseURL},
-		dto.VendorRef{Provider: req.Provider, BaseURL: req.BaseURL},
-	)
-}
-
-// RemoteModelCheckRequest 兼容旧 swagger 定义。
-//
-// Deprecated: 保留是为了不破坏已生成的 API 文档，新代码请直接使用 ModelTestRequest。
-type RemoteModelCheckRequest = ModelTestRequest
-
-// decryptModelAppSecret 解密模型 Parameters 中的 AppSecret（与 modelService 行为一致）。
-func decryptModelAppSecret(encrypted string) string {
-	if encrypted == "" {
-		return encrypted
-	}
-	if key := utils.GetAESKey(); key != nil {
-		if plain, err := utils.DecryptAESGCM(encrypted, key); err == nil {
-			return plain
+	var model *types.Model
+	if req.ModelID != "" {
+		m, err := h.modelService.GetModelByID(ctx, req.ModelID)
+		if err != nil || !m.SupportsType(kind) {
+			_ = c.Error(errors.NewBadRequestError("model unavailable"))
+			return nil
+		}
+		copyModel := *m
+		copyModel.Parameters = m.Parameters.ModelOnly()
+		if strings.TrimSpace(req.ModelName) != "" {
+			copyModel.Name = strings.TrimSpace(req.ModelName)
+		}
+		if req.ExtraConfig != nil {
+			copyModel.Parameters.ExtraConfig = req.ExtraConfig
+		}
+		if req.Spec != nil {
+			copyModel.Parameters.Spec = req.Spec
+		}
+		if req.Dimension > 0 {
+			copyModel.Parameters.EmbeddingParameters.Dimension = req.Dimension
+		}
+		if req.SupportsDimensionOverride {
+			copyModel.Parameters.EmbeddingParameters.SupportsDimensionOverride = true
+		}
+		if m.Channel != nil {
+			if err := service.BindModelChannel(m.Channel, &copyModel); err != nil {
+				_ = c.Error(errors.NewBadRequestError(err.Error()))
+				return nil
+			}
+		}
+		model = &copyModel
+	} else {
+		ch, err := h.channels.Get(ctx, req.ChannelID)
+		if err != nil || ch.Status != "active" {
+			_ = c.Error(errors.NewBadRequestError("channel unavailable"))
+			return nil
+		}
+		model = &types.Model{Name: req.ModelName, Type: kind, Parameters: types.ModelParameters{
+			ExtraConfig: req.ExtraConfig, Spec: req.Spec, EmbeddingParameters: types.EmbeddingParameters{
+				Dimension: req.Dimension, SupportsDimensionOverride: req.SupportsDimensionOverride,
+			},
+		}}
+		if err := service.BindModelChannel(ch, model); err != nil {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
+			return nil
 		}
 	}
-	return encrypted
-}
-
-// buildTestModel 把测试连接请求转成一个临时的 *types.Model（不落库），
-// 供 ConfigFromModel 使用。source 为空时按 defaultSource 兜底（chat/rerank/asr
-// 默认 remote，embedding 会根据前端传入的 source 决定）。
-func (h *InitializationHandler) buildTestModel(
-	req *ModelTestRequest, modelType types.ModelType, defaultSource types.ModelSource,
-) *types.Model {
-	source := types.ModelSource(strings.ToLower(req.Source))
-	if source == "" {
-		source = defaultSource
+	if model.Parameters.BaseURL != "" && utils.ValidateURLForSSRF(model.Parameters.BaseURL) != nil {
+		_ = c.Error(errors.NewBadRequestError("invalid or blocked channel URL"))
+		return nil
 	}
-	return &types.Model{
-		Name:   req.ModelName,
-		Type:   modelType,
-		Source: source,
-		Parameters: types.ModelParameters{
-			BaseURL:       req.BaseURL,
-			APIKey:        req.APIKey,
-			AppSecret:     req.AppSecret,
-			Provider:      req.Provider,
-			InterfaceType: req.InterfaceType,
-			ExtraConfig:   req.ExtraConfig,
-			Spec:          req.Spec,
-			CustomHeaders: req.CustomHeaders,
-			EmbeddingParameters: types.EmbeddingParameters{
-				Dimension:                 req.Dimension,
-				TruncatePromptTokens:      256,
-				SupportsDimensionOverride: req.SupportsDimensionOverride,
-			},
-		},
-	}
+	return model
 }
 
 // CheckRemoteModel godoc
@@ -1796,7 +1405,7 @@ func (h *InitializationHandler) buildTestModel(
 // @Tags         初始化
 // @Accept       json
 // @Produce      json
-// @Param        request  body      RemoteModelCheckRequest  true  "模型检查请求"
+// @Param        request  body      handler.ModelTestRequest  true  "模型检查请求"
 // @Success      200      {object}  map[string]interface{}   "检查结果"
 // @Failure      400      {object}  errors.AppError          "请求参数错误"
 // @Security     Bearer
@@ -1813,20 +1422,14 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
-
-	if req.ModelName == "" || req.BaseURL == "" {
-		logger.Error(ctx, "Model name and base URL are required")
-		c.Error(errors.NewBadRequestError("模型名称和Base URL不能为空"))
+	kind := types.ModelTypeKnowledgeQA
+	if req.Vision {
+		kind = types.ModelTypeVLLM
+	}
+	model := h.loadTestModel(c, req, kind)
+	if model == nil {
 		return
 	}
-
-	if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
-		logger.Warnf(ctx, "SSRF validation failed for remote model BaseURL: %v", err)
-		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
-		return
-	}
-	model := h.buildTestModel(&req, types.ModelTypeKnowledgeQA, types.ModelSourceRemote)
 	available, message := h.checkChatModelConnection(ctx, model)
 
 	logger.Infof(ctx, "Remote model check completed, available: %v, message: %s", available, message)
@@ -1863,24 +1466,15 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
-	if req.Source == "" {
-		req.Source = string(types.ModelSourceRemote)
+	model := h.loadTestModel(c, req, types.ModelTypeEmbedding)
+	if model == nil {
+		return
 	}
-
-	if req.BaseURL != "" {
-		if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
-			logger.Warnf(ctx, "SSRF validation failed for embedding BaseURL: %v", err)
-			c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
-			return
-		}
-	}
-
 	// 阿里云多模态 Embedding 模型暂不支持
-	if strings.ToLower(req.Provider) == "aliyun" {
-		modelNameLower := strings.ToLower(req.ModelName)
+	if strings.ToLower(model.Parameters.Provider) == "aliyun" {
+		modelNameLower := strings.ToLower(model.Name)
 		if strings.Contains(modelNameLower, "vision") || strings.Contains(modelNameLower, "multimodal") {
-			logger.Infof(ctx, "Aliyun multimodal embedding model not supported: %s", req.ModelName)
+			logger.Infof(ctx, "Aliyun multimodal embedding model not supported: %s", model.Name)
 			c.JSON(http.StatusOK, gin.H{
 				"success": true,
 				"data": gin.H{
@@ -1893,10 +1487,9 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		}
 	}
 
-	model := h.buildTestModel(&req, types.ModelTypeEmbedding, types.ModelSourceRemote)
 	emb, err := embedding.NewEmbedder(embedding.ConfigFromModel(model), h.pooler, h.ollamaService)
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{"model": utils.SanitizeForLog(req.ModelName)})
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{"model": utils.SanitizeForLog(model.Name)})
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"data":    gin.H{`available`: false, `message`: fmt.Sprintf("创建Embedder失败: %v", err), `dimension`: 0},
@@ -2052,22 +1645,11 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
-
-	if req.ModelName == "" || req.BaseURL == "" {
-		logger.Error(ctx, "Model name and base URL are required")
-		c.Error(errors.NewBadRequestError("模型名称和Base URL不能为空"))
+	model := h.loadTestModel(c, req, types.ModelTypeRerank)
+	if model == nil {
 		return
 	}
-
-	if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
-		logger.Warnf(ctx, "SSRF validation failed for rerank BaseURL: %v", err)
-		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
-		return
-	}
-
-	model := h.buildTestModel(&req, types.ModelTypeRerank, types.ModelSourceRemote)
-	available, message := h.checkRerankModelConnection(ctx, model, decryptModelAppSecret(model.Parameters.AppSecret))
+	available, message := h.checkRerankModelConnection(ctx, model, model.Parameters.AppSecret)
 
 	logger.Infof(ctx, "Rerank model check completed, available: %v, message: %s", available, message)
 
@@ -2103,22 +1685,10 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
-
-	if req.ModelName == "" || req.BaseURL == "" {
-		logger.Error(ctx, "Model name and base URL are required for ASR check")
-		c.Error(errors.NewBadRequestError("模型名称和Base URL不能为空"))
+	model := h.loadTestModel(c, req, types.ModelTypeASR)
+	if model == nil {
 		return
 	}
-
-	if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
-		logger.Warnf(ctx, "SSRF validation failed for ASR BaseURL: %v", err)
-		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
-		return
-	}
-
-	// 发送一段极短的静默 WAV 音频验证 /v1/audio/transcriptions 端点可达。
-	model := h.buildTestModel(&req, types.ModelTypeASR, types.ModelSourceRemote)
 	asrInstance, err := asr.NewASR(asr.ConfigFromModel(model))
 	if err != nil {
 		logger.Errorf(ctx, "Failed to create ASR instance for check: %v", err)
@@ -2187,11 +1757,6 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 
 // 使用结构体解析表单数据
 type testMultimodalForm struct {
-	VLMModel         string `form:"vlm_model"`
-	VLMBaseURL       string `form:"vlm_base_url"`
-	VLMAPIKey        string `form:"vlm_api_key"`
-	VLMInterfaceType string `form:"vlm_interface_type"`
-
 	StorageType string `form:"storage_type"`
 
 	// COS 配置
@@ -2219,10 +1784,6 @@ type testMultimodalForm struct {
 // @Accept       multipart/form-data
 // @Produce      json
 // @Param        image             formData  file    true   "测试图片"
-// @Param        vlm_model         formData  string  true   "VLM模型名称"
-// @Param        vlm_base_url      formData  string  true   "VLM Base URL"
-// @Param        vlm_api_key       formData  string  false  "VLM API Key"
-// @Param        vlm_interface_type formData string  false  "VLM接口类型"
 // @Param        storage_type      formData  string  true   "存储类型(cos/minio)"
 // @Success      200               {object}  map[string]interface{}  "测试结果"
 // @Failure      400               {object}  errors.AppError         "请求参数错误"
@@ -2240,25 +1801,7 @@ func (h *InitializationHandler) TestMultimodalFunction(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("表单参数解析失败"))
 		return
 	}
-	// ollama 场景自动拼接 base url
-	if req.VLMInterfaceType == "ollama" {
-		req.VLMBaseURL = os.Getenv("OLLAMA_BASE_URL") + "/v1"
-	}
-
 	req.StorageType = strings.ToLower(req.StorageType)
-
-	if req.VLMModel == "" || req.VLMBaseURL == "" {
-		logger.Error(ctx, "VLM model name and base URL are required")
-		c.Error(errors.NewBadRequestError("VLM模型名称和Base URL不能为空"))
-		return
-	}
-
-	// SSRF validation for VLM BaseURL
-	if err := utils.ValidateURLForSSRF(req.VLMBaseURL); err != nil {
-		logger.Warnf(ctx, "SSRF validation failed for VLM BaseURL: %v", err)
-		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("VLM Base URL", req.VLMBaseURL, err)))
-		return
-	}
 
 	switch req.StorageType {
 	case "cos":

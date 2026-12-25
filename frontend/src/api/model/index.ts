@@ -47,6 +47,8 @@ export interface ModelSpecOverride {
 
 // 模型类型定义
 export interface ModelConfig {
+  channel_id?: string;
+  channel?: {id: string; name: string; provider: string; status: string};
   id?: string;
 
   name: string;
@@ -56,7 +58,7 @@ export interface ModelConfig {
   description?: string;
   parameters: {
     base_url?: string;
-    api_key?: string;
+
     provider?: string; // Provider identifier: openai, aliyun, zhipu, generic
     embedding_parameters?: {
       dimension?: number;
@@ -76,11 +78,7 @@ export interface ModelConfig {
     // 后台任务（入库/富化）对该模型的并发上限，按模型 ID 全副本共享。
     // 0 或不填表示沿用全局默认（model.max_concurrency）；仅对 chat/embedding/vllm 生效。
     max_concurrency?: number;
-    // Secret fields (api_key, app_secret) are never returned by the server in
-    // this shape — they live behind the /credentials subresource. They are
-    // kept on the type so create-mode payloads can still carry them in the
-    // initial POST body.
-    app_secret?: string;
+
     // Per-model catalog override (protocol, limits, protocol compat knobs).
     spec?: ModelSpecOverride;
   };
@@ -91,15 +89,13 @@ export interface ModelConfig {
   default_for?: string[];
   is_builtin?: boolean;
   status?: string;
-  // Per-field configured? metadata from the main response. For builtin
-  // models it is returned only to system administrators.
-  credentials?: Record<ModelCredentialField, { configured: boolean }>;
+
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
 }
 
-// 复制模型。只提交展示名；name 与凭证由服务端从源模型复制。
+// 复制模型。只提交展示名；副本沿用源模型的渠道。
 export function copyModelConfig(id: string, displayName: string): Promise<ModelConfig> {
   return new Promise((resolve, reject) => {
     post(`/api/v1/models/${id}/copy`, { display_name: displayName })
@@ -118,7 +114,7 @@ export function copyModelConfig(id: string, displayName: string): Promise<ModelC
 }
 
 // 创建模型
-export function createModel(data: ModelConfig): Promise<ModelConfig> {
+export function createModel(data: Omit<ModelConfig, 'source'>): Promise<ModelConfig> {
   return new Promise((resolve, reject) => {
     post('/api/v1/models', data)
       .then((response: any) => {
@@ -271,30 +267,3 @@ export async function debugModel(
   if (response?.success && response?.data) return response.data
   throw new Error(response?.message || t('error.model.getFailed'))
 }
-
-// ----------------------------------------------------------------------------
-// Model credential subresource. See mcp-service.ts for the matching MCP API
-// shape and the design notes in internal/handler/dto/mcp.go.
-// ----------------------------------------------------------------------------
-
-export type ModelCredentialField = 'api_key' | 'app_secret'
-
-export interface ModelCredentialsResponse {
-  fields: Record<ModelCredentialField, { configured: boolean }>
-}
-
-export async function putModelCredentials(
-  id: string,
-  body: Partial<Record<ModelCredentialField, string>>,
-): Promise<ModelCredentialsResponse> {
-  const response: any = await put(`/api/v1/models/${id}/credentials`, body)
-  return (response.data ?? response) as ModelCredentialsResponse
-}
-
-export async function deleteModelCredentialField(
-  id: string,
-  field: ModelCredentialField,
-): Promise<void> {
-  await del(`/api/v1/models/${id}/credentials/${field}`)
-}
-

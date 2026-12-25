@@ -14,7 +14,7 @@ import (
 func RegisterModelRoutes(
 	r *gin.RouterGroup,
 	handler *handler.ModelHandler,
-	credHandler *handler.ModelCredentialsHandler,
+	ch *handler.ModelChannelHandler,
 	g *rbacGuards,
 ) {
 	models := g.apiKeyGroup(r.Group("/models"), apiKeyPlatform(types.APIKeyCapabilityManageModels))
@@ -31,9 +31,18 @@ func RegisterModelRoutes(
 		models.PUT("/:id", g.SystemAdmin(), handler.UpdateModel)
 		models.PATCH("/:id", g.SystemAdmin(), handler.PatchModel)
 		models.DELETE("/:id", g.SystemAdmin(), handler.DeleteModel)
-		models.PUT("/:id/credentials", g.SystemAdmin(), credHandler.Put)
-		models.DELETE("/:id/credentials/:field", g.SystemAdmin(), credHandler.DeleteField)
 	}
+	channels := g.apiKeyGroup(r.Group("/model-channels", g.SystemAdmin()), apiKeyPlatform(types.APIKeyCapabilityManageModels))
+	channels.GET("", ch.List)
+	channels.GET("/:id", ch.Get)
+	channels.POST("", ch.Create)
+	channels.PUT("/:id", ch.Update)
+	channels.DELETE("/:id", ch.Delete)
+	channels.GET("/:id/models", ch.Models)
+	channels.POST("/:id/models", ch.Batch)
+	channels.POST("/:id/test", ch.Test)
+	channels.PUT("/:id/credentials", ch.Credentials)
+	channels.DELETE("/:id/credentials/:field", ch.ClearCredential)
 }
 
 // RegisterInitializationRoutes registers KB initialization and model testing endpoints.

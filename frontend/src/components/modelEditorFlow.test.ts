@@ -32,6 +32,7 @@ async function fixture(options: {
   initiallyVisible?: boolean
   draft?: Record<string, unknown>
   edit?: boolean
+  channels?: any[]
   check?: (payload: any) => Promise<Result>
   save?: (payload: any) => Promise<void>
   providers?: any[]
@@ -43,6 +44,15 @@ async function fixture(options: {
   const saves: any[] = []
   const resolves: any[] = []
   const providers: any[] = options.providers || []
+  const generic = { value: 'generic', models: [] }
+  const vendors = [...new Map([generic, ...providers, ...Object.values(options.providersByType || {}).flat()].map(p => [p.value, p])).values()]
+  const channels = reactive(options.channels || [
+    ...vendors.map(v => ({ id: v.value, provider: v.value, name: v.value, source: 'remote', status: 'active',
+      base_url: v.defaultUrls?.[options.type || 'chat'] ?? v.defaultUrls?.chat ?? 'https://example.com/v1' })),
+    { id: 'alternate', provider: 'generic', name: 'Alternate', source: 'remote', status: 'active', base_url: 'https://alternate.example.com/v1' },
+    { id: 'local', provider: 'ollama', name: 'Ollama', source: 'local', status: 'active' },
+  ])
+  const channelsStore = { channels, loading: false, load: async () => channels }
   const catalogEvents: string[] = []
   const catalogRequests: Array<{ type?: string; force?: boolean }> = []
   const loadedProviders = reactive<Record<string, any[]>>({})
@@ -55,7 +65,7 @@ async function fixture(options: {
       loadedProviders[type || ''] = entries
       return entries
     },
-    providersFor: (type?: string) => options.providersByType ? loadedProviders[type || ''] || [] : providers,
+    providersFor: (type?: string) => options.providersByType ? loadedProviders[type || ''] || [] : (providers.some(p => p.value === generic.value) ? providers : [...providers, generic]),
     isLoading: () => false,
     providerById: (id: string) => providers.find((p) => p.value === id),
     iconFor: () => '',
@@ -70,7 +80,7 @@ async function fixture(options: {
     modelType: options.initialType || options.type || 'chat',
     modelData: options.edit ? {
       id: 'saved-model', modelName: 'old-model', name: '', source: 'remote',
-      baseUrl: 'https://example.com/v1', provider: 'generic', isDefault: false,
+      channelId: 'generic', provider: 'generic', isDefault: false,
     } : null,
   })
   const check = async (payload: any) => {
@@ -91,12 +101,14 @@ async function fixture(options: {
       }
       if (name === '@/api/initialization') return {
         checkRemoteModel: check, testEmbeddingModel: check, checkRerankModel: check, checkASRModel: check,
+        listOllamaModels: async () => [], checkOllamaModels: async () => ({ available: true }),
         listModelProviders: async () => [], checkOllamaStatus: async () => ({ available: false }),
         resolveModelCatalog: async (params: any) => { resolves.push(params); return options.resolve ? options.resolve(params) : {
           provider: params.provider, api: 'openai-completions', base_url: params.base_url, remote_model: params.model,
           cataloged: false, model: {}, capabilities: { provider: params.provider, api: 'openai-completions', cataloged: false, reasoning: false, thinking_levels: [], thinking_format: 'none' },
         } },
       }
+      if (name === '@/stores/modelChannels') return { useModelChannelsStore: () => channelsStore }
       if (name === '@/stores/modelProviders') return { useModelProvidersStore: () => providersStore }
       if (name === '@/api/model') return {}
       if (name === '@/utils/docsUrl') return require('../utils/docsUrl.ts')
@@ -128,39 +140,19 @@ async function fixture(options: {
   await nextTick()
   await nextTick()
   if (!options.draft) {
-    Object.assign(vm.formData, { modelName: 'draft-model', baseUrl: 'https://example.com/v1', apiKey: options.edit ? '' : 'draft-key' })
+    if (!options.edit && !vm.formData.channelId) vm.selectChannel('generic')
+    vm.formData.modelName = 'draft-model'
   }
   vm.formRef = { validate: async () => true }
   await nextTick()
-  return { vm, props, requests, saves, toasts, visibility, resolves, catalogEvents, catalogRequests, close: () => app.unmount() }
+  return { vm, props, requests, saves, toasts, visibility, resolves, channels, catalogEvents, catalogRequests, close: () => app.unmount() }
 }
-test('API key label follows the selected provider authentication requirement', async () => {
-  const f = await fixture ({
-    providers: [
-      { value: 'nvidia', requiresAuth: true, models: [] },
-      { value: 'generic', requiresAuth: false, models: [] },
-    ],
-  })
-
-  try {
-    f.vm.formData.provider = 'nvidia'
-    await nextTick()
-    assert.equal(f.vm.apiKeyLabel, 'model.editor.apiKey')
-
-    f.vm.formData.provider = 'generic'
-    await nextTick()
-    assert.equal(f.vm.apiKeyLabel, 'model.editor.apiKeyOptional')
-  } finally {
-    f.close()
-  }
-})
-
 for (const initiallyVisible of [true, false]) {
   for (const type of ['chat', 'embedding']) {
     test(`${type}: assistant draft is filled ${initiallyVisible ? 'on first navigation with the dialog already open' : 'when opening an existing settings page'}`, async () => {
       const draft = {
         source: 'remote', provider: 'vendor', modelName: `${type}-model`,
-        displayName: 'Assistant suggestion', baseUrl: 'https://draft.example.com/v1',
+        displayName: 'Assistant suggestion', channelId: 'vendor',
       }
       const f = await fixture({
         type, initiallyVisible, draft,
@@ -177,8 +169,8 @@ for (const initiallyVisible of [true, false]) {
         assert.deepEqual(f.catalogRequests, [{ type, force: true }])
         assert.deepEqual(Array.from(f.vm.providerOptions, (p: any) => p.value), ['vendor'])
         assert.deepEqual(Array.from(f.vm.catalogModelOptions, (m: any) => m.value), [`${type}-model`])
-        assert.equal(f.vm.formData.apiKey, '')
-        assert.equal(f.vm.formData.appSecret, '')
+        assert.equal(f.vm.formData.apiKey, undefined)
+        assert.equal(f.vm.formData.appSecret, undefined)
         assert.equal(f.requests.length, 0, 'prefilling does not test the connection')
         assert.equal(f.saves.length, 0, 'prefilling does not save the model')
       } finally { f.close() }
@@ -197,7 +189,7 @@ for (const type of ['embedding', 'rerank', 'vllm', 'asr']) {
       assert.deepEqual(f.catalogRequests, [{ type, force: true }])
       assert.equal(f.vm.activeModelType, type)
       assert.deepEqual(Array.from(f.vm.providerOptions, (p: any) => p.value), ['vendor'])
-      f.vm.formData.provider = 'vendor'
+      f.vm.selectChannel('vendor')
       f.vm.formData.modelName = ''
       assert.deepEqual(Array.from(f.vm.catalogModelOptions, (m: any) => m.value), [`${type}-model`])
     } finally { f.close() }
@@ -252,8 +244,8 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
       await nextTick()
       assert.equal(f.vm.activeModelType, type)
       assert.equal(f.vm.formData.source, 'remote')
-      assert.equal(f.vm.formData.provider, 'generic')
-      for (const field of ['modelName', 'displayName', 'baseUrl', 'apiKey', 'appSecret', 'thinkingControl', 'specCompat']) {
+      assert.equal(f.vm.formData.provider, '')
+      for (const field of ['modelName', 'displayName', 'channelId', 'thinkingControl', 'specCompat']) {
         assert.equal(f.vm.formData[field], '', field)
       }
       for (const field of ['dimension', 'interfaceType', 'contextWindow', 'maxOutputTokens', 'maxConcurrency']) {
@@ -263,7 +255,7 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
         assert.equal(f.vm.formData[field], false, field)
       }
       assert.equal(f.vm.formData.spec, null)
-      assert.equal(f.vm.formData.customHeaders.length, 0)
+      assert.equal(f.vm.formData.customHeaders, undefined)
       assert.equal(Object.keys(f.vm.formData.extraConfig).length, 0)
       assert.equal(Object.keys(f.vm.catalogFilled).length, 0)
       for (const field of ['remoteChecked', 'remoteAvailable', 'remoteStale', 'dimensionChecked', 'dimensionSuccess', 'modelChecked', 'modelAvailable', 'advancedOpen']) {
@@ -283,15 +275,14 @@ test('a delayed type catalog cannot rewrite a newer connection draft', async () 
   })
   try {
     const earlier = f.vm.selectModelType('embedding')
-    assert.equal(f.vm.formData.apiKey, '', 'reset must not wait for the catalog')
+    assert.equal(f.vm.formData.channelId, '', 'reset must not wait for the catalog')
     await f.vm.selectModelType('asr')
-    f.vm.formData.provider = 'vendor'
-    f.vm.formData.baseUrl = 'https://custom.example.com'
+    f.vm.selectChannel('vendor')
     f.vm.formData.extraConfig = { region: 'custom' }
     pending.resolve()
     await earlier
     assert.equal(f.vm.activeModelType, 'asr')
-    assert.equal(f.vm.formData.baseUrl, 'https://custom.example.com')
+    assert.equal(f.vm.formData.channelId, 'vendor')
     assert.equal(f.vm.formData.extraConfig.region, 'custom')
   } finally { pending.resolve(); f.close() }
 })
@@ -310,8 +301,8 @@ test('same-type reopening keeps the draft, but another settings tab starts a fre
     f.props.visible = true
     await nextTick()
     assert.equal(f.vm.formData.modelName, '')
-    assert.equal(f.vm.formData.apiKey, '')
-    assert.equal(f.vm.formData.baseUrl, '')
+    assert.equal(f.vm.formData.apiKey, undefined)
+    assert.equal(f.vm.formData.channelId, '')
   } finally { f.close() }
 })
 
@@ -352,11 +343,10 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
   test(`${type}: connection tests use unsaved form values without saving`, async () => {
     const f = await fixture({ type })
     try {
-      f.vm.formData.customHeaders = [{ key: ' X-Test ', value: ' draft ' }]
       await f.vm.checkRemoteAPI()
       assert.equal(f.requests[0].modelName, 'draft-model')
-      assert.equal(f.requests[0].apiKey, 'draft-key')
-      assert.equal(f.requests[0].customHeaders['X-Test'], 'draft')
+      assert.equal(f.requests[0].channelId, 'generic')
+      for (const field of ['apiKey', 'appSecret', 'customHeaders', 'baseUrl', 'modelId']) assert.equal(field in f.requests[0], false, field)
       assert.equal(f.saves.length, 0)
       assert.equal(f.props.visible, true)
       assert.equal(f.vm.remoteAvailable, true)
@@ -364,15 +354,30 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
   })
 }
 
-test('editing keeps the saved-key fallback and invalidates results after credential changes', async () => {
+test('editing uses the selected channel and invalidates results when it changes', async () => {
   const f = await fixture({ edit: true })
   try {
     await f.vm.checkRemoteAPI()
-    assert.equal(f.requests[0].modelId, 'saved-model')
-    assert.equal(f.requests[0].apiKey, '')
-    f.vm.invalidateConnectionTest()
+    assert.equal(f.requests[0].channelId, 'generic')
+    f.vm.selectChannel('alternate')
     assert.equal(f.vm.remoteChecked, false)
     assert.equal(f.vm.remoteStale, true)
+  } finally { f.close() }
+})
+
+test('an existing model can be edited while its channel is disabled', async () => {
+  const f = await fixture({ edit: true })
+  try {
+    f.channels.find(ch => ch.id === 'generic').status = 'disabled'
+    assert.deepEqual(plain(f.vm.availableChannels.map((ch: any) => ch.id)), ['generic', 'alternate'])
+    await f.vm.checkRemoteAPI()
+    assert.equal(f.requests.length, 0)
+    await f.vm.handleConfirm()
+    assert.equal(f.saves[0].channelId, 'generic')
+    f.props.modelData = null
+    f.props.visible = true
+    await nextTick()
+    assert.ok(!f.vm.availableChannels.some((ch: any) => ch.id === 'generic'))
   } finally { f.close() }
 })
 
@@ -400,8 +405,8 @@ test('connection edits invalidate results; display-only edits preserve them', as
     f.vm.formData.displayName = 'Display only'
     assert.equal(f.vm.remoteChecked, true)
     for (const patch of [
-      { modelName: 'other' }, { baseUrl: 'https://other.example/v1' },
-      { apiKey: 'another-key' }, { customHeaders: [{ key: 'X-Test', value: 'one' }] },
+      { modelName: 'other' }, { channelId: 'alternate' },
+      { extraConfig: { remote_model_name: 'one' } },
       { dimension: 1024 }, { supportsDimensionOverride: true },
     ]) {
       Object.assign(f.vm.formData, patch)
@@ -409,8 +414,8 @@ test('connection edits invalidate results; display-only edits preserve them', as
       assert.equal(f.vm.remoteStale, true)
       await f.vm.checkRemoteAPI()
     }
-    f.vm.formData.customHeaders[0].value = 'two'
-    assert.equal(f.vm.remoteChecked, false, 'nested header edits invalidate immediately')
+    f.vm.formData.extraConfig.remote_model_name = 'two'
+    assert.equal(f.vm.remoteChecked, false, 'nested parameter edits invalidate immediately')
   } finally { f.close() }
 })
 
@@ -438,7 +443,7 @@ test('a stale failure does not clear the loading state of a newer test', async (
   const f = await fixture({ check: () => ++calls === 1 ? old.promise : current.promise })
   try {
     const pending = f.vm.checkRemoteAPI()
-    f.vm.formData.baseUrl = 'https://changed.example/v1'
+    f.vm.selectChannel('alternate')
     const newer = f.vm.checkRemoteAPI()
     old.reject(new Error('old failure'))
     await pending
@@ -471,7 +476,8 @@ for (const source of ['remote', 'local']) {
     const response = deferred<Result>()
     const f = await fixture({ type: 'embedding', check: () => response.promise })
     try {
-      f.vm.formData.source = source
+      if (source === 'local') f.vm.selectChannel('local')
+      f.vm.formData.modelName = 'draft-model'
       await nextTick()
       const run = () => source === 'remote' ? f.vm.checkRemoteAPI() : f.vm.checkOllamaDimension()
       const pending = run()
@@ -519,7 +525,7 @@ test('failed saves retain draft and drawer, show the error and allow a successfu
     await f.vm.handleConfirm()
     assert.equal(f.props.visible, true)
     assert.equal(f.vm.formData.modelName, 'draft-model')
-    assert.equal(f.vm.formData.apiKey, 'draft-key')
+    assert.equal(f.vm.formData.channelId, 'generic')
     assert.equal(f.vm.saveError, 'save rejected')
     assert.equal(f.vm.saving, false)
     await f.vm.handleConfirm()
@@ -568,7 +574,7 @@ for (const edit of [false, true]) {
       createModel: api, updateModelAPI: api,
       MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
     })
-    const valid = { modelName: 'model', source: 'remote', baseUrl: 'https://example.com/v1' }
+    const valid = { modelName: 'model', source: 'remote', channelId: 'generic', baseUrl: 'https://example.com/v1' }
     await assert.rejects(save(valid), /API rejected/)
     assert.equal(calls, 1)
     await assert.rejects(save({ ...valid, displayName: 'x'.repeat(101) }), /displayNameTooLong/)
@@ -599,53 +605,11 @@ const catalogProviders = [{
   thinking: { format: 'thinking.type', levels: ['off', 'auto'] },
 }]
 
-test('vendor extra fields: defaults are pre-filled per model type, secrets go to app_secret, and both reach the connection test', async () => {
-  const f = await fixture({ type: 'rerank', providers: catalogProviders })
-  try {
-    f.vm.formData.provider = 'lkeap'
-    f.vm.handleProviderChange('lkeap')
-    await nextTick()
-    assert.equal(f.vm.formData.baseUrl, 'https://lkeap.tencentcloudapi.com')
-    assert.deepEqual(f.vm.plainExtraFields.map((x: any) => x.key), ['region', 'api_version'])
-    assert.equal(f.vm.secretExtraField.key, 'secret_key')
-    assert.equal(f.vm.formData.extraConfig.region, 'ap-guangzhou')
-    assert.equal(f.vm.formData.extraConfig.api_version, '2024-10-21')
-    assert.equal(f.vm.credentialFields.some((x: any) => x.key === 'app_secret'), true)
-
-    f.vm.formData.modelName = 'lke-reranker-base'
-    f.vm.formData.appSecret = ' sk-secret '
-    f.vm.setExtraConfig('region', ' ap-beijing ')
-    await f.vm.checkRemoteAPI()
-    assert.equal(f.requests[0].appSecret, 'sk-secret')
-    assert.deepEqual(plain(f.requests[0].extraConfig), { region: 'ap-beijing', api_version: '2024-10-21' })
-
-    await f.vm.handleConfirm()
-    assert.equal(f.saves.length, 1)
-    assert.deepEqual(plain(f.saves[0].extraConfig), { region: 'ap-beijing', api_version: '2024-10-21' })
-    assert.equal(f.saves[0].appSecret, ' sk-secret ')
-  } finally { f.close() }
-})
-
-test('required vendor extra fields block saving until filled', async () => {
-  const f = await fixture({ type: 'rerank', providers: catalogProviders })
-  try {
-    f.vm.formData.provider = 'lkeap'
-    f.vm.handleProviderChange('lkeap')
-    await nextTick()
-    f.vm.formData.modelName = 'lke-reranker-base'
-    await f.vm.handleConfirm()
-    assert.equal(f.saves.length, 0, 'missing required secret_key must not save')
-    assert.equal(f.toasts.length, 1)
-    f.vm.formData.appSecret = 'sk'
-    await f.vm.handleConfirm()
-    assert.equal(f.saves.length, 1)
-  } finally { f.close() }
-})
-
 test('picking a catalog model fills blank capability fields only', async () => {
   const f = await fixture({ type: 'chat', providers: catalogProviders })
   try {
-    f.vm.formData.provider = 'lkeap'
+    f.vm.selectChannel('lkeap')
+    f.vm.formData.modelName = 'draft-model'
     await nextTick()
     assert.deepEqual(f.vm.catalogModelOptions.map((o: any) => o.value), ['draft-model', 'deepseek-v3.1'])
     f.vm.formData.contextWindow = 32000
@@ -673,7 +637,7 @@ const embeddingProviders = [{
 test('embedding image input follows the catalog and stores only a differing declaration', async () => {
   const f = await fixture({ type: 'embedding', providers: embeddingProviders })
   try {
-    f.vm.formData.provider = 'volcengine'
+    f.vm.selectChannel('volcengine')
     f.vm.formData.modelName = 'doubao-embedding-vision-251215'
     f.vm.handleCatalogModelChange('doubao-embedding-vision-251215')
     await nextTick()
@@ -795,17 +759,6 @@ test('a resolve failure without a readable message shows no [object Object]', as
   } finally { f.close() }
 })
 
-test('a provider id missing from the catalog still shows in the selector', async () => {
-  const f = await fixture({ type: 'chat', providers: catalogProviders })
-  try {
-    f.vm.formData.provider = 'retired-vendor'
-    await nextTick()
-    assert.equal(f.vm.selectedProvider, undefined)
-    assert.equal(f.vm.selectedProviderDisplayLabel, 'retired-vendor')
-    assert.deepEqual(f.vm.plainExtraFields, [], 'an unknown vendor declares no extra fields')
-  } finally { f.close() }
-})
-
 test('editing preserves extra_config keys the current vendor does not declare', async () => {
   const f = await fixture({ type: 'chat', providers: catalogProviders })
   try {
@@ -813,17 +766,17 @@ test('editing preserves extra_config keys the current vendor does not declare', 
     await nextTick()
     f.props.modelData = {
       id: 'legacy-extra', modelName: 'deepseek-v3.1', name: '', source: 'remote',
-      baseUrl: 'https://api.lkeap.cloud.tencent.com/v1', provider: 'lkeap', isDefault: false,
-      extraConfig: { api_version: 'v1', retired_knob: 'keep-me' },
+      channelId: 'lkeap', provider: 'lkeap', isDefault: false,
+      extraConfig: { remote_model_name: 'keep-me' },
       spec: { reasoning: true, context_window: 64000, compat: { max_tokens_field: 'max_tokens' } },
     }
     f.props.visible = true
     await nextTick()
     await nextTick()
-    assert.deepEqual(plain(f.vm.formData.extraConfig), { api_version: 'v1', retired_knob: 'keep-me' })
+    assert.deepEqual(plain(f.vm.formData.extraConfig), { remote_model_name: 'keep-me' })
     await f.vm.handleConfirm()
     assert.equal(f.saves.length, 1)
-    assert.deepEqual(plain(f.saves[0].extraConfig), { api_version: 'v1', retired_knob: 'keep-me' })
+    assert.deepEqual(plain(f.saves[0].extraConfig), { remote_model_name: 'keep-me' })
     assert.deepEqual(
       plain(f.saves[0].spec),
       { reasoning: true, context_window: 64000, compat: { max_tokens_field: 'max_tokens' } },
@@ -863,7 +816,7 @@ test('editing a legacy row keeps thinking_control until the user clears it', asy
     f.props.visible = false
     await nextTick()
     f.props.modelData = {
-      id: 'legacy', modelName: 'qwen3-32b', name: '', source: 'remote', baseUrl: 'https://example.com/v1',
+      id: 'legacy', modelName: 'qwen3-32b', name: '', source: 'remote', channelId: 'generic',
       provider: 'aliyun', isDefault: false, thinkingControl: 'enable_thinking',
       extraConfig: { thinking_control: 'enable_thinking', api_version: 'v1' },
       spec: { compat: { max_tokens_field: 'max_tokens' }, context_window: 1 },
@@ -892,7 +845,7 @@ test('parent save serializes extra_config, spec.compat and max_output_tokens fro
     MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
   })
   await save({
-    modelName: 'gpt-5', source: 'remote', baseUrl: 'https://api.openai.com/v1', provider: 'openai',
+    modelName: 'gpt-5', source: 'remote', channelId: 'generic', provider: 'openai',
     extraConfig: { api: 'openai-responses', remote_model_name: ' gpt-5-2025 ', empty: '   ' },
     thinkingControl: '', specCompat: '{"max_tokens_field":"max_completion_tokens"}',
     spec: { compat: { old: true }, reasoning: true }, contextWindow: 400000, maxOutputTokens: 16384,
@@ -904,7 +857,7 @@ test('parent save serializes extra_config, spec.compat and max_output_tokens fro
   assert.equal(params.max_output_tokens, 16384)
   assert.equal(params.context_window, 400000)
   await assert.rejects(save({
-    modelName: 'gpt-5', source: 'remote', baseUrl: 'https://api.openai.com/v1', specCompat: '[1]',
+    modelName: 'gpt-5', source: 'remote', channelId: 'generic', specCompat: '[1]',
   }), /compat\.invalid/)
 })
 
@@ -922,12 +875,12 @@ test('parent save sends an empty extra_config so cleared vendor fields really cl
     MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
   })
   await save({
-    modelName: 'gpt-5', source: 'remote', baseUrl: 'https://api.openai.com/v1', provider: 'openai',
+    modelName: 'gpt-5', source: 'remote', channelId: 'generic', provider: 'openai',
     extraConfig: {}, thinkingControl: '',
   })
   assert.deepEqual(plain(updates[0].parameters.extra_config), {})
   // Local rows never edit extra_config here, so they keep the omit-and-preserve path.
-  await save({ modelName: 'llama3', source: 'local', extraConfig: {}, thinkingControl: '' })
+  await save({ modelName: 'llama3', source: 'local', channelId: 'generic', extraConfig: {}, thinkingControl: '' })
   assert.equal('extra_config' in updates[1].parameters, false)
   assert.equal(creates.length, 0)
 })
@@ -955,8 +908,7 @@ const switchProviders = [
 test('switching vendor drops a model the new vendor does not serve, and what the catalog filled for it', async () => {
   const f = await fixture({ providers: switchProviders })
   try {
-    f.vm.formData.provider = 'vendor-a'
-    f.vm.handleProviderChange('vendor-a')
+    f.vm.selectChannel('vendor-a')
     await nextTick()
     // The select's v-model writes the name; the change handler fills the
     // capability fields from the catalog entry.
@@ -968,8 +920,7 @@ test('switching vendor drops a model the new vendor does not serve, and what the
     assert.equal(f.vm.formData.contextWindow, 1000000)
     assert.equal(f.vm.formData.supportsVision, true)
 
-    f.vm.formData.provider = 'vendor-b'
-    f.vm.handleProviderChange('vendor-b')
+    f.vm.selectChannel('vendor-b')
     await nextTick()
     // Left in place the name would be saved verbatim and fail at first call.
     assert.equal(f.vm.formData.modelName, '')
@@ -977,15 +928,14 @@ test('switching vendor drops a model the new vendor does not serve, and what the
     // the field warns about, so it goes with the name.
     assert.equal(f.vm.formData.contextWindow, undefined)
     assert.equal(f.vm.formData.supportsVision, false)
-    assert.equal(f.vm.formData.baseUrl, 'https://b.example.com/v1')
+    assert.equal(f.vm.channel.base_url, 'https://b.example.com/v1')
   } finally { f.close() }
 })
 
 test('switching vendor keeps a model both vendors serve, and never discards typed values', async () => {
   const f = await fixture({ providers: switchProviders })
   try {
-    f.vm.formData.provider = 'vendor-a'
-    f.vm.handleProviderChange('vendor-a')
+    f.vm.selectChannel('vendor-a')
     await nextTick()
     f.vm.formData.modelName = 'shared-model'
     f.vm.handleCatalogModelChange('shared-model')
@@ -994,8 +944,7 @@ test('switching vendor keeps a model both vendors serve, and never discards type
     f.vm.formData.contextWindow = 64000
     f.vm.formData.maxOutputTokens = 4096
 
-    f.vm.formData.provider = 'vendor-b'
-    f.vm.handleProviderChange('vendor-b')
+    f.vm.selectChannel('vendor-b')
     await nextTick()
     assert.equal(f.vm.formData.modelName, 'shared-model', 'both vendors serve it')
     assert.equal(f.vm.formData.contextWindow, 64000, 'a typed value is the operator‘s')
@@ -1006,66 +955,16 @@ test('switching vendor keeps a model both vendors serve, and never discards type
 test('switching vendor clears a connection result that described the old one', async () => {
   const f = await fixture({ providers: switchProviders })
   try {
-    f.vm.formData.provider = 'vendor-a'
-    f.vm.handleProviderChange('vendor-a')
+    f.vm.selectChannel('vendor-a')
     await nextTick()
     f.vm.formData.modelName = 'shared-model'
     await f.vm.checkRemoteAPI()
     assert.equal(f.vm.remoteChecked, true)
 
-    f.vm.formData.provider = 'vendor-b'
-    f.vm.handleProviderChange('vendor-b')
+    f.vm.selectChannel('vendor-b')
     await nextTick()
     assert.equal(f.vm.remoteChecked, false)
     assert.equal(f.vm.remoteMessage, '')
-  } finally { f.close() }
-})
-
-test('ASR vendor changes replace the previous URL and show the selected catalog model as the hint', async () => {
-  const f = await fixture({ type: 'asr', providers: [
-    { value: 'openai', defaultUrls: { asr: 'https://api.openai.com/v1' }, models: [{ id: 'whisper-1', type: 'asr' }] },
-    { value: 'zhipu', defaultUrls: { asr: 'https://open.bigmodel.cn/api/paas/v4' }, models: [{ id: 'glm-asr-2512', type: 'asr' }] },
-    { value: 'generic', models: [] },
-  ] })
-  try {
-    for (const [vendor, url, hint] of [
-      ['openai', 'https://api.openai.com/v1', 'whisper-1'],
-      ['zhipu', 'https://open.bigmodel.cn/api/paas/v4', 'glm-asr-2512'],
-      ['generic', '', 'model.editor.modelNamePlaceholder.remoteAsr'],
-    ]) {
-      f.vm.formData.provider = vendor
-      f.vm.handleProviderChange(vendor)
-      assert.equal(f.vm.formData.baseUrl, url, vendor)
-      assert.equal(f.vm.getModelNamePlaceholder(), hint, vendor)
-    }
-  } finally { f.close() }
-})
-
-test('ASR inherits the vendor chat base URL from older catalog responses', async () => {
-  const f = await fixture({ type: 'asr', providers: [
-    { value: 'mimo', defaultUrls: { chat: 'https://api.xiaomimimo.com/v1' }, models: [{ id: 'mimo-v2.5-asr', type: 'asr' }] },
-    { value: 'zhipu', defaultUrls: { chat: 'https://open.bigmodel.cn/api/paas/v4' }, models: [] },
-    { value: 'custom', defaultUrls: { chat: 'https://chat.example.com', asr: 'https://speech.example.com' }, models: [] },
-  ] })
-  try {
-    for (const [vendor, url] of [
-      ['mimo', 'https://api.xiaomimimo.com/v1'],
-      ['zhipu', 'https://open.bigmodel.cn/api/paas/v4'],
-      ['custom', 'https://speech.example.com'],
-    ]) {
-      f.vm.formData.provider = vendor
-      f.vm.handleProviderChange(vendor)
-      assert.equal(f.vm.formData.baseUrl, url, vendor)
-    }
-  } finally { f.close() }
-})
-
-test('an explicitly empty type URL clears the old endpoint without inheriting the chat URL', async () => {
-  const f = await fixture({ type: 'asr', providers: [{ value: 'custom', defaultUrls: { chat: 'https://chat.example.com', asr: '' } }] })
-  try {
-    f.vm.formData.provider = 'custom'
-    f.vm.handleProviderChange('custom')
-    assert.equal(f.vm.formData.baseUrl, '')
   } finally { f.close() }
 })
 
@@ -1084,8 +983,7 @@ const vlmProviders = [{
 test('the vision picker lists the vendor models the backend scoped to it', async () => {
   const f = await fixture({ type: 'vllm', providers: vlmProviders })
   try {
-    f.vm.formData.provider = 'vendor-v'
-    f.vm.handleProviderChange('vendor-v')
+    f.vm.selectChannel('vendor-v')
     await nextTick()
     assert.deepEqual(f.vm.catalogModelOptions.map((o: any) => o.value), ['sees-images'])
     assert.equal(f.vm.catalogModelOptions[0].vision, true)
@@ -1101,8 +999,7 @@ test('rerank and asr pickers list their own entries', async () => {
     }]
     const f = await fixture({ type, providers })
     try {
-      f.vm.formData.provider = 'vendor-t'
-      f.vm.handleProviderChange('vendor-t')
+      f.vm.selectChannel('vendor-t')
       await nextTick()
       assert.deepEqual(f.vm.catalogModelOptions.map((o: any) => o.value), [id], type)
     } finally { f.close() }
@@ -1116,8 +1013,7 @@ test('rerank and asr pickers list their own entries', async () => {
 test('a vendor with no catalog falls back to a plain text field', async () => {
   const f = await fixture({ providers: switchProviders })
   try {
-    f.vm.formData.provider = 'vendor-a'
-    f.vm.handleProviderChange('vendor-a')
+    f.vm.selectChannel('vendor-a')
     await nextTick()
     assert.ok(f.vm.catalogModelOptions.length > 0, 'a catalogued vendor keeps the picker')
 
@@ -1126,8 +1022,7 @@ test('a vendor with no catalog falls back to a plain text field', async () => {
       defaultUrls: { chat: 'https://bare.example.com/v1' }, models: [],
     }] })
     try {
-      f2.vm.formData.provider = 'bare'
-      f2.vm.handleProviderChange('bare')
+      f2.vm.selectChannel('bare')
       await nextTick()
       assert.equal(f2.vm.catalogModelOptions.length, 0)
       // Typing is the only way in, and it must survive as the model name.
@@ -1249,4 +1144,70 @@ test('opening the model editor refreshes its catalog candidates', async () => {
     await nextTick()
     assert.equal(f.catalogEvents[0], 'refresh')
   } finally { f.close() }
+})
+
+test('switching to another provider channel prunes stale vendor extraConfig while keeping api and remote_model_name', async () => {
+  const providers = [
+    {
+      value: 'vendor-a', label: 'Vendor A', modelTypes: ['chat'], models: [],
+      extraFields: [{ key: 'only_a', label: 'Only A', type: 'string' }],
+    },
+    {
+      value: 'vendor-b', label: 'Vendor B', modelTypes: ['chat'], models: [],
+      extraFields: [{ key: 'only_b', label: 'Only B', type: 'string' }],
+    },
+  ]
+  const f = await fixture({ type: 'chat', providers })
+  try {
+    f.vm.selectChannel('vendor-a')
+    f.vm.formData.extraConfig = { only_a: 'a-val', api: 'openai-responses', remote_model_name: 'remote-1', only_b: 'keep-b' }
+    f.vm.selectChannel('vendor-b')
+    assert.deepEqual(plain(f.vm.formData.extraConfig), {
+      api: 'openai-responses',
+      remote_model_name: 'remote-1',
+      only_b: 'keep-b',
+    })
+  } finally { f.close() }
+})
+
+test('disabled channel shows channelDisabled warning on remote check and local dimension check', async () => {
+  const f = await fixture({ type: 'embedding', edit: true })
+  try {
+    f.channels.find(ch => ch.id === 'generic').status = 'disabled'
+    await f.vm.checkRemoteAPI()
+    assert.equal(f.requests.length, 0)
+    assert.ok(f.toasts.includes('modelChannels.channelDisabled'))
+
+    f.toasts.length = 0
+    f.channels.find(ch => ch.id === 'local').status = 'disabled'
+    f.vm.formData.source = 'local'
+    f.vm.formData.channelId = 'local'
+    f.vm.formData.modelName = 'nomic-embed-text'
+    await f.vm.checkOllamaDimension()
+    assert.equal(f.requests.length, 0)
+    assert.ok(f.toasts.includes('modelChannels.channelDisabled'))
+  } finally { f.close() }
+})
+
+test('parent save preserves description on edit and explicitly clears numeric limits and spec', async () => {
+  const updates: any[] = []
+  const save = runInNewContext(saveScript + '\nhandleModelSave', {
+    URL, console: { error() {} },
+    currentModelType: { value: 'chat' }, editingModel: { value: { id: 'saved-model' } },
+    getModelType: () => 'KnowledgeQA', t: (key: string) => key,
+    createModel: async () => {},
+    updateModelAPI: async (_id: string, data: any) => { updates.push(data) },
+    MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
+  })
+  await save({
+    modelName: 'gpt-5', source: 'remote', channelId: 'generic', provider: 'openai',
+    extraConfig: {}, thinkingControl: '', spec: null, specCompat: '',
+    contextWindow: undefined, maxOutputTokens: undefined, maxConcurrency: undefined,
+  })
+  assert.equal(updates.length, 1)
+  assert.equal('description' in updates[0], false)
+  assert.equal(updates[0].parameters.context_window, 0)
+  assert.equal(updates[0].parameters.max_output_tokens, 0)
+  assert.equal(updates[0].parameters.max_concurrency, 0)
+  assert.equal(updates[0].parameters.spec, null)
 })

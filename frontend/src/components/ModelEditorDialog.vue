@@ -8,7 +8,7 @@
 
     <template v-if="formData.source === 'remote'" #footer-left>
       <t-button variant="outline" @click="checkRemoteAPI" :loading="checking"
-        :disabled="saving || !formData.modelName || !formData.baseUrl">
+        :disabled="saving || !formData.modelName || channel?.status !== 'active'">
         <template #icon>
           <AppIcon v-if="!checking && remoteChecked && remoteAvailable" name="check-circle-filled"
             class="status-icon available" />
@@ -28,7 +28,7 @@
         <div class="connection-result__details" tabindex="0">{{ saveError }}</div>
       </div>
       <div v-if="formData.source === 'remote'" class="connection-feedback" aria-live="polite">
-        <p class="connection-hint">{{ $t(isEdit ? 'model.editor.testDraftEditHint' : 'model.editor.testDraftHint') }}</p>
+        <p class="connection-hint">{{ t('modelChannels.testDraft') }}</p>
         <p v-if="remoteStale" class="connection-hint">{{ $t('model.editor.testStale') }}</p>
         <div v-if="remoteChecked && !remoteAvailable" class="connection-result error">
           <div class="connection-result__header">
@@ -65,44 +65,15 @@
         </div>
       </section>
 
-      <!--
-        Section 1 — 模型来源 + 模型名称（来源直接决定下方字段，所以放一节）
-      -->
       <section class="setting-drawer__section">
-        <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionSource') }}</h4>
-
+        <h4 class="setting-drawer__section-title">{{ t('modelChannels.title') }}</h4>
         <div class="form-item">
-          <!--
-            Section title already says 「模型来源」，所以这里不再重复 label，
-            直接把分段控件作为 section 的首个内容呈现，避免「双标题」感。
-          -->
-          <div class="source-options" role="radiogroup" :aria-label="$t('model.editor.sourceLabel')">
-            <button
-              type="button"
-              class="source-option"
-              :class="{ 'is-active': formData.source === 'remote' }"
-              role="radio"
-              :aria-checked="formData.source === 'remote'"
-              @click="formData.source = 'remote'"
-            >
-              <AppIcon name="cloud" class="source-option__icon" />
-              <span class="source-option__label">{{ $t('model.editor.sourceRemote') }}</span>
-            </button>
-            <button
-              v-if="activeModelType !== 'rerank'"
-              type="button"
-              class="source-option"
-              :class="{ 'is-active': formData.source === 'local', 'is-disabled': ollamaServiceStatus === false }"
-              :disabled="ollamaServiceStatus === false"
-              role="radio"
-              :aria-checked="formData.source === 'local'"
-              @click="formData.source = 'local'"
-            >
-              <AppIcon name="server" class="source-option__icon" />
-              <span class="source-option__label">{{ $t('model.editor.sourceLocal') }}</span>
-            </button>
-          </div>
-
+          <t-select :model-value="formData.channelId" filterable :loading="channelsStore.loading || loadingProviders"
+            :placeholder="t('modelChannels.select')" @change="selectChannel(String($event))">
+            <t-option v-for="ch in availableChannels" :key="ch.id" :value="ch.id"
+              :label="ch.name + ' · ' + (ch.status === 'disabled' ? t('modelChannels.disabled') : (ch.provider === 'ollama' ? 'Ollama' : providersStore.labelFor(ch.provider)))" />
+          </t-select>
+          <t-button variant="text" theme="primary" @click="manageChannels">{{ t('modelChannels.manage') }}</t-button>
           <!-- Ollama不可用时的提示信息 -->
           <div v-if="shouldShowOllamaUnavailableTip(formData.source, activeModelType, ollamaServiceStatus)"
             class="ollama-unavailable-tip">
@@ -163,53 +134,7 @@
       <!-- Remote API 配置 -->
       <template v-if="formData.source === 'remote'">
         <section class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionProvider') }}</h4>
-
-          <!-- 厂商选择器 -->
-          <div class="form-item">
-            <label class="form-label">{{ $t('model.editor.providerLabel') }}</label>
-            <t-select v-model="formData.provider" :placeholder="$t('model.editor.providerPlaceholder')"
-              :loading="loadingProviders" filterable
-              @change="handleProviderChange"
-              :popup-props="{ overlayClassName: 'wk-popover provider-select-popup', overlayInnerStyle: matchTriggerWidth }">
-              <!--
-                已选值：图标 + 本地化名称（描述只在下拉里展示，避免输入框过长）。
-                目录里已经没有这个 provider 时（厂商下线 / 旧数据）退回显示原始 id，
-                否则输入框会整个空掉，看起来像"没选厂商"，但保存时仍会带上它。
-              -->
-              <template #valueDisplay>
-                <span v-if="formData.provider" class="provider-value">
-                  <img v-if="selectedProviderIcon" :src="selectedProviderIcon" class="provider-icon" alt="" />
-                  <span class="provider-value__name">{{ selectedProviderDisplayLabel }}</span>
-                </span>
-              </template>
-              <!--
-                show-overflow-tooltip=false: TDesign 默认在 hover 时给选项浮一个
-                完整 label 的小气泡，但这里选项本身就是双行（主名 + 描述），不会
-                出现省略，tooltip 只会和已经命中的灰底打架。直接关掉。
-              -->
-              <t-option v-for="opt in providerOptions" :key="opt.value" :value="opt.value"
-                :label="providerDisplayLabel(opt)" :show-overflow-tooltip="false">
-                <div class="provider-option">
-                  <img v-if="providerIcon(opt)" :src="providerIcon(opt)" class="provider-icon" alt="" />
-                  <span v-else class="provider-icon provider-icon--placeholder" aria-hidden="true">
-                    {{ providerDisplayLabel(opt).slice(0, 1) }}
-                  </span>
-                  <div class="provider-option__text">
-                    <span class="provider-name">{{ providerDisplayLabel(opt) }}</span>
-                    <span class="provider-desc">{{ providerDisplayDescription(opt) }}</span>
-                  </div>
-                </div>
-              </t-option>
-            </t-select>
-            <p v-if="vendorDocLink" class="form-desc provider-doc-link">
-              <a :href="vendorDocLink" target="_blank" rel="noopener noreferrer">
-                {{ $t('model.editor.providerDocs', { provider: selectedProviderDisplayLabel }) }}
-                <AppIcon name="jump" size="12px" />
-              </a>
-            </p>
-          </div>
-
+          <h4 class="setting-drawer__section-title">{{ t('model.modelName') }}</h4>
           <!--
             模型名称：厂商内置目录做候选，同时允许自由输入（filterable + creatable）。
             选中目录内模型时自动带出上下文窗口 / 输出上限 / 视觉 / 维度（仅填空字段）。
@@ -264,97 +189,6 @@
             <p class="form-desc">{{ $t('model.editor.displayNameDesc') }}</p>
           </div>
 
-          <div class="form-item">
-            <label class="form-label required">{{ $t('model.editor.baseUrlLabel') }}</label>
-            <t-input v-model="formData.baseUrl" :placeholder="getBaseUrlPlaceholder()" />
-          </div>
-
-          <div class="form-item">
-            <label class="form-label" :class="{ required: apiKeyRequired }">{{ apiKeyLabel }}</label>
-            <!--
-              Edit mode: credentials live behind the /credentials subresource
-              of the model — managed by the shared CredentialResource card,
-              which now renders an INPUT-LOOKING row (32px tall, same border
-              + radius as t-input) so it sits flush with the Base URL field
-              above and the 自定义请求头 controls below — no more
-              "card inside a card" feel.
-              Create mode: the resource doesn't exist yet, so we render a
-              plain password input with a leading lock icon; TDesign's password
-              input provides the show/hide toggle.
-            -->
-            <CredentialResource v-if="isEdit && props.modelData?.id" :api="credentialApi" :fields="credentialFields"
-              :meta="credentialMeta" @changed="invalidateConnectionTest()" />
-            <t-input v-else v-model="formData.apiKey" type="password"
-              :placeholder="apiKeyPlaceholder"
-              class="api-key-input" autocomplete="new-password" spellcheck="false">
-              <template #prefix-icon><AppIcon name="lock-on" /></template>
-            </t-input>
-            <p v-if="apiKeyHint" class="form-desc">{{ apiKeyHint }}</p>
-          </div>
-
-          <!--
-            厂商声明的 secret 额外字段（LKEAP / 火山引擎 Rerank 的 SecretKey 等）：
-            创建模式写入 app_secret；编辑模式由上面的 CredentialResource 卡片管理。
-          -->
-          <div v-if="secretExtraField && !isEdit" class="form-item">
-            <label class="form-label" :class="{ required: secretExtraField.required }">{{ extraFieldDisplayLabel(secretExtraField) }}</label>
-            <t-input v-model="formData.appSecret" type="password"
-              :placeholder="secretExtraField.placeholder || ''" autocomplete="new-password" spellcheck="false">
-              <template #prefix-icon><AppIcon name="lock-on" /></template>
-            </t-input>
-            <p v-if="secretExtraField.placeholder" class="form-desc">{{ secretExtraField.placeholder }}</p>
-          </div>
-
-          <!-- 厂商声明的其余额外字段：按 type 动态渲染，值存入 extra_config[key] -->
-          <div v-for="field in plainExtraFields" :key="field.key" class="form-item">
-            <label class="form-label" :class="{ required: field.required }">{{ extraFieldDisplayLabel(field) }}</label>
-            <div v-if="field.type === 'boolean'" class="vision-toggle">
-              <t-switch :model-value="extraConfigBool(field.key)"
-                @update:model-value="(v: boolean) => setExtraConfig(field.key, v ? 'true' : 'false')" />
-              <span v-if="extraFieldDisplayPlaceholder(field)" class="form-desc form-desc--inline">{{ extraFieldDisplayPlaceholder(field) }}</span>
-            </div>
-            <t-select v-else-if="field.type === 'select'" :model-value="formData.extraConfig[field.key] || ''"
-              :placeholder="extraFieldDisplayPlaceholder(field)" clearable
-              @update:model-value="(v: string) => setExtraConfig(field.key, v)">
-              <t-option v-for="opt in (field.options || [])" :key="opt.value" :value="opt.value"
-                :label="extraFieldDisplayOptionLabel(opt)" />
-            </t-select>
-            <t-input v-else-if="field.type === 'number'" :model-value="formData.extraConfig[field.key] || ''"
-              type="number" :placeholder="extraFieldDisplayPlaceholder(field)"
-              @update:model-value="(v: string | number) => setExtraConfig(field.key, String(v ?? ''))" />
-            <t-input v-else-if="field.type === 'password'" :model-value="formData.extraConfig[field.key] || ''"
-              type="password" :placeholder="extraFieldDisplayPlaceholder(field)" autocomplete="new-password" spellcheck="false"
-              @update:model-value="(v: string) => setExtraConfig(field.key, v)">
-              <template #prefix-icon><AppIcon name="lock-on" /></template>
-            </t-input>
-            <t-input v-else :model-value="formData.extraConfig[field.key] || ''"
-              :placeholder="extraFieldDisplayPlaceholder(field)"
-              @update:model-value="(v: string) => setExtraConfig(field.key, v)" />
-          </div>
-
-          <!-- 自定义 HTTP Header（类似 OpenAI Python SDK 的 extra_headers） -->
-          <div class="form-item">
-            <div class="custom-headers-header">
-              <label class="form-label" style="margin-bottom: 0;">{{ $t('model.editor.customHeadersLabel') }}</label>
-              <t-button variant="text" size="small" theme="primary" @click="addCustomHeader">
-                <template #icon><AppIcon name="add" /></template>
-                {{ $t('model.editor.customHeadersAdd') }}
-              </t-button>
-            </div>
-            <p class="form-desc custom-headers-desc">{{ $t('model.editor.customHeadersDesc') }}</p>
-            <div v-if="formData.customHeaders && formData.customHeaders.length > 0" class="custom-headers-list">
-              <div v-for="(item, idx) in formData.customHeaders" :key="idx" class="custom-header-row">
-                <t-input v-model="item.key" :placeholder="$t('model.editor.customHeadersKeyPlaceholder')"
-                  class="custom-header-key" />
-                <t-input v-model="item.value" :placeholder="$t('model.editor.customHeadersValuePlaceholder')"
-                  class="custom-header-value" />
-                <t-button variant="text" shape="square" size="small" class="custom-header-remove"
-                  @click="removeCustomHeader(idx)" :aria-label="$t('common.delete')">
-                  <AppIcon name="close" />
-                </t-button>
-              </div>
-            </div>
-          </div>
 
           <!--
             接入诊断：由后端目录实时解析出的有效协议 / 思考格式 / 支持等级 /
@@ -415,15 +249,10 @@
               </dl>
             </div>
           </div>
-
-          <!--
-            Connection test action moved to the drawer footer (footer-left
-            slot above) so primary actions live in one row at the bottom.
-          -->
         </section>
       </template>
 
-      <!-- Section 3 — 高级选项（仅在有内容时渲染，避免空 section 出现底部分隔线） -->
+      <!-- 高级选项（仅在有内容时渲染，避免空 section 出现底部分隔线） -->
       <section v-if="['embedding', 'chat', 'vllm'].includes(activeModelType) || formData.source === 'remote'" class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionAdvanced') }}</h4>
 
@@ -436,7 +265,7 @@
               :disabled="!formData.supportsDimensionOverride || (formData.source === 'local' && checking)" />
             <!-- Ollama 本地模型：自动检测维度按钮 -->
             <t-button v-if="formData.source === 'local' && formData.modelName" variant="text" size="small"
-              :loading="checking" @click="checkOllamaDimension" class="dimension-check-btn">
+              :loading="checking" :disabled="saving || channel?.status !== 'active'" @click="checkOllamaDimension" class="dimension-check-btn">
               <AppIcon name="refresh" />
               {{ $t('model.editor.checkDimension') }}
             </t-button>
@@ -505,6 +334,22 @@
           thinking_control 兼容选择。默认折叠，绝大多数用户无需触碰。
         -->
         <template v-if="formData.source === 'remote'">
+          <div v-for="field in plainExtraFields" :key="field.key" class="form-item">
+            <label class="form-label" :class="{ required: field.required }">{{ extraFieldLabel(field, locale) }}</label>
+            <t-switch v-if="field.type === 'boolean'"
+              :model-value="formData.extraConfig[field.key] === 'true'"
+              @change="(value: boolean) => setExtraConfig(field.key, value ? 'true' : 'false')" />
+            <t-select v-else-if="field.options?.length" :model-value="formData.extraConfig[field.key]" clearable
+              :placeholder="extraFieldDisplayPlaceholder(field)" @change="(value: string) => setExtraConfig(field.key, value)">
+              <t-option v-for="opt in (field.options || [])" :key="opt.value" :value="opt.value" :label="extraFieldDisplayOptionLabel(opt)" />
+            </t-select>
+            <t-input-number v-else-if="field.type === 'number'"
+              :model-value="formData.extraConfig[field.key] ? Number(formData.extraConfig[field.key]) : undefined"
+              :placeholder="extraFieldDisplayPlaceholder(field)"
+              @change="(value: number | undefined) => setExtraConfig(field.key, value == null ? '' : String(value))" />
+            <t-input v-else :model-value="formData.extraConfig[field.key]" :placeholder="extraFieldDisplayPlaceholder(field)"
+              @update:model-value="(value: string) => setExtraConfig(field.key, value)" />
+          </div>
           <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
             <AppIcon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
             <span>{{ $t('model.editor.advanced.toggle') }}</span>
@@ -573,58 +418,35 @@ import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import {
   checkOllamaModels, checkRemoteModel, testEmbeddingModel, checkRerankModel, checkASRModel, listOllamaModels,
   downloadOllamaModel, getDownloadProgress, checkOllamaStatus, resolveModelCatalog,
-  type OllamaModelInfo, type ModelProviderOption, type ModelProviderExtraField,
-  type ModelProviderExtraFieldOption, type ModelCatalogEntry,
+  type OllamaModelInfo, type ModelProviderOption, type ModelCatalogEntry,
+  type ModelProviderExtraField,
   type ResolvedModelCatalog,
 } from '@/api/initialization'
 import {
-  putModelCredentials,
-  deleteModelCredentialField,
-  type ModelCredentialField,
   type ModelSpecOverride,
 } from '@/api/model'
 import { useI18n } from 'vue-i18n'
 import { useUIStore } from '@/stores/ui'
 import { useModelProvidersStore } from '@/stores/modelProviders'
-import {
-  credentialLabelForModelType,
-  extraFieldLabel,
-  extraFieldOptionLabel,
-  extraFieldPlaceholder,
-  extraFieldsForModelType,
-  pickLocalized,
-  providerDescription,
-  providerIcon,
-  providerLabel,
-} from '@/stores/modelProvidersState'
+import { useModelChannelsStore } from '@/stores/modelChannels'
+import { extraFieldAppliesTo, extraFieldLabel, extraFieldOptionLabel, extraFieldPlaceholder } from '@/stores/modelProvidersState'
 import { levelLabelKey, supportedLevels } from '@/utils/reasoningEffort'
 import { DEFAULT_MODEL_CONTEXT_WINDOW, formatTokenCount } from '@/utils/contextWindow'
 import { copyWithToast } from '@/utils/clipboard'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import CredentialResource, {
-  type CredentialFieldDef,
-  type CredentialResourceApi,
-} from '@/components/credentials/CredentialResource.vue'
 import { shouldShowOllamaUnavailableTip } from '@/components/modelEditorSourceState'
 import { docsUrl } from '@/utils/docsUrl'
-
-interface CustomHeaderItem {
-  key: string
-  value: string
-}
 
 interface ModelFormData {
   id: string
   name: string
   source: 'local' | 'remote'
-  provider?: string // Provider identifier: openai, aliyun, zhipu, generic, etc.
+  provider?: string // resolved from selected channel
+  channelId?: string
   modelName: string
   displayName?: string
-  baseUrl?: string
-  apiKey?: string
   dimension?: number
   supportsDimensionOverride?: boolean
-  interfaceType?: 'ollama' | 'openai'
   isDefault: boolean
   supportsVision?: boolean
   /** 对话/VLM 上下文窗口（token）。空/0 表示使用默认 200000。 */
@@ -649,10 +471,6 @@ interface ModelFormData {
   specCompat?: string
   /** Other parameters.spec fields preserved verbatim from the loaded row. */
   spec?: ModelSpecOverride | null
-  // 自定义 HTTP 请求头（类似 OpenAI Python SDK 的 extra_headers）
-  customHeaders?: CustomHeaderItem[]
-  /** 第二段密钥（厂商 secret 额外字段，如 LKEAP / 火山引擎 Rerank 的 SecretKey）；创建时写入 app_secret */
-  appSecret?: string
 }
 
 /** Protocols the backend accepts in extra_config.api (internal/models/api.API). */
@@ -686,6 +504,7 @@ interface Props {
 const { t, locale } = useI18n()
 const uiStore = useUIStore()
 const providersStore = useModelProvidersStore()
+const channelsStore = useModelChannelsStore()
 
 const props = withDefaults(defineProps<Props>(), {
   visible: false,
@@ -718,7 +537,7 @@ const loadingProviders = computed(() => providersStore.isLoading(activeModelType
 
 const loadProviders = async (force = false) => {
   try {
-    await providersStore.ensureLoaded(activeModelType.value, force)
+    await Promise.all([providersStore.ensureLoaded(activeModelType.value, force), channelsStore.load(force)])
   } catch (error) {
     console.error('Failed to load providers from API', error)
   }
@@ -727,102 +546,50 @@ const loadProviders = async (force = false) => {
 const providerOptions = computed<ModelProviderOption[]>(() => providersStore.providersFor(activeModelType.value))
 
 const selectedProvider = computed<ModelProviderOption | undefined>(() => {
-  const id = formData.value.provider
+  const ch = channelsStore.channels.find(c => c.id === formData.value.channelId)
+  const id = ch?.provider || formData.value.provider
   if (!id) return undefined
   return providerOptions.value.find(p => p.value === id) || providersStore.providerById(id)
 })
-
-const currentLocale = computed(() => String(locale.value || ''))
-const providerDisplayLabel = (p: ModelProviderOption) => providerLabel(p, currentLocale.value)
-const providerDisplayDescription = (p: ModelProviderOption) => providerDescription(p, currentLocale.value)
-const selectedProviderIcon = computed(() => providerIcon(selectedProvider.value))
-/** Localized vendor name, or the raw stored id when the catalog no longer has it. */
-const selectedProviderDisplayLabel = computed(() => (
-  selectedProvider.value
-    ? providerDisplayLabel(selectedProvider.value)
-    : (formData.value.provider || '')
+const modelOnlyFields = new Set(['score_scale', 'truncate_prompt_tokens', 'instruction'])
+const plainExtraFields = computed(() => (selectedProvider.value?.extraFields || []).filter(
+  field => modelOnlyFields.has(field.key) && extraFieldAppliesTo(field, activeModelType.value),
 ))
-/**
- * Pin a select's dropdown to the width of its input.
- *
- * TDesign sizes a select popup as max(popup content, trigger)
- * (select-input/hooks/useOverlayInnerStyle), so one long option — a vendor
- * whose description lists half a dozen model ids — stretches the whole menu
- * past the field it belongs to, leaving a wide band of empty space and
- * pushing the tick mark far from the text. Passing a function here replaces
- * that matching outright (the hook keeps a function as-is), and the option
- * rows already ellipsize, so the long ones simply truncate.
- */
+const extraFieldDisplayPlaceholder = (field: ModelProviderExtraField) => extraFieldPlaceholder(field, locale.value) || field.default || ''
+const extraFieldDisplayOptionLabel = (option: NonNullable<ModelProviderExtraField['options']>[number]) => extraFieldOptionLabel(option, locale.value)
+
+const channel = computed(() => channelsStore.channels.find(ch => ch.id === formData.value.channelId))
+const availableChannels = computed(() => channelsStore.channels.filter(ch => {
+  if (isEdit.value && ch.id === props.modelData?.channelId) return true
+  if (ch.status !== 'active' || (isEdit.value && ch.source !== props.modelData?.source)) return false
+  return ch.source === 'local' ? ['chat', 'embedding', 'vllm'].includes(activeModelType.value)
+    : providerOptions.value.some(v => v.value === ch.provider)
+}))
+function selectChannel(id: string) {
+  const ch = availableChannels.value.find(item => item.id === id)
+  if (!ch) return
+  const previous = formData.value.provider
+  Object.assign(formData.value, {channelId: id, provider: ch.provider, source: ch.source})
+  if (previous && previous !== ch.provider) {
+    const nextProvider = providerOptions.value.find(p => p.value === ch.provider) || providersStore.providerById(ch.provider)
+    const allowed = new Set((nextProvider?.extraFields || []).map(f => f.key))
+    allowed.add('api')
+    allowed.add('remote_model_name')
+    const pruned: Record<string, string> = {}
+    for (const [key, value] of Object.entries(formData.value.extraConfig || {})) {
+      if (allowed.has(key)) pruned[key] = value
+    }
+    formData.value.extraConfig = pruned
+  }
+  if (previous !== ch.provider && !isEdit.value) resetModelSelectionForVendor()
+}
+function manageChannels() {
+  dialogVisible.value = false
+  window.dispatchEvent(new CustomEvent('settings-nav', { detail: { section: 'model-channels' } }))
+}
 const matchTriggerWidth = (triggerElement: HTMLElement) => ({
   width: `${triggerElement.offsetWidth}px`,
 })
-
-const extraFieldDisplayLabel = (field: ModelProviderExtraField) => extraFieldLabel(field, currentLocale.value)
-const extraFieldDisplayPlaceholder = (field: ModelProviderExtraField) =>
-  extraFieldPlaceholder(field, currentLocale.value)
-const extraFieldDisplayOptionLabel = (option: ModelProviderExtraFieldOption) =>
-  extraFieldOptionLabel(option, currentLocale.value)
-
-/**
- * Vendors whose API is not a bearer-token API name their first credential
- * themselves (LKEAP rerank takes a SecretId, Volcengine rerank an Access Key
- * ID). Falling back to the generic "API Key" wording is what led operators to
- * paste an `sk-` token into a signature field.
- */
-const credentialLabel = computed(() =>
-  credentialLabelForModelType(selectedProvider.value?.credentialLabels, activeModelType.value),
-)
-const apiKeyLabel = computed(() => {
-  const label = credentialLabel.value
-  if (label) {
-    return pickLocalized(label.labels, currentLocale.value, label.label)
-  }
-
-  return selectedProvider.value?.requiresAuth
-    ? t('model.editor.apiKey')
-    : t('model.editor.apiKeyOptional')
-})
-const apiKeyRequired = computed(
-  () => credentialLabel.value?.required === true || (!!selectedProvider.value?.requiresAuth && !isEdit.value),
-)
-const apiKeyHint = computed(() => {
-  const label = credentialLabel.value
-  if (!label?.hint) return ''
-  return pickLocalized(label.hints, currentLocale.value, label.hint)
-})
-
-// 厂商额外字段：按当前模型类型过滤；secret 字段走 app_secret 凭证，其余进 extra_config。
-const visibleExtraFields = computed<ModelProviderExtraField[]>(() =>
-  extraFieldsForModelType(selectedProvider.value?.extraFields, activeModelType.value)
-    .filter(field => !RESERVED_EXTRA_CONFIG_KEYS.has(field.key)),
-)
-/**
- * A credential-bearing vendor field. `secret` is the backend's own marker;
- * `type: 'password'` is treated the same way so a vendor that forgets the flag
- * still cannot get its value echoed back from GET /models into extra_config.
- */
-const isSecretExtraField = (field: ModelProviderExtraField) => field.secret === true || field.type === 'password'
-// Only one credential slot (app_secret) exists per model, so the first such
-// field wins; vendors today declare at most one (LKEAP / Volcengine rerank).
-const secretExtraField = computed<ModelProviderExtraField | undefined>(() =>
-  visibleExtraFields.value.find(isSecretExtraField),
-)
-const plainExtraFields = computed<ModelProviderExtraField[]>(() =>
-  visibleExtraFields.value.filter(field => !isSecretExtraField(field)),
-)
-
-/** extra_config keys that belong to the connection, not to the vendor. */
-const VENDOR_NEUTRAL_EXTRA_CONFIG_KEYS = ['api', 'remote_model_name'] as const
-
-/** What survives a vendor (or model-type) switch: everything else is vendor-specific. */
-const keepVendorNeutralExtraConfig = (): Record<string, string> => {
-  const keep: Record<string, string> = {}
-  for (const key of VENDOR_NEUTRAL_EXTRA_CONFIG_KEYS) {
-    const value = formData.value.extraConfig?.[key]
-    if (value) keep[key] = value
-  }
-  return keep
-}
 
 const setExtraConfig = (key: string, value: string | null | undefined) => {
   const next = { ...(formData.value.extraConfig || {}) }
@@ -830,21 +597,6 @@ const setExtraConfig = (key: string, value: string | null | undefined) => {
   if (normalized === '') delete next[key]
   else next[key] = normalized
   formData.value.extraConfig = next
-}
-
-const extraConfigBool = (key: string) => {
-  const raw = (formData.value.extraConfig?.[key] || '').trim().toLowerCase()
-  return raw === 'true' || raw === '1' || raw === 'yes'
-}
-
-/** Pre-fill vendor defaults for fields the user has not touched. */
-const applyExtraFieldDefaults = () => {
-  for (const field of plainExtraFields.value) {
-    if (!field.default) continue
-    if ((formData.value.extraConfig?.[field.key] ?? '') === '') {
-      setExtraConfig(field.key, field.default)
-    }
-  }
 }
 
 // 内置模型目录 → 模型名下拉候选（可自由输入）
@@ -879,29 +631,13 @@ const catalogModelOptions = computed<CatalogModelOption[]>(() => {
     entry,
   }))
   const current = (formData.value.modelName || '').trim()
-  if (current && !options.some(o => o.value === current)) {
+  if (options.length && current && !options.some(o => o.value === current)) {
     options.unshift({ value: current, label: current, contextWindow: '', reasoning: false, vision: false })
   }
   return options
 })
 
 const findCatalogEntry = (name: string) => catalogEntries.value.find(m => m.id === name)
-
-/**
- * Where to read about what is configured right now.
- *
- * Prefer the page the selected model's facts were taken from — that is the
- * page listing its context window, thinking levels and price — and fall back
- * to the vendor's own site when the model is not in the catalog. Both come
- * from the catalog, so a new vendor gets the link without a UI change.
- */
-const vendorDocLink = computed(() => {
-  const provider = selectedProvider.value
-  if (!provider) return ''
-  const entry = findCatalogEntry((formData.value.modelName || '').trim())
-  const url = entry?.source || provider.website || ''
-  return /^https?:\/\//i.test(url) ? url : ''
-})
 
 /**
  * What applyCatalogEntry filled in for the model currently selected.
@@ -1018,21 +754,12 @@ const runResolve = async () => {
       provider,
       spec: buildSpec(),
       model: formData.value.modelName || '',
-      base_url: formData.value.baseUrl || '',
+      base_url: channel.value?.base_url || '',
       model_type: activeModelType.value,
       api: formData.value.extraConfig?.api || '',
       thinking_control: formData.value.thinkingControl || '',
       remote_model_name: formData.value.extraConfig?.remote_model_name || '',
-      // Vendor fields decide the request too — Azure's api_version picks
-      // between the v1 data plane and the dated deployments path — so the
-      // preview has to see them or it describes a different request than
-      // the one this row will make. Secret fields never travel in a query
-      // string; plainExtraFields already excludes them.
-      ...Object.fromEntries(
-        plainExtraFields.value
-          .map(field => [field.key, formData.value.extraConfig?.[field.key] || ''])
-          .filter(([, value]) => !!value),
-      ),
+      ...channel.value?.extra_config,
     })
     if (revision !== resolveRevision) return
     resolved.value = result
@@ -1115,48 +842,6 @@ const modelTypeIcon = computed(() => {
   return map[activeModelType.value] || 'setting'
 })
 
-// Credential resource binding for the shared <CredentialResource> component.
-// A vendor-declared secret extra field (LKEAP / Volcengine rerank SecretKey)
-// is stored as the app_secret credential, so it shows up here in edit mode.
-const credentialFields = computed<CredentialFieldDef<ModelCredentialField>[]>(() => {
-  const fields: CredentialFieldDef<ModelCredentialField>[] = [
-    { key: 'api_key', label: t('model.editor.apiKeyOptional') as string },
-  ]
-  if (secretExtraField.value) {
-    fields.push({ key: 'app_secret', label: extraFieldDisplayLabel(secretExtraField.value) })
-  }
-  return fields
-})
-
-const credentialApi = computed<CredentialResourceApi<ModelCredentialField>>(() => {
-  const id = props.modelData?.id ?? ''
-  return {
-    save: async (patch) => {
-      const meta = await putModelCredentials(id, patch)
-      return meta.fields
-    },
-    remove: async (field) => {
-      await deleteModelCredentialField(id, field)
-    },
-  }
-})
-
-// Initial credential metadata. ModelSettings.convertToLegacyFormat
-// preserves `credentials` from the main ListModels response so the card
-// renders the correct "Configured" state on dialog open.
-const credentialMeta = computed(() => (props.modelData as any)?.credentials ?? {
-  api_key: { configured: false },
-  app_secret: { configured: false },
-})
-
-// Placeholder hint for the create-mode API key input. Edit mode replaces
-// this input entirely with a <CredentialResource> card.
-const apiKeyPlaceholder = computed(() => {
-  const label = credentialLabel.value
-  if (label?.placeholder) return pickLocalized(label.placeholders, currentLocale.value, label.placeholder)
-  return t('model.editor.apiKeyPlaceholder')
-})
-
 const formRef = ref()
 const saving = ref(false)
 const saveError = ref('')
@@ -1173,11 +858,6 @@ watch(() => props.visible && saving.value, (locked) => {
   if (locked) window.addEventListener('keydown', handleSaveEscape, true)
   else window.removeEventListener('keydown', handleSaveEscape, true)
 }, { flush: 'sync' })
-// Toggles the create-mode API key input between masked and plain text. Lets
-// the user proofread a freshly pasted secret without losing the password
-// affordance for everyday use. Reset every time the drawer closes (see
-// reset block in the visible watcher) so we never leak the previous value
-// across editor sessions.
 const modelChecked = ref(false)
 const modelAvailable = ref(false)
 const checking = ref(false)
@@ -1230,14 +910,12 @@ const formData = ref<ModelFormData>({
   id: '',
   name: '',
   source: 'remote',
-  provider: 'generic',
+  provider: '',
+  channelId: '',
   modelName: '',
   displayName: '',
-  baseUrl: '',
-  apiKey: '',
   dimension: undefined,
   supportsDimensionOverride: false,
-  interfaceType: 'ollama',
   isDefault: false,
   supportsVision: false,
   contextWindow: undefined,
@@ -1247,8 +925,6 @@ const formData = ref<ModelFormData>({
   extraConfig: {},
   specCompat: '',
   spec: null,
-  customHeaders: [],
-  appSecret: '',
 })
 
 const rules = computed(() => ({
@@ -1267,37 +943,15 @@ const rules = computed(() => ({
       trigger: 'blur'
     }
   ],
-  baseUrl: [
-    {
-      required: true,
-      message: t('model.editor.validation.baseUrlRequired'),
-      trigger: 'blur'
-    },
-    {
-      validator: (val: string) => {
-        if (!val || !val.trim()) {
-          return { result: false, message: t('model.editor.validation.baseUrlEmpty') }
-        }
-        // 简单的 URL 格式校验
-        try {
-          new URL(val.trim())
-          return { result: true }
-        } catch {
-          return { result: false, message: t('model.editor.validation.baseUrlInvalid') }
-        }
-      },
-      trigger: 'blur'
-    }
-  ]
 }))
 
 // 接入诊断的触发源：可见性 / 来源 / 厂商 / 模型名 / Base URL / 高级覆盖 / 模型类型
 watch(
   () => [
     props.visible, formData.value.source, formData.value.provider, formData.value.modelName,
-    formData.value.baseUrl, formData.value.extraConfig?.api, formData.value.extraConfig?.remote_model_name,
+    channel.value?.base_url, formData.value.extraConfig?.api, formData.value.extraConfig?.remote_model_name,
     formData.value.thinkingControl, activeModelType.value,
- formData.value.specCompat, JSON.stringify(formData.value.spec),
+    formData.value.specCompat, JSON.stringify(formData.value.spec),
   ],
   () => {
     if (!props.visible) return
@@ -1328,24 +982,11 @@ const getModelNamePlaceholder = () => {
     : t('model.editor.modelNamePlaceholder.remote')
 }
 
-const getBaseUrlPlaceholder = () => {
-  if (activeModelType.value === 'vllm') {
-    return t('model.editor.baseUrlPlaceholderVllm')
-  }
-  if (activeModelType.value === 'asr') {
-    return t('model.editor.baseUrlPlaceholderAsr')
-  }
-  return t('model.editor.baseUrlPlaceholder')
-}
-
-// 检查Ollama服务状态
 const checkOllamaServiceStatus = async () => {
-  console.log('开始检查Ollama服务状态...')
   checkingOllamaStatus.value = true
   try {
     const result = await checkOllamaStatus()
     ollamaServiceStatus.value = result.available
-    console.log('Ollama服务状态检查完成:', result.available)
   } catch (error) {
     console.error('检查Ollama服务状态失败:', error)
     ollamaServiceStatus.value = false
@@ -1353,15 +994,10 @@ const checkOllamaServiceStatus = async () => {
     checkingOllamaStatus.value = false
   }
 
-  // Ollama 不可用时，新增场景下默认切换到 remote
-  if (ollamaServiceStatus.value === false && !isEdit.value && formData.value.source === 'local') {
-    formData.value.source = 'remote'
-  }
 }
 
 // 打开Ollama设置窗口
 const goToOllamaSettings = async () => {
-  console.log('点击跳转到Ollama设置按钮')
   // 关闭当前弹窗
   emit('update:visible', false)
 
@@ -1373,9 +1009,7 @@ const goToOllamaSettings = async () => {
   }
 
   // 打开设置窗口并直接跳转到Ollama设置
-  console.log('调用uiStore.openSettings')
   uiStore.openSettings('ollama')
-  console.log('uiStore.openSettings调用完成')
 }
 
 // 上一次打开时的 modelData id：用来判断切换模型/新增 vs. 同一次新增的连续打开
@@ -1390,7 +1024,7 @@ const selectModelType = async (type: EditorModelType) => {
   const draft = formData.value
   await loadProviders()
   if (props.visible && !isEdit.value && formData.value === draft && activeModelType.value === type) {
-    applyExtraFieldDefaults()
+    if (!draft.channelId && availableChannels.value.length === 1) selectChannel(availableChannels.value[0].id)
   }
 }
 
@@ -1422,9 +1056,6 @@ const initializeVisibleForm = (val: boolean) => {
     hydratingForm.value = true
     try {
       if (props.modelData) {
-        // 编辑：始终用最新的 modelData 覆盖。apiKey field is left blank — in
-        // edit mode the credential is owned by the <CredentialResource> card,
-        // not by this form's apiKey field.
         const loadedExtra: Record<string, string> = {}
         for (const [key, value] of Object.entries(props.modelData.extraConfig || {})) {
           if (RESERVED_EXTRA_CONFIG_KEYS.has(key)) continue
@@ -1433,16 +1064,12 @@ const initializeVisibleForm = (val: boolean) => {
         const loadedSpec = props.modelData.spec || null
         formData.value = {
           ...props.modelData,
-          apiKey: '',
-          appSecret: '',
+          channelId: props.modelData.channelId || '',
           extraConfig: loadedExtra,
           thinkingControl: props.modelData.thinkingControl || '',
           spec: loadedSpec,
           specCompat: props.modelData.specCompat
             ?? (loadedSpec?.compat ? JSON.stringify(loadedSpec.compat, null, 2) : ''),
-          customHeaders: Array.isArray(props.modelData.customHeaders)
-            ? props.modelData.customHeaders.map(h => ({ key: h.key, value: h.value }))
-            : [],
         }
         legacyThinkingControlLoaded.value = !!props.modelData.thinkingControl
       } else if (props.draft) {
@@ -1473,7 +1100,7 @@ const initializeVisibleForm = (val: boolean) => {
     const type = activeModelType.value
     loadProviders(true).then(() => {
       if (props.visible && !isEdit.value && formData.value === draft && activeModelType.value === type) {
-        applyExtraFieldDefaults()
+        if (!draft.channelId && availableChannels.value.length === 1) selectChannel(availableChannels.value[0].id)
       }
     })
   }
@@ -1487,11 +1114,11 @@ onMounted(() => initializeVisibleForm(props.visible))
 watch(
   () => [
     activeModelType.value, props.modelData?.id, formData.value.source,
-    formData.value.provider, formData.value.modelName, formData.value.baseUrl,
-    formData.value.apiKey, formData.value.appSecret, formData.value.customHeaders,
+    formData.value.provider, formData.value.modelName, channel.value?.base_url,
+    formData.value.channelId, channel.value?.status, channel.value?.updated_at,
     formData.value.dimension, formData.value.supportsDimensionOverride,
     formData.value.extraConfig, formData.value.thinkingControl,
- formData.value.specCompat, formData.value.spec,
+    formData.value.specCompat, formData.value.spec,
   ],
   () => {
     if (!applyingDetectedDimension) invalidateConnectionTest(props.visible && !hydratingForm.value)
@@ -1511,14 +1138,12 @@ const resetForm = () => {
     id: generateId(),
     name: '', // 保留字段但不使用，保存时用 modelName
     source: 'remote',
-    provider: 'generic',
+    provider: '',
+    channelId: '',
     modelName: '',
     displayName: '',
-    baseUrl: '',
-    apiKey: '',
     dimension: undefined, // 默认不填，让用户手动输入或通过检测按钮获取
     supportsDimensionOverride: false,
-    interfaceType: undefined,
     isDefault: false,
     supportsVision: false,
     contextWindow: undefined,
@@ -1528,8 +1153,6 @@ const resetForm = () => {
     extraConfig: {},
     specCompat: '',
     spec: null,
-    customHeaders: [],
-    appSecret: '',
   }
   catalogFilled.value = {}
   advancedOpen.value = false
@@ -1596,47 +1219,11 @@ const resetModelSelectionForVendor = () => {
   dimensionMessage.value = ''
 }
 
-const handleProviderChange = (value: string) => {
-  const provider = providerOptions.value.find(opt => opt.value === value)
-  // Older catalogs omit inherited type URLs. Mirror GetDefaultURL's chat
-  // fallback, preserving an explicitly empty URL and never the previous vendor's.
-  formData.value.baseUrl = provider?.defaultUrls?.[activeModelType.value]
-    ?? provider?.defaultUrls?.chat
-    ?? ''
-  // 重置校验状态：它描述的是上一家厂商的连通性，跟新厂商无关。放在 defaultUrls
-  // 判断之外，否则切到没有默认地址的厂商时会留着一条"连接正常"的旧结论。
-  remoteChecked.value = false
-  remoteAvailable.value = false
-  remoteMessage.value = ''
-  if (hydratingForm.value) return
-  resetModelSelectionForVendor()
-  // 换厂商：丢掉上一家的厂商字段（保留协议 / 远端模型名等高级覆盖），再灌入新厂商默认值
-  formData.value.extraConfig = keepVendorNeutralExtraConfig()
-  formData.value.appSecret = ''
-  applyExtraFieldDefaults()
-}
-
-// 监听来源变化，重置校验状态（已合并到下面的 watch）
-
 // 生成唯一ID
 const generateId = () => {
   return `model_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 }
 
-// 自定义 HTTP Header 编辑
-const addCustomHeader = () => {
-  if (!Array.isArray(formData.value.customHeaders)) {
-    formData.value.customHeaders = []
-  }
-  formData.value.customHeaders.push({ key: '', value: '' })
-}
-
-const removeCustomHeader = (idx: number) => {
-  if (!Array.isArray(formData.value.customHeaders)) return
-  formData.value.customHeaders.splice(idx, 1)
-}
-
-// 过滤后的模型列表
 const filteredOllamaModels = computed(() => {
   if (!searchKeyword.value) return ollamaModelList.value
   return ollamaModelList.value.filter(model =>
@@ -1719,7 +1306,11 @@ const checkModelStatus = async () => {
 // 检查 Ollama 本地 Embedding 模型维度
 const checkOllamaDimension = async () => {
   if (checking.value || saving.value) return
-  if (!formData.value.modelName || formData.value.source !== 'local' || activeModelType.value !== 'embedding') {
+  if (channel.value?.status === 'disabled') {
+    MessagePlugin.warning(t('modelChannels.channelDisabled'))
+    return
+  }
+  if (!formData.value.modelName || channel.value?.status !== 'active' || formData.value.source !== 'local' || activeModelType.value !== 'embedding') {
     return
   }
 
@@ -1730,7 +1321,7 @@ const checkOllamaDimension = async () => {
 
   try {
     const result = await testEmbeddingModel({
-      source: 'local',
+      channelId: formData.value.channelId!,
       modelName: formData.value.modelName,
       dimension: formData.value.dimension,
       supportsDimensionOverride: formData.value.supportsDimensionOverride ?? false,
@@ -1745,9 +1336,6 @@ const checkOllamaDimension = async () => {
       dimensionMessage.value = t('model.editor.dimensionDetected', { value: result.dimension })
       MessagePlugin.success(dimensionMessage.value)
     } else {
-      if (result.message) {
-        console.debug('Backend dimension message:', result.message)
-      }
       dimensionMessage.value = t('model.editor.dimensionFailed')
       MessagePlugin.warning(dimensionMessage.value)
     }
@@ -1780,8 +1368,12 @@ const buildExtraConfig = (): Record<string, string> => {
 // 检查 Remote API 连接（根据模型类型调用不同的接口）
 const checkRemoteAPI = async () => {
   if (checking.value || saving.value) return
-  if (!formData.value.modelName || !formData.value.baseUrl) {
-    MessagePlugin.warning(t('model.editor.fillModelAndUrl'))
+  if (channel.value?.status === 'disabled') {
+    MessagePlugin.warning(t('modelChannels.channelDisabled'))
+    return
+  }
+  if (!formData.value.modelName || channel.value?.status !== 'active') {
+    MessagePlugin.warning(t('modelChannels.select'))
     return
   }
 
@@ -1793,117 +1385,21 @@ const checkRemoteAPI = async () => {
 
   try {
     let result: any
-
-    // 把表单里 Key-Value 数组形式的自定义 Header 转成后端期望的 map。
-    // 跟 ModelSettings.vue 保存时一致，空行自动丢弃，保证测试连接与真正保存后的
-    // 生产调用使用完全相同的 Header 集合。
-    const customHeaders: Record<string, string> = {}
-    if (Array.isArray(formData.value.customHeaders)) {
-      for (const item of formData.value.customHeaders) {
-        const key = (item?.key ?? '').trim()
-        const value = (item?.value ?? '').trim()
-        if (key && value) customHeaders[key] = value
-      }
-    }
-    // 只在非空时带上字段，避免在 URL query / 日志里出现空对象
-    const headerPayload = Object.keys(customHeaders).length > 0
-      ? { customHeaders }
-      : {}
-
-    // 根据模型类型调用不同的校验接口
-    // 编辑模式下 apiKey 由 <CredentialResource> 独立管理、不在 formData 里。
-    // 把 modelId 透传给后端，让它在 apiKey 为空时自动用存储的解密值兜底，
-    // 避免出现"测试连接没带 apiKey 直接失败"的情况。
-    const idPayload = isEdit.value && props.modelData?.id
-      ? { modelId: props.modelData.id as string }
-      : {}
-
-    // extra_config 与真正保存时完全一致（厂商字段 + 高级覆盖 + 旧 thinking_control），
-    // 使测试连接走与生产调用相同的目录解析路径。
-    const extraConfig = buildExtraConfig()
-    const extraPayload = {
+    const payload = {
+      modelName: formData.value.modelName,
+      channelId: formData.value.channelId!,
+      vision: activeModelType.value === 'vllm',
       spec: buildSpec(),
-      ...(Object.keys(extraConfig).length > 0 ? { extraConfig } : {}),
-      ...(formData.value.appSecret?.trim() ? { appSecret: formData.value.appSecret.trim() } : {}),
+      extraConfig: buildExtraConfig(),
     }
-
-    switch (activeModelType.value) {
-      case 'chat':
-        // 对话模型（KnowledgeQA）
-        result = await checkRemoteModel({
-          modelName: formData.value.modelName,
-          baseUrl: formData.value.baseUrl || '',
-          apiKey: formData.value.apiKey || '',
-          provider: formData.value.provider,
-          ...idPayload,
-          ...headerPayload,
-          ...extraPayload,
-        })
-        break
-
-      case 'embedding':
-        // Embedding 模型
-        result = await testEmbeddingModel({
-          source: 'remote',
-          modelName: formData.value.modelName,
-          baseUrl: formData.value.baseUrl || '',
-          apiKey: formData.value.apiKey || '',
-          dimension: formData.value.dimension,
-          supportsDimensionOverride: formData.value.supportsDimensionOverride ?? false,
-          provider: formData.value.provider,
-          ...idPayload,
-          ...headerPayload,
-          ...extraPayload,
-        })
-        // 如果测试成功且返回了维度，自动填充
-        if (revision !== connectionRevision) return
-        if (result.available && result.dimension) applyDetectedDimension(result.dimension)
-        break
-
-      case 'rerank':
-        result = await checkRerankModel({
-          modelName: formData.value.modelName,
-          baseUrl: formData.value.baseUrl || '',
-          apiKey: formData.value.apiKey || '',
-          provider: formData.value.provider,
-          ...idPayload,
-          ...headerPayload,
-          ...extraPayload,
-        })
-        break
-
-      case 'vllm':
-        // VLLM 模型（多模态）
-        // VLLM 使用 checkRemoteModel 进行基础连接测试
-        result = await checkRemoteModel({
-          modelName: formData.value.modelName,
-          baseUrl: formData.value.baseUrl || '',
-          apiKey: formData.value.apiKey || '',
-          provider: formData.value.provider,
-          ...idPayload,
-          ...headerPayload,
-          ...extraPayload,
-        })
-        break
-
-      case 'asr':
-        // ASR 模型（语音识别）— 使用专用的 ASR 测试接口（/v1/audio/transcriptions）
-        result = await checkASRModel({
-          modelName: formData.value.modelName,
-          baseUrl: formData.value.baseUrl || '',
-          apiKey: formData.value.apiKey || '',
-          provider: formData.value.provider,
-          ...idPayload,
-          ...headerPayload,
-          ...extraPayload,
-        })
-        break
-
-      default:
-        MessagePlugin.error(t('model.editor.unsupportedModelType'))
-        return
-    }
-
+    if (activeModelType.value === 'embedding') {
+      result = await testEmbeddingModel({ ...payload, dimension: formData.value.dimension,
+        supportsDimensionOverride: formData.value.supportsDimensionOverride ?? false })
+      if (revision !== connectionRevision) return
+      if (result.available && result.dimension) applyDetectedDimension(result.dimension)
+    } else if (activeModelType.value === 'rerank') result = await checkRerankModel(payload)
+    else if (activeModelType.value === 'asr') result = await checkASRModel(payload)
+    else result = await checkRemoteModel(payload)
     if (revision !== connectionRevision) return
     remoteChecked.value = true
     remoteAvailable.value = result.available || false
@@ -1938,32 +1434,16 @@ const handleConfirm = async () => {
       return
     }
 
-    if (formData.value.source === 'remote') {
-      if (!formData.value.baseUrl || !formData.value.baseUrl.trim()) {
-        MessagePlugin.warning(t('model.editor.remoteBaseUrlRequired'))
-        return
-      }
-
-      // 校验 Base URL 格式
-      try {
-        new URL(formData.value.baseUrl.trim())
-      } catch {
-        MessagePlugin.warning(t('model.editor.validation.baseUrlInvalid'))
-        return
-      }
+    if (!availableChannels.value.some(ch => ch.id === formData.value.channelId)) {
+      MessagePlugin.warning(t('modelChannels.select'))
+      return
     }
-
     if (formData.value.source === 'remote') {
-      // 厂商声明的必填额外字段
       for (const field of plainExtraFields.value) {
-        if (field.required && !(formData.value.extraConfig?.[field.key] || '').trim()) {
-          MessagePlugin.warning(t('model.editor.validation.extraFieldRequired', { name: extraFieldDisplayLabel(field) }))
+        if (field.required && !String(formData.value.extraConfig?.[field.key] ?? '').trim()) {
+          MessagePlugin.warning(t('modelChannels.fieldRequired', { field: extraFieldLabel(field, locale.value) }))
           return
         }
-      }
-      if (!isEdit.value && secretExtraField.value?.required && !(formData.value.appSecret || '').trim()) {
-        MessagePlugin.warning(t('model.editor.validation.extraFieldRequired', { name: extraFieldDisplayLabel(secretExtraField.value) }))
-        return
       }
       if (specCompatError.value) {
         advancedOpen.value = true
@@ -1975,10 +1455,6 @@ const handleConfirm = async () => {
     // 执行表单验证
     const validation = await formRef.value?.validate()
     if (validation !== undefined && validation !== true) return
-
-    // Credential removal in edit mode is handled inline by the
-    // CredentialResource card (it confirms + DELETEs to /credentials), so
-    // the main save flow no longer needs to confirm or handle clear flags.
 
     // 如果是新增且没有 id，生成一个
     if (!formData.value.id) {
@@ -2272,9 +1748,6 @@ const handleCancel = () => {
   font-size: var(--app-text-md);
 }
 
-// 厂商选择器样式 — 移至非 scoped 块，因为 t-select popup 渲染到 body 下
-// .provider-option 样式见文件末尾
-
 // 复选框
 :deep(.t-checkbox) {
   font-size: var(--app-text-md);
@@ -2282,69 +1755,6 @@ const handleCancel = () => {
   .t-checkbox__label {
     font-size: var(--app-text-md);
     color: var(--td-text-color-primary);
-  }
-}
-
-// API Key 输入：前置 lock 图标 + 后置可点击的"显示/隐藏"小眼睛。
-// TDesign 默认会让 prefix-icon 显示成灰色，这里没动；suffix 上的眼睛
-// 用 placeholder 色，hover 时切到主文本色，避免抢戏。
-.api-key-input {
-  :deep(.t-input__prefix) {
-    color: var(--td-text-color-placeholder);
-  }
-
-  :deep(.t-input__suffix) {
-    color: var(--td-text-color-placeholder);
-  }
-
-}
-
-// API 测试区域 — 弱卡片化：用浅底 + dashed 边把"操作 + 反馈"框成一块，
-// 让用户视觉上把它当成一个独立的"动作单元"，而不是又一个普通字段。
-// （历史样式保留：仅当某个分支仍以 inline 方式渲染测试块时使用；当前 RemoteAPI
-// 测试已上移到 SettingDrawer footer-left 槽，主流程不再走这块。）
-.api-test-section {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  background: var(--td-bg-color-container-hover);
-  border: 1px dashed var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-
-  .test-message {
-    font-size: var(--app-text-md);
-    line-height: 1.5;
-    flex: 1;
-
-    &.success {
-      color: var(--td-brand-color-active);
-    }
-
-    &.error {
-      color: var(--td-error-color);
-    }
-  }
-
-  :deep(.t-button) {
-    min-width: 88px;
-    height: 32px;
-    font-size: var(--app-text-md);
-    border-radius: var(--app-radius-sm);
-    flex-shrink: 0;
-  }
-
-  .status-icon {
-    font-size: var(--app-text-xl);
-    flex-shrink: 0;
-
-    &.available {
-      color: var(--td-brand-color);
-    }
-
-    &.unavailable {
-      color: var(--td-error-color);
-    }
   }
 }
 
@@ -2533,59 +1943,6 @@ const handleCancel = () => {
 
   &.success {
     color: var(--td-brand-color);
-  }
-}
-
-// 自定义 HTTP Header 区域
-.custom-headers-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-
-.custom-headers-desc {
-  margin: 0 0 10px 0;
-  font-size: var(--app-text-sm);
-  line-height: 1.5;
-  color: var(--td-text-color-placeholder);
-}
-
-.custom-headers-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.custom-header-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  .custom-header-key {
-    flex: 0 0 38%;
-  }
-
-  .custom-header-value {
-    flex: 1;
-  }
-
-  // Ghost icon button — matches the model-card "more" affordance: invisible
-  // until hover/focus, then a subtle background pops in. Avoids painting a
-  // permanent red splotch next to every header row.
-  .custom-header-remove {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    color: var(--td-text-color-placeholder);
-    border-radius: var(--app-radius-sm);
-    transition: all 0.18s ease;
-
-    &:hover {
-      background: var(--td-error-color-light);
-      color: var(--td-error-color);
-    }
   }
 }
 
@@ -2842,18 +2199,6 @@ const handleCancel = () => {
     }
   }
 }
-
-// Destructive-action checkbox for "Remove this credential". Styled to match
-// the pattern used in McpServiceDialog so the two dialogs read identically.
-.clear-credential {
-  display: inline-flex;
-  margin-top: 8px;
-
-  :deep(.t-checkbox__label) {
-    color: var(--td-error-color);
-    font-size: var(--app-text-md);
-  }
-}
 </style>
 
 <!-- 非 scoped 样式：t-select popup 渲染到 body 下，scoped 样式无法覆盖 -->
@@ -2915,109 +2260,6 @@ const handleCancel = () => {
         background: var(--td-brand-color-light);
         color: var(--td-brand-color);
       }
-    }
-  }
-}
-
-.provider-select-popup {
-  // 容器留点呼吸：避免选项贴着 popup 圆角
-  padding: 4px;
-
-  // TDesign 给 select 浮层写死 max-height: 300px，而这里的选项是双行的
-  // （约 56px），正好只露出五条——下面还有二十多家厂商，但 macOS 的悬浮滚
-  // 动条不滚不显形，看上去就像"只有这几个"。放高到一屏能看到八九条，滚动
-  // 条也常驻，列表还有后续这件事才成立。&.wk-popover 只是为了压过 TDesign
-  // 自己那条同样两级的选择器。
-  &.wk-popover .t-popup__content {
-    max-height: min(480px, 60vh);
-    // Scrolling itself is restored for every skinned select in
-    // assets/theme/tdesign-overrides.less; this only makes the bar visible,
-    // because macOS overlay scrollbars stay hidden until something moves and
-    // a capped list then looks complete.
-    scrollbar-color: var(--td-component-border) transparent;
-    scrollbar-width: thin;
-  }
-
-  // TDesign 默认会在 t-select-option 上挂一个 overflow tooltip（浮在右侧
-  // 显示完整 label）。我们的选项排版是「主名称 + 次描述」两行，永远不会
-  // 触发省略，tooltip 反而成了视觉噪音 → 直接隐藏 popup 自带的提示。
-  + .t-popup .t-tooltip,
-  ~ .t-popup .t-tooltip {
-    display: none !important;
-  }
-
-  .t-select-option {
-    height: auto !important;
-    padding: 8px 10px;
-    border-radius: var(--app-radius-sm);
-    margin: 2px 0;
-    outline: none;
-    transition: background-color var(--app-motion-fast) ease;
-
-    &:focus,
-    &:focus-visible {
-      outline: none;
-    }
-
-
-  }
-
-  // 命中态不在这里定义：assets/theme/tdesign-overrides.less 已经把 TDesign
-  // 默认那条整行铺满的 --td-brand-color-light 换成了中性底色 + 一个主题色小
-  // 对勾，全站一致。这里再写一版只会让这个下拉跟「模型类型 / 模型来源」那两
-  // 排筛选对不上。选中行的主名称仍然点一下主题色，作为双行排版里的锚点。
-  .t-select-option.t-is-selected .provider-name {
-    color: var(--td-brand-color);
-  }
-
-  .provider-option {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-width: 0;
-
-    .provider-icon {
-      width: 18px;
-      height: 18px;
-      flex-shrink: 0;
-      border-radius: 4px;
-      object-fit: contain;
-
-      &--placeholder {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: var(--app-text-xs);
-        font-weight: 600;
-        color: var(--td-text-color-secondary);
-        background: var(--td-bg-color-secondarycontainer);
-      }
-    }
-
-    &__text {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      // 允许收缩，描述才能在浮层宽度内省略（浮层宽度由 matchTriggerWidth 钉死）。
-      min-width: 0;
-      flex: 1;
-    }
-
-    .provider-name {
-      font-size: var(--app-text-md);
-      font-weight: 500;
-      color: var(--td-text-color-primary);
-      line-height: 20px;
-    }
-
-    .provider-desc {
-      font-size: var(--app-text-sm);
-      color: var(--td-text-color-placeholder);
-      line-height: 18px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
   }
 }

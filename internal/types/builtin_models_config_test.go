@@ -17,10 +17,11 @@ import (
 // `managed_by` and soft-delete columns are present, matching what the real
 // migrations produce.
 func setupBuiltinModelsDB(t *testing.T) *gorm.DB {
+	t.Setenv("SYSTEM_AES_KEY", "0123456789abcdef0123456789abcdef")
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&Model{}))
+	require.NoError(t, db.AutoMigrate(&ModelChannel{}, &Model{}))
 	return db
 }
 
@@ -85,14 +86,21 @@ func TestLoadBuiltinModelsConfig_ParseError(t *testing.T) {
 
 func TestLoadBuiltinModelsConfig_BasicUpsert(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
     is_default: true
-    parameters:
-      provider: openai
-      api_key: sk-123
+  - id: second
+    name: mini
+    channel_id: shared
+    type: KnowledgeQA
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
 
@@ -105,18 +113,29 @@ func TestLoadBuiltinModelsConfig_BasicUpsert(t *testing.T) {
 	assert.True(t, m.IsBuiltin, "IsBuiltin must be forced to true")
 	assert.True(t, m.IsDefault)
 	assert.Equal(t, BuiltinModelManagedBy, m.ManagedBy)
+	assert.Empty(t, m.Parameters.APIKey)
+	var ch ModelChannel
+	require.NoError(t, db.First(&ch).Error)
+	var count int64
+	require.NoError(t, db.Model(&Model{}).Where("channel_id = ?", ch.ID).Count(&count).Error)
+	require.EqualValues(t, 2, count)
+	m.BindChannel(&ch)
 	assert.Equal(t, "openai", m.Parameters.Provider)
 	assert.Equal(t, "sk-123", m.Parameters.APIKey)
 }
 
 func TestLoadBuiltinModelsConfig_Idempotent(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
-    parameters:
-      provider: openai
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
@@ -128,9 +147,15 @@ func TestLoadBuiltinModelsConfig_Idempotent(t *testing.T) {
 
 func TestLoadBuiltinModelsConfig_PreservesRuntimeOverride(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: from-yaml
+    channel_id: shared
     type: KnowledgeQA
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
@@ -152,19 +177,25 @@ func TestLoadBuiltinModelsConfig_PreservesRuntimeOverride(t *testing.T) {
 func TestLoadBuiltinModelsConfig_EnvInterpolation(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
 	t.Setenv("BUILTIN_TEST_KEY", "sk-from-env")
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: ${BUILTIN_TEST_KEY}
+    base_url: ${BUILTIN_TEST_UNSET}
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
-    parameters:
-      provider: openai
-      api_key: ${BUILTIN_TEST_KEY}
-      base_url: ${BUILTIN_TEST_UNSET}
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
 
 	var m Model
 	require.NoError(t, db.Where("id = ?", "builtin-llm").First(&m).Error)
+	var ch ModelChannel
+	require.NoError(t, db.First(&ch).Error)
+	m.BindChannel(&ch)
 	assert.Equal(t, "sk-from-env", m.Parameters.APIKey, "set env var must be substituted")
 	assert.Equal(t, "${BUILTIN_TEST_UNSET}", m.Parameters.BaseURL,
 		"unset env var must be kept as literal placeholder")
@@ -174,12 +205,19 @@ func TestLoadBuiltinModelsConfig_DriftSweepRemovesYAMLManaged(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
 
 	// Round 1: YAML declares two entries.
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
   - id: builtin-rerank
     name: bge
+    channel_id: shared
     type: Rerank
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
@@ -187,9 +225,15 @@ func TestLoadBuiltinModelsConfig_DriftSweepRemovesYAMLManaged(t *testing.T) {
 	// Round 2: rerank entry removed.
 	require.NoError(t, os.WriteFile(
 		filepath.Join(dir, "builtin_models.yaml"),
-		[]byte(`builtin_models:
+		[]byte(`model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
 `), 0o644,
 	))
@@ -214,9 +258,15 @@ func TestLoadBuiltinModelsConfig_DriftSweepIgnoresManual(t *testing.T) {
 	}).Error)
 
 	// YAML declares a different id only. Sweep must NOT touch manual row.
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
@@ -227,9 +277,15 @@ func TestLoadBuiltinModelsConfig_DriftSweepIgnoresManual(t *testing.T) {
 
 func TestLoadBuiltinModelsConfig_ResurrectsSoftDeleted(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
@@ -257,9 +313,15 @@ func TestLoadBuiltinModelsConfig_ClearsExistingDefault(t *testing.T) {
 		IsDefault: true, IsBuiltin: false, ManagedBy: "",
 	}).Error)
 
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    channel_id: shared
     type: KnowledgeQA
     is_default: true
 `)
@@ -363,9 +425,15 @@ func TestLoadBuiltinModelsConfig_PreservesEntryIDOverBeforeCreate(t *testing.T) 
 	// the guard and overwrites it, the UPSERT key changes and idempotency
 	// breaks. Reload the file twice and assert the same row id survives.
 	db := setupBuiltinModelsDB(t)
-	dir := writeYAML(t, `builtin_models:
+	dir := writeYAML(t, `model_channels:
+  - id: shared
+    name: shared
+    provider: openai
+    api_key: sk-123
+builtin_models:
   - id: stable-id-123
     name: n
+    channel_id: shared
     type: KnowledgeQA
 `)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
@@ -375,4 +443,66 @@ func TestLoadBuiltinModelsConfig_PreservesEntryIDOverBeforeCreate(t *testing.T) 
 	require.NoError(t, db.Model(&Model{}).Pluck("id", &ids).Error)
 	assert.Equal(t, []string{"stable-id-123"}, ids,
 		"YAML-declared id must survive across reloads (no UUID regeneration)")
+}
+
+func TestLoadBuiltinModelsConfig_TransactionalAndStaleChannelSweep(t *testing.T) {
+	db := setupBuiltinModelsDB(t)
+
+	// Round 1: 创建两个 YAML 渠道与两个模型
+	dir := writeYAML(t, `model_channels:
+  - id: ch-keep
+    name: Keep
+    provider: openai
+    api_key: sk-1
+  - id: ch-drop
+    name: Drop
+    provider: openai
+    api_key: sk-2
+builtin_models:
+  - id: m-keep
+    name: gpt-4o-mini
+    channel_id: ch-keep
+    type: KnowledgeQA
+  - id: m-drop
+    name: gpt-4o
+    channel_id: ch-drop
+    type: KnowledgeQA
+`)
+	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
+
+	// Round 2: 移除 ch-drop 与 m-drop，过期且无活跃模型引用的 YAML 渠道应被软删
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "builtin_models.yaml"), []byte(`model_channels:
+  - id: ch-keep
+    name: Keep
+    provider: openai
+    api_key: sk-1
+builtin_models:
+  - id: m-keep
+    name: gpt-4o-mini
+    channel_id: ch-keep
+    type: KnowledgeQA
+`), 0o644))
+	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
+
+	var liveChannels int64
+	require.NoError(t, db.Model(&ModelChannel{}).Where("id = ?", "ch-drop").Count(&liveChannels).Error)
+	assert.Equal(t, int64(0), liveChannels, "stale yaml channel without active models must be soft-deleted")
+
+	// Round 3: 包含无效 channel_id 引用的 YAML 不应破坏已有 ch-keep / m-keep
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "builtin_models.yaml"), []byte(`model_channels:
+  - id: ch-new
+    name: New
+    provider: openai
+    api_key: sk-3
+builtin_models:
+  - id: m-bad
+    name: broken
+    channel_id: nonexistent
+    type: KnowledgeQA
+`), 0o644))
+	require.Error(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
+
+	var keepCount int64
+	require.NoError(t, db.Model(&Model{}).Where("id = ?", "m-keep").Count(&keepCount).Error)
+	assert.Equal(t, int64(1), keepCount, "existing model must stay intact when YAML references missing channel")
 }

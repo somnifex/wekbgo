@@ -6,11 +6,11 @@ export type AgentNotReadyReasonKey = 'summary_model' | 'rerank_model' | 'allowed
 
 export function agentHasConfiguredChatModel(
   config: Pick<CustomAgentConfig, 'model_id'> | undefined,
-  models: Pick<ModelConfig, 'id' | 'type'>[],
+  models: Pick<ModelConfig, 'id' | 'type' | 'status'>[],
 ): boolean {
   const modelID = config?.model_id?.trim()
   if (!modelID) return false
-  return models.some(model => model.type === 'KnowledgeQA' && model.id === modelID)
+  return models.some(model => model.type === 'KnowledgeQA' && model.id === modelID && (!model.status || model.status === 'active'))
 }
 
 /**
@@ -40,7 +40,7 @@ export function getAgentNotReadyReasonKeys(
     CustomAgentConfig,
     'model_id' | 'rerank_model_id' | 'kb_selection_mode' | 'allowed_tools' | 'agent_mode'
   > | undefined,
-  models: Pick<ModelConfig, 'id' | 'type'>[],
+  models: Pick<ModelConfig, 'id' | 'type' | 'status'>[],
   options: { isAgentMode: boolean },
 ): AgentNotReadyReasonKey[] {
   const reasons: AgentNotReadyReasonKey[] = []
@@ -52,7 +52,7 @@ export function getAgentNotReadyReasonKeys(
   if (options.isAgentMode && agentRequiresRerankModel(config)) {
     const rerankModelID = config?.rerank_model_id?.trim()
     const rerankExists = !!rerankModelID && (
-      models.some(model => model.type === 'Rerank' && model.id === rerankModelID)
+      models.some(model => model.type === 'Rerank' && model.id === rerankModelID && (!model.status || model.status === 'active'))
     )
     if (!rerankExists) {
       reasons.push('rerank_model')

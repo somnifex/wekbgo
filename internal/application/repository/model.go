@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"log"
 
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
@@ -21,18 +22,22 @@ func NewModelRepository(db *gorm.DB) interfaces.ModelRepository {
 
 // Create creates a new model
 func (r *modelRepository) Create(ctx context.Context, m *types.Model) error {
-	return r.db.WithContext(ctx).Create(m).Error
+	return r.db.WithContext(ctx).Omit("Channel").Create(m).Error
 }
 
 // GetByID retrieves a model by ID
 func (r *modelRepository) GetByID(ctx context.Context, id string) (*types.Model, error) {
 	var m types.Model
-	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&m).Error; err != nil {
+	if err := r.db.WithContext(ctx).Preload("Channel").Where("id = ?", id).First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
 		return nil, err
 	}
+	if m.Channel == nil {
+		return nil, errors.New("missing channel")
+	}
+	m.BindChannel(m.Channel)
 	return &m, nil
 }
 
@@ -51,19 +56,28 @@ func (r *modelRepository) List(
 		query = query.Where("source = ?", source)
 	}
 
-	if err := query.Find(&models).Error; err != nil {
+	if err := query.Preload("Channel").Find(&models).Error; err != nil {
 		return nil, err
 	}
 
-	return models, nil
+	valid := make([]*types.Model, 0, len(models))
+	for _, m := range models {
+		if m.Channel == nil {
+			log.Printf("[model-repo] WARN: skipping orphan model id=%s name=%s with missing channel_id=%s", m.ID, m.Name, m.ChannelID)
+			continue
+		}
+		m.BindChannel(m.Channel)
+		valid = append(valid, m)
+	}
+	return valid, nil
 }
 
 // Update updates a model
 func (r *modelRepository) Update(ctx context.Context, m *types.Model) error {
 	// Use Select to explicitly update all fields, including zero values like false
-	return r.db.WithContext(ctx).Debug().Model(&types.Model{}).Where(
+	return r.db.WithContext(ctx).Model(&types.Model{}).Where(
 		"id = ?", m.ID,
-	).Select("*").Updates(m).Error
+	).Select("*").Omit("Channel", "Status").Updates(m).Error
 }
 
 // Delete deletes a model
@@ -92,4 +106,13 @@ func (r *modelRepository) ClearDefaultByType(
 
 	// Batch update: set is_default to false for all matching records
 	return query.Update("is_default", false).Error
+}
+
+func (r *modelRepository) ListByChannel(ctx context.Context, id string) ([]*types.Model, error) {
+	var rows []*types.Model
+	err := r.db.WithContext(ctx).Where("channel_id = ?", id).Find(&rows).Error
+	return rows, err
+}
+func (r *modelRepository) UpdateStatus(ctx context.Context, id string, status types.ModelStatus) error {
+	return r.db.WithContext(ctx).Model(&types.Model{}).Where("id = ?", id).Update("status", status).Error
 }

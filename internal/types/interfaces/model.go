@@ -20,19 +20,15 @@ type ModelService interface {
 	GetModelByID(ctx context.Context, id string) (*types.Model, error)
 	// ListModels lists all models
 	ListModels(ctx context.Context) ([]*types.Model, error)
+	// ListModelsByChannel lists models bound to one channel
+	ListModelsByChannel(ctx context.Context, channelID string) ([]*types.Model, error)
 	// UpdateModel updates a model
 	UpdateModel(ctx context.Context, model *types.Model) error
 	// DeleteModel deletes a model
 	DeleteModel(ctx context.Context, id string) error
 
-	// UpdateModelCredentials writes one or more credential fields on the
-	// model's Parameters. Nil pointer means "do not touch this field";
-	// empty string is treated as no-op (use ClearModelCredential to remove).
-	// Returns the updated model.
-	UpdateModelCredentials(ctx context.Context, id string, apiKey, appSecret *string) (*types.Model, error)
-	// ClearModelCredential removes a single credential field. field must be
-	// "api_key" or "app_secret". Clearing an already-empty field is a no-op.
-	ClearModelCredential(ctx context.Context, id, field string) error
+	GetModelForEdit(ctx context.Context, id string) (*types.Model, error)
+	AddChannelModels(ctx context.Context, id string, models []*types.Model) ([]string, error)
 	// GetEmbeddingModel gets an embedding model
 	GetEmbeddingModel(ctx context.Context, modelId string) (embedding.Embedder, error)
 	// GetRerankModel gets a rerank model
@@ -58,6 +54,8 @@ type ModelRepository interface {
 		modelType types.ModelType,
 		source types.ModelSource,
 	) ([]*types.Model, error)
+	ListByChannel(ctx context.Context, id string) ([]*types.Model, error)
+	UpdateStatus(ctx context.Context, id string, status types.ModelStatus) error
 	// Update updates a model
 	Update(ctx context.Context, model *types.Model) error
 	// Delete deletes a model

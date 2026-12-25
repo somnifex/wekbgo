@@ -5,56 +5,22 @@ import type { ModelCapabilities, ModelSpecOverride, ReasoningEffortLevel } from 
 
 const t = (key: string) => i18n.global.t(key)
 
-// GET /initialization/config/:kbId exposes credential presence, not values.
-export interface ModelCredentialStatus {
-    apiKey?: boolean;
+interface InitializationModel {
+    modelId: string;
+    modelName: string;
+    channelId: string;
+    source: 'local' | 'remote';
+    dimension?: number;
 }
 
-export interface COSCredentialStatus {
-    secretId?: boolean;
-    secretKey?: boolean;
-}
-
-// 初始化配置数据类型
 export interface InitializationConfig {
-    llm: {
-        source: string;
-        modelName: string;
-        baseUrl?: string;
-        /** @deprecated Use credentials.apiKey from GET responses */
-        apiKey?: string;
-        credentials?: ModelCredentialStatus;
-    };
-    embedding: {
-        source: string;
-        modelName: string;
-        baseUrl?: string;
-        /** @deprecated Use credentials.apiKey from GET responses */
-        apiKey?: string;
-        dimension?: number; // 添加embedding维度字段
-        credentials?: ModelCredentialStatus;
-    };
-    rerank: {
-        modelName: string;
-        baseUrl: string;
-        /** @deprecated Use credentials.apiKey from GET responses */
-        apiKey?: string;
-        enabled: boolean;
-        credentials?: ModelCredentialStatus;
-    };
+    llmModelId: string;
+    embeddingModelId: string;
     multimodal: {
         enabled: boolean;
+        modelId?: string;
         storageType?: string;
         storageBackendId?: string;
-        vlm?: {
-            modelName: string;
-            baseUrl: string;
-            /** @deprecated Use credentials.apiKey from GET responses */
-            apiKey?: string;
-            interfaceType?: string; // "ollama" or "openai"
-            credentials?: ModelCredentialStatus;
-        };
-
     };
     documentSplitting: {
         chunkSize: number;
@@ -277,7 +243,7 @@ export function listDownloadTasks(): Promise<DownloadTask[]> {
 }
 
 
-export function getCurrentConfigByKB(kbId: string): Promise<InitializationConfig & { hasFiles: boolean }> {
+export function getCurrentConfigByKB(kbId: string): Promise<Omit<InitializationConfig, 'llmModelId' | 'embeddingModelId'> & { llm?: InitializationModel; embedding?: InitializationModel; hasFiles: boolean }> {
     return new Promise((resolve, reject) => {
         get(`/api/v1/initialization/config/${kbId}`)
             .then((response: any) => {
@@ -290,31 +256,15 @@ export function getCurrentConfigByKB(kbId: string): Promise<InitializationConfig
     });
 }
 
-// 所有"测试连接"接口共用的通用可选参数。
-// customHeaders / extraConfig / interfaceType 对应后端 ModelTestRequest 里的同名字段，
-// 会被透传给真正的模型装配流程，保证测试连接与生产调用走完全相同的路径。
 interface BaseModelTestPayload {
+    channelId: string;
+    modelName: string;
+    vision?: boolean;
     spec?: ModelSpecOverride;
-    customHeaders?: Record<string, string>;
     extraConfig?: Record<string, string>;
-    interfaceType?: string;
-    /** 第二段密钥（如 LKEAP Rerank 的腾讯云 SecretKey） */
-    appSecret?: string;
 }
 
-// 检查远程API模型
-export function checkRemoteModel(modelConfig: {
-    modelName: string;
-    baseUrl: string;
-    apiKey?: string;
-    provider?: string;
-    // 编辑已存在模型时传 modelId，后端会自动从存储中带出 apiKey
-    // （前端不再回显明文密钥，所以测试连接必须用这个回填路径）
-    modelId?: string;
-} & BaseModelTestPayload): Promise<{
-    available: boolean;
-    message?: string;
-}> {
+export function checkRemoteModel(modelConfig: BaseModelTestPayload): Promise<{available: boolean; message?: string}> {
     return new Promise((resolve, reject) => {
         post('/api/v1/initialization/remote/check', modelConfig)
             .then((response: any) => {
@@ -328,16 +278,7 @@ export function checkRemoteModel(modelConfig: {
 }
 
 // 测试 Embedding 模型（本地/远程）是否可用
-export function testEmbeddingModel(modelConfig: {
-    source: 'local' | 'remote';
-    modelName: string;
-    baseUrl?: string;
-    apiKey?: string;
-    dimension?: number;
-    supportsDimensionOverride?: boolean;
-    provider?: string;
-    modelId?: string;
-} & BaseModelTestPayload): Promise<{ available: boolean; message?: string; dimension?: number }> {
+export function testEmbeddingModel(modelConfig: BaseModelTestPayload & { dimension?: number; supportsDimensionOverride?: boolean }): Promise<{ available: boolean; message?: string; dimension?: number }> {
     return new Promise((resolve, reject) => {
         post('/api/v1/initialization/embedding/test', modelConfig)
             .then((response: any) => {
@@ -351,13 +292,7 @@ export function testEmbeddingModel(modelConfig: {
 }
 
 
-export function checkRerankModel(modelConfig: {
-    modelName: string;
-    baseUrl: string;
-    apiKey?: string;
-    provider?: string;
-    modelId?: string;
-} & BaseModelTestPayload): Promise<{
+export function checkRerankModel(modelConfig: BaseModelTestPayload): Promise<{
     available: boolean;
     message?: string;
 }> {
@@ -374,13 +309,7 @@ export function checkRerankModel(modelConfig: {
 }
 
 // 检查 ASR 模型连接（通过 /v1/audio/transcriptions 端点测试）
-export function checkASRModel(modelConfig: {
-    modelName: string;
-    baseUrl: string;
-    apiKey?: string;
-    provider?: string;
-    modelId?: string;
-} & BaseModelTestPayload): Promise<{
+export function checkASRModel(modelConfig: BaseModelTestPayload): Promise<{
     available: boolean;
     message?: string;
 }> {
@@ -398,10 +327,6 @@ export function checkASRModel(modelConfig: {
 
 export function testMultimodalFunction(testData: {
     image: File;
-    vlm_model: string;
-    vlm_base_url: string;
-    vlm_api_key?: string;
-    vlm_interface_type?: string;
     storage_type?: 'cos' | 'minio';
     // COS optional fields (required only when storage_type === 'cos')
     cos_secret_id?: string;
@@ -426,14 +351,6 @@ export function testMultimodalFunction(testData: {
     return new Promise((resolve, reject) => {
         const formData = new FormData();
         formData.append('image', testData.image);
-        formData.append('vlm_model', testData.vlm_model);
-        formData.append('vlm_base_url', testData.vlm_base_url);
-        if (testData.vlm_api_key) {
-            formData.append('vlm_api_key', testData.vlm_api_key);
-        }
-        if (testData.vlm_interface_type) {
-            formData.append('vlm_interface_type', testData.vlm_interface_type);
-        }
         if (testData.storage_type) {
             formData.append('storage_type', testData.storage_type);
         }

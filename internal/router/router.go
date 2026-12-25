@@ -45,21 +45,21 @@ type RouterParams struct {
 
 	APIKeyService interfaces.APIKeyService
 
-	AuditLogHandler         *handler.AuditLogHandler
-	AuditLogService         interfaces.AuditLogService
-	ChunkHandler            *handler.ChunkHandler
-	ModelHandler            *handler.ModelHandler
-	ModelCredentialsHandler *handler.ModelCredentialsHandler
-	AuthHandler             *handler.AuthHandler
-	InitializationHandler   *handler.InitializationHandler
-	SystemHandler           *handler.SystemHandler
-	VectorStoreHandler      *handler.VectorStoreHandler
-	StorageBackendHandler   *handler.StorageBackendHandler
-	StorageBackendResolver  interfaces.StorageBackendResolver
-	ResourceCatalog         interfaces.ResourceCatalog
-	FAQHandler              *handler.FAQHandler
-	TagHandler              *handler.TagHandler
-	UserFavoriteHandler     *handler.UserResourceFavoriteHandler
+	AuditLogHandler        *handler.AuditLogHandler
+	AuditLogService        interfaces.AuditLogService
+	ChunkHandler           *handler.ChunkHandler
+	ModelHandler           *handler.ModelHandler
+	ModelChannelHandler    *handler.ModelChannelHandler
+	AuthHandler            *handler.AuthHandler
+	InitializationHandler  *handler.InitializationHandler
+	SystemHandler          *handler.SystemHandler
+	VectorStoreHandler     *handler.VectorStoreHandler
+	StorageBackendHandler  *handler.StorageBackendHandler
+	StorageBackendResolver interfaces.StorageBackendResolver
+	ResourceCatalog        interfaces.ResourceCatalog
+	FAQHandler             *handler.FAQHandler
+	TagHandler             *handler.TagHandler
+	UserFavoriteHandler    *handler.UserResourceFavoriteHandler
 
 	MCPEndpointHandler           *handler.MCPEndpointHandler
 	MCPEndpointService           interfaces.MCPEndpointService
@@ -166,7 +166,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterWikiPageRoutes(v1, params.WikiPageHandler, rbacGuards)
 		RegisterChunkerDebugRoutes(v1, rbacGuards)
 
-		RegisterModelRoutes(v1, params.ModelHandler, params.ModelCredentialsHandler, rbacGuards)
+		RegisterModelRoutes(v1, params.ModelHandler, params.ModelChannelHandler, rbacGuards)
 		RegisterInitializationRoutes(v1, params.InitializationHandler, rbacGuards)
 		params.SystemHandler.BindDeploymentCapabilities(deploymentCapabilitiesFromRouter(params))
 		RegisterSystemRoutes(v1, params.SystemHandler, rbacGuards)

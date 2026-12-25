@@ -3,11 +3,12 @@ package types
 import (
 	"database/sql/driver"
 	"encoding/json"
-	"log"
+	"fmt"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/somnifex/wekbgo/internal/utils"
+
 	"gorm.io/gorm"
 )
 
@@ -118,13 +119,13 @@ type EmbeddingParameters struct {
 }
 
 type ModelParameters struct {
-	BaseURL             string              `yaml:"base_url"             json:"base_url"`
-	APIKey              string              `yaml:"api_key"              json:"api_key"`
-	InterfaceType       string              `yaml:"interface_type"       json:"interface_type"`
+	BaseURL             string              `yaml:"base_url"             json:"base_url,omitempty"`
+	APIKey              string              `yaml:"api_key"              json:"api_key,omitempty"`
+	InterfaceType       string              `yaml:"interface_type"       json:"interface_type,omitempty"`
 	EmbeddingParameters EmbeddingParameters `yaml:"embedding_parameters" json:"embedding_parameters"`
-	ParameterSize       string              `yaml:"parameter_size"       json:"parameter_size"` // Ollama model parameter size (e.g., "7B", "13B", "70B")
-	Provider            string              `yaml:"provider"             json:"provider"`       // Provider identifier: openai, aliyun, zhipu, generic
-	ExtraConfig         map[string]string   `yaml:"extra_config"         json:"extra_config"`   // Provider-specific configuration
+	ParameterSize       string              `yaml:"parameter_size"       json:"parameter_size"`         // Ollama model parameter size (e.g., "7B", "13B", "70B")
+	Provider            string              `yaml:"provider"             json:"provider,omitempty"`     // Provider identifier: openai, aliyun, zhipu, generic
+	ExtraConfig         map[string]string   `yaml:"extra_config"         json:"extra_config,omitempty"` // Provider-specific configuration
 	// CustomHeaders 允许在调用远程模型 API 时附加自定义 HTTP 请求头，
 	// 用途类似 Python OpenAI SDK 的 extra_headers 参数，
 	// 常见场景包括透传企业网关鉴权信息、追踪 ID、路由标识等。
@@ -199,6 +200,8 @@ const ModelDisplayNameMaxLen = 255
 
 // Model represents the AI model
 type Model struct {
+	ChannelID string        `json:"channel_id" yaml:"channel_id" gorm:"not null;index"`
+	Channel   *ModelChannel `json:"-" yaml:"-" gorm:"foreignKey:ChannelID"`
 	// Unique identifier of the model. The actual DB schema width is
 	// varchar(64) on both PostgreSQL and SQLite (see ModelIDMaxLen);
 	// GORM's struct tag is documented to match so AutoMigrate paths
@@ -239,53 +242,41 @@ type Model struct {
 	DeletedAt gorm.DeletedAt `yaml:"deleted_at"  json:"deleted_at"  gorm:"index"`
 }
 
-// Value implements the driver.Valuer interface, used to convert ModelParameters to database value.
-// Encrypts APIKey and AppSecret before persisting to database (value receiver = no memory pollution).
-func (c ModelParameters) Value() (driver.Value, error) {
-	if key := utils.GetAESKey(); key != nil {
-		if c.APIKey != "" {
-			if encrypted, err := utils.EncryptAESGCM(c.APIKey, key); err == nil {
-				c.APIKey = encrypted
-			}
-		}
-		if c.AppSecret != "" {
-			if encrypted, err := utils.EncryptAESGCM(c.AppSecret, key); err == nil {
-				c.AppSecret = encrypted
-			}
+// ModelOnly strips the resolved connection before any database write.
+func (c ModelParameters) ModelOnly() ModelParameters {
+	c.APIKey, c.AppSecret, c.BaseURL, c.Provider, c.InterfaceType = "", "", "", "", ""
+	c.CustomHeaders = nil
+	c.ExtraConfig = maps.Clone(c.ExtraConfig)
+	for k := range c.ExtraConfig {
+		if !IsModelExtraField(k) {
+			delete(c.ExtraConfig, k)
 		}
 	}
-	return json.Marshal(c)
+	return c
 }
 
-// Scan implements the sql.Scanner interface, used to convert database value to ModelParameters.
-// Decrypts APIKey and AppSecret after loading from database; legacy plaintext is returned as-is.
-func (c *ModelParameters) Scan(value interface{}) error {
-	if value == nil {
+// IsModelExtraField identifies request settings that belong to one model.
+func IsModelExtraField(key string) bool {
+	switch key {
+	case "api", "remote_model_name", "thinking_control", "keep_alive", "score_scale", "truncate_prompt_tokens", "instruction":
+		return true
+	}
+	return false
+}
+func (c ModelParameters) Value() (driver.Value, error) { return json.Marshal(c.ModelOnly()) }
+func (c *ModelParameters) Scan(value any) error {
+	var b []byte
+	switch v := value.(type) {
+	case nil:
 		return nil
+	case []byte:
+		b = v
+	case string:
+		b = []byte(v)
+	default:
+		return fmt.Errorf("invalid model parameters %T", value)
 	}
-	b, ok := value.([]byte)
-	if !ok {
-		return nil
-	}
-	if err := json.Unmarshal(b, c); err != nil {
-		return err
-	}
-	// Lenient decrypt: a row with broken ciphertext (key rotated/removed)
-	// must still load — otherwise a single failure breaks ListModels and
-	// the user can't even see which model needs re-credentialing.
-	if plain, ok := utils.DecryptStoredSecretLenient(c.APIKey); ok {
-		c.APIKey = plain
-	} else {
-		log.Printf("[crypto] model parameters api_key: decrypt failed (SYSTEM_AES_KEY missing/rotated?), treating as unconfigured")
-		c.APIKey = ""
-	}
-	if plain, ok := utils.DecryptStoredSecretLenient(c.AppSecret); ok {
-		c.AppSecret = plain
-	} else {
-		log.Printf("[crypto] model parameters app_secret: decrypt failed (SYSTEM_AES_KEY missing/rotated?), treating as unconfigured")
-		c.AppSecret = ""
-	}
-	return nil
+	return json.Unmarshal(b, c)
 }
 
 // BeforeCreate is a GORM hook that runs before creating a new model record.

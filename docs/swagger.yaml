@@ -474,6 +474,17 @@ definitions:
     - ErrVectorStoreUnavailable
     - ErrModelInUse
     - ErrImportPrerequisiteMissing
+  github_com_somnifex_wekbgo_internal_handler_dto.ChannelSummary:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      provider:
+        type: string
+      status:
+        type: string
+    type: object
   github_com_somnifex_wekbgo_internal_handler_dto.CredentialFieldMetadata:
     properties:
       configured:
@@ -610,6 +621,10 @@ definitions:
           models get input modalities, including support for image input.
         x-agent: true
         x-agent-detail: true
+      channel:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.ChannelSummary'
+      channel_id:
+        type: string
       created_at:
         type: string
       credentials:
@@ -1326,6 +1341,17 @@ definitions:
         type: string
       temp_region:
         type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types.ChannelSecrets:
+    properties:
+      api_key:
+        type: string
+      app_secret:
+        type: string
+      custom_headers:
+        additionalProperties:
+          type: string
+        type: object
     type: object
   github_com_somnifex_wekbgo_internal_types.Chunk:
     properties:
@@ -3647,70 +3673,6 @@ definitions:
       secret_access_key:
         type: string
       use_ssl:
-        type: boolean
-    type: object
-  github_com_somnifex_wekbgo_internal_types.ModelParameters:
-    properties:
-      api_key:
-        type: string
-      app_secret:
-        description: AES-256 加密存储，实际承载上游 API Key
-        type: string
-      base_url:
-        type: string
-      context_window:
-        description: |-
-          ContextWindow is the model's total context window in tokens and
-          MaxOutputTokens the most it emits in one response. Both are provider
-          facts the agent cannot discover but has to act on: the context window is
-          what decides when conversation history gets compacted, and assuming a
-          window larger than the real one means compaction never fires and the
-          provider rejects the request mid-conversation instead. 0 means unknown,
-          which falls back to DefaultMaxContextTokens.
-        type: integer
-      custom_headers:
-        additionalProperties:
-          type: string
-        description: |-
-          CustomHeaders 允许在调用远程模型 API 时附加自定义 HTTP 请求头，
-          用途类似 Python OpenAI SDK 的 extra_headers 参数，
-          常见场景包括透传企业网关鉴权信息、追踪 ID、路由标识等。
-          保留字段（Authorization、api-key、Content-Type、Accept 等）会在运行期被忽略以避免破坏签名/鉴权流程。
-        type: object
-      embedding_parameters:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EmbeddingParameters'
-      extra_config:
-        additionalProperties:
-          type: string
-        description: Provider-specific configuration
-        type: object
-      interface_type:
-        type: string
-      max_concurrency:
-        description: |-
-          MaxConcurrency caps concurrent in-flight BACKGROUND (ingestion /
-          enrichment) calls to THIS specific model, keyed by model ID and shared
-          across all replicas. 0 (the default) means "fall back to the
-          process-wide model.max_concurrency". Interactive user-facing calls are
-          never gated. Only chat / vlm / embedding honour this (see limiter.Gate).
-        type: integer
-      max_output_tokens:
-        type: integer
-      parameter_size:
-        description: Ollama model parameter size (e.g., "7B", "13B", "70B")
-        type: string
-      provider:
-        description: 'Provider identifier: openai, aliyun, zhipu, generic'
-        type: string
-      spec:
-        allOf:
-        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSpecOverride'
-        description: |-
-          Spec overrides the catalog entry for this row: protocol, capability
-          flags and the flat protocol compat object. Everything omitted is
-          inherited from the vendor catalog (see internal/models/catalog).
-      supports_vision:
-        description: Whether the model accepts image/multimodal input
         type: boolean
     type: object
   github_com_somnifex_wekbgo_internal_types.ModelSource:
@@ -6208,6 +6170,8 @@ definitions:
     type: object
   internal_handler.CreateModelRequest:
     properties:
+      channel_id:
+        type: string
       description:
         type: string
       display_name:
@@ -6215,16 +6179,11 @@ definitions:
       name:
         type: string
       parameters:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelParameters'
-      source:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSource'
+        $ref: '#/definitions/internal_handler.ModelOptions'
       type:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelType'
     required:
-    - name
-    - parameters
-    - source
-    - type
+    - channel_id
     type: object
   internal_handler.CreateStoreRequest:
     properties:
@@ -6561,57 +6520,20 @@ definitions:
         - chunkSize
         - separators
         type: object
-      embedding:
-        properties:
-          apiKey:
-            type: string
-          baseUrl:
-            type: string
-          dimension:
-            description: 添加embedding维度字段
-            type: integer
-          modelName:
-            type: string
-          source:
-            type: string
-        required:
-        - modelName
-        - source
-        type: object
-      llm:
-        properties:
-          apiKey:
-            type: string
-          baseUrl:
-            type: string
-          modelName:
-            type: string
-          source:
-            type: string
-        required:
-        - modelName
-        - source
-        type: object
+      embeddingModelId:
+        type: string
+      llmModelId:
+        type: string
       multimodal:
         properties:
           enabled:
             type: boolean
+          modelId:
+            type: string
           storageBackendId:
             type: string
           storageType:
             type: string
-          vlm:
-            properties:
-              apiKey:
-                type: string
-              baseUrl:
-                type: string
-              interfaceType:
-                description: '"ollama" or "openai"'
-                type: string
-              modelName:
-                type: string
-            type: object
         type: object
       nodeExtract:
         properties:
@@ -6653,21 +6575,10 @@ definitions:
           questionCount:
             type: integer
         type: object
-      rerank:
-        properties:
-          apiKey:
-            type: string
-          baseUrl:
-            type: string
-          enabled:
-            type: boolean
-          modelName:
-            type: string
-        type: object
     required:
     - documentSplitting
-    - embedding
-    - llm
+    - embeddingModelId
+    - llmModelId
     type: object
   internal_handler.KBModelConfigRequest:
     properties:
@@ -7210,6 +7121,40 @@ definitions:
         type: string
         x-agent: true
     type: object
+  internal_handler.ModelInput:
+    properties:
+      description:
+        type: string
+      display_name:
+        type: string
+      name:
+        type: string
+      parameters:
+        $ref: '#/definitions/internal_handler.ModelOptions'
+      type:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelType'
+    type: object
+  internal_handler.ModelOptions:
+    properties:
+      context_window:
+        type: integer
+      embedding_parameters:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EmbeddingParameters'
+      extra_config:
+        additionalProperties:
+          type: string
+        type: object
+      max_concurrency:
+        type: integer
+      max_output_tokens:
+        type: integer
+      parameter_size:
+        type: string
+      spec:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSpecOverride'
+      supports_vision:
+        type: boolean
+    type: object
   internal_handler.ModelProviderDTO:
     properties:
       api:
@@ -7275,49 +7220,24 @@ definitions:
     type: object
   internal_handler.ModelTestRequest:
     properties:
-      apiKey:
+      channelId:
         type: string
-      appSecret:
-        description: AppSecret 用于 LKEAP / Volcengine Rerank 等需要第二段密钥的场景（对应模型 Parameters.AppSecret）。
-        type: string
-      baseUrl:
-        type: string
-      customHeaders:
-        additionalProperties:
-          type: string
-        type: object
       dimension:
         type: integer
       extraConfig:
         additionalProperties:
           type: string
         type: object
-      interfaceType:
-        type: string
       modelId:
-        description: |-
-          ModelID, when set, instructs the handler to substitute any missing
-          secrets (APIKey, AppSecret via ExtraConfig) from the stored model
-          record before assembling the test client. This lets the "Test
-          connection" button work on existing models without making the
-          frontend reload — and ship — the plaintext API key. Other fields
-          (BaseURL, ModelName, etc.) on this request still override the
-          stored values, so a user can validate a new endpoint against the
-          existing credentials in one click.
         type: string
       modelName:
-        type: string
-      provider:
-        type: string
-      source:
-        description: 为空时按需默认为 "remote"
         type: string
       spec:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSpecOverride'
       supportsDimensionOverride:
         type: boolean
-    required:
-    - modelName
+      vision:
+        type: boolean
     type: object
   internal_handler.MoveKnowledgeRequest:
     properties:
@@ -7684,52 +7604,6 @@ definitions:
       success:
         example: true
         type: boolean
-    type: object
-  internal_handler.RemoteModelCheckRequest:
-    properties:
-      apiKey:
-        type: string
-      appSecret:
-        description: AppSecret 用于 LKEAP / Volcengine Rerank 等需要第二段密钥的场景（对应模型 Parameters.AppSecret）。
-        type: string
-      baseUrl:
-        type: string
-      customHeaders:
-        additionalProperties:
-          type: string
-        type: object
-      dimension:
-        type: integer
-      extraConfig:
-        additionalProperties:
-          type: string
-        type: object
-      interfaceType:
-        type: string
-      modelId:
-        description: |-
-          ModelID, when set, instructs the handler to substitute any missing
-          secrets (APIKey, AppSecret via ExtraConfig) from the stored model
-          record before assembling the test client. This lets the "Test
-          connection" button work on existing models without making the
-          frontend reload — and ship — the plaintext API key. Other fields
-          (BaseURL, ModelName, etc.) on this request still override the
-          stored values, so a user can validate a new endpoint against the
-          existing credentials in one click.
-        type: string
-      modelName:
-        type: string
-      provider:
-        type: string
-      source:
-        description: 为空时按需默认为 "remote"
-        type: string
-      spec:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSpecOverride'
-      supportsDimensionOverride:
-        type: boolean
-    required:
-    - modelName
     type: object
   internal_handler.RenameKnowledgeFolderRequest:
     properties:
@@ -8159,6 +8033,8 @@ definitions:
     type: object
   internal_handler.UpdateModelRequest:
     properties:
+      channel_id:
+        type: string
       description:
         type: string
       display_name:
@@ -8166,11 +8042,7 @@ definitions:
       name:
         type: string
       parameters:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelParameters'
-      source:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSource'
-      type:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelType'
+        $ref: '#/definitions/internal_handler.ModelOptions'
     type: object
   internal_handler.UpdateStoreRequest:
     properties:
@@ -8356,6 +8228,95 @@ definitions:
     required:
     - ids
     - kb_id
+    type: object
+  internal_handler.batchRequest:
+    properties:
+      models:
+        items:
+          $ref: '#/definitions/internal_handler.ModelInput'
+        type: array
+    type: object
+  internal_handler.batchResult:
+    properties:
+      error:
+        type: string
+      index:
+        type: integer
+      model:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.ModelResponse'
+    type: object
+  internal_handler.channelModelsResponse:
+    properties:
+      channel:
+        $ref: '#/definitions/internal_handler.channelResponse'
+      models:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.ModelResponse'
+        type: array
+    type: object
+  internal_handler.channelRequest:
+    properties:
+      api_key:
+        type: string
+      app_secret:
+        type: string
+      base_url:
+        type: string
+      custom_headers:
+        additionalProperties:
+          type: string
+        type: object
+      extra_config:
+        additionalProperties:
+          type: string
+        type: object
+      interface_type:
+        type: string
+      name:
+        type: string
+      provider:
+        type: string
+      source:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSource'
+      status:
+        type: string
+    type: object
+  internal_handler.channelResponse:
+    properties:
+      base_url:
+        type: string
+      created_at:
+        type: string
+      credentials:
+        additionalProperties:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.CredentialFieldMetadata'
+        type: object
+      extra_config:
+        additionalProperties:
+          type: string
+        type: object
+      header_names:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      interface_type:
+        type: string
+      is_builtin:
+        type: boolean
+      model_count:
+        type: integer
+      name:
+        type: string
+      provider:
+        type: string
+      source:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ModelSource'
+      status:
+        type: string
+      updated_at:
+        type: string
     type: object
   internal_handler.faqDeleteRequest:
     properties:
@@ -10329,24 +10290,6 @@ paths:
         name: image
         required: true
         type: file
-      - description: VLM模型名称
-        in: formData
-        name: vlm_model
-        required: true
-        type: string
-      - description: VLM Base URL
-        in: formData
-        name: vlm_base_url
-        required: true
-        type: string
-      - description: VLM API Key
-        in: formData
-        name: vlm_api_key
-        type: string
-      - description: VLM接口类型
-        in: formData
-        name: vlm_interface_type
-        type: string
       - description: 存储类型(cos/minio)
         in: formData
         name: storage_type
@@ -10546,7 +10489,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/internal_handler.RemoteModelCheckRequest'
+          $ref: '#/definitions/internal_handler.ModelTestRequest'
       produces:
       - application/json
       responses:
@@ -14796,6 +14739,295 @@ paths:
       summary: 获取 MCP 端点工具目录
       tags:
       - MCP端点
+  /model-channels:
+    get:
+      parameters:
+      - description: 按服务商筛选
+        in: query
+        name: provider
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/internal_handler.channelResponse'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出模型渠道
+      tags:
+      - 模型渠道
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.channelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.channelResponse'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 创建模型渠道
+      tags:
+      - 模型渠道
+  /model-channels/{id}:
+    delete:
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data: {}
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 删除空渠道
+      tags:
+      - 模型渠道
+    get:
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.channelResponse'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取模型渠道
+      tags:
+      - 模型渠道
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.channelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.channelResponse'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 更新渠道配置
+      tags:
+      - 模型渠道
+  /model-channels/{id}/credentials:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ChannelSecrets'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.channelResponse'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 轮换共享凭据
+      tags:
+      - 模型渠道
+  /model-channels/{id}/credentials/{field}:
+    delete:
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: api_key、app_secret 或 custom_headers
+        in: path
+        name: field
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.channelResponse'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 清除共享凭据
+      tags:
+      - 模型渠道
+  /model-channels/{id}/models:
+    get:
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.channelModelsResponse'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出渠道模型
+      tags:
+      - 模型渠道
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.batchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/internal_handler.batchResult'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 批量添加模型
+      tags:
+      - 模型渠道
+  /model-channels/{id}/test:
+    post:
+      parameters:
+      - description: 渠道 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data: {}
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 检查渠道连接
+      tags:
+      - 模型渠道
   /models:
     get:
       consumes:
@@ -14905,9 +15137,9 @@ paths:
         risk: destructive
         role: admin
         target: model.get
-      x-agent-hint: Deletes a model with its saved key. Refused while a knowledge
-        base, agent or long-term memory still uses it; the error names them, so tell
-        the user what to switch first. Cannot be undone.
+      x-agent-hint: Deletes one model while preserving its channel. Refused while
+        a knowledge base, agent or long-term memory still uses it; the error names
+        them, so tell the user what to switch first. Cannot be undone.
     get:
       consumes:
       - application/json
@@ -15089,90 +15321,12 @@ paths:
         role: admin
         target: model.get
       x-agent-hint: Copies a system model configuration under a required new display_name.
-        Choose model_id from model.list; builtin models cannot be copied. The upstream
-        model name, connection parameters and saved credentials are copied on the
-        backend; never request or resend credentials. The copy is not the default
-        and does not change agent or knowledge base bindings. Active local models
-        are reused without downloading again; copying an unfinished or failed local
-        model starts a background download, so read the returned model_id with model.get
-        until its status is active or download_failed.
-  /models/{id}/credentials:
-    put:
-      consumes:
-      - application/json
-      description: 写入 api_key 或 app_secret；省略的字段保留原值
-      parameters:
-      - description: 模型 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: '{api_key?, app_secret?: string}'
-        in: body
-        name: request
-        required: true
-        schema:
-          additionalProperties: true
-          type: object
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 写入后的凭据状态
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_handler_dto.CredentialsResponse'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "404":
-          description: 模型不存在
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 设置模型凭据
-      tags:
-      - 模型管理
-  /models/{id}/credentials/{field}:
-    delete:
-      description: 删除指定字段的存储凭据；删除已为空的字段是幂等的
-      parameters:
-      - description: 模型 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 字段名（api_key | app_secret）
-        in: path
-        name: field
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: No Content
-        "400":
-          description: 字段名非法
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-        "404":
-          description: 模型不存在
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 移除模型的单个凭据字段
-      tags:
-      - 模型管理
+        Choose model_id from model.list; builtin models cannot be copied. The new
+        model shares the source channel; never request or resend credentials. The
+        copy is not the default and does not change agent or knowledge base bindings.
+        Active local models are reused without downloading again; copying an unfinished
+        or failed local model starts a background download, so read the returned model_id
+        with model.get until its status is active or download_failed.
   /models/catalog/resolve:
     get:
       description: 根据厂商、模型名、Base URL 与 extra_config 返回目录解析结果（协议、思考等级、上下文等），供模型编辑器实时展示

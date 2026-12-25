@@ -30,6 +30,7 @@ var errModelInactive = errors.New("model is not active")
 type modelService struct {
 	settings      interfaces.SystemSettingRepository
 	repo          interfaces.ModelRepository
+	channels      interfaces.ModelChannelRepository
 	kbRepo        interfaces.KnowledgeBaseRepository
 	ollamaService *ollama.OllamaService
 	pooler        embedding.EmbedderPooler
@@ -37,77 +38,89 @@ type modelService struct {
 
 // NewModelService creates a new model service instance
 func NewModelService(settings interfaces.SystemSettingRepository,
-	repo interfaces.ModelRepository,
+	repo interfaces.ModelRepository, channels interfaces.ModelChannelRepository,
 	kbRepo interfaces.KnowledgeBaseRepository,
 	ollamaService *ollama.OllamaService,
 	pooler embedding.EmbedderPooler,
 
 ) interfaces.ModelService {
 	return &modelService{
-		settings:      settings,
-		repo:          repo,
+		settings: settings,
+		repo:     repo, channels: channels,
 		kbRepo:        kbRepo,
 		ollamaService: ollamaService,
 		pooler:        pooler,
 	}
 }
 
-// decryptAppSecret 解密 AppSecret（如果为空或 cryptoSvc 为空则原样返回）
-func (s *modelService) decryptAppSecret(encrypted string) string {
-	if encrypted == "" {
-		return encrypted
-	}
-	if key := utils.GetAESKey(); key != nil {
-		if encrypted, err := utils.DecryptAESGCM(encrypted, key); err == nil {
-			return encrypted
-		}
-	}
-	return encrypted
-}
-
-// CreateModel creates a new model in the repository
-// For local models, it initiates an asynchronous download process
-// Remote models are immediately set to active status
-func (s *modelService) CreateModel(ctx context.Context, model *types.Model) error {
-	logger.Infof(ctx, "Creating model: %s, type: %s, source: %s", model.Name, model.Type, model.Source)
-
-	// Handle remote models (e.g., OpenAI, Azure)
-	if model.Source == types.ModelSourceRemote {
-		logger.Info(ctx, "Remote model detected, setting status to active")
-		model.Status = types.ModelStatusActive
-
-		logger.Info(ctx, "Saving remote model to repository")
-		err := s.repo.Create(ctx, model)
-		if err != nil {
-			logger.ErrorWithFields(ctx, err, map[string]interface{}{
-				"model_name": model.Name,
-				"model_type": model.Type,
-			})
-			return err
-		}
-
-		logger.Infof(ctx, "Remote model created successfully: %s", model.ID)
-		return nil
-	}
-
-	// Handle local models (e.g., Ollama)
-	logger.Info(ctx, "Local model detected, setting status to downloading")
-	model.Status = types.ModelStatusDownloading
-
-	logger.Info(ctx, "Saving local model to repository")
-	err := s.repo.Create(ctx, model)
+func (s *modelService) CreateModel(ctx context.Context, m *types.Model) error {
+	results, err := s.AddChannelModels(ctx, m.ChannelID, []*types.Model{m})
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_name": model.Name,
-			"model_type": model.Type,
-		})
 		return err
 	}
-
-	s.downloadModelAsync(ctx, model)
-
-	logger.Infof(ctx, "Model creation initiated successfully: %s", model.ID)
+	if results[0] != "" {
+		return apperrors.NewBadRequestError(results[0])
+	}
 	return nil
+}
+
+// Invalid and duplicate rows are reported by index. All accepted rows commit together.
+func (s *modelService) AddChannelModels(ctx context.Context, id string, rows []*types.Model) ([]string, error) {
+	if id == "" || len(rows) == 0 || len(rows) > 200 {
+		return nil, apperrors.NewBadRequestError("channel and 1-200 models required")
+	}
+	results := make([]string, len(rows))
+	err := s.channels.WithLock(ctx, id, func(c *types.ModelChannel, _ interfaces.ModelChannelRepository, repo interfaces.ModelRepository) error {
+		if c.Status != "active" {
+			return apperrors.NewConflictError("channel disabled")
+		}
+		existing, err := repo.ListByChannel(ctx, id)
+		if err != nil {
+			return err
+		}
+		type key struct {
+			kind types.ModelType
+			name string
+		}
+		seen := map[key]bool{}
+		for _, m := range existing {
+			seen[key{m.Type, m.Name}] = true
+		}
+		for i, m := range rows {
+			if err := BindModelChannel(c, m); err != nil {
+				results[i] = err.Error()
+				continue
+			}
+			if err := checkSignedRerankChannelMix(c, existing, m.Type); err != nil {
+				results[i] = err.Error()
+				continue
+			}
+			k := key{m.Type, m.Name}
+			if seen[k] {
+				results[i] = "duplicate model"
+				continue
+			}
+			seen[k] = true
+			existing = append(existing, m)
+			m.Status = types.ModelStatusActive
+			if c.Source == types.ModelSourceLocal {
+				m.Status = types.ModelStatusDownloading
+			}
+			if err := repo.Create(ctx, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range rows {
+		if results[i] == "" && m.Status == types.ModelStatusDownloading {
+			s.downloadModelAsync(ctx, m)
+		}
+	}
+	return results, nil
 }
 
 func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName string) (*types.Model, error) {
@@ -137,13 +150,13 @@ func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName stri
 		return nil, apperrors.NewBadRequestError("builtin models cannot be copied")
 	}
 
-	params, err := cloneModelParameters(source.Parameters)
+	params, err := cloneModelParameters(source.Parameters.ModelOnly())
 	if err != nil {
 		return nil, err
 	}
 	model := &types.Model{
 
-		Name:        source.Name,
+		ChannelID: source.ChannelID, Name: source.Name,
 		DisplayName: displayName,
 		Type:        source.Type,
 		Source:      source.Source,
@@ -152,34 +165,32 @@ func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName stri
 	}
 	logger.Infof(ctx, "Copying model %s as %q", source.ID, displayName)
 
-	// Remote rows, and local rows that already finished downloading, are
-	// configuration copies. Only a local row that is not active needs a pull.
-	if model.Source != types.ModelSourceLocal || source.Status == types.ModelStatusActive {
-		model.Status = types.ModelStatusActive
-		if err := s.repo.Create(ctx, model); err != nil {
-			logger.ErrorWithFields(ctx, err, map[string]interface{}{
-				"model_id":   source.ID,
-				"model_name": model.Name,
-			})
-			return nil, err
+	err = s.channels.WithLock(ctx, source.ChannelID, func(c *types.ModelChannel, _ interfaces.ModelChannelRepository, repo interfaces.ModelRepository) error {
+		if c.Status != "active" {
+			return apperrors.NewConflictError("channel disabled")
 		}
-		return model, nil
-	}
-
-	model.Status = types.ModelStatusDownloading
-	if err := s.repo.Create(ctx, model); err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":   source.ID,
-			"model_name": model.Name,
-		})
+		if err := BindModelChannel(c, model); err != nil {
+			return apperrors.NewBadRequestError(err.Error())
+		}
+		model.Status = types.ModelStatusActive
+		if model.Source == types.ModelSourceLocal && source.Status != types.ModelStatusActive {
+			model.Status = types.ModelStatusDownloading
+		}
+		return repo.Create(ctx, model)
+	})
+	if err != nil {
 		return nil, err
 	}
-	s.downloadModelAsync(ctx, model)
+	if model.Status == types.ModelStatusDownloading {
+		s.downloadModelAsync(ctx, model)
+	}
 	return model, nil
 }
 
 func (s *modelService) downloadModelAsync(ctx context.Context, model *types.Model) {
 	logger.Infof(ctx, "Starting background download for model: %s", model.Name)
+	snapshot := *model
+	model = &snapshot
 	newCtx := logger.CloneContext(ctx)
 	go func() {
 		logger.Info(newCtx, "Background download started")
@@ -194,7 +205,7 @@ func (s *modelService) downloadModelAsync(ctx context.Context, model *types.Mode
 			model.Status = types.ModelStatusActive
 		}
 		logger.Infof(newCtx, "Updating model status to: %s", model.Status)
-		s.repo.Update(newCtx, model)
+		s.repo.UpdateStatus(newCtx, model.ID, model.Status)
 	}()
 }
 
@@ -210,49 +221,25 @@ func cloneModelParameters(params types.ModelParameters) (types.ModelParameters, 
 	return cloned, nil
 }
 
-// GetModelByID retrieves a model by its ID
-// Returns an error if the model is not found or is in a non-active state
-func (s *modelService) GetModelByID(ctx context.Context, id string) (*types.Model, error) {
-	// Check if ID is empty
-	if id == "" {
-		logger.Error(ctx, "Model ID is empty")
-		return nil, errors.New("model ID cannot be empty")
-	}
-
-	// Fetch model from repository
-	model, err := s.repo.GetByID(ctx, id)
+func (s *modelService) GetModelForEdit(ctx context.Context, id string) (*types.Model, error) {
+	m, err := s.repo.GetByID(ctx, id)
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id": id,
-		})
 		return nil, err
 	}
-
-	// Check if model exists
-	if model == nil {
-		logger.Error(ctx, "Model not found")
+	if m == nil {
 		return nil, ErrModelNotFound
 	}
-
-	logger.Infof(ctx, "Model found, name: %s, status: %s", model.Name, model.Status)
-
-	// Check model status
-	if model.Status == types.ModelStatusActive {
-		return model, nil
+	return m, nil
+}
+func (s *modelService) GetModelByID(ctx context.Context, id string) (*types.Model, error) {
+	m, err := s.GetModelForEdit(ctx, id)
+	if err != nil {
+		return nil, err
 	}
-
-	if model.Status == types.ModelStatusDownloading {
-		logger.Warn(ctx, "Model is currently downloading")
-		return nil, fmt.Errorf("%w: model is currently downloading", errModelInactive)
+	if m.Status != types.ModelStatusActive || m.Channel == nil || m.Channel.Status != "active" {
+		return nil, fmt.Errorf("%w: model or channel unavailable", errModelInactive)
 	}
-
-	if model.Status == types.ModelStatusDownloadFailed {
-		logger.Error(ctx, "Model download failed")
-		return nil, fmt.Errorf("%w: model download failed", errModelInactive)
-	}
-
-	logger.Error(ctx, "Model status is abnormal")
-	return nil, fmt.Errorf("%w: abnormal model status", errModelInactive)
+	return m, nil
 }
 
 func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
@@ -264,6 +251,11 @@ func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{})
 		return nil, err
 	}
+	for _, m := range models {
+		if m.Channel == nil || m.Channel.Status != "active" {
+			m.Status = "disabled"
+		}
+	}
 	// GetModelByID is left alone: its result is written back by UpdateModel,
 	// and this overlay must never be persisted.
 	if settings := readSetting[types.DefaultSettings](ctx, s.settings, ModelDefaultsKey); settings != nil {
@@ -271,6 +263,27 @@ func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 	}
 
 	logger.Infof(ctx, "Retrieved %d models successfully", len(models))
+	return models, nil
+}
+
+func (s *modelService) ListModelsByChannel(ctx context.Context, channelID string) ([]*types.Model, error) {
+	ch, err := s.channels.Get(ctx, channelID)
+	if err != nil {
+		return nil, err
+	}
+	models, err := s.repo.ListByChannel(ctx, channelID)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range models {
+		m.BindChannel(ch)
+		if ch.Status != "active" {
+			m.Status = "disabled"
+		}
+	}
+	if settings := readSetting[types.DefaultSettings](ctx, s.settings, ModelDefaultsKey); settings != nil {
+		settings.ApplyModelDefaults(models)
+	}
 	return models, nil
 }
 
@@ -298,104 +311,53 @@ func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) erro
 		model.ManagedBy = ""
 	}
 
-	// Update model in repository
-	err = s.repo.Update(ctx, model)
-	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id":   model.ID,
-			"model_name": model.Name,
-		})
-		return err
-	}
-
-	logger.Infof(ctx, "Model updated successfully: %s", model.ID)
-	return nil
-}
-
-// UpdateModelCredentials writes one or more credential fields on the model's
-// Parameters jsonb. Models are not pooled per-instance the way MCP clients
-// are (each call to GetEmbeddingModel/GetChatModel rebuilds the client from
-// the current Parameters), so no explicit cache invalidation is required —
-// the next call will pick up the new credential automatically.
-func (s *modelService) UpdateModelCredentials(
-	ctx context.Context, id string, apiKey, appSecret *string,
-) (*types.Model, error) {
-
-	existing, err := s.repo.GetByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if existing == nil {
-		return nil, ErrModelNotFound
-	}
-	if existing.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
-		return nil, apperrors.NewForbiddenError(
-			"only system administrators can modify builtin model credentials")
-	}
-
-	changed := false
-	if apiKey != nil && *apiKey != "" && *apiKey != existing.Parameters.APIKey {
-		existing.Parameters.APIKey = *apiKey
-		changed = true
-	}
-	if appSecret != nil && *appSecret != "" && *appSecret != existing.Parameters.AppSecret {
-		existing.Parameters.AppSecret = *appSecret
-		changed = true
-	}
-	if !changed {
-		return existing, nil
-	}
-	if existing.IsBuiltin {
-		// Credential changes are also runtime overrides of YAML-managed data.
-		existing.ManagedBy = ""
-	}
-	if err := s.repo.Update(ctx, existing); err != nil {
-		return nil, err
-	}
-	logger.Infof(ctx, "Model credentials updated: id=%s", id)
-	return existing, nil
-}
-
-// ClearModelCredential removes a single credential field. Idempotent.
-func (s *modelService) ClearModelCredential(ctx context.Context, id, field string) error {
-
-	existing, err := s.repo.GetByID(ctx, id)
-	if err != nil {
-		return err
-	}
-	if existing == nil {
+	if existingModel == nil {
 		return ErrModelNotFound
 	}
-	if existing.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
-		return apperrors.NewForbiddenError(
-			"only system administrators can modify builtin model credentials")
-	}
+	return s.channels.WithLock(ctx, model.ChannelID, func(c *types.ModelChannel, _ interfaces.ModelChannelRepository, repo interfaces.ModelRepository) error {
+		if existingModel.ChannelID != c.ID && c.Status != "active" {
+			return apperrors.NewConflictError("channel disabled")
+		}
+		if existingModel.Source != c.Source {
+			return apperrors.NewBadRequestError("incompatible model source")
+		}
+		if err := BindModelChannel(c, model); err != nil {
+			return apperrors.NewBadRequestError(err.Error())
+		}
+		rows, err := repo.ListByChannel(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		var siblings []*types.Model
+		for _, row := range rows {
+			if row.ID == model.ID {
+				continue
+			}
+			if row.Type == model.Type && row.Name == model.Name {
+				return apperrors.NewConflictError("duplicate model")
+			}
+			siblings = append(siblings, row)
+		}
+		if err := checkSignedRerankChannelMix(c, siblings, model.Type); err != nil {
+			return apperrors.NewBadRequestError(err.Error())
+		}
+		return repo.Update(ctx, model)
+	})
+}
 
-	changed := false
-	switch field {
-	case "api_key":
-		if existing.Parameters.APIKey != "" {
-			existing.Parameters.APIKey = ""
-			changed = true
-		}
-	case "app_secret":
-		if existing.Parameters.AppSecret != "" {
-			existing.Parameters.AppSecret = ""
-			changed = true
-		}
-	default:
-		return errors.New("unknown credential field: " + field)
-	}
-	if !changed {
+func checkSignedRerankChannelMix(c *types.ModelChannel, existing []*types.Model, kind types.ModelType) error {
+	if c.Provider != "lkeap" && c.Provider != "volcengine" {
 		return nil
 	}
-	if existing.IsBuiltin {
-		existing.ManagedBy = ""
+	hasSecret := strings.TrimSpace(c.Secrets.AppSecret) != ""
+	if hasSecret && kind != types.ModelTypeRerank {
+		return fmt.Errorf("signed rerank channels for %s cannot host %s models", c.Provider, kind)
 	}
-	if err := s.repo.Update(ctx, existing); err != nil {
-		return err
+	for _, m := range existing {
+		if (m.Type == types.ModelTypeRerank) != (kind == types.ModelTypeRerank) {
+			return fmt.Errorf("%s rerank models use separate signing credentials and must use a dedicated channel", c.Provider)
+		}
 	}
-	logger.Infof(ctx, "Model credential cleared by user: id=%s field=%s", id, field)
 	return nil
 }
 
@@ -525,7 +487,7 @@ func (s *modelService) GetRerankModel(ctx context.Context, modelId string) (rera
 
 	logger.Infof(ctx, "Getting rerank model: %s, source: %s", model.Name, model.Source)
 
-	reranker, err := rerank.NewReranker(rerank.ConfigFromModel(model, s.decryptAppSecret(model.Parameters.AppSecret)))
+	reranker, err := rerank.NewReranker(rerank.ConfigFromModel(model, model.Parameters.AppSecret))
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id":   model.ID,
@@ -541,28 +503,10 @@ func (s *modelService) GetRerankModel(ctx context.Context, modelId string) (rera
 // GetChatModel retrieves and initializes a chat model instance
 // Takes a model ID and returns a Chat interface implementation
 func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.Chat, error) {
-	// Check if model ID is empty
-	if modelId == "" {
-		logger.Error(ctx, "Model ID is empty")
-		return nil, errors.New("model ID cannot be empty")
-	}
-
-	// Get the model directly from repository to avoid status checks
-	model, err := s.repo.GetByID(ctx, modelId)
+	model, err := s.GetModelByID(ctx, modelId)
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id": modelId,
-		})
 		return nil, err
 	}
-
-	if model == nil {
-		logger.Error(ctx, "Chat model not found")
-		return nil, ErrModelNotFound
-	}
-
-	logger.Infof(ctx, "Getting chat model: %s, source: %s", model.Name, model.Source)
-
 	chatModel, err := chat.NewChat(chat.ConfigFromModel(model), s.ollamaService)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -577,24 +521,10 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 
 // GetVLMModel retrieves and initializes a vision language model instance.
 func (s *modelService) GetVLMModel(ctx context.Context, modelId string) (vlm.VLM, error) {
-	if modelId == "" {
-		return nil, errors.New("model ID cannot be empty")
-	}
-
-	model, err := s.repo.GetByID(ctx, modelId)
+	model, err := s.GetModelByID(ctx, modelId)
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id": modelId,
-		})
 		return nil, err
 	}
-
-	if model == nil {
-		return nil, ErrModelNotFound
-	}
-
-	logger.Infof(ctx, "Getting VLM model: %s, source: %s", model.Name, model.Source)
-
 	vlmModel, err := vlm.NewVLM(vlm.ConfigFromModel(model), s.ollamaService)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -609,24 +539,10 @@ func (s *modelService) GetVLMModel(ctx context.Context, modelId string) (vlm.VLM
 
 // GetASRModel retrieves and initializes an automatic speech recognition model instance.
 func (s *modelService) GetASRModel(ctx context.Context, modelId string) (asr.ASR, error) {
-	if modelId == "" {
-		return nil, errors.New("model ID cannot be empty")
-	}
-
-	model, err := s.repo.GetByID(ctx, modelId)
+	model, err := s.GetModelByID(ctx, modelId)
 	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"model_id": modelId,
-		})
 		return nil, err
 	}
-
-	if model == nil {
-		return nil, ErrModelNotFound
-	}
-
-	logger.Infof(ctx, "Getting ASR model: %s, source: %s", model.Name, model.Source)
-
 	sttModel, err := asr.NewASR(asr.ConfigFromModel(model))
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{

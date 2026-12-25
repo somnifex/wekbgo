@@ -168,8 +168,16 @@ func HasAllSecretExtras(provider, baseURL string, extra map[string]string) bool 
 	return true
 }
 
+type ChannelSummary struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Provider string `json:"provider"`
+	Status   string `json:"status"`
+}
 type ModelResponse struct {
-	ID string `json:"id" extensions:"x-agent=model_id"`
+	ChannelID string          `json:"channel_id"`
+	Channel   *ChannelSummary `json:"channel,omitempty"`
+	ID        string          `json:"id" extensions:"x-agent=model_id"`
 
 	Name        string             `json:"name" extensions:"x-agent"`
 	DisplayName string             `json:"display_name" extensions:"x-agent"`
@@ -298,7 +306,19 @@ func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 			caps = &c
 		}
 	}
-	return &ModelResponse{
+	var summary *ChannelSummary
+	if c := m.Channel; c != nil {
+		summary = &ChannelSummary{c.ID, c.Name, c.Provider, c.Status}
+		params.CustomHeaders = nil
+		params.BaseURL = ""
+		creds = nil
+		if CanViewIntegrationSecrets(ctx) {
+			params.ExtraConfig = m.Parameters.ModelOnly().ExtraConfig
+		} else {
+			params.ExtraConfig = nil
+		}
+	}
+	return &ModelResponse{ChannelID: m.ChannelID, Channel: summary,
 		ID: m.ID,
 
 		Name:         m.Name,
