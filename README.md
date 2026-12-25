@@ -1,30 +1,53 @@
+<div align="center">
+
 # WeKBGo
 
-**可独立部署的知识库，支持混合检索、细粒度授权、REST API 和 MCP。**
+**可独立部署的开源知识库引擎，提供多源文档解析、混合检索、细粒度权限与原生 REST / MCP 接入**
 
-[快速启动](#快速启动) · [创建第一个知识库](docs/getting-started.md) · [接入应用](docs/integrations.md) · [文档中心](docs/README.md) · [参与开发](CONTRIBUTING.md)
+[![Version](https://img.shields.io/badge/version-v0.10.0-2563eb.svg)](VERSION)
+[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8.svg)](go.mod)
+[![Vue](https://img.shields.io/badge/Vue-3%20%2B%20TypeScript-42b883.svg)](frontend/package.json)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-7c3aed.svg)](docs/integrations.md)
+[![License](https://img.shields.io/badge/License-MITNC--1.0-f59e0b.svg)](LICENSE)
 
-WeKBGo 把文件、网页和外部数据源整理成可检索的知识库。团队可以在 Web 界面维护内容，业务应用通过 API 或 MCP 查询资料。比如，支持团队可以共用产品手册，允许客服应用检索正文，同时只让指定成员下载原件。
+[核心特性](#核心特性) · [快速开始](#快速开始) · [系统架构](#系统架构) · [文档中心](docs/README.md) · [API 与 MCP](docs/integrations.md) · [参与贡献](CONTRIBUTING.md)
+
+</div>
+
+---
+
+WeKBGo 将散落在文件、网页与外部协作平台中的资料沉淀为结构化、可溯源、可按权访问的知识库。团队可以通过 Web 控制台集中管理文档、FAQ、Wiki 与知识图谱，业务系统和 AI 应用可以通过 REST API 或 MCP 协议安全调用检索与写入能力。
 
 ![WeKBGo 知识库管理界面，展示工程手册、产品资料库和客户支持 FAQ](docs/images/knowledge-bases.png)
 
-*知识库列表预览。名称、描述和数量为演示数据。*
+*知识库列表界面预览（图中名称、描述与数量为演示数据）*
 
-## 可以做什么
+## 核心特性
 
-| 任务 | 功能 |
-| --- | --- |
-| 汇集资料 | 上传 PDF、Office、Markdown、图片和音频，导入网页，定期同步飞书、Notion、Confluence、GitLab、RSS 等来源 |
-| 整理内容 | 配置分块与解析规则，维护 FAQ，按需生成 Wiki、标签、摘要和知识图谱 |
-| 查找答案依据 | 结合关键词与向量检索，跨库搜索正文，按文档限定范围，按权限查看引用和原件 |
-| 管理协作 | 直接为账号按知识库分配角色、附加动作和有效期，独立控制预览、下载和对外发布 |
-| 连接应用 | 为 API Key 和 MCP 端点划定可访问的知识库和操作范围，分别授予检索、读取或维护权限 |
+### 多源资料接入与智能解析
+- **丰富格式支持** — 原生解析 PDF、Word、Excel、PowerPoint、Markdown、纯文本、图片与音频，支持网页抓取与定时更新。
+- **外部数据源同步** — 内置连接器持续同步飞书、Notion、Confluence、GitLab、Nextcloud、Seafile 与 RSS，自动跟踪增量变更。
+- **可配置解析管线** — 自定义分块策略与智能图片管线（描述 / OCR / 智能预处理），支持文档库、问答库（FAQ）与 Wiki 协同管理。
 
-项目从腾讯 [WeKnora](https://github.com/Tencent/WeKnora) 的知识库模块独立演进。当前服务聚焦知识管理与检索，对话编排、Agent 运行时、IM 和沙箱不在部署范围内。请使用独立的数据库、存储和配置，旧版数据没有自动迁移路径。
+### 混合检索与可溯源引用
+- **多路召回融合** — 结合全文关键词与向量语义检索，支持重排（Rerank）、多库联合查询以及按文档粒度限定检索范围。
+- **可选知识图谱** — 按需抽取实体与关系写入 Neo4j，补充跨文档关联检索能力。
+- **按权溯源** — 检索正文、查看引用详情、在线预览与原件下载相互独立授权，确保内容可用且原件可控。
 
-## 快速启动
+### 统一模型渠道管理
+- **一渠道多模型** — 在「模型渠道」中统一维护服务商地址、凭据与自定义请求头，一键从目录批量添加问答、嵌入、重排、视觉与语音识别模型。
+- **灵活适配与测试** — 兼容主流云端厂商与本地 Ollama 服务，支持按渠道启停和逐模型连通性测试。
 
-准备 Docker 和 Docker Compose v2。在仓库根目录运行以下命令。首次构建会下载依赖和基础镜像，模型服务需要另行配置。
+### 细粒度知识库权限控制
+- **独立单实例模型** — 每套部署拥有独立的账号、配置、存储与数据库边界，部署与运维清晰直接。
+- **角色与动作组合** — 支持查看者、编辑者、所有者以及自定义附加角色与到期时间，精细控制预览、下载与对外发布。
+- **机器身份隔离** — 为应用 API Key 与 MCP 端点分别划定可访问的知识库名单、工具范围及集成级别（`retrieve` / `read` / `maintain`），并支持受托代用户签名调用。
+
+## 快速开始
+
+环境要求为 Docker 与 Docker Compose v2。首次构建会拉取基础镜像与依赖，模型服务需另行配置（云端 API 或本地 Ollama）。
+
+### 1. 获取源码并准备配置
 
 ```bash
 git clone https://github.com/somnifex/wekbgo.git
@@ -32,7 +55,9 @@ cd wekbgo
 cp -n .env.example .env
 ```
 
-已有源码时直接进入项目根目录，仅在缺少 `.env` 时复制模板。**启动前替换样例凭据**，包括 JWT、32 字节的 `SYSTEM_AES_KEY` 以及数据库、Redis、MinIO 和 Neo4j 凭据。首次部署请限制访问，在 `.env` 中设置 `WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL` 为运维人员控制的邮箱，大小写须与注册账号完全一致。若该账号尚未注册，保留受控注册通道。具体配置见[部署指南](docs/deployment.md)。
+启动前请修改 `.env` 中的默认凭据，包括 `JWT_SECRET`、32 字节的 `SYSTEM_AES_KEY`，以及 PostgreSQL、Redis、MinIO 和 Neo4j 密码。新部署请配置 `WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL` 为首位系统管理员的注册邮箱（大小写须完全一致），并在初始化期间限制公网访问。完整参数见[部署与运维指南](docs/deployment.md)。
+
+### 2. 启动服务并检查健康状态
 
 ```bash
 docker compose config --quiet
@@ -41,35 +66,58 @@ docker compose ps
 curl -fsS http://localhost:18081/health
 ```
 
-看到 `{"status":"ok"}` 后，打开 [管理界面](http://localhost:18080)。使用指定邮箱注册首位系统管理员。若账号已存在且系统还没有管理员，服务启动时会为该账号授权。核实权限后移除引导变量，重新创建应用容器并确认实际注册策略，再开放访问。管理员添加问答与嵌入模型并测试连接。普通账号可选用已授权的模型，新建文档库并上传一篇短文。等解析完成后，搜索文中的独特短语。完整示例见[从建库到第一次检索](docs/getting-started.md)。
+返回 `{"status":"ok"}` 后，访问 [http://localhost:18080](http://localhost:18080)。
 
-> 新库默认仅直接所有者可见。给应用使用时，先为它授权，再开启对外发布。对外发布仍需要认证。
+### 3. 完成初始化与首次检索
 
-## 工作原理
+1. 使用引导邮箱注册首位系统管理员，登录核实权限后移除 `WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL` 并重建 `app` 容器。
+2. 进入「设置 → 模型渠道」创建渠道并批量添加问答与嵌入模型，随后在「模型管理」中完成连接测试。
+3. 新建知识库并上传测试文档，等待解析完成后即可在知识搜索中验证命中与引用。详细步骤见[快速上手教程](docs/getting-started.md)。
+
+> 新建知识库默认仅直接所有者可见。供外部应用调用时，需在库内为目标 API Key 或 MCP 端点授权并开启对外发布，发布后依然强制认证。
+
+## 系统架构
 
 ```mermaid
 flowchart LR
-    UI[Web 管理界面] --> App[Go 服务]
+    UI[Web 控制台] --> App[WeKBGo 核心服务]
     API[REST API / MCP] --> App
-    App --> Auth[身份与知识库动作校验]
-    Auth --> Jobs[Redis / Asynq 任务]
-    Auth --> Search[混合检索]
-    Jobs --> Parse[DocReader 与模型服务]
-    Jobs --> Blob[原件与对象存储]
-    Parse --> Index[(PostgreSQL 与向量索引)]
+    App --> Auth[身份认证与库级权限判定]
+    Auth --> Jobs[Redis / Asynq 异步队列]
+    Auth --> Search[混合检索引擎]
+    Jobs --> Parse[DocReader 解析与模型渠道]
+    Jobs --> Blob[对象存储 / 本地存储]
+    Parse --> Index[(PostgreSQL / 向量索引)]
     Search --> Index
-    Search --> Graph[(可选知识图谱)]
+    Search --> Graph[(Neo4j 可选图谱)]
 ```
 
-默认部署使用 PostgreSQL 17、Redis、MinIO、Neo4j 和 DocReader。前端使用 Vue 3、TypeScript 和 TDesign，后端使用 Go、Gin 和 GORM。可按需选择其他存储与检索后端。
+### 默认技术栈
 
-## 文档与贡献
+| 层次 | 组件与说明 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、TDesign |
+| 后端 | Go 1.26+、Gin、GORM、Asynq |
+| 文档解析 | Python DocReader（gRPC，支持 PDF / Office / 图片 / 音频） |
+| 数据与索引 | PostgreSQL 17（默认向量检索）、Redis、可选 Qdrant 与 Neo4j |
+| 对象存储 | MinIO（默认），支持本地存储与外部 S3 / COS 兼容存储 |
 
-- **使用者** · [首库教程](docs/getting-started.md) · [成员与应用授权](docs/permissions.md) · [常见问题](docs/troubleshooting.md)
-- **部署者** · [配置与运维](docs/deployment.md) · [子路径部署](docs/subpath-deployment.md) · [文档解析](docreader/README.md)
-- **开发者** · [REST API 与 MCP](docs/integrations.md) · [架构决策](docs/design/decisions.md) · [贡献指南](CONTRIBUTING.md)
+## 文档中心
 
-## 许可证与来源
+| 文档 | 适用场景 |
+| --- | --- |
+| [快速上手教程](docs/getting-started.md) | 首次登录、配置模型渠道、建库导入与检索验证 |
+| [部署与运维指南](docs/deployment.md) | 环境变量、管理员引导、端口隔离、子路径反代、备份恢复与故障排查 |
+| [权限与授权指南](docs/permissions.md) | 成员角色、附加动作、全员查看、对外发布及撤权交接 |
+| [REST API 与 MCP 接入](docs/integrations.md) | API Key 检索上传、受托签名令牌、MCP 客户端配置与 Swagger 契约 |
+| [架构与开发文档](docs/design/decisions.md) | 架构决策记录、[权限架构](docs/design/permission-architecture.md)、[图片管线约定](docs/design/image-pipeline-naming.md)与[回归指南](docs/design/testing.md) |
+| [参与贡献](CONTRIBUTING.md) | 本地前后端开发环境、测试命令、Swagger 同步与提交流程 |
+
+## 项目定位与来源
+
+WeKBGo 从腾讯 [WeKnora](https://github.com/Tencent/WeKnora) 的知识库模块独立演进而来，专注于知识管理、文档解析、混合检索与细粒度授权。对话编排、Agent 运行时、IM 机器人和沙箱执行不在本项目的标准交付范围内。每套部署需使用独立的数据库、对象存储与配置，旧版数据没有自动迁移路径。
+
+## 许可证
 
 Copyright (c) 2026 WeKBGo Contributors
 

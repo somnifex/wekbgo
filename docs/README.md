@@ -2,23 +2,24 @@
 
 [项目首页](../README.md) · [贡献指南](../CONTRIBUTING.md) · [配置模板](../.env.example)
 
-## 按任务查找
+## 用户与运维指南
 
-| 我想… | 从这里开始 |
+| 文档 | 内容范围 |
 | --- | --- |
-| 在本机运行并完成首次检索 | [部署与运维](deployment.md) → [首库教程](getting-started.md) |
-| 允许同事查阅资料，但限制原件下载 | [权限配置与角色对照](permissions.md) |
-| 给内部应用接入检索或上传 | [REST API 与 MCP](integrations.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml) |
-| 部署到已有网站的子路径 | [反向代理与构建参数](subpath-deployment.md) |
-| 调整解析性能或检查图片处理 | [DocReader](../docreader/README.md) · [图片管线约定](design/image-pipeline-naming.md) |
-| 排查启动、解析、搜索和授权问题 | [常见问题](troubleshooting.md) |
+| [快速上手](getting-started.md) | 首次登录、配置模型渠道、创建知识库、导入示例文档与完成首次检索 |
+| [部署与运维](deployment.md) | Docker Compose 配置、首位管理员引导、端口与实例隔离、[子路径部署](deployment.md#子路径部署)、备份恢复与[故障排查](deployment.md#故障排查) |
+| [权限与授权](permissions.md) | 成员角色矩阵、附加动作、全员查看、对外发布、撤权与账号交接 |
+| [REST API 与 MCP 接入](integrations.md) | 应用 API Key 检索与上传、受托签名令牌、MCP 端点连接及 OpenAPI 契约 |
 
-## 理解和扩展系统
+## 架构、契约与开发参考
 
-- [架构决策](design/decisions.md)说明服务边界、授权单元、存储绑定、配置写入和异步任务取舍。
-- [权限架构](design/permission-architecture.md)说明身份、动作和授权判定，并按场景列出[实现与测试](design/permission-architecture.md#实现与测试)。
-- [数据源同步](../internal/datasource/README.md)包括[新增连接器](../internal/datasource/README.md#新增连接器)、调试顺序及飞书限流规则。
-- [事件总线](../internal/event/README.md)说明进程内事件的同步、并发和错误处理边界。
-- [回归指南](testing.md)收录权限、配置、存储和任务恢复的复验步骤，列出尚未覆盖的部署场景。
+| 文档 | 内容范围 |
+| --- | --- |
+| [架构决策记录](design/decisions.md) | 服务边界、授权单元、存储绑定、配置写入与异步任务取舍 |
+| [知识库权限架构](design/permission-architecture.md) | 身份模型、判定顺序、生命周期与[实现及测试索引](design/permission-architecture.md#实现与测试) |
+| [图片管线约定](design/image-pipeline-naming.md) | 管线、动作、参数归属、存储键与执行结果字段规范 |
+| [回归指南](design/testing.md) | 权限、配置、存储与任务恢复的自动化及手工复验步骤 |
+| OpenAPI 契约 | [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)（由 `make docs` 生成并嵌入 [docs.go](docs.go)） |
+| 子模块说明 | [DocReader](../docreader/README.md) · [数据源连接器](../internal/datasource/README.md) · [事件总线](../internal/event/README.md) |
 
 服务范围以当前 [Compose 文件](../docker-compose.yml)和[已注册路由](../internal/router/router.go)为准。仓库内部分历史模块仍有源码及单元测试，不能据此判断当前服务提供了相应入口。

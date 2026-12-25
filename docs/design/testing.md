@@ -1,6 +1,6 @@
 # 回归指南
 
-[文档中心](README.md) · [贡献指南](../CONTRIBUTING.md) · [权限矩阵](permissions.md#成员访问)
+[文档中心](../README.md) · [贡献指南](../../CONTRIBUTING.md) · [权限矩阵](../permissions.md#成员访问)
 
 以下是按改动选择的检查方法和预期结果。每次发布应另行记录实际环境、版本、通过项和未覆盖项。用独立的 Compose 项目、测试账号、数据库、队列和存储。并发停用、故障注入和强制重启只在隔离环境执行。
 
@@ -13,7 +13,7 @@ go test -mod=readonly -count=1 ./internal/datasource/... ./internal/event
 (cd frontend && node node_modules/tsx/dist/cli.mjs --test src/views/integrations/knowledgeExample.test.ts src/utils/docsUrl.test.ts)
 ```
 
-全量构建、类型检查与 Swagger 生成见[贡献指南](../CONTRIBUTING.md)。[DocReader 测试](../docreader/README.md)需独立 Python 环境。浏览器测试依赖 Chromium 和 Playwright，检查输出里实际运行和跳过的数量。文件定位可按[预览回归说明](../frontend/tests/source-locate/README.md)复验。
+全量构建、类型检查与 Swagger 生成见[贡献指南](../../CONTRIBUTING.md)。[DocReader 测试](../../docreader/README.md)需独立 Python 环境。浏览器测试依赖 Chromium 和 Playwright，检查输出里实际运行和跳过的数量。文件定位可按[预览回归说明](../../frontend/tests/source-locate/README.md)复验。
 
 ## 权限与所有者保护
 
@@ -39,7 +39,7 @@ go test -mod=readonly -count=1 ./internal/datasource/... ./internal/event
 | 删除与保存 | 对独立空库用 PostgreSQL 行锁控制两个请求的排队顺序。分别覆盖初始化 PUT、编辑 PUT 和 PATCH。删除先完成则保存 404，保存先完成则两者均 200。最终没有活跃记录，重试保存为 404 |
 | 写入故障 | 仅对临时库模拟数据库约束失败，验证返回 500、原配置不变且不泄露约束名。撤销约束后重复合法保存 |
 
-回归入口见[服务测试](../internal/application/service/kb_update_test.go)、[处理器测试](../internal/handler/kb_model_bindings_test.go)和[权限事务测试](../internal/application/access/permission_store_test.go)。
+回归入口见[服务测试](../../internal/application/service/kb_update_test.go)、[处理器测试](../../internal/handler/kb_model_bindings_test.go)和[权限事务测试](../../internal/application/access/permission_store_test.go)。
 
 ## 数据链路
 

@@ -1,6 +1,6 @@
 # 架构决策记录
 
-[文档中心](../README.md) · [权限架构](permission-architecture.md) · [回归指南](../testing.md)
+[文档中心](../README.md) · [权限架构](permission-architecture.md) · [回归指南](testing.md)
 
 本文记录影响后续开发的取舍。改变决定时，请在对应条目说明触发原因、数据影响和回归方法。部署参数见[配置模板](../../.env.example)和 [Compose](../../docker-compose.yml)。
 
@@ -48,7 +48,7 @@
 [编辑器](../../frontend/src/views/knowledge/knowledgeBaseUpdate.ts)一次提交配置。[处理器](../../internal/handler/knowledgebase.go)合并请求并检查权限，[服务层](../../internal/application/service/knowledgebase.go)校验后条件更新。分块配置省略或为 null 时保持原值，显式零值、空字符串和空数组按字段约束处理。更新不能覆盖创建信息、异步生成的画像或创建时固定的向量库绑定。
 
 - 允许先建空库。指定模型时，建库、初始化、PUT 和 PATCH 复用[能力校验](../../internal/application/service/kb_models.go)。视觉接受具备视觉能力的问答模型。关闭语音或视觉清空相应 ID，保留存储。已有文件时不能直接更换嵌入模型。
-- 模型凭据由受管理模型持有。视觉配置仅使用 `model_id` 引用模型，不接受库内嵌的服务地址、协议或密钥。未知提供商、解析器或图片管线不能静默切换。默认图片管线至少开启描述或 OCR 之一，见[图片管线约定](image-pipeline-naming.md)。
+- 模型凭据由受管理模型渠道持有。视觉配置仅使用 `model_id` 引用模型，不接受库内嵌的服务地址、协议或密钥。未知提供商、解析器或图片管线不能静默切换。默认图片管线至少开启描述或 OCR 之一，见[图片管线约定](image-pipeline-naming.md)。
 - 非法配置返回 400，不能顺带写入其他字段。更新条件同时包含库 ID 和未删除状态。并发删除先完成时返回 404，不插入新行。数据库故障保留 500，不向客户端泄露内部约束。
 
 ## 07 · 后台任务的范围与授权复核

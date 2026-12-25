@@ -1,6 +1,6 @@
 # 参与 WeKBGo 开发
 
-[项目首页](README.md) · [文档中心](docs/README.md) · [架构决策](docs/design/decisions.md) · [回归指南](docs/testing.md)
+[项目首页](README.md) · [文档中心](docs/README.md) · [架构决策](docs/design/decisions.md) · [回归指南](docs/design/testing.md)
 
 ## 提交问题或改进建议
 
