@@ -460,7 +460,7 @@ export default {
     namePlaceholder: 'например, my-vector-store',
     connectionInfo: 'Информация о подключении',
     advancedIndexConfig: 'Расширенные настройки',
-    envTag: 'DEFAULT',
+    envTag: 'Из окружения',
     testConnection: 'Тест подключения',
     testing: 'Тестирование...',
     immutableNotice: 'Тип движка, подключение и настройки индекса нельзя изменить после создания.\nДля изменения удалите и создайте заново.',

@@ -5,153 +5,160 @@
       <div class="wiki-graph">
         <div ref="graphRef" class="wiki-graph-canvas"></div>
 
-        <div v-if="graphReady" class="graph-navigation-hint">
-          {{ $t('knowledgeEditor.wikiBrowser.graphNavigationHint') }}
-        </div>
+        <div class="graph-controls" :class="{ 'has-drawer': graphDrawerVisible }">
+          <div v-if="graphReady && !graphFocusGroup" class="graph-navigation-hint">
+            {{ $t('knowledgeEditor.wikiBrowser.graphNavigationHint') }}
+          </div>
 
-        <div v-if="graphReady && graphFocusGroup" class="graph-focus-bar"
-          :class="{ 'focus-bar-shifted': graphDrawerVisible }">
-          <t-dropdown v-if="graphGroupMenu.length" :options="graphGroupMenu" trigger="click" placement="top"
-            attach="body" :max-height="320" @click="(item: any) => focusGraphGroup(String(item.value))">
-            <button type="button" class="graph-focus-name" :title="$t('knowledgeEditor.wikiBrowser.focusGroupSwitch')">
-              <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}</span>
-              <AppIcon name="chevron-up" />
+          <div v-if="graphReady && graphFocusGroup" class="graph-focus-bar">
+            <t-dropdown v-if="graphGroupMenu.length" :options="graphGroupMenu" trigger="click" placement="top"
+              attach="body" :max-height="320" @click="(item: any) => focusGraphGroup(String(item.value))">
+              <button type="button" class="graph-focus-name" :title="$t('knowledgeEditor.wikiBrowser.focusGroupSwitch')">
+                <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}</span>
+                <AppIcon name="chevron-up" />
+              </button>
+            </t-dropdown>
+            <span v-else class="graph-focus-name" :title="graphFocusGroup.name">
+              {{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}
+            </span>
+            <button type="button" class="graph-focus-back" @click="exitGraphFocus">
+              <AppIcon name="rollback" />
+              <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupBack') }}</span>
+              <kbd>Esc</kbd>
             </button>
-          </t-dropdown>
-          <span v-else class="graph-focus-name" :title="graphFocusGroup.name">
-            {{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}
-          </span>
-          <button type="button" class="graph-focus-back" @click="exitGraphFocus">
-            <AppIcon name="rollback" />
-            <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupBack') }}</span>
-            <kbd>Esc</kbd>
-          </button>
-        </div>
+          </div>
 
-        <!-- Graph Search Overlay -->
-        <div v-if="graphControlsVisible" class="wiki-graph-search-container">
-          <div class="wiki-graph-search-row">
-            <div class="wiki-graph-search">
-              <t-select v-model="graphSearchValue" filterable :options="graphSearchEffectiveOptions"
-                :loading="graphSearchLoading" :on-search="handleGraphRemoteSearch"
-                :placeholder="$t('knowledgeEditor.wikiBrowser.searchPlaceholder')" @change="handleGraphSearchSelect"
-                @enter="handleGraphSearchEnter" :popup-props="{ zIndex: 100 }" class="graph-search-select">
-                <template #prefixIcon><AppIcon name="search" /></template>
-              </t-select>
-            </div>
-            <t-popup trigger="click" placement="bottom-right" :show-arrow="true"
-              overlay-class-name="wiki-graph-help-popup">
-              <div class="wiki-graph-help-trigger" role="button" tabindex="0"
-                :title="$t('knowledgeEditor.wikiBrowser.helpButtonTitle')">
-                <AppIcon name="help-circle" />
+          <!-- Graph Search Overlay -->
+          <div v-if="graphControlsVisible" class="wiki-graph-search-container">
+            <div class="wiki-graph-search-row">
+              <div class="wiki-graph-search">
+                <t-select v-model="graphSearchValue" filterable :options="graphSearchEffectiveOptions"
+                  :loading="graphSearchLoading" :on-search="handleGraphRemoteSearch"
+                  :placeholder="$t('knowledgeEditor.wikiBrowser.searchPlaceholder')" @change="handleGraphSearchSelect"
+                  @enter="handleGraphSearchEnter" :popup-props="{ zIndex: 100 }" class="graph-search-select">
+                  <template #prefixIcon><AppIcon name="search" /></template>
+                </t-select>
               </div>
-              <template #content>
-                <div class="wiki-graph-help">
-                  <div class="help-section-title">{{ $t('knowledgeEditor.wikiBrowser.helpTitle') }}</div>
-                  <div class="help-rows">
-                    <div class="help-row" v-for="row in graphHelpRows" :key="row.action">
-                      <span class="help-key">{{ row.action }}</span>
-                      <span class="help-desc">{{ row.desc }}</span>
+              <t-popup trigger="click" placement="bottom-right" :show-arrow="true"
+                overlay-class-name="wiki-graph-help-popup">
+                <div class="wiki-graph-help-trigger" role="button" tabindex="0"
+                  :title="$t('knowledgeEditor.wikiBrowser.helpButtonTitle')">
+                  <AppIcon name="help-circle" />
+                </div>
+                <template #content>
+                  <div class="wiki-graph-help">
+                    <div class="help-section-title">{{ $t('knowledgeEditor.wikiBrowser.helpTitle') }}</div>
+                    <div class="help-rows">
+                      <div class="help-row" v-for="row in graphHelpRows" :key="row.action">
+                        <span class="help-key">{{ row.action }}</span>
+                        <span class="help-desc">{{ row.desc }}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </template>
-            </t-popup>
-          </div>
-          <div v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status graph-issues-badge"
-            @click="showGlobalIssuesDrawer = true">
-            <AppIcon name="error-circle" style="color: var(--td-warning-color);" />
-            <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.globalIssuesCount', {
-              count:
-                stats.pending_issues
-            })
-            }}</span>
-          </div>
-        </div>
-
-        <!-- Legend Overlay -->
-        <div v-if="graphControlsVisible" class="wiki-graph-legend" :class="{ 'legend-shifted': graphDrawerVisible }">
-          <div class="legend-items">
-            <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('summary') }"
-              @click="toggleGraphFilterType('summary')">
-              <span class="legend-dot" style="background: var(--wiki-summary)"></span>
-              {{ $t('knowledgeEditor.wikiBrowser.filterSummary') }}
+                </template>
+              </t-popup>
+              <button type="button" class="graph-legend-toggle" :aria-expanded="graphLegendOpen"
+                :aria-label="$t('knowledgeEditor.wikiBrowser.graphDisplayOptions')"
+                @click="graphLegendOpen = !graphLegendOpen">
+                <AppIcon :name="graphLegendOpen ? 'close' : 'filter'" />
+              </button>
             </div>
-            <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('entity') }"
-              @click="toggleGraphFilterType('entity')">
-              <span class="legend-dot" style="background: var(--wiki-entity)"></span>
-              {{ $t('knowledgeEditor.wikiBrowser.filterEntity') }}
-            </div>
-            <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('concept') }"
-              @click="toggleGraphFilterType('concept')">
-              <span class="legend-dot" style="background: var(--wiki-concept)"></span>
-              {{ $t('knowledgeEditor.wikiBrowser.filterConcept') }}
-            </div>
-            <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('synthesis') }"
-              @click="toggleGraphFilterType('synthesis')">
-              <span class="legend-dot" style="background: var(--wiki-synthesis)"></span>
-              {{ $t('knowledgeEditor.wikiBrowser.filterSynthesis') }}
-            </div>
-            <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('comparison') }"
-              @click="toggleGraphFilterType('comparison')">
-              <span class="legend-dot" style="background: var(--wiki-comparison)"></span>
-              {{ $t('knowledgeEditor.wikiBrowser.filterComparison') }}
-            </div>
-            <div v-if="graphFamiliarCount > 0" class="legend-item">
-              <span class="legend-familiar-ring"></span>
-              {{ $t('knowledgeEditor.wikiBrowser.legendFamiliar') }}
-            </div>
-          </div>
-          <div class="legend-divider"></div>
-          <div class="legend-actions">
-            <button v-if="graphUnlinkedSlugs.size > 0" type="button" class="legend-action graph-unlinked-toggle"
-              :aria-pressed="showUnlinkedNodes" @click="toggleUnlinkedNodes">
-              <span class="legend-action-icon"><AppIcon :name="showUnlinkedNodes ? 'browse-off' : 'browse'" /></span>
-              <span>{{ $t(showUnlinkedNodes ? 'knowledgeEditor.wikiBrowser.hideUnlinked' : 'knowledgeEditor.wikiBrowser.showUnlinked', { count: graphUnlinkedSlugs.size }) }}</span>
-            </button>
-            <div class="legend-action" @click="fitGraphToView" title="Fit to View">
-              <span class="legend-action-icon"><AppIcon name="focus" /></span>
-              <span>{{ $t('knowledgeEditor.wikiBrowser.fitView') || '适应屏幕' }}</span>
-            </div>
-            <div class="legend-action" @click="toggleArrows">
-              <span class="legend-action-icon"><AppIcon :name="showArrows ? 'browse-off' : 'browse'" /></span>
-              <span>{{ showArrows ? $t('knowledgeEditor.wikiBrowser.hideArrows') :
-                $t('knowledgeEditor.wikiBrowser.showArrows')
+            <div v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status graph-issues-badge"
+              @click="showGlobalIssuesDrawer = true">
+              <AppIcon name="error-circle" style="color: var(--td-warning-color);" />
+              <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.globalIssuesCount', {
+                count:
+                  stats.pending_issues
+              })
               }}</span>
             </div>
-            <div v-if="graphMode === 'ego' && graphFrontierCount > 0" class="legend-action" @click="growFrontier"
-              :title="$t('knowledgeEditor.wikiBrowser.growFrontierTitle', { count: graphFrontierCount })">
-              <span class="legend-action-icon"><AppIcon name="chart-bubble" /></span>
-              <span>{{ $t('knowledgeEditor.wikiBrowser.growFrontier', { count: graphFrontierCount }) }}</span>
-            </div>
-            <div v-if="graphMode === 'ego'" class="legend-action" @click="loadGraph">
-              <span class="legend-action-icon"><AppIcon name="rollback" /></span>
-              <span>{{ $t('knowledgeEditor.wikiBrowser.backToOverview') }}</span>
-            </div>
           </div>
-          <div v-if="graphMode === 'overview'" class="legend-detail">
-            <div class="legend-detail-label">
-              <span>{{ $t('knowledgeEditor.wikiBrowser.graphDetailLevel') }}</span>
-              <span class="legend-detail-value">{{ graphDetailLabel }}</span>
+
+          <!-- Legend Overlay -->
+          <div v-if="graphControlsVisible" class="wiki-graph-legend" :class="{ expanded: graphLegendOpen }">
+            <div class="legend-items">
+              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('summary') }"
+                @click="toggleGraphFilterType('summary')">
+                <span class="legend-dot" style="background: var(--wiki-summary)"></span>
+                {{ $t('knowledgeEditor.wikiBrowser.filterSummary') }}
+              </div>
+              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('entity') }"
+                @click="toggleGraphFilterType('entity')">
+                <span class="legend-dot" style="background: var(--wiki-entity)"></span>
+                {{ $t('knowledgeEditor.wikiBrowser.filterEntity') }}
+              </div>
+              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('concept') }"
+                @click="toggleGraphFilterType('concept')">
+                <span class="legend-dot" style="background: var(--wiki-concept)"></span>
+                {{ $t('knowledgeEditor.wikiBrowser.filterConcept') }}
+              </div>
+              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('synthesis') }"
+                @click="toggleGraphFilterType('synthesis')">
+                <span class="legend-dot" style="background: var(--wiki-synthesis)"></span>
+                {{ $t('knowledgeEditor.wikiBrowser.filterSynthesis') }}
+              </div>
+              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('comparison') }"
+                @click="toggleGraphFilterType('comparison')">
+                <span class="legend-dot" style="background: var(--wiki-comparison)"></span>
+                {{ $t('knowledgeEditor.wikiBrowser.filterComparison') }}
+              </div>
+              <div v-if="graphFamiliarCount > 0" class="legend-item">
+                <span class="legend-familiar-ring"></span>
+                {{ $t('knowledgeEditor.wikiBrowser.legendFamiliar') }}
+              </div>
             </div>
-            <t-slider v-model="graphDetailLevel" :min="0" :max="GRAPH_DETAIL_MAX" :step="1"
-              :marks="graphDetailMarks" :label="graphDetailLabel" />
-            <div class="legend-detail-hint">{{ $t('knowledgeEditor.wikiBrowser.graphDetailHint') }}</div>
+            <div class="legend-divider"></div>
+            <div class="legend-actions">
+              <button v-if="graphUnlinkedSlugs.size > 0" type="button" class="legend-action graph-unlinked-toggle"
+                :aria-pressed="showUnlinkedNodes" @click="toggleUnlinkedNodes">
+                <span class="legend-action-icon"><AppIcon :name="showUnlinkedNodes ? 'browse-off' : 'browse'" /></span>
+                <span>{{ $t(showUnlinkedNodes ? 'knowledgeEditor.wikiBrowser.hideUnlinked' : 'knowledgeEditor.wikiBrowser.showUnlinked', { count: graphUnlinkedSlugs.size }) }}</span>
+              </button>
+              <div class="legend-action" @click="fitGraphToView" title="Fit to View">
+                <span class="legend-action-icon"><AppIcon name="focus" /></span>
+                <span>{{ $t('knowledgeEditor.wikiBrowser.fitView') || '适应屏幕' }}</span>
+              </div>
+              <div class="legend-action" @click="toggleArrows">
+                <span class="legend-action-icon"><AppIcon :name="showArrows ? 'browse-off' : 'browse'" /></span>
+                <span>{{ showArrows ? $t('knowledgeEditor.wikiBrowser.hideArrows') :
+                  $t('knowledgeEditor.wikiBrowser.showArrows')
+                }}</span>
+              </div>
+              <div v-if="graphMode === 'ego' && graphFrontierCount > 0" class="legend-action" @click="growFrontier"
+                :title="$t('knowledgeEditor.wikiBrowser.growFrontierTitle', { count: graphFrontierCount })">
+                <span class="legend-action-icon"><AppIcon name="chart-bubble" /></span>
+                <span>{{ $t('knowledgeEditor.wikiBrowser.growFrontier', { count: graphFrontierCount }) }}</span>
+              </div>
+              <div v-if="graphMode === 'ego'" class="legend-action" @click="loadGraph">
+                <span class="legend-action-icon"><AppIcon name="rollback" /></span>
+                <span>{{ $t('knowledgeEditor.wikiBrowser.backToOverview') }}</span>
+              </div>
+            </div>
+            <div v-if="graphMode === 'overview'" class="legend-detail">
+              <div class="legend-detail-label">
+                <span>{{ $t('knowledgeEditor.wikiBrowser.graphDetailLevel') }}</span>
+                <span class="legend-detail-value">{{ graphDetailLabel }}</span>
+              </div>
+              <t-slider v-model="graphDetailLevel" :min="0" :max="GRAPH_DETAIL_MAX" :step="1"
+                :marks="graphDetailMarks" :label="graphDetailLabel" />
+              <div class="legend-detail-hint">{{ $t('knowledgeEditor.wikiBrowser.graphDetailHint') }}</div>
+            </div>
+            <template v-if="graphStatusCard">
+              <div class="wiki-graph-status-card">
+                <div class="status-card-header">
+                  <AppIcon :name="graphStatusCard.icon" />
+                  <span class="status-card-title">{{ graphStatusCard.title }}</span>
+                </div>
+                <div class="status-card-primary" :title="graphStatusCard.primary">
+                  {{ graphStatusCard.primary }}
+                </div>
+                <div v-if="graphStatusCard.secondary" class="status-card-secondary">
+                  {{ graphStatusCard.secondary }}
+                </div>
+              </div>
+            </template>
           </div>
-          <template v-if="graphStatusCard">
-            <div class="wiki-graph-status-card">
-              <div class="status-card-header">
-                <AppIcon :name="graphStatusCard.icon" />
-                <span class="status-card-title">{{ graphStatusCard.title }}</span>
-              </div>
-              <div class="status-card-primary" :title="graphStatusCard.primary">
-                {{ graphStatusCard.primary }}
-              </div>
-              <div v-if="graphStatusCard.secondary" class="status-card-secondary">
-                {{ graphStatusCard.secondary }}
-              </div>
-            </div>
-          </template>
+
         </div>
 
         <div v-if="!graphReady" class="wiki-reader-empty wiki-graph-empty">
@@ -164,7 +171,7 @@
         </div>
 
         <!-- Graph page detail drawer -->
-        <t-drawer v-model:visible="graphDrawerVisible" :header="graphDrawerPage?.title || ''" size="480px"
+        <t-drawer v-model:visible="graphDrawerVisible" :header="graphDrawerPage?.title || ''" size="min(480px, 100vw)"
           :footer="false" placement="right" :show-overlay="false" :close-btn="true" destroy-on-close
           class="wiki-graph-drawer">
           <template v-if="graphDrawerPage">
@@ -704,7 +711,7 @@
 
     <!-- Global Issues Drawer -->
     <t-drawer v-model:visible="showGlobalIssuesDrawer" :header="$t('knowledgeEditor.wikiBrowser.globalIssuesTitle')"
-      size="480px" :footer="false" class="wiki-global-issues-drawer">
+      size="min(480px, 100vw)" :footer="false" class="wiki-global-issues-drawer">
       <div class="wiki-issue-popup-list">
         <div v-for="issue in globalIssues" :key="issue.id" class="wiki-issue-popup-item">
           <div class="wiki-issue-popup-main">
@@ -760,7 +767,7 @@
     <!-- Create page dialog -->
     <t-dialog v-model:visible="showCreatePageDialog" :header="$t('knowledgeEditor.wikiBrowser.newPageTitle')"
       :confirm-btn="{ content: $t('common.confirm'), loading: creatingPage }" :cancel-btn="$t('common.cancel')"
-      width="520px" @confirm="submitCreatePage">
+      width="min(520px, 100vw)" @confirm="submitCreatePage">
       <div class="wiki-create-page-form">
         <div class="wiki-create-page-field">
           <label>{{ $t('knowledgeEditor.wikiBrowser.newPageTitleLabel') }}</label>
@@ -795,8 +802,8 @@
          the actual move API; cancelling discards the staged move. -->
     <teleport to="body">
       <div v-if="pendingMove" class="wiki-move-confirm-mask" @click="cancelPendingMove">
-        <div class="wiki-move-confirm anchored-form-popup-card"
-          :style="{ left: `${pendingMove.x}px`, top: `${pendingMove.y}px` }" @click.stop>
+        <div ref="moveCard" class="wiki-move-confirm anchored-form-popup-card"
+          :style="movePosition" @click.stop>
           <div class="anchored-form-popup-title">
             {{ $t('knowledgeEditor.wikiBrowser.moveConfirmTitle') }}
           </div>
@@ -819,6 +826,7 @@
 
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
+import { cssViewportSize, toCssPx } from '@/utils/zoom'
 import { ref, computed, reactive, shallowRef, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
@@ -1028,6 +1036,7 @@ const drawerBodyRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const graphLoading = ref(false)
 const graphReady = ref(false)
+const graphLegendOpen = ref(false)
 // Search and type filters must survive an empty or failed render, otherwise
 // the user has no way to leave that state.
 const graphControlsVisible = computed(() => graphReady.value || (!graphLoading.value && graphData.value !== null))
@@ -1188,7 +1197,14 @@ function exitGraphFocus() {
 }
 
 // Fit graph to view
+function graphUsableWidth(width: number, height: number, drawer = graphDrawerVisible.value) {
+  const remaining = width - (drawer ? 480 : 0)
+  const legend = remaining > 623 && height > 300 ? 272 : 0
+  return Math.max(160, remaining - legend)
+}
+
 function fitGraphToView() {
+  graphLegendOpen.value = false
   graphFocusedSlugs.clear()
   graphGroupMembersDirty = true
   graphFocusGroup.value = null
@@ -1235,8 +1251,7 @@ function fitGraphToView() {
 
   // Reserve room for the legend or page drawer instead of fitting nodes
   // underneath them. The canvas still pans freely into the reserved space.
-  const sidebarWidth = graphDrawerVisible.value ? 480 : Math.min(240, width * 0.25)
-  const availableWidth = Math.max(160, width - sidebarWidth)
+  const availableWidth = graphUsableWidth(width, height)
   const scaleX = Math.max(100, availableWidth - padding * 2) / boxWidth
   const scaleY = Math.max(100, height - padding * 2) / boxHeight
   const targetScale = Math.max(0.005, Math.min(2, Math.min(scaleX, scaleY)))
@@ -2446,6 +2461,31 @@ const pendingMove = ref<
   | { item: DraggedItem; folderId: string; targetLabel: string; x: number; y: number }
   | null
 >(null)
+
+const moveCard = ref<HTMLElement | null>(null)
+const movePosition = ref({ left: '0px', top: '0px' })
+watch(moveCard, (card, _, onCleanup) => {
+  if (!card) return
+  const place = () => {
+    const move = pendingMove.value
+    if (!move) return
+    const { width, height } = cssViewportSize()
+    const axis = (point: number, size: number, end: number) => {
+      const start = toCssPx(point)
+      const preferred = start + 8 + size <= end - 12 ? start + 8 : start - size - 8
+      return Math.max(12, Math.min(preferred, end - size - 12)) + 'px'
+    }
+    movePosition.value = { left: axis(move.x, card.offsetWidth, width), top: axis(move.y, card.offsetHeight, height) }
+  }
+  place()
+  const observer = new ResizeObserver(place)
+  observer.observe(card)
+  window.addEventListener('resize', place)
+  onCleanup(() => {
+    observer.disconnect()
+    window.removeEventListener('resize', place)
+  })
+}, { flush: 'post' })
 
 function onDropOnDirectory(e: DragEvent, folderId: string, path: string[]) {
   if (!props.canEdit) return
@@ -3859,6 +3899,30 @@ let graphPanZoomRef: {
   getTranslate: () => { x: number; y: number }
 } | null = null
 
+// Keep the same canvas point centered when the panel or root font size changes.
+watch(graphRef, (canvas, _, onCleanup) => {
+  if (!canvas) return
+  const observer = new ResizeObserver(() => {
+    if (!graphSvg || !graphPanZoomRef || !canvas.contains(graphSvg)) return
+    const width = canvas.clientWidth
+    const height = canvas.clientHeight
+    const box = graphSvg.viewBox.baseVal
+    if (!width || !height || (box.width === width && box.height === height)) return
+    const dx = (graphUsableWidth(width, height) - graphUsableWidth(box.width, box.height)) / 2
+    const dy = (height - box.height) / 2
+    graphSvg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    const { x, y } = graphPanZoomRef.getTranslate()
+    graphPanZoomRef.setTranslate(x + dx, y + dy)
+    graphPanZoomRef.apply()
+    if (graphFocusReturnViewport) {
+      graphFocusReturnViewport.x += dx
+      graphFocusReturnViewport.y += dy
+    }
+  })
+  observer.observe(canvas)
+  onCleanup(() => observer.disconnect())
+})
+
 const graphHighlightSlug = ref<string | null>(null)
 const graphSelectedSlug = ref<string | null>(null)
 
@@ -4050,7 +4114,9 @@ function renderGraph(opts: RenderGraphOpts = {}) {
         graphDrawerVisible.value = false
         graphHoverSuppressedUntil = performance.now() + 500
         clearHighlight(graphNodeElsRef, graphEdgeElsRef)
-        const availableWidth = Math.max(160, width - Math.min(240, width * 0.25))
+        const width = container.clientWidth
+        const height = container.clientHeight
+        const availableWidth = graphUsableWidth(width, height)
         const members = new Set(cluster.slugs)
         const bounds = graphPointBounds(graphNodes.filter(n => members.has(n.slug)))
         const scale = Math.min(1.75, Math.max(0.4, Math.min(
@@ -4464,7 +4530,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
             const width = container.clientWidth
             const height = container.clientHeight
             graphPanZoomRef.flyTo(
-              width / 2 - n.x * graphPanZoomRef.getScale() - 240,
+              graphUsableWidth(width, height, true) / 2 - n.x * graphPanZoomRef.getScale(),
               height / 2 - n.y * graphPanZoomRef.getScale()
             )
           }
@@ -4497,7 +4563,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   // Pan & zoom on SVG background
   const centerNode = nodeMap.get(graphCenter.value)
   const initialFocus = centerNode ?? layout.clusters[0] ?? graphNodes[0]
-  const availableWidth = Math.max(160, width - (graphDrawerVisible.value ? 480 : Math.min(240, width * 0.25)))
+  const availableWidth = graphUsableWidth(width, height)
   setupPanZoom(svg, rootG, previousViewport ?? initialGraphViewport(graphNodes, availableWidth, height, initialFocus))
 
   applyGraphGroupClasses(rootG, nodeEls, edgeEls)
@@ -4620,7 +4686,7 @@ function setupDrag(
     const pt = svg.createSVGPoint()
     pt.x = e.clientX; pt.y = e.clientY
     const rootG = svg.querySelector('.graph-root') as SVGGElement
-    const ctm = rootG?.getCTM()?.inverse()
+    const ctm = rootG?.getScreenCTM()?.inverse()
     if (ctm) {
       const svgP = pt.matrixTransform(ctm)
       return { x: svgP.x, y: svgP.y }
@@ -4818,6 +4884,12 @@ function setupPanZoom(svg: SVGSVGElement, rootG: SVGGElement, viewport?: { scale
     }
   }
 
+  function canvasPoint(e: MouseEvent) {
+    const matrix = svg.getScreenCTM()
+    const point = new DOMPoint(e.clientX, e.clientY)
+    return matrix ? point.matrixTransform(matrix.inverse()) : point
+  }
+
   // Zoom with mouse wheel
   svg.addEventListener('wheel', (e) => {
     e.preventDefault()
@@ -4826,9 +4898,7 @@ function setupPanZoom(svg: SVGSVGElement, rootG: SVGGElement, viewport?: { scale
     const newScale = Math.max(0.005, Math.min(5, scale * zoomFactor))
 
     // Zoom towards cursor
-    const rect = svg.getBoundingClientRect()
-    const cx = e.clientX - rect.left
-    const cy = e.clientY - rect.top
+    const { x: cx, y: cy } = canvasPoint(e)
     translateX = cx - (cx - translateX) * (newScale / scale)
     translateY = cy - (cy - translateY) * (newScale / scale)
     scale = newScale
@@ -4842,8 +4912,9 @@ function setupPanZoom(svg: SVGSVGElement, rootG: SVGGElement, viewport?: { scale
     if (!(e.target as Element).closest('[data-graph-node], .graph-cluster-caption')) {
       cancelAnimationFrame(animId)
       panning = true
-      panStartX = e.clientX - translateX
-      panStartY = e.clientY - translateY
+      const point = canvasPoint(e)
+      panStartX = point.x - translateX
+      panStartY = point.y - translateY
       dragStartX = e.clientX
       dragStartY = e.clientY
       svg.style.cursor = 'grabbing'
@@ -4852,8 +4923,9 @@ function setupPanZoom(svg: SVGSVGElement, rootG: SVGGElement, viewport?: { scale
 
   const onMouseMove = (e: MouseEvent) => {
     if (!panning) return
-    translateX = e.clientX - panStartX
-    translateY = e.clientY - panStartY
+    const point = canvasPoint(e)
+    translateX = point.x - panStartX
+    translateY = point.y - panStartY
     applyTransform()
   }
 
@@ -5197,10 +5269,10 @@ async function handleGraphSearchSelect(value: string) {
     if (container) {
       const width = container.clientWidth
       const height = container.clientHeight
-      // Center node while maintaining current scale, shifted left by 240px to account for the 480px drawer
+      // Center the node in the space left after opening the drawer.
       const currentScale = graphPanZoomRef.getScale()
       graphPanZoomRef.flyTo(
-        width / 2 - node.x * currentScale - 240,
+        graphUsableWidth(width, height, true) / 2 - node.x * currentScale,
         height / 2 - node.y * currentScale
       )
     }
@@ -5336,6 +5408,7 @@ watch(effectiveTheme, () => {
 
 <style scoped lang="less">
 .wiki-browser {
+  container: wiki / inline-size;
   display: flex;
   height: 100%;
   min-height: 0;
@@ -5811,9 +5884,13 @@ watch(effectiveTheme, () => {
 
 .wiki-move-confirm {
   position: fixed;
-  // x/y are the drop coords; nudge so the card sits just below-right of the
-  // cursor. max-width + viewport clamping keep it on-screen for edge drops.
-  transform: translate(8px, 8px);
+  box-sizing: border-box;
+  min-width: min(300px, calc(100% - 24px));
+  width: min(392px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  .anchored-form-popup-footer { flex-wrap: wrap; }
 }
 
 .wiki-directory-toggle,
@@ -5922,11 +5999,12 @@ watch(effectiveTheme, () => {
 }
 
 .wiki-reader-title-block {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
 .wiki-reader-aside {
+  max-width: 100%;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -6015,6 +6093,7 @@ watch(effectiveTheme, () => {
 }
 
 .wiki-reader-title-row {
+  flex-wrap: wrap;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -6034,6 +6113,7 @@ watch(effectiveTheme, () => {
 }
 
 .wiki-reader-title-text {
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 
@@ -6101,6 +6181,8 @@ watch(effectiveTheme, () => {
 }
 
 .wiki-reader-actions {
+  flex-wrap: wrap;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -6542,6 +6624,23 @@ watch(effectiveTheme, () => {
 }
 
 // ── Graph ──
+@container wiki (max-width: 680px) {
+  .wiki-browser > .wiki-sidebar { width: 100%; max-height: 35%; height: 35%; min-width: 0; }
+  .wiki-browser > .wiki-content { flex: 1 0 100%; height: 65%; }
+  .wiki-reader { padding-inline: 12px; }
+}
+.wiki-browser:has(> .wiki-sidebar) { flex-wrap: wrap; }
+
+.graph-controls {
+  position: absolute;
+  inset: 0;
+  container: graph-controls / size;
+  z-index: 21;
+  pointer-events: none;
+  > :not(.graph-navigation-hint) { pointer-events: auto; }
+  &.has-drawer { right: 480px; }
+}
+
 .graph-navigation-hint {
   position: absolute;
   left: 20px;
@@ -6563,7 +6662,9 @@ watch(effectiveTheme, () => {
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: calc(100% - 360px);
+  box-sizing: border-box;
+  max-width: calc(100% - 32px);
+  width: max-content;
   padding: 6px 6px 6px 14px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
@@ -6574,9 +6675,6 @@ watch(effectiveTheme, () => {
   z-index: 2;
   transition: left var(--app-motion-base) ease;
 
-  &.focus-bar-shifted {
-    left: calc(50% - 240px);
-  }
 }
 
 .graph-focus-name {
@@ -6865,6 +6963,7 @@ span.graph-focus-name {
 }
 
 .wiki-graph-search-container {
+  max-width: calc(100% - 32px);
   position: absolute;
   top: 16px;
   left: 16px;
@@ -6898,7 +6997,6 @@ span.graph-focus-name {
 .wiki-graph-canvas {
   width: 100%;
   height: 100%;
-  min-height: 500px;
 }
 
 .wiki-graph-search-row {
@@ -6915,6 +7013,19 @@ span.graph-focus-name {
 .wiki-graph-search-row .wiki-graph-search {
   flex: 1;
   min-width: 0;
+}
+
+.graph-legend-toggle {
+  display: none;
+  flex: 0 0 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  background: var(--td-bg-color-container);
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-sm);
+  color: var(--td-text-color-primary);
+  cursor: pointer;
 }
 
 .wiki-graph-help-trigger {
@@ -6938,6 +7049,9 @@ span.graph-focus-name {
 }
 
 .wiki-graph-legend {
+  max-height: calc(100% - 96px);
+  overflow: auto;
+  > * { flex-shrink: 0; }
   position: absolute;
   top: 16px;
   right: 16px;
@@ -6957,8 +7071,22 @@ span.graph-focus-name {
   transition: right var(--app-motion-slow) cubic-bezier(0.645, 0.045, 0.355, 1);
 }
 
-.wiki-graph-legend.legend-shifted {
-  right: calc(480px + 16px);
+@container graph-controls (max-width: 623px) or (max-height: 300px) {
+  .graph-legend-toggle { display: inline-flex; }
+  .wiki-graph-legend {
+    display: none;
+    top: 60px;
+    max-height: calc(100% - 76px);
+    &.expanded { display: flex; }
+  }
+  .wiki-graph-search-container:has(.graph-issues-badge) + .wiki-graph-legend {
+    top: 104px;
+    max-height: calc(100% - 120px);
+  }
+  .graph-navigation-hint { display: none; }
+}
+@container graph-controls (max-width: 180px) {
+  .graph-focus-bar, .wiki-graph-search-container, .wiki-graph-legend.expanded { display: none; }
 }
 
 .legend-items {

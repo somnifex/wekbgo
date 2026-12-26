@@ -279,6 +279,7 @@ let { cardList, total, moreIndex, details, getKnowled, onVisibleChange: _onVisib
 
 const showKbDetailContextualGuide = computed(() => {
   return Boolean(kbId.value)
+    && shownKbTab.value === 'documents'
     && !isFAQ.value
     && canUpload.value
     && !docListLoading.value
@@ -2426,7 +2427,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                     <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
                   </template>
                   <template v-else>
-                    <span>{{ kbInfo.name }}</span>
+                    <span class="kb-breadcrumb-name" :title="kbInfo.name">{{ kbInfo.name }}</span>
                     <AppIcon name="chevron-down" />
                   </template>
                 </button>
@@ -2436,7 +2437,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                   <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
                 </template>
                 <template v-else>
-                  {{ kbInfo.name }}
+                  <span class="kb-breadcrumb-name" :title="kbInfo.name">{{ kbInfo.name }}</span>
                 </template>
               </button>
               <AppIcon name="chevron-right" class="breadcrumb-separator" />
@@ -3242,6 +3243,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
 }
 
 .doc-marquee-box {
+  box-sizing: border-box;
   position: absolute;
   z-index: 4;
   pointer-events: none;
@@ -3285,6 +3287,8 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   flex-shrink: 0;
 
   .document-header-title {
+    min-width: 0;
+    max-width: 100%;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -3317,7 +3321,17 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
     color: var(--td-text-color-primary);
   }
 
+  .kb-breadcrumb-name {
+    min-width: 0;
+    max-width: min(44vw, 32ch);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .breadcrumb-link {
+    min-width: 0;
+    max-width: 100%;
     border: none;
     background: transparent;
     padding: 4px 8px;

@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="notice && undoable && box" class="page-fill-notice" data-assistant-ignore role="status"
+    <div v-if="notice && undoable && box" ref="noticeEl" class="page-fill-notice" data-assistant-ignore role="status"
       :style="{ left: `${box.left}px`, top: `${box.top}px` }" @mouseenter="pause" @mouseleave="resume">
       <AppIcon name="ai-edit" class="page-fill-notice__icon" />
       <span class="page-fill-notice__text">{{ t('assistant.fillNotice.title', { count: notice.count }) }}</span>
@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { cssViewportSize, rectToCssPx } from '@/utils/zoom'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { canUndoFill, lastPageFill, undoFill, type PageFillNotice } from '@/utils/pageFill'
@@ -27,6 +28,7 @@ const WIDTH_GUESS = 240
 const { t } = useI18n()
 const notice = ref<PageFillNotice | null>(null)
 const box = ref<{ left: number; top: number } | null>(null)
+const noticeEl = ref<HTMLElement | null>(null)
 const undoing = ref(false)
 const undoable = computed(() => !!notice.value && canUndoFill(notice.value.key))
 
@@ -37,13 +39,15 @@ let frame = 0
 function track() {
   const anchor = notice.value?.anchor.deref()
   if (!anchor?.isConnected) return dismiss()
-  const rect = anchor.getBoundingClientRect()
-  const onScreen = rect.bottom > 0 && rect.top < window.innerHeight && rect.width > 0
+  const rect = rectToCssPx(anchor.getBoundingClientRect())
+  const viewport = cssViewportSize()
+  const onScreen = rect.bottom > 0 && rect.top < viewport.height && rect.width > 0
   if (!onScreen) {
     box.value = null
   } else {
-    const top = rect.top - 36 >= 4 ? rect.top - 36 : rect.top + 6
-    const left = Math.max(8, Math.min(rect.right - WIDTH_GUESS, window.innerWidth - WIDTH_GUESS - 8))
+    const width = noticeEl.value?.offsetWidth ?? WIDTH_GUESS
+    const top = Math.max(4, Math.min(rect.top >= 40 ? rect.top - 36 : rect.top + 6, viewport.height - 38))
+    const left = Math.max(8, Math.min(rect.right - width, viewport.width - width - 8))
     box.value = { left, top }
   }
   frame = requestAnimationFrame(track)
@@ -94,6 +98,9 @@ onUnmounted(dismiss)
 
 <style lang="less" scoped>
 .page-fill-notice {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 16px);
   position: fixed;
   z-index: 5000;
   display: inline-flex;
@@ -123,6 +130,8 @@ onUnmounted(dismiss)
 }
 
 .page-fill-notice__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--td-text-color-primary);
 }
 

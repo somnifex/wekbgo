@@ -347,8 +347,9 @@ defineExpose({
   border-radius: var(--app-radius-md);
   border: 1px solid var(--td-border-level-1-color);
   background: var(--td-bg-color-container);
-  max-width: 240px;
-  min-width: 140px;
+  box-sizing: border-box;
+  max-width: min(240px, 100%);
+  min-width: min(140px, 100%);
   cursor: default;
 
   .attachment-preview-info {
@@ -375,7 +376,7 @@ defineExpose({
   }
 
   .attachment-preview-status {
-    max-width: 170px;
+    max-width: min(170px, 100%);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

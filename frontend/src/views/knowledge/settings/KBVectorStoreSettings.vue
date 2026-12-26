@@ -23,7 +23,7 @@
             size="medium"
             :placeholder="$t('kbSettings.vectorStore.systemDefault')"
             :clearable="true"
-            style="width: 100%; min-width: 220px;"
+            style="width: 100%;"
             @change="handleChange"
           >
             <t-option :value="''" :label="$t('kbSettings.vectorStore.systemDefault')">

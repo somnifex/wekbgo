@@ -360,7 +360,16 @@ function manageModels() {
 
 <style scoped lang="less">
 @import (reference) '@/components/css/settings-section.less';
-.section-header { .settings-section-header(); display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.section-header {
+  .settings-section-header();
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+
+  > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  p { margin: 0; }
+}
 .channel-card { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 16px; margin-block: 12px; border: 1px solid var(--td-component-border); border-radius: 8px; }
 .channel-card h3, .channel-card p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

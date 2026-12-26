@@ -3,6 +3,7 @@
  * 支持：点击放大、滚轮缩放、鼠标拖拽、高清导出
  */
 import i18n from '@/i18n';
+import { toCssPx } from './zoom';
 
 /**
  * 下载 SVG 为 PNG 图片（使用实际渲染尺寸）
@@ -60,6 +61,7 @@ export const openMermaidFullscreen = (
   diagram: string | HTMLImageElement,
 ): (() => void) => {
   let scale = 1
+  let minScale = 0.2
   let translateX = 0
   let translateY = 0
   let isDragging = false
@@ -97,7 +99,7 @@ export const openMermaidFullscreen = (
 
   // 创建内容区域
   const content = document.createElement('div')
-  content.style.cssText = 'position:absolute;left:50%;top:50%;background:#fff;border-radius:12px;padding:32px;box-shadow:0 8px 32px rgba(0,0,0,0.2);transform-origin:0 0;'
+  content.style.cssText = 'position:absolute;left:50%;top:50%;background:#fff;border-radius:12px;padding:32px;box-shadow:0 8px 32px rgba(0,0,0,0.2);transform-origin:center;'
   if (typeof diagram === 'string') content.innerHTML = diagram
   else content.append(diagram.cloneNode())
   const svgEl = content.querySelector('svg')
@@ -112,11 +114,12 @@ export const openMermaidFullscreen = (
 
   // 自动适配大小
   const margin = 60
-  const viewW = window.innerWidth - margin * 2
-  const viewH = window.innerHeight - margin * 2
+  const viewW = Math.max(1, overlay.clientWidth - margin * 2)
+  const viewH = Math.max(1, overlay.clientHeight - margin * 2)
   if (content.offsetWidth > 0 && content.offsetHeight > 0) {
     const fitScale = Math.min(viewW / content.offsetWidth, viewH / content.offsetHeight)
-    scale = Math.max(0.5, Math.min(fitScale, 10))
+    scale = Math.min(fitScale, 10)
+    minScale = Math.min(scale, 0.2)
   }
 
   // 应用变换
@@ -127,7 +130,7 @@ export const openMermaidFullscreen = (
 
   // 缩放按钮事件
   zoomInBtn.onclick = (e) => { e.stopPropagation(); scale = Math.min(10, scale + STEP); applyTransform() }
-  zoomOutBtn.onclick = (e) => { e.stopPropagation(); scale = Math.max(0.2, scale - STEP); applyTransform() }
+  zoomOutBtn.onclick = (e) => { e.stopPropagation(); scale = Math.max(minScale, scale - STEP); applyTransform() }
   resetBtn.onclick = (e) => { e.stopPropagation(); scale = 1; translateX = 0; translateY = 0; applyTransform() }
 
   // 下载 - 使用实际渲染尺寸
@@ -163,10 +166,10 @@ export const openMermaidFullscreen = (
   overlay.onwheel = (e) => {
     e.preventDefault()
     const oldScale = scale
-    scale = e.deltaY < 0 ? Math.min(10, scale + STEP) : Math.max(0.2, scale - STEP)
+    scale = e.deltaY < 0 ? Math.min(10, scale + STEP) : Math.max(minScale, scale - STEP)
     const rect = overlay.getBoundingClientRect()
-    const mx = e.clientX - rect.left - rect.width / 2
-    const my = e.clientY - rect.top - rect.height / 2
+    const mx = toCssPx(e.clientX - rect.left - rect.width / 2)
+    const my = toCssPx(e.clientY - rect.top - rect.height / 2)
     const ratio = 1 - scale / oldScale
     translateX += (mx - translateX) * ratio
     translateY += (my - translateY) * ratio
@@ -176,8 +179,8 @@ export const openMermaidFullscreen = (
   // 拖拽
   const onMouseMove = (e: MouseEvent) => {
     if (!isDragging) return
-    translateX = dragStartTX + (e.clientX - dragStartX)
-    translateY = dragStartTY + (e.clientY - dragStartY)
+    translateX = dragStartTX + toCssPx(e.clientX - dragStartX)
+    translateY = dragStartTY + toCssPx(e.clientY - dragStartY)
     applyTransform()
   }
 

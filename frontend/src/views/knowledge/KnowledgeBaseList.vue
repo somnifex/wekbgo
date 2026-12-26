@@ -650,7 +650,10 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 
 }
 
-.kb-list-main { .resource-list-main(); }
+.kb-list-main {
+  .resource-list-main();
+  .kb-create-btn { scroll-margin-block: 10px; }
+}
 
 .kb-list-main-loading {
   display: flex;

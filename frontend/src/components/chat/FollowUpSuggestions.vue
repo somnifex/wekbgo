@@ -66,6 +66,9 @@ const dismiss = () => {
 @import (reference) '../css/suggested-questions.less';
 
 .follow-ups {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
   width: 100%;
   max-width: 720px;
   margin: -4px 0 28px;
@@ -76,6 +79,8 @@ const dismiss = () => {
   background: var(--td-bg-color-secondarycontainer);
 }
 .follow-ups__header {
+  flex-wrap: wrap;
+  gap: 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -118,6 +123,9 @@ const dismiss = () => {
 }
 .follow-ups__list { display: flex; flex-direction: column; gap: 6px; }
 .follow-ups__item {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  .t-icon { flex-shrink: 0; }
   display: flex;
   align-items: center;
   justify-content: space-between;

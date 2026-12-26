@@ -15,6 +15,7 @@ test('the title row hosts compact header actions without replacing the step rail
 
 test('drawer width never exceeds the viewport', () => {
   assert.match(source, /viewportWidth/)
-  assert.match(source, /window.innerWidth/)
+  assert.match(source, /cssViewportSize\(\)\.width/)
+  assert.match(source, /toCssPx\(resizeStartX - e\.clientX\)/)
   assert.match(source, /max-width: 100vw/)
 })

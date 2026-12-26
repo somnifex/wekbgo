@@ -123,7 +123,7 @@ export default {
       steps: {
         create: {
           title: 'Create your first knowledge base',
-          desc: 'Knowledge bases hold documents and FAQs. Click the highlighted "New knowledge base" button below and we will walk you through the form.'
+          desc: 'Knowledge bases hold documents and FAQs. Click the highlighted "New knowledge base" button and we will walk you through the form.'
         }
       }
     },

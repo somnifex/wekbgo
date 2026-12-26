@@ -1,7 +1,8 @@
 <template>
   <Teleport to="body">
     <div v-if="float.visible" class="chat-citation-float" :class="`chat-citation-float--${float.type}`"
-      :style="{ top: `${float.top}px`, left: `${float.left}px` }"
+      :style="{ top: float.top == null ? undefined : float.top + 'px', bottom: float.bottom == null ? undefined : float.bottom + 'px',
+        left: float.left + 'px', maxHeight: float.maxHeight + 'px' }"
       @mouseenter="onEnter?.()" @mouseleave="onLeave?.()">
       <template v-if="float.type === 'web'">
         <div class="chat-citation-float__header">

@@ -1,5 +1,5 @@
 <template>
-  <div 
+  <div
     ref="wrapperRef"
     class="faq-tag-wrapper"
     @mouseenter="handleMouseEnter"
@@ -11,6 +11,8 @@
         <div
           v-if="showTooltip && content"
           ref="tooltipRef"
+          @mouseenter="cancelHide"
+          @mouseleave="handleMouseLeave"
           class="faq-tag-tooltip"
           :class="tooltipClass"
           :style="tooltipStyle"
@@ -23,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onUnmounted, watch } from 'vue'
 import { getRootZoom, rectToCssPx, cssViewportSize } from '@/utils/zoom'
 
 const props = defineProps<{
@@ -35,37 +37,47 @@ const props = defineProps<{
 const showTooltip = ref(false)
 const tooltipRef = ref<HTMLElement | null>(null)
 const wrapperRef = ref<HTMLElement | null>(null)
-const tooltipStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0px' })
+const actualPlacement = ref(props.placement || 'top')
+const tooltipStyle = ref<Record<string, string>>({ top: '0px', left: '0px' })
 
 const tooltipClass = computed(() => {
   return {
     [`tooltip-${props.type || 'answer'}`]: true,
-    [`placement-${props.placement || 'top'}`]: true,
+    [`placement-${actualPlacement.value}`]: true,
   }
 })
 
-const updatePosition = async () => {
-  if (!wrapperRef.value || !tooltipRef.value) return
-  
-  await nextTick()
-  
-  // 再次检查，确保DOM已渲染
-  if (!tooltipRef.value) return
-  
-  // The tooltip is `position: fixed` and rendered under the root `zoom`.
-  // Normalize the visual-pixel rects so subsequent arithmetic stays in CSS px.
+const updatePosition = () => {
+  const wrapper = wrapperRef.value
+  const tooltip = tooltipRef.value
+  if (!wrapper || !tooltip) return
   const zoom = getRootZoom()
-  const rect = rectToCssPx(wrapperRef.value.getBoundingClientRect(), zoom)
-  const tooltipRect = rectToCssPx(tooltipRef.value.getBoundingClientRect(), zoom)
+  const rect = rectToCssPx(wrapper.getBoundingClientRect(), zoom)
+  const tooltipRect = rectToCssPx(tooltip.getBoundingClientRect(), zoom)
   const { width: vw, height: vh } = cssViewportSize(zoom)
-  const placement = props.placement || 'top'
+  const content = tooltip.firstElementChild as HTMLElement
+  const chromeHeight = tooltip.offsetHeight - content.offsetHeight
+  const naturalHeight = content.scrollHeight + chromeHeight
+  let placement = props.placement || 'top'
+  const room = { top: rect.top, bottom: vh - rect.bottom, left: rect.left, right: vw - rect.right }
+  const opposite = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const
+  const required = placement === 'top' || placement === 'bottom' ? naturalHeight : tooltipRect.width
+  if (room[placement] < required + 16 && room[opposite[placement]] > room[placement]) {
+    placement = opposite[placement]
+  }
+  if ((placement === 'left' || placement === 'right') && room[placement] < required + 16) {
+    placement = room.top > room.bottom ? 'top' : 'bottom'
+  }
+  actualPlacement.value = placement
+  const vertical = placement === 'top' || placement === 'bottom'
+  const height = Math.min(naturalHeight, Math.max(chromeHeight, (vertical ? room[placement] : vh) - 16))
   
   let top = 0
   let left = 0
   
   switch (placement) {
     case 'top':
-      top = rect.top - tooltipRect.height - 8
+      top = rect.top - height - 8
       left = rect.left + (rect.width / 2) - (tooltipRect.width / 2)
       break
     case 'bottom':
@@ -73,67 +85,49 @@ const updatePosition = async () => {
       left = rect.left + (rect.width / 2) - (tooltipRect.width / 2)
       break
     case 'left':
-      top = rect.top + (rect.height / 2) - (tooltipRect.height / 2)
+      top = rect.top + (rect.height / 2) - (height / 2)
       left = rect.left - tooltipRect.width - 8
       break
     case 'right':
-      top = rect.top + (rect.height / 2) - (tooltipRect.height / 2)
+      top = rect.top + (rect.height / 2) - (height / 2)
       left = rect.right + 8
       break
   }
   
-  // 边界检测
-  const padding = 8
-  if (left < padding) left = padding
-  if (left + tooltipRect.width > vw - padding) {
-    left = vw - tooltipRect.width - padding
-  }
-  if (top < padding) {
-    // 如果上方空间不足，改为下方显示
-    if (placement === 'top') {
-      top = rect.bottom + 8
-    } else {
-      top = padding
-    }
-  }
-  if (top + tooltipRect.height > vh - padding) {
-    top = vh - tooltipRect.height - padding
-  }
-  
+  left = Math.max(8, Math.min(left, vw - tooltipRect.width - 8))
+  top = Math.max(8, Math.min(top, vh - height - 8))
   tooltipStyle.value = {
+    '--content-height': (height - chromeHeight) + 'px',
+    '--arrow-x': (rect.left + rect.width / 2 - left) + 'px',
+    '--arrow-y': (rect.top + rect.height / 2 - top) + 'px',
     top: `${top}px`,
     left: `${left}px`,
   }
 }
 
+let hideTimer: ReturnType<typeof setTimeout> | undefined
+const cancelHide = () => clearTimeout(hideTimer)
 const handleMouseEnter = () => {
+  cancelHide()
   showTooltip.value = true
-  nextTick(() => {
-    updatePosition()
-  })
+  nextTick(updatePosition)
 }
 
 const handleMouseLeave = () => {
-  showTooltip.value = false
+  hideTimer = setTimeout(() => { showTooltip.value = false }, 150)
 }
 
-onMounted(() => {
+watch(showTooltip, (visible, _, onCleanup) => {
+  if (!visible) return
   window.addEventListener('scroll', updatePosition, true)
   window.addEventListener('resize', updatePosition)
+  onCleanup(() => {
+    window.removeEventListener('scroll', updatePosition, true)
+    window.removeEventListener('resize', updatePosition)
+  })
 })
-
-onUnmounted(() => {
-  window.removeEventListener('scroll', updatePosition, true)
-  window.removeEventListener('resize', updatePosition)
-})
-
-watch(showTooltip, (newVal) => {
-  if (newVal) {
-    nextTick(() => {
-      updatePosition()
-    })
-  }
-})
+watch(() => [props.content, props.placement], updatePosition, { flush: 'post' })
+onUnmounted(cancelHide)
 </script>
 
 <style scoped lang="less">
@@ -168,8 +162,10 @@ watch(showTooltip, (newVal) => {
 .faq-tag-tooltip {
   position: fixed;
   z-index: 9999;
-  max-width: 320px;
-  min-width: 100px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100% - 16px));
+  min-width: min(100px, 90%);
   padding: 10px 14px;
   background: var(--td-bg-color-container);
   color: var(--td-text-color-primary);
@@ -181,7 +177,7 @@ watch(showTooltip, (newVal) => {
   font-weight: 400;
   line-height: 1.6;
   word-break: break-word;
-  pointer-events: none;
+  pointer-events: auto;
 
   &::before {
     content: '';
@@ -193,7 +189,7 @@ watch(showTooltip, (newVal) => {
 
   &.placement-top::before {
     bottom: -10px;
-    left: 50%;
+    left: clamp(10px, var(--arrow-x), 100% - 10px);
     transform: translateX(-50%);
     border-top-color: var(--td-component-stroke);
   }
@@ -202,7 +198,7 @@ watch(showTooltip, (newVal) => {
     content: '';
     position: absolute;
     bottom: -9px;
-    left: 50%;
+    left: clamp(10px, var(--arrow-x), 100% - 10px);
     transform: translateX(-50%);
     width: 0;
     height: 0;
@@ -212,7 +208,7 @@ watch(showTooltip, (newVal) => {
 
   &.placement-bottom::before {
     top: -10px;
-    left: 50%;
+    left: clamp(10px, var(--arrow-x), 100% - 10px);
     transform: translateX(-50%);
     border-bottom-color: var(--td-component-stroke);
   }
@@ -221,7 +217,7 @@ watch(showTooltip, (newVal) => {
     content: '';
     position: absolute;
     top: -9px;
-    left: 50%;
+    left: clamp(10px, var(--arrow-x), 100% - 10px);
     transform: translateX(-50%);
     width: 0;
     height: 0;
@@ -231,7 +227,7 @@ watch(showTooltip, (newVal) => {
 
   &.placement-left::before {
     right: -10px;
-    top: 50%;
+    top: clamp(10px, var(--arrow-y), 100% - 10px);
     transform: translateY(-50%);
     border-left-color: var(--td-component-stroke);
   }
@@ -240,7 +236,7 @@ watch(showTooltip, (newVal) => {
     content: '';
     position: absolute;
     right: -9px;
-    top: 50%;
+    top: clamp(10px, var(--arrow-y), 100% - 10px);
     transform: translateY(-50%);
     width: 0;
     height: 0;
@@ -250,7 +246,7 @@ watch(showTooltip, (newVal) => {
 
   &.placement-right::before {
     left: -10px;
-    top: 50%;
+    top: clamp(10px, var(--arrow-y), 100% - 10px);
     transform: translateY(-50%);
     border-right-color: var(--td-component-stroke);
   }
@@ -259,7 +255,7 @@ watch(showTooltip, (newVal) => {
     content: '';
     position: absolute;
     left: -9px;
-    top: 50%;
+    top: clamp(10px, var(--arrow-y), 100% - 10px);
     transform: translateY(-50%);
     width: 0;
     height: 0;
@@ -277,6 +273,8 @@ watch(showTooltip, (newVal) => {
 }
 
 .tooltip-content {
+  max-height: var(--content-height, calc(100dvh - 44px));
+  overflow: auto;
   color: var(--td-text-color-primary);
   font-family: var(--app-font-family);
   font-size: var(--app-text-sm);

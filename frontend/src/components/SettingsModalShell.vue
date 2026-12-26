@@ -18,7 +18,7 @@
                 <h2 class="sidebar-title">{{ title }}</h2>
                 <slot name="sidebar-header-extra" />
               </div>
-              <nav class="settings-nav" :data-guide="navGuide || undefined">
+              <nav ref="nav" class="settings-nav" :data-guide="navGuide || undefined">
                 <slot name="nav">
                   <template v-for="group in navGroups" :key="group.key">
                     <div class="nav-group-title">{{ group.label }}</div>
@@ -55,6 +55,8 @@
 </template>
 
 <script setup lang="ts">
+import { ref, watch } from 'vue'
+
 /**
  * 全屏"设置类"弹窗壳：遮罩 + 1080×780 面板 + 左侧分组导航 + 右侧内容 + 可选底栏。
  * 被 Settings / AgentEditorModal / KnowledgeBaseEditorModal 共用，
@@ -81,7 +83,7 @@ export interface SettingsModalNavGroup {
   items: SettingsModalNavItem[]
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     visible: boolean
     title: string
@@ -110,6 +112,18 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
+const nav = ref<HTMLElement | null>(null)
+function revealActiveItem() {
+  nav.value?.querySelector('.nav-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+watch(() => props.modelValue, revealActiveItem, { flush: 'post' })
+watch(nav, (element, _, onCleanup) => {
+  if (!element) return
+  const observer = new ResizeObserver(revealActiveItem)
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+})
+
 function showBadge(item: SettingsModalNavItem): boolean {
   if (item.badge == null || item.badge === '') return false
   if (typeof item.badge === 'number' && item.badge <= 0) return !!item.showZeroBadge
@@ -133,13 +147,14 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
 .settings-modal-shell {
   .settings-modal {
+    container: settings-modal / inline-size;
     position: relative;
     width: 100%;
     // 1080×780：给成员表 / 系统设置这类多列内容留足空间；外层 20px padding 后 1120，
     // 1280+ 的笔记本都放得下；更窄的视口由 width: 100% 收缩。
     max-width: 1080px;
     height: 780px;
-    max-height: calc(100vh - 40px);
+    max-height: 100%;
     background: var(--td-bg-color-container);
     border-radius: var(--app-radius-xl);
     box-shadow: var(--td-shadow-3);
@@ -331,6 +346,9 @@ function showBadge(item: SettingsModalNavItem): boolean {
     flex-direction: column;
     overflow-y: auto;
 
+    // Reserve the close button's column even when the body scrolls.
+    > .content-wrapper { padding-inline-end: 56px; }
+
     &::-webkit-scrollbar {
       width: 6px;
     }
@@ -388,8 +406,22 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
   .settings-footer-actions {
     display: flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     gap: 12px;
     flex-shrink: 0;
+  }
+
+  @container settings-modal (max-width: 760px) {
+    .settings-container { flex-direction: column; }
+    .settings-sidebar { width: 100%; border: 0; border-bottom: 1px solid var(--td-component-stroke); }
+    .sidebar-header { padding: 12px 56px 12px 16px; min-height: 28px; overflow-wrap: anywhere; }
+    .settings-nav { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px; }
+    .nav-group-title { display: none; }
+    .nav-item { flex: none; white-space: nowrap; margin: 0; }
+    .settings-modal > .close-btn { top: 8px; right: 8px; width: 40px; height: 40px; }
+    .settings-body > .content-wrapper { padding: 16px; }
+    .settings-footer { flex-wrap: wrap; padding: 10px 16px; gap: 8px; }
   }
 }
 

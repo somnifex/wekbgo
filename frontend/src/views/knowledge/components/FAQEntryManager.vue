@@ -21,7 +21,7 @@
                     <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
                   </template>
                   <template v-else>
-                    <span>{{ kbInfo.name }}</span>
+                    <span class="kb-breadcrumb-name" :title="kbInfo.name">{{ kbInfo.name }}</span>
                     <AppIcon name="chevron-down" />
                   </template>
                 </button>
@@ -32,7 +32,7 @@
                   <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
                 </template>
                 <template v-else>
-                  {{ kbInfo.name }}
+                  <span class="kb-breadcrumb-name" :title="kbInfo.name">{{ kbInfo.name }}</span>
                 </template>
               </button>
               <AppIcon name="chevron-right" class="breadcrumb-separator" />
@@ -49,14 +49,15 @@
                 </button>
               </t-tooltip>
               <!-- 导入结果：默认仅图标，hover / 点击展开详情 -->
-              <div v-if="showImportResultBadge" class="faq-import-host"
-                :class="{ 'is-expanded': importResultExpanded }">
+              <t-popup v-if="showImportResultBadge" v-model:visible="importResultExpanded" trigger="hover"
+                attach="body" placement="bottom-left" :overlay-inner-style="{ padding: 0 }">
                 <button type="button" class="faq-import-trigger"
                   :aria-label="$t('faqManager.import.recentResult')"
-                  @click.stop="importResultExpanded = !importResultExpanded">
+                  @click.stop="importResultExpanded = true" @focus="importResultExpanded = true"
+                  @keydown.esc="importResultExpanded = false">
                   <AppIcon name="check-circle-filled" size="16px" />
                 </button>
-                <div class="faq-import-panel">
+                <template #content>
                   <div class="faq-import-strip faq-import-strip--result faq-import-strip--panel">
                     <span class="faq-import-strip__text">{{ importResultSummary }}</span>
                     <t-tag size="small" variant="light"
@@ -75,8 +76,8 @@
                       <AppIcon name="close" size="14px" />
                     </button>
                   </div>
-                </div>
-              </div>
+                </template>
+              </t-popup>
               <t-link v-if="canViewTasks && retryTaskId" theme="primary" @click="startPolling(retryTaskId)">
                 {{ $t('knowledgeBase.refreshProgress') }}
               </t-link>
@@ -172,8 +173,7 @@
             </div>
           </div>
           <!-- Card List Container with Scroll -->
-          <div ref="scrollContainer" class="faq-scroll-container"
-            :class="{ 'has-batch-bar': (batchMode || selectedRowKeys.length > 0) && canSelectEntries }" @scroll="handleScroll">
+          <div ref="scrollContainer" class="faq-scroll-container" @scroll="handleScroll">
             <!-- FAQ 骨架屏 -->
             <div v-if="loading && entries.length === 0" class="faq-skeleton-grid"
               :class="{ 'faq-skeleton-list': viewMode === 'list' }">
@@ -434,7 +434,7 @@
               {{ $t('common.noMoreData') }}
             </div>
           </div>
-          <div class="faq-batch-bar-anchor">
+          <div v-show="(batchMode || selectedRowKeys.length > 0) && canSelectEntries" class="faq-batch-bar-anchor">
             <FAQBatchBar :count="selectedRowKeys.length" :enabled-count="selectedEnabledCount"
               :disabled-count="selectedDisabledCount" :can-edit="canEdit" :can-manage="canDelete"
               :visible="batchMode"
@@ -450,7 +450,7 @@
     <!-- Editor Drawer -->
     <t-drawer v-model:visible="editorVisible"
       :header="editorMode === 'create' ? $t('knowledgeEditor.faq.editorCreate') : $t('knowledgeEditor.faq.editorEdit')"
-      :close-btn="true" size="520px" placement="right" class="faq-editor-drawer" @close="handleEditorClose">
+      :close-btn="true" size="min(520px, 100vw)" placement="right" class="faq-editor-drawer" @close="handleEditorClose">
       <div class="faq-editor-drawer-content">
         <t-form ref="editorFormRef" :data="editorForm" :rules="editorRules" layout="vertical" :label-width="0"
           class="faq-editor-form">
@@ -744,7 +744,7 @@
 
     <!-- Search Test Drawer -->
     <t-drawer v-model:visible="searchDrawerVisible" :header="$t('knowledgeEditor.faq.searchTestTitle')"
-      :close-btn="true" size="420px" placement="right" class="faq-search-drawer">
+      :close-btn="true" size="min(420px, 100vw)" placement="right" class="faq-search-drawer">
       <div class="search-test-content">
         <t-form layout="vertical" class="search-form" :label-width="0">
           <div class="settings-group">
@@ -3287,6 +3287,8 @@ watch(() => entries.value.map(e => ({
   flex-shrink: 0;
 
   .faq-header-title {
+    min-width: 0;
+    max-width: 100%;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -3319,6 +3321,8 @@ watch(() => entries.value.map(e => ({
   }
 
   .faq-breadcrumb {
+    flex-wrap: wrap;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -3328,7 +3332,17 @@ watch(() => entries.value.map(e => ({
     color: var(--td-text-color-primary);
   }
 
+  .kb-breadcrumb-name {
+    min-width: 0;
+    max-width: min(44vw, 32ch);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .breadcrumb-link {
+    min-width: 0;
+    max-width: 100%;
     border: none;
     background: transparent;
     padding: 4px 8px;
@@ -3390,59 +3404,40 @@ watch(() => entries.value.map(e => ({
 }
 
 // 导入结果入口：默认仅图标，hover / 点击展开浮层
-.faq-import-host {
-  position: relative;
-  flex-shrink: 0;
+.faq-import-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 2px;
+  margin: 0;
+  color: var(--td-success-color);
+  cursor: pointer;
+  line-height: 1;
+  transition: opacity var(--app-motion-fast) ease;
 
-  .faq-import-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    background: transparent;
-    padding: 2px;
-    margin: 0;
-    color: var(--td-success-color);
-    cursor: pointer;
-    line-height: 1;
-    transition: opacity var(--app-motion-fast) ease;
-
-    &:hover {
-      opacity: 0.75;
-    }
+  &:hover {
+    opacity: 0.75;
   }
+}
 
-  .faq-import-panel {
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 0;
-    z-index: 200;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: translateY(-4px);
-    transition: opacity var(--app-motion-fast) ease, transform var(--app-motion-fast) ease, visibility var(--app-motion-fast) ease;
-  }
+.faq-import-strip.faq-import-strip--panel {
+  box-sizing: border-box;
+  max-width: min(540px, calc(100vw - 32px));
+  max-height: min(240px, 40dvh);
+  overflow: auto;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+  padding: 8px 10px;
+  font-size: var(--app-text-sm);
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
 
-  &:hover .faq-import-panel,
-  &.is-expanded .faq-import-panel,
-  &:focus-within .faq-import-panel {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transform: translateY(0);
-  }
-
-  .faq-import-strip--panel {
-    margin-bottom: 0;
-    padding: 8px 10px;
-    font-size: var(--app-text-sm);
-    white-space: nowrap;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-
-    .faq-import-strip__text {
-      max-width: 360px;
-    }
+  .faq-import-strip__text {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -3626,30 +3621,16 @@ watch(() => entries.value.map(e => ({
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 4px;
-
-  &.has-batch-bar {
-    padding-bottom: 76px;
-
-    @media (max-width: 760px) {
-      padding-bottom: 164px;
-    }
-  }
+  min-height: 0;
 }
 
 .faq-batch-bar-anchor {
-  position: absolute;
-  right: 0;
-  bottom: 12px;
-  left: 0;
-  z-index: 6;
+  flex-shrink: 0;
+  max-height: 45%;
+  overflow-y: auto;
   display: flex;
   justify-content: center;
-  padding: 0 16px;
-  pointer-events: none;
-
-  &>* {
-    pointer-events: auto;
-  }
+  padding: 10px 0 0;
 }
 
 @keyframes contentFadeIn {
@@ -4252,7 +4233,8 @@ watch(() => entries.value.map(e => ({
 }
 
 .faq-import-header {
-  padding: 24px 24px 16px;
+  padding: 24px 64px 16px 24px;
+  overflow-wrap: anywhere;
   border-bottom: 1px solid var(--td-component-stroke);
   flex-shrink: 0;
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fitDrawerWidth, toCssPx } from '@/utils/zoom'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import DocumentPreview from '@/components/document-preview.vue'
 import { useChatAttachmentPreviewDrawer } from '@/composables/useChatAttachmentPreviewDrawer'
@@ -9,7 +10,7 @@ const MAIN_DRAWER_WIDTH_KEY = 'wekbgo-chat-attachment-drawer-width'
 const MAIN_DRAWER_DEFAULT_WIDTH = 654
 const MAIN_DRAWER_MIN_WIDTH = 480
 
-const mainDrawerWidth = ref(MAIN_DRAWER_DEFAULT_WIDTH)
+const mainDrawerWidth = ref(clampMainDrawerWidth(MAIN_DRAWER_DEFAULT_WIDTH))
 const mainDrawerResizing = ref(false)
 
 let mainResizeStartX = 0
@@ -18,12 +19,8 @@ let mainResizeStartWidth = 0
 const visible = computed(() => drawer?.visible.value ?? false)
 const target = computed(() => drawer?.target.value ?? null)
 
-function mainDrawerMaxWidth() {
-  return Math.min(1600, Math.max(MAIN_DRAWER_MIN_WIDTH, Math.floor(window.innerWidth * 0.95)))
-}
-
 function clampMainDrawerWidth(width: number) {
-  return Math.max(MAIN_DRAWER_MIN_WIDTH, Math.min(mainDrawerMaxWidth(), width))
+  return fitDrawerWidth(width, MAIN_DRAWER_MIN_WIDTH, 1600, 0.95)
 }
 
 function loadMainDrawerWidth() {
@@ -49,7 +46,7 @@ function onMainDrawerResizeStart(e: MouseEvent) {
 }
 
 function onMainDrawerResizeMove(e: MouseEvent) {
-  const delta = mainResizeStartX - e.clientX
+  const delta = toCssPx(mainResizeStartX - e.clientX)
   mainDrawerWidth.value = clampMainDrawerWidth(mainResizeStartWidth + delta)
 }
 

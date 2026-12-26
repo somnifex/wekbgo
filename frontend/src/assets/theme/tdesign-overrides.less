@@ -1,5 +1,12 @@
 // 对 TDesign 组件的全局意图覆盖。组件内只做局部微调，不要在 scoped 样式里用 !important 和 TDesign 打架。
 
+// 弹窗标题允许收缩，长标题和自定义副标题不能挤出关闭按钮。
+.t-dialog__header > .t-dialog__header-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.t-dialog__header > .t-dialog__close { flex-shrink: 0; }
+
 // 悬浮面板皮肤：给 t-popup / t-select 等的 overlayClassName 加上 `wk-popover` 即可。
 // 用两级选择器压过 TDesign 默认的 .t-popup__content，不需要 !important。
 .wk-popover .t-popup__content {

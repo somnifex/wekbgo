@@ -4,6 +4,7 @@ import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { runInNewContext } from 'node:vm'
+import * as zoom from '../../../utils/zoom.ts'
 import * as vue from 'vue'
 import * as vueI18n from 'vue-i18n'
 import { createI18n } from 'vue-i18n'
@@ -52,6 +53,7 @@ function evaluateModule(source: string, dependencies: Record<string, unknown>): 
       console,
       Set,
       document: fakeDocument,
+      window: { addEventListener() {}, removeEventListener() {} },
       require(name: string) {
         if (name in dependencies) return dependencies[name]
         throw new Error(`Unexpected dependency: ${name}`)
@@ -72,6 +74,7 @@ function loadView(file: URL, extraDependencies: Record<string, unknown> = {}): a
   const module = evaluateModule(script, {
     vue,
     'vue-i18n': vueI18n,
+    '@/utils/zoom': zoom,
     '@/utils/files': files,
     '@/utils/referenceSources': referenceSources,
     '@/utils/knowledgeProcessingStall': processingStall,

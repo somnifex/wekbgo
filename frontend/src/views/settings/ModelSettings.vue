@@ -51,7 +51,7 @@
             {{ $t('modelSettings.actions.debugModel') }}
           </t-button>
           <t-button v-if="authStore.isSystemAdmin" theme="default" variant="text" size="small"
-            class="model-header-action" @click="openAddDialog">
+            class="model-header-action" data-guide="settings-add-model" @click="openAddDialog">
             <template #icon><add-icon /></template>
             {{ $t('modelSettings.actions.addModel') }}
           </t-button>

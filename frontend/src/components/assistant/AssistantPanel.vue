@@ -166,6 +166,7 @@
 </template>
 
 <script setup lang="ts">
+import { cssViewportSize } from '@/utils/zoom'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -211,8 +212,8 @@ const DOCK_MIN_VIEWPORT = 1100
 const DOCK_MIN_PAGE_WIDTH = 720
 const FLOATING_MARGIN = 12
 
-const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth || 0 : 0)
-const onViewportResize = () => { viewportWidth.value = window.innerWidth }
+const viewportWidth = ref(typeof window !== 'undefined' ? cssViewportSize().width || 0 : 0)
+const onViewportResize = () => { viewportWidth.value = cssViewportSize().width }
 const canDock = computed(() => viewportWidth.value >= DOCK_MIN_VIEWPORT)
 const effectiveLayout = computed(() => assistant.layout === 'docked' && canDock.value ? 'docked' : 'floating')
 const docked = computed(() => assistant.visible && effectiveLayout.value === 'docked')
@@ -230,7 +231,7 @@ const panelWidth = computed(() => {
   const room = effectiveLayout.value === 'docked'
     ? viewportWidth.value - DOCK_MIN_PAGE_WIDTH
     : viewportWidth.value - 2 * FLOATING_MARGIN
-  return Math.max(ASSISTANT_PANEL_MIN_WIDTH, Math.min(assistant.width, room || assistant.width))
+  return Math.min(Math.max(ASSISTANT_PANEL_MIN_WIDTH, assistant.width), Math.max(0, room))
 })
 
 const layoutToggleLabel = computed(() => assistant.layout === 'docked'

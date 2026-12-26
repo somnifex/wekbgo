@@ -1947,6 +1947,7 @@ watch(() => chatResources.allModels, (list) => {
 // 复用创建知识库的样式
 /* 左侧导航：与 AgentEditorModal 对齐 */
 .content-wrapper {
+  container: kb-editor / inline-size;
   flex: 1;
   overflow-y: auto;
   padding: 24px 32px;
@@ -2016,6 +2017,7 @@ watch(() => chatResources.allModels, (list) => {
 }
 
 .kb-id-field {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2067,7 +2069,7 @@ watch(() => chatResources.allModels, (list) => {
 
 .indexing-checks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
   margin-top: 10px;
 }
@@ -2256,7 +2258,8 @@ watch(() => chatResources.allModels, (list) => {
 
   .setting-control {
     flex-shrink: 0;
-    min-width: 280px;
+    min-width: min(280px, 100%);
+    max-width: 100%;
     display: flex;
     justify-content: flex-end;
     align-items: center;
@@ -2372,5 +2375,26 @@ watch(() => chatResources.allModels, (list) => {
       color: var(--td-text-color-secondary);
     }
   }
+}
+.content-wrapper :deep(.setting-info) {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container kb-editor (max-width: 560px) {
+  .content-wrapper :deep(:is(.kb-vector-store-settings, .kb-model-config, .kb-advanced-settings .subsection, .kb-multimodal-settings) .setting-row) {
+    flex-direction: column;
+    gap: 10px;
+    > :is(.setting-info, .setting-control) {
+      flex: none;
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+      padding-right: 0;
+      justify-content: flex-start;
+    }
+  }
+  .setting-control > * { max-width: 100%; }
 }
 </style>

@@ -86,6 +86,7 @@ const actionLoading = computed(() => (
 
 <style scoped lang="less">
 .faq-batch-bar {
+  container: faq-batch / inline-size;
   width: 100%;
   max-width: 760px;
   padding: 0 4px;
@@ -93,6 +94,7 @@ const actionLoading = computed(() => (
 }
 
 .faq-batch-bar__inner {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -139,7 +141,7 @@ const actionLoading = computed(() => (
   transform: translateY(6px);
 }
 
-@media (max-width: 760px) {
+@container faq-batch (max-width: 730px) {
   .faq-batch-bar__inner {
     align-items: stretch;
     flex-direction: column;

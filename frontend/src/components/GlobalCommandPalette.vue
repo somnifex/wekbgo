@@ -67,8 +67,8 @@
                 :badge-variant="item.chunk.match_type === 'vector' ? 'vector' : 'keyword'" :score="item.chunk.score"
                 @primary="openChunk(item)" @hover="selectItemAt($event)">
                 <template #title>
-                  <span class="cmdk-chunk-title">{{ item.file.title }}</span>
-                  <span v-if="item.file.kbName" class="cmdk-chunk-kb">{{ item.file.kbName }}</span>
+                  <span class="cmdk-chunk-title" :title="item.file.title">{{ item.file.title }}</span>
+                  <span v-if="item.file.kbName" class="cmdk-chunk-kb" :title="item.file.kbName">{{ item.file.kbName }}</span>
                 </template>
                 <template #subtitle>
                   <span v-html="highlight(item.chunk.matched_content || item.chunk.content)" />
@@ -659,6 +659,10 @@ onUnmounted(() => {
 }
 
 .cmdk-chunk-kb {
+  min-width: 0;
+  max-width: 35%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--app-text-xs);
   color: var(--td-text-color-placeholder);
   padding: 1px 6px;
@@ -668,6 +672,7 @@ onUnmounted(() => {
 }
 
 .cmdk-chunk-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

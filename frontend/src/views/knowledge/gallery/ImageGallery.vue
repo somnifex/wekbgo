@@ -186,7 +186,7 @@ function onThumbLoad(id: string, event: Event) {
 // Keep DOM order (and keyboard/viewer order) while cards span only the rows
 // their natural image height needs. Existing cards stay put when appending.
 function sizeCards(cards: HTMLElement[]) {
-  const spans = cards.map((card) => Math.ceil((card.getBoundingClientRect().height + 12) / 13))
+  const spans = cards.map((card) => Math.ceil((card.offsetHeight + 12) / 13))
   cards.forEach((card, index) => {
     card.style.gridRowEnd = `span ${spans[index]}`
   })

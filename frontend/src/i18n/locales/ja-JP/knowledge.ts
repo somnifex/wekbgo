@@ -1175,6 +1175,7 @@ export default {
       moveConfirm: '「{target}」に移動しますか？',
       moveConfirmTitle: '移動の確認',
       rootFolderLabel: 'ルート',
+      graphDisplayOptions: 'グラフの絞り込みと表示',
       filterSummary: '要約',
       filterKnowledge: 'ナレッジ',
       filterEntity: 'エンティティ',

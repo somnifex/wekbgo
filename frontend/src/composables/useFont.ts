@@ -235,7 +235,11 @@ function applyFont() {
     //   https://developer.mozilla.org/en-US/docs/Web/CSS/zoom
     // setProperty is used instead of root.style.zoom because `zoom` is not
     // in the standard CSSStyleDeclaration type.
-    root.style.setProperty('zoom', scale)
+    if (root.style.getPropertyValue('zoom') !== scale) {
+      root.style.setProperty('zoom', scale)
+      // A root zoom change also resizes the layout viewport for our floating UI.
+      window.dispatchEvent(new Event('resize'))
+    }
     lastApplied.scale = scale
   }
 }

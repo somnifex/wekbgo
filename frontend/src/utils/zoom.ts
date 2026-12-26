@@ -73,3 +73,8 @@ export function cssViewportSize(zoom: number = getRootZoom()): { width: number; 
     height: window.innerHeight / zoom,
   }
 }
+
+/** Narrow viewports take precedence over a drawer's preferred minimum. */
+export function fitDrawerWidth(width: number, min: number, max: number, fraction = 1, viewport = cssViewportSize().width) {
+  return Math.min(max, Math.floor(viewport * fraction), Math.max(min, Math.round(width)))
+}

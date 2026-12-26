@@ -842,7 +842,7 @@ export default {
     namePlaceholder: 'e.g., my-vector-store',
     connectionInfo: 'Connection Info',
     advancedIndexConfig: 'Advanced Settings',
-    envTag: 'DEFAULT',
+    envTag: 'Environment',
     testConnection: 'Test Connection',
     testing: 'Testing...',
     immutableNotice: 'Engine type, connection, and index settings cannot be changed after creation.\nTo change these, delete and recreate.',

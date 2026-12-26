@@ -1781,29 +1781,35 @@ const processConfigLines = computed<string[]>(() => {
                          span's own end (e.g. async postprocess subspans
                          under a closed stage). Renders behind the solid
                          self-bar so both are visible. -->
-                    <div v-if="wrapStyle(row.node)" class="kp-bar-wrap" :class="['kp-bar-wrap-' + row.node.status]"
-                      :style="wrapStyle(row.node) || {}">
-                      <span class="kp-bar-tip">
-                        <span class="kp-bar-tip-name">{{ rowLabel(row) }}</span>
-                        <span class="kp-bar-tip-sep">·</span>
-                        <span class="kp-mono">{{ formatDuration(wrapDurationMs(row.node)) }}</span>
-                        <span class="kp-bar-tip-sep">·</span>
-                        <span>{{ t('knowledgeStages.detail.includingChildren') }}</span>
-                      </span>
-                    </div>
-                    <div class="kp-bar"
-                      :class="['kp-bar-' + row.node.status, { 'kp-bar-running-anim': row.node.status === 'running' }]"
-                      :style="barStyle(row.node)">
-                      <span class="kp-bar-tip">
-                        <span class="kp-bar-tip-name">{{ rowLabel(row) }}</span>
-                        <span class="kp-bar-tip-sep">·</span>
-                        <span class="kp-mono">{{ row.node.status === 'running'
-                          ? formatDuration(liveElapsedMs(row.node))
-                          : formatSpanDuration(row.node) }}</span>
-                        <span class="kp-bar-tip-sep">·</span>
-                        <span>{{ localizedStatus(row.node.status) }}</span>
-                      </span>
-                    </div>
+                    <t-tooltip v-if="wrapStyle(row.node)" :placement="row.isRoot ? 'bottom' : 'top'" attach="body" :z-index="3200">
+                      <template #content>
+                        <span class="kp-bar-tip">
+                          <span class="kp-bar-tip-name">{{ rowLabel(row) }}</span>
+                          <span class="kp-bar-tip-sep">·</span>
+                          <span class="kp-mono">{{ formatDuration(wrapDurationMs(row.node)) }}</span>
+                          <span class="kp-bar-tip-sep">·</span>
+                          <span>{{ t('knowledgeStages.detail.includingChildren') }}</span>
+                        </span>
+                      </template>
+                      <div class="kp-bar-wrap" :class="['kp-bar-wrap-' + row.node.status]"
+                        :style="wrapStyle(row.node) || {}" />
+                    </t-tooltip>
+                    <t-tooltip :placement="row.isRoot ? 'bottom' : 'top'" attach="body" :z-index="3200">
+                      <template #content>
+                        <span class="kp-bar-tip">
+                          <span class="kp-bar-tip-name">{{ rowLabel(row) }}</span>
+                          <span class="kp-bar-tip-sep">·</span>
+                          <span class="kp-mono">{{ row.node.status === 'running'
+                            ? formatDuration(liveElapsedMs(row.node))
+                            : formatSpanDuration(row.node) }}</span>
+                          <span class="kp-bar-tip-sep">·</span>
+                          <span>{{ localizedStatus(row.node.status) }}</span>
+                        </span>
+                      </template>
+                      <div class="kp-bar"
+                        :class="['kp-bar-' + row.node.status, { 'kp-bar-running-anim': row.node.status === 'running' }]"
+                        :style="barStyle(row.node)" />
+                    </t-tooltip>
                     <span v-if="barOffsetPct(row.node) !== null && barOffsetMs(row.node) > 0"
                       class="kp-bar-offset kp-mono"
                       :style="{ '--kp-offset-position': barOffsetPct(row.node) + '%' }"
@@ -2683,23 +2689,13 @@ const processConfigLines = computed<string[]>(() => {
 }
 
 .kp-bar-tip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--td-text-color-primary);
-  color: var(--td-text-color-anti);
-  font-size: var(--app-text-xs);
-  padding: 4px 8px;
-  border-radius: var(--td-radius-default);
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--app-motion-fast) ease;
-  z-index: 10;
   display: flex;
+  flex-wrap: wrap;
+  max-width: min(360px, 80vw);
   align-items: center;
   gap: 4px;
+  font-size: var(--app-text-xs);
+  overflow-wrap: anywhere;
 }
 
 .kp-bar-tip-name {
@@ -2708,18 +2704,6 @@ const processConfigLines = computed<string[]>(() => {
 
 .kp-bar-tip-sep {
   color: var(--td-font-white-3);
-}
-
-.kp-bar:hover .kp-bar-tip {
-  opacity: 1;
-}
-
-/* ROOT row is the first row under the fixed ruler. The default
-   `bottom: calc(100% + 8px)` tooltip placement can clip against the
-   ruler band, so flip tooltips below the bar for the root row. */
-.kp-row-root .kp-bar-tip {
-  bottom: auto;
-  top: calc(100% + 8px);
 }
 
 /* Status palette — NOT all green. The project brand color happens
@@ -2796,10 +2780,6 @@ const processConfigLines = computed<string[]>(() => {
 
 .kp-bar-wrap:hover {
   border-color: var(--td-text-color-secondary);
-}
-
-.kp-bar-wrap:hover .kp-bar-tip {
-  opacity: 1;
 }
 
 .kp-bar-wrap-done {

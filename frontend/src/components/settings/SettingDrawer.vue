@@ -87,6 +87,7 @@ export const SETTING_DRAWER_HEADER_ACTIONS_ID: InjectionKey<string> = Symbol('se
 </script>
 
 <script setup lang="ts">
+import { cssViewportSize, toCssPx } from '@/utils/zoom'
 import { ref, computed, provide, useAttrs, useId, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -181,7 +182,7 @@ const resolvedStorageKey = computed(
 )
 
 const viewportWidth = ref(
-  typeof window === 'undefined' ? props.maxWidth : window.innerWidth,
+  typeof window === 'undefined' ? props.maxWidth : cssViewportSize().width,
 )
 
 const clampWidth = (n: number) => {
@@ -221,6 +222,7 @@ const maximized = ref(false)
 // Leaving the drawer maximized would surprise the next caller of the same
 // storage key, so the toggle lives for one open.
 watch(drawerVisible, (val) => {
+  if (val) onWindowResize()
   if (!val) maximized.value = false
 })
 
@@ -262,7 +264,7 @@ function onResizeStart(e: MouseEvent) {
 }
 
 function onResizeMove(e: MouseEvent) {
-  const delta = resizeStartX - e.clientX
+  const delta = toCssPx(resizeStartX - e.clientX)
   userWidthPx.value = clampWidth(resizeStartWidth + delta)
 }
 
@@ -284,7 +286,7 @@ function cleanupResize() {
 }
 
 function onWindowResize() {
-  viewportWidth.value = window.innerWidth
+  viewportWidth.value = cssViewportSize().width
 }
 
 onMounted(() => {
@@ -419,6 +421,9 @@ const handleCancel = () => {
 }
 
 .setting-drawer__subtitle {
+  overflow-wrap: anywhere;
+  max-height: 4.35em;
+  overflow: auto;
   font-size: var(--app-text-sm);
   line-height: 1.45;
   color: var(--td-text-color-secondary);

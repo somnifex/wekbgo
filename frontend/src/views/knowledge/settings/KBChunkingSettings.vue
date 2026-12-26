@@ -262,7 +262,7 @@ const props = withDefaults(defineProps<Props>(), {
   embedded: false,
 })
 
-const selectStyle = computed(() => (props.embedded ? { width: '100%' } : { width: '280px' }))
+const selectStyle = computed(() => ({ width: props.embedded ? '100%' : 'min(280px, 100%)' }))
 const sliderStyle = computed(() => (props.embedded ? { width: '100%' } : { width: '200px' }))
 
 const chunkSizeMarks = { 100: '100', 1000: '1000', 2000: '2000', 4000: '4000' }
@@ -401,20 +401,18 @@ const emitUpdate = () => {
 }
 
 .section-header {
+  flex-wrap: wrap;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  // Stick to the top of the scrollable section so the section title remains
-  // visible while the user scrolls through a long form. Negative top and
-  // matching negative margins compensate for content-wrapper's padding
-  // (24px 32px) so the sticky band visually spans the full width when stuck.
+  // Match the editor's top padding without expanding into the close button column.
   position: sticky;
   top: -24px;
   z-index: 5;
   background: var(--td-bg-color-container);
-  padding: 24px 32px 12px 32px;
-  margin: -24px -32px 16px -32px;
+  padding: 24px 0 12px;
+  margin: -24px 0 16px;
   border-bottom: 1px solid var(--td-component-stroke);
 
   .section-header-text {
@@ -687,5 +685,20 @@ const emitUpdate = () => {
   .advanced-section .setting-row {
     padding: 14px 0;
   }
+}
+@container settings-modal (max-width: 760px) {
+  .section-header { position: static; margin: 0 0 12px; padding: 0 0 12px; }
+}
+@container kb-editor (max-width: 560px) {
+  .setting-row { flex-direction: column; gap: 10px; }
+  .setting-info, .setting-control {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    padding-right: 0;
+    justify-content: flex-start;
+  }
+  .strategy-control { align-items: flex-start; }
+  .slider-container :deep(.t-slider) { flex: 1; min-width: 0; }
 }
 </style>

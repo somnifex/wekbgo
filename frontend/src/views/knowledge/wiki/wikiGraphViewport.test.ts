@@ -25,6 +25,8 @@ class ElementFixture {
   addEventListener(name: string, handler: (event: any) => void) { this.listeners.set(name, handler) }
   removeEventListener(name: string) { this.listeners.delete(name) }
   getBoundingClientRect() { return { left: 0, top: 0 } }
+  viewportZoom = 1
+  getScreenCTM() { return { inverse: () => 1 / this.viewportZoom } }
   closest() { return null }
 }
 
@@ -39,6 +41,12 @@ function fixture(scale = 1) {
   ]
   const nodeEls = nodes.map(node => ({ node, text: new ElementFixture() }))
   const state: any = {
+    DOMPoint: class {
+      x: number
+      y: number
+      constructor(x: number, y: number) { this.x = x; this.y = y }
+      matrixTransform(factor: number) { return { x: this.x * factor, y: this.y * factor } }
+    },
     svg, root, window, Element: ElementFixture, performance: { now: () => 0 },
     requestAnimationFrame: (callback: FrameRequestCallback) => { frames.set(++nextFrame, callback); return nextFrame },
     cancelAnimationFrame: (id: number) => frames.delete(id),
@@ -84,6 +92,20 @@ test('wheel bursts update the cursor-anchored transform immediately and lay out 
   f.flush()
   assert.equal(f.passes(), initialPasses + 1)
   assert.equal(f.frames.size, 0)
+})
+
+test('page zoom preserves the SVG point under the cursor for wheel and drag', () => {
+  const f = fixture()
+  f.svg.viewportZoom = 1.125
+  f.wheel()
+  const { x, y } = f.state.graphPanZoomRef.getTranslate()
+  assert.ok(Math.abs(x + 8 / 1.125) < 1e-10)
+  assert.ok(Math.abs(y + 4 / 1.125) < 1e-10)
+  f.svg.listeners.get('mousedown')!({ button: 0, target: f.svg, clientX: 0, clientY: 0 })
+  f.window.listeners.get('mousemove')!({ clientX: 45, clientY: 90 })
+  const moved = f.state.graphPanZoomRef.getTranslate()
+  assert.ok(Math.abs(moved.x - x - 40) < 1e-10)
+  assert.ok(Math.abs(moved.y - y - 80) < 1e-10)
 })
 
 test('collision-rejected labels leave SVG layout and receive no font or position writes', () => {

@@ -186,6 +186,7 @@
 </template>
 
 <script setup lang="ts">
+import { cssViewportSize, toCssPx } from '@/utils/zoom'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -221,9 +222,9 @@ const highlight = computed(() => drawer?.highlight.value ?? null)
 // The embed has no access to original files, so it always lists sources.
 const sourceTarget = computed(() => (props.embeddedMode ? null : drawer?.source.value ?? null))
 
-const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth)
+const viewportWidth = ref(typeof window === 'undefined' ? 1440 : cssViewportSize().width)
 const onViewportResize = () => {
-  viewportWidth.value = window.innerWidth
+  viewportWidth.value = cssViewportSize().width
 }
 onMounted(() => window.addEventListener('resize', onViewportResize))
 onBeforeUnmount(() => window.removeEventListener('resize', onViewportResize))
@@ -421,9 +422,9 @@ async function scrollToHighlight() {
   const containerRect = container.getBoundingClientRect()
   let nextTop: number | null = null
   if (itemRect.top < containerRect.top) {
-    nextTop = container.scrollTop + itemRect.top - containerRect.top - 8
+    nextTop = container.scrollTop + toCssPx(itemRect.top - containerRect.top) - 8
   } else if (itemRect.bottom > containerRect.bottom) {
-    nextTop = container.scrollTop + itemRect.bottom - containerRect.bottom + 8
+    nextTop = container.scrollTop + toCssPx(itemRect.bottom - containerRect.bottom) + 8
   }
   if (nextTop !== null) {
     container.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' })

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
 import * as marked from 'marked'
+import * as zoom from '../../utils/zoom.ts'
 import * as literalTilde from '../../utils/markedLiteralTilde.ts'
 import * as sorting from '../../utils/resourceSorting.ts'
 import { change, fixture, flush } from '../../test-utils/vueFixture.ts'
@@ -95,6 +96,7 @@ test('refreshes Wiki pages, selected content and statistics for its own KB only'
       listWikiFolders: async () => ({ folders: [] }),
     },
     '@/utils/security': { sanitizeMarkdownHTML: (html: string) => html, hydrateProtectedFileImages: async () => {} },
+    '@/utils/zoom': zoom,
     '@/utils/markedLiteralTilde': literalTilde,
     'vue-virtual-scroller': {}, '@/api/knowledge-base': {}, '@/api/chat': {},
   }, { knowledgeBaseId: 'kb' })

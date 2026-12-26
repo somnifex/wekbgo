@@ -230,6 +230,7 @@
     </t-dialog>
 </template>
 <script setup>
+import { toCssPx } from '@/utils/zoom';
 import ChildAgentTabBar from './components/ChildAgentTabBar.vue';
 import ChildAgentStream from './components/ChildAgentStream.vue';
 import { createChildAgentTabs, childAgentTabsKey, childAgentTaskLookupKey, findChildAgentTask } from '@/composables/useChildAgentTabs';
@@ -789,7 +790,7 @@ const jumpToQuestion = (id) => {
     const el = root.querySelector(`[data-message-id="${CSS.escape(id)}"]`)
     if (!el) return
 
-    const offset = el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop
+    const offset = toCssPx(el.getBoundingClientRect().top - root.getBoundingClientRect().top) + root.scrollTop
     const nearEnd = root.scrollHeight - offset < root.clientHeight + SCROLL_BOTTOM_THRESHOLD
     userHasScrolledUp.value = !nearEnd
 

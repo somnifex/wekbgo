@@ -157,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import { fitDrawerWidth, toCssPx } from '@/utils/zoom'
 /*
  * Design notes:
  *   - The drawer is stateless w.r.t. the download itself; it delegates to
@@ -231,7 +232,7 @@ const previewItem = ref<ArtifactMeta | null>(null)
 // preview, so there is no list behind it to pop back to — overlay/Esc should
 // dismiss the whole drawer. Coming from the list, they pop back to it.
 const previewOpenedDirectly = ref(false)
-const previewWidth = ref(PREVIEW_DEFAULT_WIDTH)
+const previewWidth = ref(clampPreviewWidth(PREVIEW_DEFAULT_WIDTH))
 const previewResizing = ref(false)
 
 let previewResizeStartX = 0
@@ -252,12 +253,8 @@ const drawerSize = computed(() => (
     `min(${previewItem.value ? previewWidth.value : LIST_WIDTH}px, 100%)`
 ))
 
-function previewMaxWidth() {
-    return Math.min(1600, Math.max(PREVIEW_MIN_WIDTH, Math.floor(window.innerWidth * 0.95)))
-}
-
 function clampPreviewWidth(width: number) {
-    return Math.max(PREVIEW_MIN_WIDTH, Math.min(previewMaxWidth(), width))
+    return fitDrawerWidth(width, PREVIEW_MIN_WIDTH, 1600, 0.95)
 }
 
 function loadPreviewWidth() {
@@ -283,7 +280,7 @@ function onPreviewResizeStart(e: MouseEvent) {
 }
 
 function onPreviewResizeMove(e: MouseEvent) {
-    const delta = previewResizeStartX - e.clientX
+    const delta = toCssPx(previewResizeStartX - e.clientX)
     previewWidth.value = clampPreviewWidth(previewResizeStartWidth + delta)
 }
 

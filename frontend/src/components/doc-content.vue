@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fitDrawerWidth, toCssPx } from '@/utils/zoom'
 // @ts-nocheck
 import { marked } from "marked";
 import markedKatex from 'marked-katex-extension';
@@ -313,18 +314,14 @@ const TRACE_DRAWER_WIDTH_KEY = 'wekbgo-trace-drawer-width';
 const TRACE_DRAWER_DEFAULT_WIDTH = 820;
 const TRACE_DRAWER_MIN_WIDTH = 560;
 
-const timelineDrawerWidth = ref(TRACE_DRAWER_DEFAULT_WIDTH);
+const timelineDrawerWidth = ref(clampTraceDrawerWidth(TRACE_DRAWER_DEFAULT_WIDTH));
 const timelineDrawerResizing = ref(false);
 
 let traceResizeStartX = 0;
 let traceResizeStartWidth = 0;
 
-function traceDrawerMaxWidth() {
-  return Math.min(1400, Math.max(TRACE_DRAWER_MIN_WIDTH, Math.floor(window.innerWidth * 0.92)));
-}
-
 function clampTraceDrawerWidth(width: number) {
-  return Math.max(TRACE_DRAWER_MIN_WIDTH, Math.min(traceDrawerMaxWidth(), width));
+  return fitDrawerWidth(width, TRACE_DRAWER_MIN_WIDTH, 1400, 0.92);
 }
 
 function loadTraceDrawerWidth() {
@@ -350,7 +347,7 @@ function onTraceDrawerResizeStart(e: MouseEvent) {
 }
 
 function onTraceDrawerResizeMove(e: MouseEvent) {
-  const delta = traceResizeStartX - e.clientX;
+  const delta = toCssPx(traceResizeStartX - e.clientX);
   timelineDrawerWidth.value = clampTraceDrawerWidth(traceResizeStartWidth + delta);
 }
 
@@ -385,18 +382,14 @@ const MAIN_DRAWER_WIDTH_KEY = 'wekbgo-doc-drawer-width';
 const MAIN_DRAWER_DEFAULT_WIDTH = 654;
 const MAIN_DRAWER_MIN_WIDTH = 480;
 
-const mainDrawerWidth = ref(MAIN_DRAWER_DEFAULT_WIDTH);
+const mainDrawerWidth = ref(clampMainDrawerWidth(MAIN_DRAWER_DEFAULT_WIDTH));
 const mainDrawerResizing = ref(false);
 
 let mainResizeStartX = 0;
 let mainResizeStartWidth = 0;
 
-function mainDrawerMaxWidth() {
-  return Math.min(1600, Math.max(MAIN_DRAWER_MIN_WIDTH, Math.floor(window.innerWidth * 0.95)));
-}
-
 function clampMainDrawerWidth(width: number) {
-  return Math.max(MAIN_DRAWER_MIN_WIDTH, Math.min(mainDrawerMaxWidth(), width));
+  return fitDrawerWidth(width, MAIN_DRAWER_MIN_WIDTH, 1600, 0.95);
 }
 
 function loadMainDrawerWidth() {
@@ -423,7 +416,7 @@ function onMainDrawerResizeStart(e: MouseEvent) {
 
 function onMainDrawerResizeMove(e: MouseEvent) {
   // 抽屉在右侧，向左拖动变宽
-  const delta = mainResizeStartX - e.clientX;
+  const delta = toCssPx(mainResizeStartX - e.clientX);
   mainDrawerWidth.value = clampMainDrawerWidth(mainResizeStartWidth + delta);
 }
 
@@ -627,7 +620,7 @@ onUnmounted(() => {
     URL.revokeObjectURL(audioBlobUrl.value);
   }
 })
-const checkImage = (url) => {
+const checkImage = (url: string) => {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve(true);
@@ -694,7 +687,8 @@ const mergedContent = computed(() => {
 
 // 计算处理后的分块数据，避免在模板中频繁调用方法和 JSON.parse
 const processedChunks = computed(() => {
-  return (props.details?.md || []).map((item: any, index: number) => {
+  const chunks: any[] = props.details?.md || [];
+  return chunks.map((item, index) => {
     return {
       original: item,
       processedContent: processMarkdown(item.content),
@@ -842,7 +836,7 @@ const bindMermaidClickEvents = () => {
 };
 
 // 安全地处理 Markdown 内容（使用 marked）
-const processMarkdown = (markdownText) => {
+const processMarkdown = (markdownText: unknown) => {
   if (!markdownText || typeof markdownText !== 'string') return '';
 
   // 去除 Markdown 头部的 YAML Frontmatter（例如 --- title: xxx ---）

@@ -9,7 +9,7 @@ import type { useChatCitationPopover } from './useChatCitationPopover.ts'
 import type { useEmbedCitationPopover } from './useEmbedCitationPopover.ts'
 
 const compiled = new Map<string, string>()
-for (const file of ['useCitationPopover', 'useChatCitationPopover', 'useEmbedCitationPopover', '../utils/citationChunkCache']) {
+for (const file of ['useCitationPopover', 'useChatCitationPopover', 'useEmbedCitationPopover', '../utils/citationChunkCache', '../utils/zoom']) {
   compiled.set(file, ts.transpileModule(readFileSync(new URL(`${file}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText)
@@ -32,7 +32,7 @@ class Element {
   removeEventListener(name: string, listener: (event: any) => void) { this.listeners.get(name)?.delete(listener) }
   closest(selector: string) { return selector.split(',').some(s => s.trim() === `.${this.className}`) ? this : null }
   getAttribute(name: string) { return this.attrs[name] ?? null }
-  getBoundingClientRect() { return { bottom: 20, left: 900 } }
+  getBoundingClientRect() { return { top: 4, bottom: 20, left: 900, right: 920, height: 16, width: 20 } }
   querySelector(selector: string) { return selector === '.tip-title' ? { textContent: 'Web title' } : null }
   fire(name: string, target: Element = this, relatedTarget: Element | null = null) {
     const event = { target, relatedTarget, prevented: false, stopped: false,
@@ -49,7 +49,7 @@ function fixture(mode: 'chat' | 'embed', options: { drawer?: boolean; refs?: cit
   const timers = new Map<number, { at: number; callback: () => void }>()
   let now = 0, nextId = 0, hovered = false
   const win = Object.assign(new Element(), {
-    scrollX: 10, scrollY: 30, innerWidth: 1000,
+    scrollX: 10, scrollY: 30, innerWidth: 1000, innerHeight: 700,
     setTimeout(callback: () => void, delay: number) { const id = ++nextId; timers.set(id, { at: now + delay, callback }); return id },
     clearTimeout(id: number) { timers.delete(id) },
   })
@@ -75,6 +75,7 @@ function fixture(mode: 'chat' | 'embed', options: { drawer?: boolean; refs?: cit
       exports, window: win, Date: { now: () => now }, document: { querySelector: () => hovered ? {} : null },
       require(path: string) {
         if (path === 'vue') return vue
+        if (path === '@/utils/zoom') return load('../utils/zoom')
         if (path === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
         if (path === '@/utils/citationMarkdown') return citationMarkdown
         if (path === '@/utils/citationChunkCache') return load('../utils/citationChunkCache')
@@ -115,6 +116,16 @@ function fixture(mode: 'chat' | 'embed', options: { drawer?: boolean; refs?: cit
 }
 
 for (const mode of ['chat', 'embed'] as const) {
+  test(`${mode}: bottom-edge citations open above the anchor in viewport coordinates`, t => {
+    const f = fixture(mode); t.after(f.close)
+    const target = web()
+    target.getBoundingClientRect = () => ({ top: 650, bottom: 666, left: 40, right: 60, width: 20, height: 16 })
+    f.fire('mouseover', target); f.tick(40)
+    assert.equal(f.state.float.value.top, undefined)
+    assert.equal(f.state.float.value.bottom, 56)
+    assert.equal(f.state.float.value.maxHeight, 636)
+  })
+
   test(`${mode}: hover delay, positioning, cancellation and popup close share one timer`, async t => {
     const f = fixture(mode); t.after(f.close)
     f.fire('mouseover', kb()); f.tick(79)
@@ -123,7 +134,7 @@ for (const mode of ['chat', 'embed'] as const) {
     assert.equal(f.requests.length, 0)
     f.fire('mouseover', kb()); f.tick(80)
     assert.equal(f.requests.length, 1)
-    assert.equal(f.state.float.value.top, 60)
+    assert.equal(f.state.float.value.top, 30)
     assert.equal(f.state.float.value.left, 680)
     f.requests[0]!.pending.resolve('  body  '); await flush()
     assert.equal(f.state.float.value.content, 'body')
@@ -139,7 +150,7 @@ for (const mode of ['chat', 'embed'] as const) {
     f.fire('mouseover', web()); f.tick(39)
     assert.equal(f.state.float.value.visible, false)
     f.tick(1)
-    assert.equal(f.state.float.value.top, 56)
+    assert.equal(f.state.float.value.top, 26)
     assert.equal(f.state.float.value.title, 'Web title')
     assert.equal(f.state.float.value.url, 'https://example.com/source')
   })
@@ -336,10 +347,17 @@ test('embed scopes include channel and token for both entry points and preserve 
   }
 })
 
-test('only chat observes viewport changes and keeps hovered popups open', t => {
+test('viewport changes reposition citations and preserve chat-specific hover dismissal', t => {
   for (const mode of ['chat', 'embed'] as const) {
     const f = fixture(mode); t.after(f.close)
-    f.fire('click', web()); f.win.fire('scroll'); f.tick(120)
+    const target = web()
+    f.fire('click', target)
+    target.getBoundingClientRect = () => ({ top: 64, bottom: 80, left: 40, right: 60, width: 20, height: 16 })
+    f.win.fire('scroll', new Element(`${mode}-citation-float`)); f.tick(120)
+    assert.equal(f.state.float.value.visible, true)
+    f.win.fire('scroll')
+    assert.equal(f.state.float.value.top, 86)
+    f.tick(120)
     assert.equal(f.state.float.value.visible, mode === 'embed')
     f.fire('click', web()); f.setHovered(true); f.state.scheduleClose(); f.tick(120)
     assert.equal(f.state.float.value.visible, mode === 'chat')

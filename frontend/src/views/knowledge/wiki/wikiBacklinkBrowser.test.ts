@@ -64,6 +64,7 @@ async function fixture(canEdit = false) {
       // component's title resolution and Markdown caller before that boundary.
       if (name === '@/utils/security') return { sanitizeMarkdownHTML: (html: string) => html, hydrateProtectedFileImages: async () => {} }
       if (name.startsWith('./wiki')) return require(`${name}.ts`)
+      if (name === '@/utils/zoom') return require('../../../utils/zoom.ts')
       if (name === '@/utils/markedLiteralTilde') return require('../../../utils/markedLiteralTilde.ts')
       if (name.endsWith('.vue') || ['vue-virtual-scroller', '@/api/knowledge-base', '@/api/chat'].includes(name)) return { default: {} }
       throw new Error(`Unexpected component dependency: ${name}`)

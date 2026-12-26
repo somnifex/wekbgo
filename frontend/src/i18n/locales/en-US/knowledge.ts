@@ -1175,6 +1175,7 @@ export default {
       moveConfirm: 'Move to "{target}"?',
       moveConfirmTitle: 'Confirm move',
       rootFolderLabel: 'Root',
+      graphDisplayOptions: 'Graph filters and display',
       filterSummary: 'Summaries',
       filterKnowledge: 'Knowledge',
       filterEntity: 'Entities',

@@ -2,6 +2,7 @@
 import type { DocumentPermissions } from '../documentPermissions';
 import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { cssViewportSize, getRootZoom, rectToCssPx } from '@/utils/zoom';
 import { formatFileSize } from '@/utils/files';
 import { formatReferenceSnippet } from '@/utils/referenceSources';
 import KnowledgeTagPopover from './KnowledgeTagPopover.vue';
@@ -196,7 +197,8 @@ const CARD_POPOVER_ESTIMATED_WIDTH = 360;
 const CARD_POPOVER_ESTIMATED_HEIGHT = 300;
 const cardHoverShowDelay = 650;
 let cardHoverTimer: ReturnType<typeof setTimeout> | null = null;
-let cardPopoverElement: HTMLElement | null = null;
+const cardPopoverElement = ref<HTMLElement | null>(null);
+let popoverObserver: ResizeObserver | undefined;
 
 const dismissCardPopover = () => {
   if (cardHoverTimer) {
@@ -204,19 +206,21 @@ const dismissCardPopover = () => {
     cardHoverTimer = null;
   }
   hoveredCardItem.value = null;
-  cardPopoverElement = null;
+  popoverObserver?.disconnect();
+  window.removeEventListener('resize', dismissCardPopover);
+  window.removeEventListener('scroll', dismissCardPopover, true);
 };
 
 const calculatePopoverPositionFromCard = (cardElement: HTMLElement): { x: number; y: number } => {
-  const cardRect = cardElement.getBoundingClientRect();
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
+  const zoom = getRootZoom();
+  const cardRect = rectToCssPx(cardElement.getBoundingClientRect(), zoom);
+  const { width: viewportWidth, height: viewportHeight } = cssViewportSize(zoom);
 
   let popoverWidth = CARD_POPOVER_ESTIMATED_WIDTH;
   let popoverHeight = CARD_POPOVER_ESTIMATED_HEIGHT;
 
-  if (cardPopoverElement) {
-    const rect = cardPopoverElement.getBoundingClientRect();
+  if (cardPopoverElement.value) {
+    const rect = rectToCssPx(cardPopoverElement.value.getBoundingClientRect(), zoom);
     if (rect.width > 0) popoverWidth = rect.width;
     if (rect.height > 0) popoverHeight = rect.height;
   }
@@ -281,11 +285,14 @@ const onCardMouseEnter = (ev: MouseEvent, item: KnowledgeCard) => {
     cardPopoverPos.value = pos;
     nextTick(() => {
       if (!cardElement.isConnected || hoveredCardItem.value?.id !== item.id) return;
-      cardPopoverElement = document.querySelector('.knowledge-card-hover-popover') as HTMLElement;
-      if (cardPopoverElement) {
-        const refinedPos = calculatePopoverPositionFromCard(cardElement);
-        cardPopoverPos.value = refinedPos;
-      }
+      if (!cardPopoverElement.value) return;
+      popoverObserver?.disconnect();
+      popoverObserver = new ResizeObserver(() => {
+        cardPopoverPos.value = calculatePopoverPositionFromCard(cardElement);
+      });
+      popoverObserver.observe(cardPopoverElement.value);
+      window.addEventListener('resize', dismissCardPopover);
+      window.addEventListener('scroll', dismissCardPopover, true);
     });
   }, cardHoverShowDelay);
 };
@@ -629,6 +636,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   <Teleport to="body">
     <div
       v-show="hoveredCardItem"
+      ref="cardPopoverElement"
       class="knowledge-card-hover-popover"
       :style="{ left: cardPopoverPos.x + 'px', top: cardPopoverPos.y + 'px' }"
     >
@@ -1010,8 +1018,12 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   position: fixed;
   z-index: 9999;
   pointer-events: none;
-  min-width: 220px;
-  max-width: 360px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(220px, 90%);
+  max-width: min(360px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  overflow: hidden;
   padding: 12px 14px;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);

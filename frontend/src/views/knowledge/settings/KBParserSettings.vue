@@ -34,7 +34,7 @@
             <t-select
               :value="getEngineForGroup(group.extensions) || undefined"
               @change="(val: string) => handleEngineChange(group.extensions, val)"
-              :style="embedded ? undefined : { width: '280px' }"
+              :style="embedded ? undefined : { width: '100%' }"
               :class="{ 'parser-engine-select--embedded': embedded }"
               :status="hasAvailableEngine(group.extensions) ? 'default' : 'warning'"
               :placeholder="$t('kbSettings.parser.noEngine')"
@@ -501,6 +501,7 @@ watch(() => props.parserEngineRules, (v) => {
 }
 
 .parser-control-stack {
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -603,5 +604,16 @@ watch(() => props.parserEngineRules, (v) => {
   .parser-engine-select--embedded {
     width: 100%;
   }
+}
+@container (max-width: 540px) {
+  .kb-parser-settings .setting-row { flex-direction: column; gap: 10px; }
+  .kb-parser-settings .setting-row > :is(.setting-info, .setting-control) {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    padding-right: 0;
+    align-items: stretch;
+  }
+  .kb-parser-settings .parser-control-stack { width: 100%; }
 }
 </style>

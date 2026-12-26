@@ -1,5 +1,5 @@
 <template>
-  <SettingsModalShell :visible="visible" :title="$t('general.settings')" overlay-class="all-settings-overlay"
+  <SettingsModalShell :visible="visible" :model-value="currentSection" :title="$t('general.settings')" overlay-class="all-settings-overlay"
     @close="modalShell.requestClose">
     <template #nav>
       <template v-for="group in navGroups" :key="group.key">
@@ -137,7 +137,7 @@ import {
   Library, ListChecks, Lock, Server, Settings, Shield, ShieldCheck, SlidersHorizontal, UserRound, Wrench,
   type LucideIcon,
 } from 'lucide-vue-next'
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { LocationQueryRaw } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
@@ -448,13 +448,6 @@ onMounted(() => {
   window.addEventListener('settings-nav', handleSettingsNav as EventListener)
 })
 
-watch([currentSection, visible], async () => {
-  if (visible.value && window.innerWidth <= 720) {
-    await nextTick()
-    document.querySelector('.all-settings-overlay .nav-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }
-}, { immediate: true })
-
 onUnmounted(() => {
   window.removeEventListener('settings-nav', handleSettingsNav as EventListener)
 })
@@ -469,14 +462,7 @@ onUnmounted(() => {
 @media (max-width: 720px) {
   .settings-modal-shell.settings-overlay.all-settings-overlay {
     padding: 8px;
-    .settings-modal { max-height: calc(100dvh - 16px); }
-    .settings-container { flex-direction: column; }
-    .settings-sidebar { width: 100%; border: 0; border-bottom: 1px solid var(--td-component-stroke); }
-    .settings-nav { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px; }
-    .nav-group-title { display: none; }
-    .nav-item { flex: none; min-height: 40px; white-space: nowrap; margin: 0; }
-    .close-btn { top: 8px; right: 8px; width: 40px; height: 40px; }
-    .content-wrapper { padding: 18px 16px; }
+    .nav-item { min-height: 40px; box-sizing: border-box; }
     .setting-row { flex-wrap: wrap; gap: 8px; }
     .setting-info, .setting-control { min-width: 0; max-width: 100%; }
   }

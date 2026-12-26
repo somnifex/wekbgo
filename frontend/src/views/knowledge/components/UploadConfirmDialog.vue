@@ -227,7 +227,7 @@
                               v-model="uiState.chunkingConfig.strategy"
                               :options="chunkingStrategyOptions"
                               :clearable="false"
-                              :style="{ width: '280px' }"
+                              :style="{ width: 'min(280px, 100%)' }"
                             />
                           </div>
                         </div>
@@ -243,7 +243,7 @@
                               :max="4000"
                               :step="50"
                               theme="normal"
-                              :style="{ width: '200px' }"
+                              :style="{ width: 'min(200px, 100%)' }"
                             />
                           </div>
                         </div>
@@ -259,7 +259,7 @@
                               :max="500"
                               :step="20"
                               theme="normal"
-                              :style="{ width: '200px' }"
+                              :style="{ width: 'min(200px, 100%)' }"
                             />
                           </div>
                         </div>
@@ -288,7 +288,7 @@
                               multiple
                               creatable
                               filterable
-                              :style="{ width: '280px' }"
+                              :style="{ width: 'min(280px, 100%)' }"
                             />
                           </div>
                         </div>
@@ -303,7 +303,7 @@
                               :max="8192"
                               :step="64"
                               theme="normal"
-                              :style="{ width: '200px' }"
+                              :style="{ width: 'min(200px, 100%)' }"
                             />
                           </div>
                         </div>
@@ -316,7 +316,7 @@
                               v-model="uiState.chunkingConfig.languages"
                               :options="languageOptions"
                               multiple
-                              :style="{ width: '280px' }"
+                              :style="{ width: 'min(280px, 100%)' }"
                             />
                           </div>
                         </div>
@@ -334,7 +334,7 @@
                             <label>{{ t('knowledgeEditor.chunking.parentChunkSizeLabel') }}</label>
                           </div>
                           <div class="setting-control">
-                            <t-input-number v-model="uiState.chunkingConfig.parentChunkSize" :min="512" :max="8192" :step="64" theme="normal" :style="{ width: '200px' }" />
+                            <t-input-number v-model="uiState.chunkingConfig.parentChunkSize" :min="512" :max="8192" :step="64" theme="normal" :style="{ width: 'min(200px, 100%)' }" />
                           </div>
                         </div>
                         <div v-if="uiState.chunkingConfig.enableParentChild" class="setting-row">
@@ -342,7 +342,7 @@
                             <label>{{ t('knowledgeEditor.chunking.childChunkSizeLabel') }}</label>
                           </div>
                           <div class="setting-control">
-                            <t-input-number v-model="uiState.chunkingConfig.childChunkSize" :min="64" :max="2048" :step="32" theme="normal" :style="{ width: '200px' }" />
+                            <t-input-number v-model="uiState.chunkingConfig.childChunkSize" :min="64" :max="2048" :step="32" theme="normal" :style="{ width: 'min(200px, 100%)' }" />
                           </div>
                         </div>
                       </div>
@@ -396,7 +396,7 @@
                               v-model="uiState.multimodalConfig.descriptionLanguage"
                               clearable
                               :placeholder="t('knowledgeEditor.advanced.multimodal.descriptionLanguageAuto')"
-                              :style="{ width: '280px' }"
+                              :style="{ width: 'min(280px, 100%)' }"
                             >
                               <t-option value="Chinese" :label="t('language.zhCN')" />
                               <t-option value="English" :label="t('language.enUS')" />
@@ -565,7 +565,7 @@
                               v-model="uiState.asrConfig.language"
                               clearable
                               :placeholder="t('knowledgeEditor.asr.languagePlaceholder')"
-                              :style="{ width: '280px' }"
+                              :style="{ width: 'min(280px, 100%)' }"
                             />
                           </div>
                         </div>
@@ -1819,9 +1819,10 @@ const handleConfirm = () => {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 92vw;
+  container: upload-modal / size;
+  width: 92%;
   max-width: 1160px;
-  height: 85vh;
+  height: 85%;
   max-height: 750px;
   overflow: hidden;
   border-radius: var(--app-radius-xl);
@@ -2274,7 +2275,13 @@ const handleConfirm = () => {
 }
 
 .upload-confirm-content {
+  min-inline-size: 0;
+  container: upload-form / inline-size;
+  padding-right: 60px;
+  overflow-wrap: anywhere;
+
   .setting-info {
+    box-sizing: border-box;
     flex: 0 0 40%;
     max-width: 40%;
   }
@@ -2282,7 +2289,8 @@ const handleConfirm = () => {
   .setting-control {
     flex: 1 1 56%;
     max-width: 56%;
-    min-width: 280px;
+    min-width: 0;
+    > * { max-width: 100%; }
   }
 }
 
@@ -2490,6 +2498,7 @@ const handleConfirm = () => {
 }
 
 .modal-footer {
+  flex-wrap: wrap;
   display: flex;
   flex-shrink: 0;
   justify-content: flex-end;
@@ -2499,7 +2508,11 @@ const handleConfirm = () => {
   background: var(--td-bg-color-container);
 }
 
-@media (max-width: 800px) {
+@container upload-modal (max-width: 860px) {
+  .close-btn { top: 10px; right: 12px; }
+  .sidebar-header { padding-right: 56px; }
+  .sidebar-title { overflow-wrap: anywhere; }
+  .settings-sidebar-header { display: none; }
   .upload-confirm-container {
     flex-direction: column;
   }
@@ -2533,14 +2546,31 @@ const handleConfirm = () => {
     white-space: nowrap;
   }
 
-  .content-wrapper {
-    padding: 16px;
-  }
+  .upload-confirm-content { padding: 16px; }
+  .config-panel { min-height: 0; }
+}
 
-  .setting-info,
-  .setting-control {
-    flex: 1 1 100%;
+// 横屏小窗让文件、导航与配置一起滚动，避免固定面板挤掉表单。
+@container upload-modal (max-width: 860px) and (max-height: 420px) {
+  .upload-confirm-container { overflow-y: auto; }
+  .files-panel { max-height: none; }
+  .files-list-wrap { flex: none; max-height: 80px; padding-block: 4px; padding-right: 56px; }
+  .settings-sidebar { padding-right: 56px; }
+  .settings-nav { padding-block: 4px; }
+  .nav-item { padding-block: 5px; }
+  .config-panel { flex: 1 0 auto; overflow: visible; }
+  .upload-confirm-content { flex: none; overflow: visible; padding-right: 56px; }
+  .modal-footer { position: sticky; bottom: 0; z-index: 2; padding-block: 8px; }
+}
+
+@container upload-form (max-width: 520px) {
+  .setting-row > :is(.setting-info, .setting-control) {
+    flex: none;
+    width: 100%;
     max-width: none;
+    padding-right: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 
   .setting-row {

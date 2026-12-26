@@ -344,7 +344,10 @@ onUnmounted(() => {
   border-radius: var(--app-radius-md);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
   border: 1px solid var(--td-component-stroke);
-  overflow: hidden;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 84px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
   z-index: 1000;
 }
 

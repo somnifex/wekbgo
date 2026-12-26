@@ -669,6 +669,7 @@ export default {
       moveConfirm: 'Переместить в «{target}»?',
       moveConfirmTitle: 'Подтвердить перемещение',
       rootFolderLabel: 'Корень',
+      graphDisplayOptions: 'Фильтры и отображение графа',
       filterSummary: 'Резюме',
       filterKnowledge: 'Знания',
       filterEntity: 'Сущности',

@@ -114,6 +114,7 @@
 </template>
 
 <script setup lang="ts">
+import { toCssPx } from '@/utils/zoom'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import hljs from 'highlight.js'
@@ -189,7 +190,7 @@ function clampNavWidth(width: number) {
 function syncSplitHandle() {
   const el = navEl.value
   if (!el) return
-  splitLeft.value = Math.round(el.getBoundingClientRect().right - 12)
+  splitLeft.value = Math.round(toCssPx(el.getBoundingClientRect().right) - 12)
 }
 
 function loadNavWidth() {
@@ -221,7 +222,7 @@ function onSplitStart(e: MouseEvent) {
 }
 
 function onSplitMove(e: MouseEvent) {
-  navWidth.value = clampNavWidth(splitStartWidth + (e.clientX - splitStartX))
+  navWidth.value = clampNavWidth(splitStartWidth + toCssPx(e.clientX - splitStartX))
   syncSplitHandle()
 }
 
@@ -582,7 +583,7 @@ watch(
 }
 
 .skill-files-panel__nav {
-  width: var(--skill-files-nav-width, 208px);
+  width: min(var(--skill-files-nav-width, 208px), 48%);
   flex-shrink: 0;
   min-width: 0;
   min-height: 0;

@@ -5,6 +5,7 @@ import { Download, LockKeyhole, ZoomIn, ZoomOut, RotateCw, Info, X, ExternalLink
 import { galleryImageRequest } from './galleryImageSrc'
 import { useI18n } from 'vue-i18n'
 import type { ImageAsset } from '@/api/image-gallery'
+import { getRootZoom } from '@/utils/zoom'
 import { copyWithToast } from '@/utils/clipboard'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
 import ImageEvidenceEditor from './ImageEvidenceEditor.vue'
@@ -117,7 +118,8 @@ function actualScale(): number {
 function anchorOf(e: { clientX: number; clientY: number }): { x: number; y: number } {
   const rect = stageEl.value?.getBoundingClientRect()
   if (!rect) return { x: 0, y: 0 }
-  return { x: e.clientX - rect.left - rect.width / 2, y: e.clientY - rect.top - rect.height / 2 }
+  const zoom = getRootZoom()
+  return { x: (e.clientX - rect.left - rect.width / 2) / zoom, y: (e.clientY - rect.top - rect.height / 2) / zoom }
 }
 
 const zoomIn = () => zoomTo(scale.value * 1.25)
@@ -157,8 +159,9 @@ function onPointerDown(e: PointerEvent): void {
 
 function onPointerMove(e: PointerEvent): void {
   if (!dragStart) return
-  tx.value = dragStart.tx + e.clientX - dragStart.x
-  ty.value = dragStart.ty + e.clientY - dragStart.y
+  const zoom = getRootZoom()
+  tx.value = dragStart.tx + (e.clientX - dragStart.x) / zoom
+  ty.value = dragStart.ty + (e.clientY - dragStart.y) / zoom
 }
 
 function onPointerUp(): void {
@@ -612,6 +615,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .igv-main {
+  container: gallery-main / inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1043,6 +1047,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   }
 
   &:hover span { text-decoration: underline; }
+}
+
+@container gallery-main (max-width: 510px) {
+  .igv-topbar { height: auto; flex-wrap: wrap; padding: 8px; gap: 6px; }
+  .igv-topbar__title { width: 100%; }
+  .igv-tools { flex-wrap: wrap; max-width: 100%; margin-left: auto; }
+  .igv-tools__sep { display: none; }
 }
 
 @media (max-width: 900px) {

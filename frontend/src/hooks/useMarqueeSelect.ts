@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, ref, type Ref } from 'vue';
+import { getRootZoom } from '../utils/zoom';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 /** iOS Photos select-mode marquee: add or subtract for the whole gesture. */
@@ -100,10 +101,11 @@ export function useMarqueeSelect(options: UseMarqueeSelectOptions) {
     const container = containerRef.value;
     if (!container) return;
     const rect = container.getBoundingClientRect();
-    const left = Math.min(startClientX, currentClientX) - rect.left + container.scrollLeft;
-    const top = Math.min(startClientY, currentClientY) - rect.top + container.scrollTop;
-    const width = Math.abs(currentClientX - startClientX);
-    const height = Math.abs(currentClientY - startClientY);
+    const zoom = getRootZoom();
+    const left = (Math.min(startClientX, currentClientX) - rect.left) / zoom + container.scrollLeft - container.clientLeft;
+    const top = (Math.min(startClientY, currentClientY) - rect.top) / zoom + container.scrollTop - container.clientTop;
+    const width = Math.abs(currentClientX - startClientX) / zoom;
+    const height = Math.abs(currentClientY - startClientY) / zoom;
     boxStyle.value = {
       left: `${left}px`,
       top: `${top}px`,
@@ -144,6 +146,7 @@ export function useMarqueeSelect(options: UseMarqueeSelectOptions) {
     document.body.style.removeProperty('user-select');
     document.removeEventListener('mousemove', onDocumentMouseMove);
     document.removeEventListener('mouseup', onDocumentMouseUp);
+    document.removeEventListener('scroll', onScroll, true);
     if (Math.hypot(currentClientX - startClientX, currentClientY - startClientY) >= minDragDistance) {
       suppressClickUntil.value = Date.now() + 150;
     }
@@ -163,6 +166,12 @@ export function useMarqueeSelect(options: UseMarqueeSelectOptions) {
       updateBoxStyle();
       applyMarqueeSelection();
     }
+  };
+
+  const onScroll = () => {
+    if (!boxVisible.value) return;
+    updateBoxStyle();
+    applyMarqueeSelection();
   };
 
   const onDocumentMouseUp = () => {
@@ -191,6 +200,7 @@ export function useMarqueeSelect(options: UseMarqueeSelectOptions) {
     document.body.style.userSelect = 'none';
     document.addEventListener('mousemove', onDocumentMouseMove);
     document.addEventListener('mouseup', onDocumentMouseUp);
+    document.addEventListener('scroll', onScroll, true);
   };
 
   const shouldSuppressClick = () => Date.now() < suppressClickUntil.value;

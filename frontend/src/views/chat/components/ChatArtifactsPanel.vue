@@ -158,6 +158,7 @@
 </template>
 
 <script setup lang="ts">
+import { toCssPx } from '@/utils/zoom'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -287,9 +288,9 @@ function applyFocus(focus: ArtifactPanelFocusState | null | undefined) {
         const containerRect = container.getBoundingClientRect()
         let nextTop: number | null = null
         if (itemRect.top < containerRect.top) {
-          nextTop = container.scrollTop + itemRect.top - containerRect.top
+          nextTop = container.scrollTop + toCssPx(itemRect.top - containerRect.top)
         } else if (itemRect.bottom > containerRect.bottom) {
-          nextTop = container.scrollTop + itemRect.bottom - containerRect.bottom
+          nextTop = container.scrollTop + toCssPx(itemRect.bottom - containerRect.bottom)
         }
         if (nextTop !== null) {
           container.scrollTo({ top: Math.max(0, nextTop), behavior: 'instant' })

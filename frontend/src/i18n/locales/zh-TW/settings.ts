@@ -460,7 +460,7 @@ export default {
     namePlaceholder: '例如：my-vector-store',
     connectionInfo: '連結資訊',
     advancedIndexConfig: '進階設定',
-    envTag: 'DEFAULT',
+    envTag: '環境設定',
     testConnection: '測試連結',
     testing: '測試中...',
     immutableNotice: '建立後無法更改引擎類型、連結和索引設定。\n如需更改，請刪除後重新建立。',

@@ -669,6 +669,7 @@ export default {
       moveConfirm: '移动到「{target}」？',
       moveConfirmTitle: '确认移动',
       rootFolderLabel: '根目录',
+      graphDisplayOptions: '图谱筛选与显示',
       filterSummary: '摘要',
       filterKnowledge: '知识',
       filterEntity: '实体',

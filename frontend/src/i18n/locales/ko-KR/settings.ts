@@ -460,7 +460,7 @@ export default {
     namePlaceholder: '예: my-vector-store',
     connectionInfo: '연결 정보',
     advancedIndexConfig: '고급 설정',
-    envTag: 'DEFAULT',
+    envTag: '환경 설정',
     testConnection: '연결 테스트',
     testing: '테스트 중...',
     immutableNotice: '엔진 타입, 연결 정보, 인덱스 설정은 생성 후 변경할 수 없습니다.\n변경이 필요하면 삭제 후 다시 생성하세요.',

@@ -28,6 +28,7 @@
 
   // 标题左、操作按钮右
   &__top {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -74,7 +75,8 @@
 
 .setting-control() {
   flex-shrink: 0;
-  min-width: 280px;
+  min-width: min(280px, 100%);
+  max-width: 100%;
   display: flex;
   align-items: center;
   justify-content: flex-end;

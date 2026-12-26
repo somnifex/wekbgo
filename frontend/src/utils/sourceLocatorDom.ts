@@ -1,4 +1,5 @@
 import { findInText, findTextMatches } from './sourceLocator'
+import { getRootZoom } from './zoom'
 
 /** Name of the CSS custom highlight used for cited text. */
 export const SOURCE_HIGHLIGHT_NAME = 'source-locate'
@@ -194,7 +195,8 @@ export function highlightElements(elements: Element[]): () => void {
  */
 export function scrollRectIntoContainer(container: Element, rect: DOMRect | { top: number; bottom: number }) {
   const box = container.getBoundingClientRect()
-  const target = container.scrollTop + (rect.top - box.top) - Math.max(24, box.height / 3)
+  const zoom = getRootZoom()
+  const target = container.scrollTop + (rect.top - box.top) / zoom - Math.max(24, box.height / zoom / 3)
   container.scrollTop = Math.max(0, target)
 }
 

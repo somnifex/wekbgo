@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { toCssPx } from '../../../utils/zoom.ts'
 import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue'
 
 const source = readFileSync(new URL('./ChatArtifactsPanel.vue', import.meta.url), 'utf8')
@@ -11,7 +12,7 @@ const end = source.indexOf('\nwatch(', start)
 assert.ok(start >= 0 && end > start)
 const applyFocusSource = ts.transpile(source.slice(start, end))
 
-function setup({ top = 120, bottom = 180, left = 1600 } = {}) {
+function setup({ top = 120, bottom = 180, left = 1600, zoom = 1 } = {}) {
   const pending = []
   const scrolls = []
   const target = { messageId: 'target', index: 0 }
@@ -29,6 +30,7 @@ function setup({ top = 120, bottom = 180, left = 1600 } = {}) {
   const previewItem = { value: null }
   const focusedMessageId = { value: null }
   const applyFocus = vm.runInNewContext(`${applyFocusSource}; applyFocus`, {
+    toCssPx: px => toCssPx(px, zoom),
     listRef: { value: list }, previewItem, focusedMessageId,
     nextTick: (fn) => pending.push(fn),
     findItem: () => target,
@@ -48,8 +50,8 @@ test('folder focus during panel entry locates a visible file without scrolling a
 })
 
 test('folder focus reveals files above or below the list using only list scrolling', () => {
-  for (const [top, bottom, expected] of [[40, 100, 140], [380, 440, 240]]) {
-    const ctx = setup({ top, bottom })
+  for (const [top, bottom, expected, zoom] of [[40, 100, 140], [380, 440, 240], [380, 445, 240, 1.125]]) {
+    const ctx = setup({ top, bottom, zoom })
     ctx.applyFocus({ messageId: 'target', nonce: 1 })
     ctx.flush()
     assert.deepEqual(ctx.scrolls, [expected])

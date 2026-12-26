@@ -90,7 +90,9 @@ async function fixture(
     window: viewport,
     ResizeObserver: class { observe() {} disconnect() {} },
   })
+  const zoom = evaluate(readFileSync(new URL('../../utils/zoom.ts', import.meta.url), 'utf8'), {}, { window: viewport })
   const component = evaluate(panelScript, {
+    '@/utils/zoom': zoom,
     vue,
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key, te: () => true }) },
     'vue-router': { useRoute: () => route },

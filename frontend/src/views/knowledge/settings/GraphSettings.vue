@@ -95,7 +95,7 @@
               creatable
               filterable
               @change="handleTagsChange"
-              style="flex: 1; min-width: 400px;"
+              style="flex: 1 1 320px; min-width: 0; max-width: 100%;"
             />
           </div>
           <div v-if="!modelStatus.llm.available" class="control-tip">
@@ -618,6 +618,7 @@ onMounted(async () => {
 
 <style lang="less" scoped>
 .graph-settings {
+  container: graph-settings / inline-size;
   width: 100%;
 }
 
@@ -746,6 +747,7 @@ onMounted(async () => {
 
 .tags-control-group,
 .text-control-group {
+  flex-wrap: wrap;
   display: flex;
   gap: 12px;
   width: 100%;
@@ -873,5 +875,18 @@ onMounted(async () => {
   .setting-row:not(.vertical) .setting-control {
     align-self: flex-start;
   }
+}
+@container graph-settings (max-width: 620px) {
+  .relation-item { flex-direction: column; gap: 6px; }
+  .relation-item .relation-select { flex: none; width: 100%; min-width: 0; }
+  .relation-item .relation-arrow { transform: rotate(90deg); }
+  .setting-row { flex-direction: column; gap: 10px; }
+  .setting-row .setting-info, .setting-row .setting-control {
+    flex: none;
+    max-width: 100%;
+    padding-right: 0;
+  }
+  .node-attributes { padding-left: 0; }
+  .node-header, .attribute-row { flex-wrap: wrap; }
 }
 </style>

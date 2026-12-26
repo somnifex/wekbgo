@@ -14,7 +14,7 @@
     <div class="cmdk-item__body">
       <div class="cmdk-item__title">
         <slot name="title">
-          <span>{{ title }}</span>
+          <span class="cmdk-item__label" :title="title">{{ title }}</span>
         </slot>
         <span v-if="badge" :class="['cmdk-item__badge', `cmdk-item__badge--${badgeVariant || 'default'}`]">
           {{ badge }}
@@ -123,6 +123,12 @@ const onHover = (e: MouseEvent) => {
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmdk-item__label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

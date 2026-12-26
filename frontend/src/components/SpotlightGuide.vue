@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="guide-fade">
-      <div v-if="active" class="guide" role="dialog" aria-modal="true" :aria-label="stepTitle"
+      <div v-if="active && steps.length" class="guide" role="dialog" aria-modal="true" :aria-label="stepTitle"
         @keydown.esc.prevent="dismiss" @keydown.left.prevent="prev" @keydown.right.prevent="next" tabindex="-1"
         ref="rootRef">
         <template v-if="hole">
@@ -53,6 +53,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from 'lucide-vue-next'
+import { cssViewportSize, rectToCssPx } from '@/utils/zoom'
 import type { SpotlightGuideStep } from '@/types/spotlightGuide'
 
 const CARD_WIDTH = 340
@@ -89,25 +90,26 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const index = ref(0)
-const vw = ref(window.innerWidth)
-const vh = ref(window.innerHeight)
-const targetRect = ref<DOMRect | null>(null)
+type CssRect = ReturnType<typeof rectToCssPx>
+const vw = ref(cssViewportSize().width)
+const vh = ref(cssViewportSize().height)
+const targetRect = ref<CssRect | null>(null)
 const targetEl = ref<HTMLElement | null>(null)
-const cardSize = ref({ width: CARD_WIDTH, height: 220 })
+const cardHeight = ref(220)
 
 type HoleRect = { x: number; y: number; width: number; height: number }
 
-const measureNeighborGap = (el: HTMLElement, r: DOMRect) => {
+const measureNeighborGap = (el: HTMLElement, r: CssRect) => {
   let above = PAD
   const prev = el.previousElementSibling
   if (prev) {
-    above = Math.max(0, r.top - prev.getBoundingClientRect().bottom)
+    above = Math.max(0, r.top - rectToCssPx(prev.getBoundingClientRect()).bottom)
   }
 
   let below = PAD
   const next = el.nextElementSibling
   if (next) {
-    below = Math.max(0, next.getBoundingClientRect().top - r.bottom)
+    below = Math.max(0, rectToCssPx(next.getBoundingClientRect()).top - r.bottom)
   } else {
     const mb = parseFloat(getComputedStyle(el).marginBottom) || 0
     below = Math.max(0, PAD - mb)
@@ -116,7 +118,7 @@ const measureNeighborGap = (el: HTMLElement, r: DOMRect) => {
   return { above, below }
 }
 
-const computeHighlightHole = (el: HTMLElement, r: DOMRect): HoleRect => {
+const computeHighlightHole = (el: HTMLElement, r: CssRect): HoleRect => {
   const { above, below } = measureNeighborGap(el, r)
   const inset = Math.min(PAD, above, below)
 
@@ -159,7 +161,8 @@ const hole = computed(() => {
   const el = targetEl.value
   const r = targetRect.value
   if (!el || !r) return null
-  return computeHighlightHole(el, r)
+  const rect = computeHighlightHole(el, r)
+  return rect.width > 0 && rect.height > 0 ? rect : null
 })
 
 const backdropPieces = computed(() => {
@@ -210,12 +213,14 @@ const overlaps = (
 
 const cardStyle = computed(() => {
   const w = Math.min(CARD_WIDTH, vw.value - EDGE * 2)
-  const h = cardSize.value.height
+  const maxHeight = Math.max(0, vh.value - EDGE * 2)
+  const h = Math.min(cardHeight.value, maxHeight)
+  const bounds = { width: `${w}px`, maxHeight: `${maxHeight}px` }
   const h0 = hole.value
 
   if (!h0) {
     return {
-      width: `${w}px`,
+      ...bounds,
       left: `${(vw.value - w) / 2}px`,
       top: `${Math.max(EDGE, vh.value * 0.32 - h / 2)}px`,
     }
@@ -242,22 +247,26 @@ const cardStyle = computed(() => {
     const top = Math.min(Math.max(EDGE, c.top), vh.value - h - EDGE)
     const cardBox = { left, top, right: left + w, bottom: top + h }
     if (!overlaps(cardBox, holeBox)) {
-      return { width: `${w}px`, left: `${left}px`, top: `${top}px` }
+      return { ...bounds, left: `${left}px`, top: `${top}px` }
     }
   }
 
-  const left = Math.min(Math.max(EDGE, (vw.value - w) / 2), vw.value - w - EDGE)
-  const top = Math.min(Math.max(EDGE, holeBox.bottom + GAP), vh.value - h - EDGE)
-  return { width: `${w}px`, left: `${left}px`, top: `${top}px` }
+  // In short windows, scroll the card on the roomier side of the target.
+  const above = holeBox.top - GAP - EDGE
+  const below = vh.value - holeBox.bottom - GAP - EDGE
+  const room = Math.max(above, below)
+  const limit = room >= 64 ? Math.min(maxHeight, room) : maxHeight
+  const top = above > below ? EDGE : vh.value - EDGE - Math.min(h, limit)
+  return { ...bounds, left: `${(vw.value - w) / 2}px`, top: `${top}px`, maxHeight: `${limit}px` }
 })
 
 const queryTarget = (selector?: string): HTMLElement | null => {
   if (!selector) return null
   for (const part of selector.split(',').map((s) => s.trim()).filter(Boolean)) {
-    const el = document.querySelector<HTMLElement>(part)
-    if (!el) continue
-    const r = el.getBoundingClientRect()
-    if (r.width > 2 && r.height > 2) return el
+    for (const el of document.querySelectorAll<HTMLElement>(part)) {
+      const r = el.getBoundingClientRect()
+      if (r.width > 2 && r.height > 2) return el
+    }
   }
   return null
 }
@@ -265,18 +274,21 @@ const queryTarget = (selector?: string): HTMLElement | null => {
 const measureCard = async () => {
   await nextTick()
   if (cardRef.value) {
-    cardSize.value = {
-      width: cardRef.value.offsetWidth,
-      height: cardRef.value.offsetHeight,
-    }
+    cardHeight.value = Math.max(cardRef.value.offsetHeight, cardRef.value.scrollHeight + 2)
   }
 }
 
-const locate = async (retry = 0) => {
-  vw.value = window.innerWidth
-  vh.value = window.innerHeight
+const locate = async (retry = 0, reveal = true) => {
+  if (!props.active || !step.value) return
+  const viewport = cssViewportSize()
+  vw.value = viewport.width
+  vh.value = viewport.height
 
   const cur = step.value
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
   if (!cur.target) {
     targetEl.value = null
     targetRect.value = null
@@ -287,12 +299,12 @@ const locate = async (retry = 0) => {
   const el = queryTarget(cur.target)
   if (!el) {
     if (retry < 12) {
-      if (retryTimer) clearTimeout(retryTimer)
       retryTimer = setTimeout(() => locate(retry + 1), 120)
       return
     }
-    if (cur.optional) {
-      goTo(index.value + 1)
+    if (cur.optional || cur.interact) {
+      if (isLast.value) finish()
+      else goTo(index.value + 1)
       return
     }
     targetEl.value = null
@@ -301,9 +313,11 @@ const locate = async (retry = 0) => {
     return
   }
 
-  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  if (reveal || targetEl.value !== el) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }
   targetEl.value = el
-  targetRect.value = el.getBoundingClientRect()
+  targetRect.value = rectToCssPx(el.getBoundingClientRect())
   await measureCard()
 }
 
@@ -315,8 +329,10 @@ const goTo = async (i: number) => {
   }
   const fromKey = props.steps[index.value]?.key
   index.value = i
+  if (cardRef.value) cardRef.value.scrollTop = 0
   emit('step-change', { fromKey, toKey: step.value.key, index: i })
   await step.value.before?.()
+  if (!props.active || !step.value || i !== index.value) return
   const delay = step.value.before ? props.beforeDelayMs : 0
   if (delay > 0) {
     await new Promise((r) => setTimeout(r, delay))
@@ -349,9 +365,9 @@ const dismiss = () => {
   finish()
 }
 
-const onViewportChange = () => {
-  if (!props.active) return
-  locate()
+const onViewportChange = (event: Event) => {
+  if (!props.active || event.target === cardRef.value) return
+  void locate(0, event.type === 'resize')
 }
 
 const open = async () => {
@@ -373,7 +389,19 @@ watch(
       }
     }
   },
+  { immediate: true },
 )
+
+watch(cardRef, (card, _, onCleanup) => {
+  if (!card) return
+  const observer = new ResizeObserver(() => void measureCard())
+  observer.observe(card)
+  onCleanup(() => observer.disconnect())
+})
+
+watch(() => props.steps.map(s => s.key).join('|'), () => {
+  if (props.active && props.steps.length) void goTo(Math.min(index.value, props.steps.length - 1))
+})
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportChange)
@@ -453,6 +481,9 @@ defineExpose({ open, close })
 }
 
 .guide__card {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  > * { flex-shrink: 0; }
   position: fixed;
   z-index: 1;
   pointer-events: auto;
@@ -499,6 +530,8 @@ defineExpose({ open, close })
 }
 
 .guide__progress {
+  padding-right: 28px;
+  flex-wrap: wrap;
   display: flex;
   gap: 5px;
 }
@@ -551,6 +584,7 @@ defineExpose({ open, close })
 }
 
 .guide__actions {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -574,6 +608,7 @@ defineExpose({ open, close })
 }
 
 .guide__actions-main {
+  flex-wrap: wrap;
   display: flex;
   gap: 8px;
 }
@@ -586,16 +621,5 @@ defineExpose({ open, close })
 .guide-fade-enter-from,
 .guide-fade-leave-to {
   opacity: 0;
-}
-
-@media (max-width: 720px) {
-  .guide__card {
-    left: 16px !important;
-    right: 16px;
-    width: auto !important;
-    top: auto !important;
-    bottom: 16px;
-    max-height: 56vh;
-  }
 }
 </style>

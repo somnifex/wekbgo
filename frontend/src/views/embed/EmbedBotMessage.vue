@@ -20,7 +20,9 @@
     </div>
     <Teleport to="body">
       <div v-if="citationFloat.visible" class="embed-citation-float"
-        :style="{ top: `${citationFloat.top}px`, left: `${citationFloat.left}px` }" @mouseenter="cancelCitationClose"
+        :style="{ top: citationFloat.top == null ? undefined : citationFloat.top + 'px',
+          bottom: citationFloat.bottom == null ? undefined : citationFloat.bottom + 'px',
+          left: citationFloat.left + 'px', maxHeight: citationFloat.maxHeight + 'px' }" @mouseenter="cancelCitationClose"
         @mouseleave="scheduleCitationClose">
         <template v-if="citationFloat.type === 'web'">
           <div class="embed-citation-float__title">{{ citationFloat.title || citationFloat.url }}</div>
@@ -240,9 +242,12 @@ onMounted(() => {
 }
 
 .embed-citation-float {
-  position: absolute;
+  position: fixed;
   z-index: 10000;
-  max-width: 320px;
+  box-sizing: border-box;
+  max-width: min(312px, calc(100% - 16px));
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: 10px 12px;
   border-radius: var(--app-radius-md);
   background: var(--td-bg-color-container);

@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+import { fitDrawerWidth, toCssPx } from '@/utils/zoom'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import SkillFilesPanel from '@/components/SkillFilesPanel.vue'
 
@@ -77,18 +78,14 @@ const emit = defineEmits<{
   'update:visible': [value: boolean]
 }>()
 
-const drawerWidth = ref(DEFAULT_WIDTH)
+const drawerWidth = ref(clampWidth(DEFAULT_WIDTH))
 const resizing = ref(false)
 
 let resizeStartX = 0
 let resizeStartWidth = 0
 
-function maxWidth() {
-  return Math.min(1200, Math.max(MIN_WIDTH, Math.floor(window.innerWidth * 0.92)))
-}
-
 function clampWidth(width: number) {
-  return Math.max(MIN_WIDTH, Math.min(maxWidth(), Math.round(width)))
+  return fitDrawerWidth(width, MIN_WIDTH, 1200, 0.92)
 }
 
 function loadWidth() {
@@ -120,7 +117,7 @@ function onResizeStart(e: MouseEvent) {
 }
 
 function onResizeMove(e: MouseEvent) {
-  drawerWidth.value = clampWidth(resizeStartWidth + (resizeStartX - e.clientX))
+  drawerWidth.value = clampWidth(resizeStartWidth + (toCssPx(resizeStartX - e.clientX)))
 }
 
 function onResizeEnd() {

@@ -52,7 +52,7 @@ export const CONTEXTUAL_GUIDE_TOURS: Record<ContextualGuideTourId, ContextualGui
       {
         key: 'create',
         // 空列表时优先高亮居中的主 CTA，否则退化为顶栏新建按钮
-        target: '.empty-state-btn[data-guide="kb-list-create"], [data-guide="kb-list-create"]',
+        target: '.wk-empty-state [data-guide="kb-list-create"], [data-guide="kb-list-create"]',
         placement: 'bottom',
         interact: true,
       },
@@ -119,7 +119,7 @@ export const CONTEXTUAL_GUIDE_TOURS: Record<ContextualGuideTourId, ContextualGui
     steps: [
       {
         key: 'create',
-        target: '.empty-state-btn[data-guide="agent-list-create"], [data-guide="agent-list-create"]',
+        target: '.wk-empty-state [data-guide="agent-list-create"], [data-guide="agent-list-create"]',
         placement: 'bottom',
         interact: true,
       },

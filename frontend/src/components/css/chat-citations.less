@@ -99,11 +99,12 @@
 }
 
 .chat-citation-float {
-  position: absolute;
+  position: fixed;
+  overflow: auto;
   z-index: 10000;
   box-sizing: border-box;
   width: 300px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100% - 32px);
   padding: 10px 12px 12px;
   border: 0.5px solid var(--td-component-stroke);
   border-radius: var(--app-radius-lg);

@@ -669,6 +669,7 @@ export default {
       moveConfirm: '\'{target}\'(으)로 이동할까요?',
       moveConfirmTitle: '이동 확인',
       rootFolderLabel: '루트',
+      graphDisplayOptions: '그래프 필터 및 표시',
       filterSummary: '요약',
       filterKnowledge: '지식',
       filterEntity: '엔티티',

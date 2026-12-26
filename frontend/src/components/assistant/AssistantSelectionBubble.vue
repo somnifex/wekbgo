@@ -15,6 +15,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { cssViewportSize, toCssPx, rectToCssPx } from '@/utils/zoom'
 import { useI18n } from 'vue-i18n'
 import { useAssistantStore } from '@/stores/assistant'
 import AssistantButton from './AssistantButton.vue'
@@ -40,19 +41,22 @@ async function place() {
   let x: number
   let y: number
   if (Date.now() - lastPointer.at < 1500) {
-    ({ x, y } = lastPointer)
+    x = toCssPx(lastPointer.x)
+    y = toCssPx(lastPointer.y)
   } else {
-    const box = control.getBoundingClientRect()
+    const box = rectToCssPx(control.getBoundingClientRect())
     x = box.right - 120
     y = box.top + 12
   }
   position.value = { left: x, top: y - 44 }
   await nextTick()
-  const width = bubble.value?.offsetWidth || 320
+  if (!bubble.value) return
+  const viewport = cssViewportSize()
+  const width = bubble.value.offsetWidth
   const height = bubble.value?.offsetHeight || 34
   const top = y - height - 10 < MARGIN ? y + 16 : y - height - 10
-  const left = Math.min(Math.max(MARGIN, x - width / 2), window.innerWidth - width - MARGIN)
-  position.value = { left, top }
+  const left = Math.max(MARGIN, Math.min(x - width / 2, viewport.width - width - MARGIN))
+  position.value = { left, top: Math.max(MARGIN, Math.min(top, viewport.height - height - MARGIN)) }
 }
 
 // Only a selection in a field the assistant can write to gets the bar.
@@ -98,6 +102,10 @@ onUnmounted(() => {
 
 <style lang="less" scoped>
 .assistant-selection-bubble {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
   position: fixed;
   z-index: 5000;
   display: flex;

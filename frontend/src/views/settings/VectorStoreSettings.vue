@@ -787,7 +787,7 @@ onMounted(async () => {
 
 .store-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
 
   .store-card--add {
@@ -852,6 +852,7 @@ onMounted(async () => {
 }
 
 .store-card__main {
+  align-self: stretch;
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -917,6 +918,8 @@ onMounted(async () => {
 }
 
 .store-card__pill {
+  max-width: 48%;
+  overflow-wrap: anywhere;
   flex-shrink: 0;
   padding: 1px 6px;
   font-size: var(--app-text-xs);

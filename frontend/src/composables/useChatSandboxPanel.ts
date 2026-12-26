@@ -1,4 +1,5 @@
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
+import { cssViewportSize } from '@/utils/zoom'
 
 export type SandboxPanelTab = 'artifacts' | 'terminal' | 'desktop'
 
@@ -18,7 +19,8 @@ export const SANDBOX_PANEL_DEFAULT_WIDTH = 420
 
 function clampPanelWidth(width: number): number {
   if (typeof window === 'undefined') return SANDBOX_PANEL_DEFAULT_WIDTH
-  const viewportCap = Math.max(SANDBOX_PANEL_MIN_WIDTH, window.innerWidth - 480)
+  const viewport = cssViewportSize().width
+  const viewportCap = Math.min(viewport, Math.max(SANDBOX_PANEL_MIN_WIDTH, viewport - 480))
   return Math.min(
     SANDBOX_PANEL_MAX_WIDTH,
     viewportCap,
@@ -28,7 +30,7 @@ function clampPanelWidth(width: number): number {
 
 function initialPanelWidth(): number {
   const raw = Number(localStorage.getItem('sandbox_panel_width'))
-  return Number.isFinite(raw) && raw > 0 ? clampPanelWidth(raw) : SANDBOX_PANEL_DEFAULT_WIDTH
+  return Number.isFinite(raw) && raw > 0 ? clampPanelWidth(raw) : clampPanelWidth(SANDBOX_PANEL_DEFAULT_WIDTH)
 }
 
 export type ChatSandboxPanelContext = {

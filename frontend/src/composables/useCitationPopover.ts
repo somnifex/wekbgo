@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { cssViewportSize, getRootZoom, rectToCssPx } from '@/utils/zoom'
 import { resolveCitationChunkId, type CitationKnowledgeRef } from '@/utils/citationMarkdown'
 import {
   getCitationChunkCache,
@@ -12,7 +13,9 @@ import { citationAnchorText } from '@/utils/citationAnchor'
 export type CitationFloatState = {
   visible: boolean
   type: 'kb' | 'web'
-  top: number
+  top?: number
+  bottom?: number
+  maxHeight?: number
   left: number
   title: string
   content: string
@@ -55,6 +58,7 @@ export function useCitationPopover(rootRef: Ref<HTMLElement | null>, options: Ci
   // request settles. Share that request within its current access scope.
   const inFlight = new Map<string, Promise<CitationChunkCacheValue>>()
   let boundRoot: HTMLElement | null = null
+  let anchor: HTMLElement | null = null
   let disposed = false
 
   const cancelHover = () => {
@@ -82,9 +86,18 @@ export function useCitationPopover(rootRef: Ref<HTMLElement | null>, options: Ci
   }
 
   const positionFor = (el: HTMLElement, offsetY = 0) => {
-    const rect = el.getBoundingClientRect()
-    float.value.top = rect.bottom + window.scrollY + 6 + offsetY
-    float.value.left = Math.min(rect.left + window.scrollX, window.innerWidth - 320)
+    anchor = el
+    const zoom = getRootZoom()
+    const rect = rectToCssPx(el.getBoundingClientRect(), zoom)
+    const { width, height } = cssViewportSize(zoom)
+    const gap = 6 + offsetY
+    const below = height - rect.bottom - gap - 8
+    const above = rect.top - gap - 8
+    const flip = below < 240 && above > below
+    float.value.top = flip ? undefined : rect.bottom + gap
+    float.value.bottom = flip ? height - rect.top + gap : undefined
+    float.value.maxHeight = Math.max(0, flip ? above : below)
+    float.value.left = Math.max(8, Math.min(rect.left, width - 320))
   }
 
   const openWeb = (el: HTMLElement) => {
@@ -236,16 +249,30 @@ export function useCitationPopover(rootRef: Ref<HTMLElement | null>, options: Ci
     }
   }
 
-  const onViewportChange = () => {
-    if (float.value.visible) scheduleClose()
+  const onViewportChange = (event: Event) => {
+    if (!anchor || !float.value.visible || (event.target as Element)?.closest?.(popupSelector)) return
+    if (anchor.isConnected === false) return reset()
+    positionFor(anchor, float.value.type === 'kb' ? 4 : 0)
+    if (isChat) scheduleClose()
   }
+
+  watch(() => float.value.visible, (visible, _, onCleanup) => {
+    if (!visible) {
+      anchor = null
+      return
+    }
+    window.addEventListener('scroll', onViewportChange, true)
+    window.addEventListener('resize', onViewportChange, true)
+    onCleanup(() => {
+      window.removeEventListener('scroll', onViewportChange, true)
+      window.removeEventListener('resize', onViewportChange, true)
+    })
+  }, { flush: 'sync' })
 
   const unbind = () => {
     boundRoot?.removeEventListener('mouseover', onMouseOver, true)
     boundRoot?.removeEventListener('mouseout', onMouseOut, true)
     boundRoot?.removeEventListener('click', onClick, true)
-    window.removeEventListener('scroll', onViewportChange, true)
-    window.removeEventListener('resize', onViewportChange, true)
     boundRoot = null
   }
 
@@ -258,10 +285,6 @@ export function useCitationPopover(rootRef: Ref<HTMLElement | null>, options: Ci
     boundRoot.addEventListener('mouseover', onMouseOver, true)
     boundRoot.addEventListener('mouseout', onMouseOut, true)
     boundRoot.addEventListener('click', onClick, true)
-    if (isChat) {
-      window.addEventListener('scroll', onViewportChange, true)
-      window.addEventListener('resize', onViewportChange, true)
-    }
   }
 
   watch(rootRef, rebind, { flush: 'post' })

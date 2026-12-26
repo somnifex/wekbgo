@@ -842,7 +842,7 @@ export default {
     namePlaceholder: '例: my-vector-store',
     connectionInfo: '接続情報',
     advancedIndexConfig: '詳細設定',
-    envTag: 'デフォルト',
+    envTag: '環境設定',
     testConnection: '接続テスト',
     testing: 'テスト中...',
     immutableNotice: 'エンジンの種類、接続情報、インデックス設定は作成後に変更できません。\n変更するには、削除して作成し直してください。',

@@ -460,7 +460,7 @@ export default {
     namePlaceholder: '例如：my-vector-store',
     connectionInfo: '连接信息',
     advancedIndexConfig: '高级设置',
-    envTag: 'DEFAULT',
+    envTag: '环境配置',
     testConnection: '测试连接',
     testing: '测试中...',
     immutableNotice: '创建后无法更改引擎类型、连接和索引设置。\n如需更改，请删除后重新创建。',

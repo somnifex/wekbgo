@@ -1,5 +1,5 @@
 <template>
-  <t-dialog :visible="visible" :footer="false" width="420px" dialog-class-name="batch-tag-dialog"
+  <t-dialog :visible="visible" :footer="false" width="min(420px, calc(100% - 24px))" dialog-class-name="batch-tag-dialog"
     :close-on-overlay-click="false" destroy-on-close @close="handleClose">
     <template #header>
       <div class="batch-tag-heading">
@@ -79,8 +79,8 @@ function handleClose() {
 }
 
 .batch-tag-dialog .t-dialog__close {
-  top: 16px;
-  right: 16px;
+  align-self: flex-start;
+  justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: var(--app-radius-xs);
@@ -93,11 +93,6 @@ function handleClose() {
   background: var(--td-bg-color-container-hover);
 }
 
-@media (max-width: 480px) {
-  .batch-tag-dialog {
-    width: calc(100vw - 24px) !important;
-  }
-}
 </style>
 
 <style scoped>
@@ -106,7 +101,7 @@ function handleClose() {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding-right: 28px;
+  max-width: 100%;
 }
 
 .batch-tag-heading-row {
@@ -137,12 +132,13 @@ function handleClose() {
   font-size: var(--app-text-sm);
   font-weight: 400;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .batch-tag-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
