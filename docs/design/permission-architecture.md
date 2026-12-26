@@ -36,9 +36,12 @@
 
 新增入口时，在[路由表](../../internal/router/permissions.go)声明所需[动作](../../internal/application/access/policy/actions.go)，根据资源记录确定父库。按下表补充允许和拒绝用例。
 
+可分配动作以[后端目录](../../internal/application/access/policy/catalog.go)为准。变更目录时同步核对[前端分组、风险和模板](../../frontend/src/views/iam/rolePermissionMeta.ts)及各语言词条。未映射的可分配动作显示在「其他」中。模板只生成草稿，实际授权由服务端判定。
+
 | 场景 | 实现 | 验证 |
 | --- | --- | --- |
-| 角色分配、范围与凭证 | [角色服务](../../internal/application/service/iam.go) | [统一授权测试](../../internal/application/service/iam_unified_test.go) |
+| 角色模板、矩阵与保存 | [角色编辑器](../../frontend/src/views/iam/RoleManagement.vue)、[权限矩阵](../../frontend/src/views/iam/components/RolePermissionMatrix.vue) | [目录与模板](../../frontend/src/views/iam/rolePermissionMeta.test.ts)、[筛选与提交](../../frontend/src/views/iam/RoleManagement.test.ts) |
+| 角色分配、范围与凭证 | [角色服务](../../internal/application/service/iam.go) | [统一授权测试](../../internal/application/service/iam_unified_test.go)、[角色变更生效](../../internal/application/service/iam_role_effect_test.go) |
 | 成员、发布、版本与审计 | [配置事务](../../internal/application/access/permissions.go) | [冲突及回滚](../../internal/application/access/permission_store_test.go) |
 | 接口和文件读取 | [请求策略](../../internal/application/access/request_policy.go) | [权限](../../internal/application/access/permissions_test.go)、[文件](../../internal/application/access/files_test.go) |
 | 写入与跨库操作 | [写入](../../internal/application/access/kb_write.go)、[复制和移动](../../internal/application/access/kb_transfer.go) | [写权限](../../internal/application/access/kb_write_test.go)、[双库授权](../../internal/application/access/kb_transfer_test.go) |
