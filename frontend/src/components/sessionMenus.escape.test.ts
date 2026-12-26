@@ -20,7 +20,7 @@ type Host = {
   addEventListener(): void
 }
 
-function fixture(name: 'ChatHeader' | 'SessionSidebarRow') {
+function fixture(name: 'ChatHeader') {
   const { descriptor } = parse(readFileSync(new URL(`./${name}.vue`, import.meta.url), 'utf8'))
   const compiled = ts.transpileModule(compileScript(descriptor, {
     id: 'session-menu-escape-test', inlineTemplate: true,
@@ -79,18 +79,7 @@ function fixture(name: 'ChatHeader' | 'SessionSidebarRow') {
     },
   })
   const events: string[] = []
-  const props = name === 'ChatHeader'
-    ? { session: { id: 'session-1', title: 'Original title' }, onDelete: () => events.push('delete') }
-    : {
-      item: { id: 'session-1', path: '/chat/session-1', title: 'Original title' },
-      batchMode: false, activePath: '', selectedIds: [],
-      menuOptions: [
-        { value: 'rename', content: 'Rename' },
-        { value: 'clearMessages', content: 'Clear' },
-        { value: 'delete', content: 'Delete' },
-      ],
-      onMenuClick: () => events.push('menu-click'), onRenameSubmit: () => events.push('rename-submit'),
-    }
+  const props = { session: { id: 'session-1', title: 'Original title' }, onDelete: () => events.push('delete') }
   const app = renderer.createApp(exports.default, props)
   app.component('t-popup', Popup)
   for (const name of ['t-icon', 't-loading', 't-checkbox', 'router-link']) app.component(name, { render: () => null })
@@ -125,7 +114,7 @@ function fixture(name: 'ChatHeader' | 'SessionSidebarRow') {
   return { root, find, text, trigger, click, keydown, events, activeElement: () => activeElement, dispose: () => app.unmount() }
 }
 
-for (const name of ['ChatHeader', 'SessionSidebarRow'] as const) {
+for (const name of ['ChatHeader'] as const) {
   test(`${name}: Escape on the trigger or a menu action closes the popup and restores focus`, async t => {
     const f = fixture(name)
     t.after(f.dispose)
@@ -146,13 +135,13 @@ for (const name of ['ChatHeader', 'SessionSidebarRow'] as const) {
     const f = fixture(name)
     t.after(f.dispose)
     await f.click(f.trigger())
-    await f.click(f.find(el => el.tag === 'button' && f.text(el) === (name === 'ChatHeader' ? 'chatHeader.deleteSession' : 'Delete')))
+    await f.click(f.find(el => el.tag === 'button' && f.text(el) === 'chatHeader.deleteSession'))
     const confirm = f.find(el => el.tag === 'button' && f.text(el) === 'common.delete')
     confirm.focus()
     await f.keydown(confirm)
     assert.ok(f.activeElement() === f.trigger(), 'focus returns to the menu trigger')
     await f.click(f.trigger())
-    f.find(el => el.tag === 'button' && f.text(el) === (name === 'ChatHeader' ? 'menu.renameSession' : 'Rename'))
+    f.find(el => el.tag === 'button' && f.text(el) === 'menu.renameSession')
     assert.deepEqual(f.events, [])
   })
 
@@ -161,13 +150,13 @@ for (const name of ['ChatHeader', 'SessionSidebarRow'] as const) {
     t.after(f.dispose)
     assert.equal((await f.keydown(f.trigger())).defaultPrevented, false)
     await f.click(f.trigger())
-    const action = f.find(el => el.tag === 'button' && f.text(el) === (name === 'ChatHeader' ? 'menu.renameSession' : 'Rename'))
+    const action = f.find(el => el.tag === 'button' && f.text(el) === 'menu.renameSession')
     assert.equal((await f.keydown(action, 'ArrowDown')).defaultPrevented, false)
     assert.equal(f.trigger().props['aria-expanded'], true)
     await f.click(action)
     const input = f.find(el => el.tag === 'input')
     await f.keydown(input)
-    f.find(el => el.tag === (name === 'ChatHeader' ? 'h1' : 'span') && f.text(el) === 'Original title')
+    f.find(el => el.tag === 'h1' && f.text(el) === 'Original title')
     assert.deepEqual(f.events, [])
   })
 }

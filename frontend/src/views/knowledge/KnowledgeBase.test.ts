@@ -31,6 +31,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/hooks/useKnowledgeBase': () => hook,
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/composables/useKnowledgeBaseActions': { KB_SAVED_EVENT: 'wekbgo:kb-saved' },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },

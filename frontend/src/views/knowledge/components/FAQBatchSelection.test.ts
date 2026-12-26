@@ -27,6 +27,7 @@ async function setup(t: TestContext, permission = 'admin') {
     '@/stores/auth': { useAuthStore: () => ({ user: { id: 'viewer' }, hasRole: (role: string) => role === 'contributor' }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({ rawKnowledgeBases: [], async ensureKnowledgeBases() {} }) },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {}, toggleSelectedTagId() {} }) },
+    '@/composables/useKnowledgeBaseActions': { KB_SAVED_EVENT: 'wekbgo:kb-saved' },
     '@/api/knowledge-base': {
       listFAQEntries,
       getKnowledgeBaseById: async (id: string) => ({ data: {

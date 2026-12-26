@@ -1,7 +1,8 @@
 <template>
   <t-popup
+    v-model:visible="popupVisible"
     trigger="click"
-    placement="bottom-left"
+    :placement="placement"
     :overlay-style="{ padding: 0 }"
     :overlay-inner-style="{ padding: 0 }"
   >
@@ -16,17 +17,24 @@
             :class="{ active: item.id === currentKbId }"
             @click="handleSelect(item.id)"
           >
-            <AppIcon
-              :name="iconFor(item.type)"
+            <MessageCircleQuestion
+              v-if="item.type === 'faq'"
               class="kb-switcher-row-icon"
-              size="16px"
+              :size="16"
+              aria-hidden="true"
+            />
+            <Folder
+              v-else
+              class="kb-switcher-row-icon"
+              :size="16"
+              aria-hidden="true"
             />
             <span class="kb-switcher-row-name" :title="item.name">{{ item.name }}</span>
-            <AppIcon
+            <Check
               v-if="item.id === currentKbId"
-              name="check"
               class="kb-switcher-row-check"
-              size="14px"
+              :size="14"
+              aria-hidden="true"
             />
           </button>
           <div v-if="!sortedList.length" class="kb-switcher-empty">
@@ -40,8 +48,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Check, Folder, MessageCircleQuestion } from 'lucide-vue-next'
 
 interface KBEntry {
   id: string
@@ -49,16 +58,20 @@ interface KBEntry {
   type?: string
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   kbList: KBEntry[]
   currentKbId: string
-}>()
+  placement?: 'bottom-left' | 'right-top' | 'right'
+}>(), {
+  placement: 'bottom-left',
+})
 
 const emit = defineEmits<{
   (e: 'select', kbId: string): void
 }>()
 
 const { t } = useI18n()
+const popupVisible = ref(false)
 
 // Sort the list with the current KB pinned to the top so users always
 // see "where they are" without scrolling. The rest preserves the
@@ -72,12 +85,8 @@ const sortedList = computed<KBEntry[]>(() => {
   return [current, ...all.filter((kb) => kb.id !== props.currentKbId)]
 })
 
-const iconFor = (type?: string): string => {
-  if (type === 'faq') return 'chat-bubble-help'
-  return 'folder'
-}
-
 const handleSelect = (id: string): void => {
+  popupVisible.value = false
   if (id === props.currentKbId) return
   emit('select', id)
 }

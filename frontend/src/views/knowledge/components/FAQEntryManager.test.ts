@@ -40,6 +40,7 @@ function setup(t: TestContext) {
       '@/stores/auth': {
         useAuthStore: () => ({ user: { id: 'u1' }, hasRole: () => true }),
       },
+      '@/composables/useKnowledgeBaseActions': { KB_SAVED_EVENT: 'wekbgo:kb-saved' },
       '@/stores/chatResources': {
         useChatResourcesStore: () => ({
           ensureKnowledgeBases: async () => {},

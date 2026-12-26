@@ -47,6 +47,7 @@ test('refreshes the FAQ entries and tags once per burst for its own KB only', as
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({ rawKnowledgeBases: [], async ensureKnowledgeBases() {} }) },
+    '@/composables/useKnowledgeBaseActions': { KB_SAVED_EVENT: 'wekbgo:kb-saved' },
     '@/api/knowledge-base': {
       listFAQEntries, listKnowledgeTags,
       getKnowledgeBaseById: async () => ({ data: { id: 'kb', type: 'faq' } }),
@@ -128,6 +129,10 @@ test('refreshes the mounted KB list with force for knowledge_base changes only',
     '@/composables/useModelReadiness': { useModelReadiness: () => ({ loaded: vue.ref(true), isReadyForDocumentKb: vue.ref(true) }) },
     '@/composables/useListUrlState': { useListUrlState: () => ({ scope: vue.ref('all'), creator: vue.ref('all'), query: vue.ref('') }) },
     '@/composables/useResourcePins': { useResourcePins: () => ({ favorites: vue.ref([]), recents: vue.ref([]) }) },
+    '@/composables/useKnowledgeBaseActions': {
+      KB_SAVED_EVENT: 'wekbgo:kb-saved',
+      useKnowledgeBaseActions: () => ({ openKnowledgeBase() {}, openCreateKnowledgeBase() {}, togglePin: async () => true }),
+    },
     '@/api/knowledge-base': {}, '@/config/contextualGuides': {},
     '@/utils/index': {},
     '@/utils/resourceListSearch': {}, '@/utils/card-list-badge': {}, '@/utils/resourceSorting': sorting,

@@ -193,11 +193,6 @@
       </div>
     </div>
 
-    <!-- 知识库编辑器（创建/编辑统一组件） -->
-    <KnowledgeBaseEditorModal :visible="uiStore.showKBEditorModal" :mode="uiStore.kbEditorMode"
-      :kb-id="uiStore.currentKBId || undefined" :initial-type="uiStore.kbEditorType"
-      @update:visible="(val) => val ? null : uiStore.closeKBEditor()" @success="handleKBEditorSuccess" />
-
     <KBPermissions v-if="permissionKB" :key="permissionKB.id" v-bind="permissionKB" @close="permissionKB=null" @saved="permissionKB=null;fetchList(true)" />
     <ContextualGuide tour="kbList" :when="showKbListContextualGuide" />
   </div>
@@ -216,12 +211,12 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
-import { deleteKnowledgeBase, duplicateKnowledgeBase, togglePinKnowledgeBase } from '@/api/knowledge-base'
+import { deleteKnowledgeBase, duplicateKnowledgeBase } from '@/api/knowledge-base'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { formatStringDate } from '@/utils/index'
 import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
-import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
+import { KB_SAVED_EVENT, type KbSavedDetail, useKnowledgeBaseActions } from '@/composables/useKnowledgeBaseActions'
 import KbWikiBadge from './components/KbWikiBadge.vue'
 import KbTypeAvatar from './components/KbTypeAvatar.vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
@@ -416,10 +411,12 @@ onMounted(() => {
   })
 
   window.addEventListener('knowledgeFileUploaded', handleUploadFinishedEvent as EventListener)
+  window.addEventListener(KB_SAVED_EVENT, handleKbSavedEvent as EventListener)
 })
 
 onUnmounted(() => {
   window.removeEventListener('knowledgeFileUploaded', handleUploadFinishedEvent as EventListener)
+  window.removeEventListener(KB_SAVED_EVENT, handleKbSavedEvent as EventListener)
 
   if (uploadRefreshTimer) {
     clearTimeout(uploadRefreshTimer)
@@ -471,18 +468,13 @@ const handleDeleteById = (id: string) => {
   if (kb) requestDelete(kb)
 }
 
+const { openKnowledgeBase, openCreateKnowledgeBase, togglePin: togglePinKb } = useKnowledgeBaseActions()
+
 const handleTogglePinById = async (id: string) => {
   openKbMenuId.value = null
-  try {
-    const res: any = await togglePinKnowledgeBase(id)
-    if (res.success) {
-      MessagePlugin.success(
-        res.data.is_pinned ? t('knowledgeList.pin.pinSuccess') : t('knowledgeList.pin.unpinSuccess')
-      )
-      fetchList(true)
-    }
-  } catch {
-    MessagePlugin.error(t('knowledgeList.pin.failed'))
+  const ok = await togglePinKb(id)
+  if (ok) {
+    fetchList(true)
   }
 }
 
@@ -552,14 +544,7 @@ const hasUninitializedKbs = computed(() => {
 })
 
 const handleCardClick = (kb: KB) => {
-  // Track this open in the per-user "recent" list before navigating —
-  // matches the user mental model "this is what I last worked on".
-  pins.touchRecent('kb', kb.id)
-  if (isInitialized(kb) || !canManageKBCard(kb)) {
-    goDetail(kb.id)
-  } else {
-    goSettings(kb.id)
-  }
+  openKnowledgeBase(kb)
 }
 
 // toggleFavoriteKb is the click handler for the star icon rendered on
@@ -582,18 +567,14 @@ const goSettings = (id: string) => {
 
 // 创建知识库
 const handleCreateKnowledgeBase = () => {
-  markContextualGuideDone('kbList')
-  const initialSection =
-    authStore.isSystemAdmin && modelsReadyLoaded.value && !isReadyForDocumentKb.value ? 'models' : undefined
-  uiStore.openCreateKB('document', initialSection)
+  openCreateKnowledgeBase('document')
 }
 
 // 知识库编辑器成功回调（创建或编辑成功）
-const handleKBEditorSuccess = (kbId: string) => {
-  console.log('[KnowledgeBaseList] knowledge operation success:', kbId)
+const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
+  const kbId = event.detail?.kbId
+  if (!kbId) return
   const shouldOpenDetailForUploadGuide = !isContextualGuideDone('kbDetail')
-  // 列表页编辑同样要让单 KB 详情缓存失效，否则侧栏 / 详情页 60s 内仍显示旧信息
-  chatResources.invalidateKnowledgeBaseDetail(kbId)
   fetchList(true).then(() => {
     if (shouldOpenDetailForUploadGuide && kbId && !uiStore.showKBEditorModal) {
       goDetail(kbId)

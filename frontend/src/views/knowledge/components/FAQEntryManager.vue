@@ -906,6 +906,7 @@ import Papa from 'papaparse'
 import FAQTagTooltip from '@/components/FAQTagTooltip.vue'
 import KBInfoPopover from '@/components/KBInfoPopover.vue'
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue'
+import { KB_SAVED_EVENT, type KbSavedDetail } from '@/composables/useKnowledgeBaseActions'
 import FAQBatchBar from './FAQBatchBar.vue'
 import KbTagManageDrawer from './KbTagManageDrawer.vue'
 import { useUIStore } from '@/stores/ui'
@@ -1086,7 +1087,13 @@ const tagSelectOptions = computed(() =>
 )
 
 const kbInfo = ref<any>(null)
-const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([])
+const knowledgeList = computed<Array<{ id: string; name: string; type?: string }>>(() =>
+  chatResources.rawKnowledgeBases.map((item: any) => ({
+    id: String(item.id),
+    name: item.name,
+    type: item.type,
+  })),
+)
 
 let infoGeneration = 0
 const loadKnowledgeInfo = async (kbId: string) => {
@@ -1111,14 +1118,14 @@ const loadKnowledgeInfo = async (kbId: string) => {
 const loadKnowledgeList = async () => {
   try {
     await chatResources.ensureKnowledgeBases()
-    const myKbs: typeof knowledgeList.value = chatResources.rawKnowledgeBases.map((item: any) => ({
-      id: String(item.id),
-      name: item.name,
-      type: item.type,
-    }))
-    knowledgeList.value = myKbs
   } catch (error) {
     console.error('Failed to load knowledge bases:', error)
+  }
+}
+
+const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
+  if (event.detail?.kbId && event.detail.kbId === props.kbId) {
+    void loadKnowledgeInfo(props.kbId)
   }
 }
 
@@ -2788,11 +2795,13 @@ useAssistantDataChange((changes) => {
 onMounted(async () => {
   loadKnowledgeList()
   window.addEventListener('resize', handleResize)
+  window.addEventListener(KB_SAVED_EVENT, handleKbSavedEvent as EventListener)
 
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener(KB_SAVED_EVENT, handleKbSavedEvent as EventListener)
   if (arrangeCardsTimer) {
     clearTimeout(arrangeCardsTimer)
   }

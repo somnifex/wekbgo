@@ -14,7 +14,7 @@ import { useUIStore } from '@/stores/ui';
 import { useAuthStore } from '@/stores/auth';
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { useEditorResourcesStore } from '@/stores/editorResources';
-import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue';
+import { KB_SAVED_EVENT, type KbSavedDetail } from '@/composables/useKnowledgeBaseActions';
 const uiStore = useUIStore();
 const authStore = useAuthStore();
 const chatResources = useChatResourcesStore();
@@ -88,6 +88,7 @@ const route = useRoute();
 const { t } = useI18n();
 const kbId = computed(() => (route.params as any).kbId as string || '');
 const kbInfo = ref<any>(null);
+const batchMode = ref(false);
 const uploadSourceRef = ref<InstanceType<typeof KbUploadSourceDropdown> | null>(null);
 const kbLoading = ref(false);
 const docListLoading = ref(true);
@@ -267,7 +268,13 @@ const canUpload = computed(() => docPermissions.value.upload);
 const canMutateKnowledge = computed(() => docPermissions.value.remove);
 const canDownloadKnowledge = computed(() => docPermissions.value.download);
 
-const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([]);
+const knowledgeList = computed<Array<{ id: string; name: string; type?: string }>>(() =>
+  chatResources.rawKnowledgeBases.map((item: any) => ({
+    id: String(item.id),
+    name: item.name,
+    type: item.type || 'document',
+  })),
+);
 let { cardList, total, moreIndex, details, getKnowled, onVisibleChange: _onVisibleChange, getCardDetails, getfDetails } = useKnowledgeBase(kbId.value)
 
 const showKbDetailContextualGuide = computed(() => {
@@ -1089,12 +1096,6 @@ const loadKnowledgeBaseInfo = async (targetKbId: string, force = false) => {
 const loadKnowledgeList = async () => {
   try {
     await chatResources.ensureKnowledgeBases();
-    const myKbs = chatResources.rawKnowledgeBases.map((item: any) => ({
-      id: String(item.id),
-      name: item.name,
-      type: item.type || 'document',
-    }));
-    knowledgeList.value = myKbs;
   } catch (error) {
     console.error('Failed to load knowledge list:', error);
   }
@@ -1128,6 +1129,11 @@ watch(() => kbId.value, (newKbId, oldKbId) => {
 
   if (newKbId !== oldKbId) {
     kbInfo.value = null;
+    batchMode.value = false;
+    if (oldKbId) {
+      const nextTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents';
+      activeKbTab.value = nextTab;
+    }
     tagRequestSeq++;
     cancelTagSearchDebounce();
     cancelDocSearchDebounce();
@@ -1327,6 +1333,7 @@ onMounted(() => {
   window.addEventListener('openURLImportDialog', handleOpenURLImportDialog as EventListener);
   window.addEventListener('wekbgo:knowledge-file-drop', handleKnowledgeFileDrop as EventListener);
   window.addEventListener('wekbgo:open-knowledge', handleOpenKnowledgeEvent as EventListener);
+  window.addEventListener(KB_SAVED_EVENT, handleKbSavedEvent as EventListener);
 });
 
 onUnmounted(() => {
@@ -1334,6 +1341,7 @@ onUnmounted(() => {
   window.removeEventListener('openURLImportDialog', handleOpenURLImportDialog as EventListener);
   window.removeEventListener('wekbgo:knowledge-file-drop', handleKnowledgeFileDrop as EventListener);
   window.removeEventListener('wekbgo:open-knowledge', handleOpenKnowledgeEvent as EventListener);
+  window.removeEventListener(KB_SAVED_EVENT, handleKbSavedEvent as EventListener);
   stopMovePoll();
   statusPollingDisposed = true;
   resetStatusPolling();
@@ -2134,7 +2142,6 @@ const clearSelection = () => {
 // Batch (multi-select) mode mirrors the session list's "批量管理" UX: while off,
 // no checkbox is rendered so the title doesn't jitter on hover; while on,
 // checkboxes are persistent and clicking a card toggles its selection.
-const batchMode = ref(false);
 const toggleBatchMode = () => {
   batchMode.value = !batchMode.value;
   if (!batchMode.value) clearSelection();
@@ -2395,11 +2402,9 @@ watch(cardList, () => {
   }
 }, { deep: false });
 
-// 处理知识库编辑成功后的回调
-const handleKBEditorSuccess = (kbIdValue: string) => {
-  chatResources.invalidateKnowledgeBaseDetail(kbIdValue);
-  chatResources.invalidate('knowledgeBases');
-  loadKnowledgeList();
+// 处理全局知识库编辑成功后的联动刷新
+const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
+  const kbIdValue = event.detail?.kbId;
   if (kbIdValue === kbId.value) {
     loadKnowledgeBaseInfo(kbIdValue, true);
   }
@@ -2784,11 +2789,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       <FAQEntryManager v-if="kbId" :key="kbId" :kb-id="kbId" />
     </div>
   </template>
-
-  <!-- 知识库编辑器（创建/编辑统一组件） -->
-  <KnowledgeBaseEditorModal :visible="uiStore.showKBEditorModal" :mode="uiStore.kbEditorMode"
-    :kb-id="uiStore.currentKBId || undefined" :initial-type="uiStore.kbEditorType"
-    @update:visible="(val) => val ? null : uiStore.closeKBEditor()" @success="handleKBEditorSuccess" />
 
   <ContextualGuide tour="kbDetail" :when="showKbDetailContextualGuide" />
 

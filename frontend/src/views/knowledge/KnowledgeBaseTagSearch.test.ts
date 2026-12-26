@@ -44,6 +44,7 @@ async function setup(t: TestContext, initialKbId = 'kb-a') {
     '@/hooks/useKnowledgeBase': () => hook,
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {}, toggleSelectedTagId() {} }) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/composables/useKnowledgeBaseActions': { KB_SAVED_EVENT: 'wekbgo:kb-saved' },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       fetchKnowledgeBaseById: async (id: string) => ({ id, type: 'document' }),
       rawKnowledgeBases: [], async ensureKnowledgeBases() {},

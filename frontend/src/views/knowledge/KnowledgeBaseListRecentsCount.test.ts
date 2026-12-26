@@ -80,6 +80,14 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
     '@/composables/useListUrlState': { useListUrlState: () => ({
       scope: vue.ref('all'), creator, query: vue.ref(''),
     }) },
+    '@/composables/useKnowledgeBaseActions': {
+      KB_SAVED_EVENT: 'wekbgo:kb-saved',
+      useKnowledgeBaseActions: () => ({
+        openKnowledgeBase() {},
+        openCreateKnowledgeBase() {},
+        togglePin: async () => false,
+      }),
+    },
     '@/composables/useResourcePins': { useResourcePins: () => pins },
   })
   await flush()

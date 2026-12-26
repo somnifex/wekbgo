@@ -47,6 +47,7 @@ export default {
     sessionInProgress: '会話中',
     sessionUnread: '新しい回答',
     knowledgeBase: 'ナレッジベース',
+    allKnowledgeBases: 'すべてのナレッジベース',
     agents: 'エージェント',
     automations: 'オートメーション',
     artifacts: '成果物',

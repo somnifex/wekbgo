@@ -9,6 +9,15 @@
         </div>
         <!-- 全局设置模态框，供所有 platform 子路由使用 -->
         <Settings />
+        <!-- 全局知识库创建/设置弹窗，供侧边栏、列表页与详情页共用 -->
+        <KnowledgeBaseEditorModal
+            :visible="uiStore.showKBEditorModal"
+            :mode="uiStore.kbEditorMode"
+            :kb-id="uiStore.currentKBId || undefined"
+            :initial-type="uiStore.kbEditorType"
+            @update:visible="(val) => val ? null : uiStore.closeKBEditor()"
+            @success="handleKBEditorSuccess"
+        />
         <!-- 全局命令面板 (⌘K)，随 platform 路由存活 -->
         <GlobalCommandPalette />
         <!-- 知识库文件上传进度浮层：上传队列放在 store 里，切换页面不中断 -->
@@ -23,11 +32,14 @@ import { ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
 import UploadMask from '@/components/upload-mask.vue'
 import Settings from '@/views/settings/Settings.vue'
+import KnowledgeBaseEditorModal from '@/views/knowledge/KnowledgeBaseEditorModal.vue'
 import GlobalCommandPalette from '@/components/GlobalCommandPalette.vue'
 import UploadTasksPanel from '@/components/upload-tasks/UploadTasksPanel.vue'
 import NewUserGuide from '@/components/NewUserGuide.vue'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
+import { useChatResourcesStore } from '@/stores/chatResources'
 import { useUIStore } from '@/stores/ui'
+import { dispatchKbSaved } from '@/composables/useKnowledgeBaseActions'
 import { getKnowledgeBaseById } from '@/api/knowledge-base/index'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -36,9 +48,17 @@ import { collectDroppedFiles } from './collectDroppedFiles'
 const route = useRoute();
 const router = useRouter();
 const commandPaletteStore = useCommandPaletteStore();
+const chatResources = useChatResourcesStore();
 const uiStore = useUIStore();
 let ismask = ref(false)
 const { t } = useI18n();
+
+const handleKBEditorSuccess = async (kbId: string) => {
+    const mode = uiStore.kbEditorMode
+    chatResources.invalidateKnowledgeBaseDetail(kbId)
+    await chatResources.ensureKnowledgeBases(true).catch(() => {})
+    dispatchKbSaved({ kbId, mode })
+}
 
 const isRouterAlive = ref(true)
 const reloadApp = () => {
