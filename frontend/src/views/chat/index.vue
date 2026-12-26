@@ -590,19 +590,6 @@ async function handleFork(messageId) {
         const prefill = source.role === 'user' ? String(source.content ?? '') : ''
         stashForkLanding(data.session_id, prefill)
 
-        const now = new Date().toISOString()
-        const sourceTitle = currentSession.value?.title || t('menu.newSession')
-        usemenuStore.updataMenuChildren({
-            id: data.session_id,
-            path: `chat/${data.session_id}`,
-            title: `${sourceTitle}（分支）`,
-            parent_session_id: sourceSessionId,
-            isMore: false,
-            isNoTitle: false,
-            created_at: now,
-            updated_at: now,
-        })
-
         await router.push(`/platform/chat/${data.session_id}`)
     } catch (err) {
         if (err?.status === 409 || err?.$httpStatus === 409) {
@@ -1155,7 +1142,6 @@ const {
             // actually operate on.
             const resumeId = persistedAssistantId(lastMessage);
             currentAssistantMessageId.value = resumeId;
-            console.log('[Continue Stream] Set assistant message ID:', resumeId);
             // Only IM-originated replies (channel === 'im') get the quiet poll-to-recover
             // path: their answer is generated on the IM side and never streams through
             // this server, so continue-stream always 404s even though the reply *is*
@@ -1269,7 +1255,6 @@ const getmsgList = (data, isScrollType = false, scrollHeight) => {
 // 发送消息
 // 处理停止生成事件 - 立即清除 loading 状态
 const handleStopGeneration = () => {
-    console.log('[Stop Generation] Immediately clearing loading state');
     stopStream();
     loading.value = false;
     isReplying.value = false;
@@ -1894,11 +1879,6 @@ onChunk((data) => {
     if (data.response_type === 'session_title') {
         const title = data.content || data.data?.title;
         if (title && data.data?.session_id) {
-            console.log('[Session Title Update]', {
-                session_id: data.data.session_id,
-                title: title,
-            });
-            usemenuStore.updatasessionTitle(data.data.session_id, title);
             usemenuStore.changeIsFirstSession(false);
             notifySessionMutation({
                 sessionId: data.data.session_id,

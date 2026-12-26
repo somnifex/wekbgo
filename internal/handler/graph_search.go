@@ -24,22 +24,23 @@ func NewGraphSearchHandler(kbHandler *KnowledgeBaseHandler, service interfaces.G
 
 // Search godoc
 // @Summary      查询知识图谱
+// @Tags 检索
 // @Description  对单个授权知识库按实体名进行区分大小写的子串查询，返回实体、定向关系及仍然有效的来源分块。不调用模型，不影响默认检索。0 表示使用默认上限。
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id       path string                   true "知识库ID"
 // @Param        request  body types.GraphSearchRequest true "查询及结果上限"
 // @Success      200 {object} handler.DataResponse{data=types.GraphSearchResult}
-// @Failure      400 {object} apperrors.AppError "参数错误"
-// @Failure      401 {object} apperrors.AppError "未登录"
-// @Failure      403 {object} apperrors.AppError "无权访问知识库"
-// @Failure      404 {object} apperrors.AppError "知识库不存在"
-// @Failure      409 {object} apperrors.AppError "知识图谱未启用"
-// @Failure      500 {object} apperrors.AppError "来源校验失败"
-// @Failure      503 {object} apperrors.AppError "图谱服务不可用"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400 {object} handler.ErrorResponse "参数错误"
+// @Failure      401 {object} handler.ErrorResponse "未登录"
+// @Failure      403 {object} handler.ErrorResponse "无权访问知识库"
+// @Failure      404 {object} handler.ErrorResponse "知识库不存在"
+// @Failure      409 {object} handler.ErrorResponse "知识图谱未启用"
+// @Failure      500 {object} handler.ErrorResponse "来源校验失败"
+// @Failure      503 {object} handler.ErrorResponse "图谱服务不可用"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/graph-search [post]
 func (h *GraphSearchHandler) Search(c *gin.Context) {
 	kb, _, _, err := h.kbHandler.validateAndGetKnowledgeBase(c)

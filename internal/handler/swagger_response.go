@@ -1,11 +1,14 @@
 package handler
 
-// Response envelopes for Swagger annotations. Handlers write these shapes
-// with gin.H; the types only exist so the documented body matches. Compose
-// the payload in the annotation, e.g.
-//
-//	@Success 200 {object} handler.DataResponse{data=types.Knowledge}
-//	@Success 200 {object} handler.PageResponse{data=[]types.Knowledge}
+import "github.com/somnifex/wekbgo/internal/errors"
+
+// ErrorResponse 对应 ErrorHandler 包装后的业务错误。
+type ErrorResponse struct {
+	Success bool            `json:"success" example:"false"`
+	Error   errors.AppError `json:"error"`
+}
+
+// Swagger 响应结构与处理器写入的 JSON 对应，具体 data 类型由各操作指定。
 
 // DataResponse is the {"success": true, "data": ...} body.
 type DataResponse struct {

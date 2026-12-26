@@ -19,12 +19,12 @@ import (
 
 // UpdateParserConfig godoc
 // @Summary 设置解析配置
-// @Tags System
-// @Security Bearer
+// @Tags 系统设置
 // @Produce json
 // @Accept json
 // @Param request body types.ParserEngineConfig true "配置"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=types.ParserEngineConfig}
+// @Security Bearer
 // @Router /system/admin/parser-config [put]
 func (h *SystemHandler) UpdateParserConfig(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -48,10 +48,10 @@ func (h *SystemHandler) UpdateParserConfig(c *gin.Context) {
 
 // GetPromptTemplates godoc
 // @Summary 查询提示词模板
-// @Tags System
-// @Security Bearer
+// @Tags 系统信息
 // @Produce json
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=config.PromptTemplatesConfig}
+// @Security Bearer
 // @Router /system/prompt-templates [get]
 func (h *SystemHandler) GetPromptTemplates(c *gin.Context) {
 	// Return prompt templates from config.yaml
@@ -85,12 +85,12 @@ func (h *SystemHandler) GetPromptTemplates(c *gin.Context) {
 
 // UpdateRetrievalConfig godoc
 // @Summary 设置检索配置
-// @Tags System
-// @Security Bearer
+// @Tags 系统设置
 // @Produce json
 // @Accept json
 // @Param request body types.RetrievalConfig true "配置"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=types.RetrievalConfig}
+// @Security Bearer
 // @Router /system/admin/retrieval-config [put]
 func (h *SystemHandler) UpdateRetrievalConfig(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -154,12 +154,12 @@ func validateParserEngineOutboundURLs(cfg *types.ParserEngineConfig) error {
 
 // UpdateModelDefaults godoc
 // @Summary 设置模型默认值
-// @Tags System
-// @Security Bearer
+// @Tags 系统设置
 // @Produce json
 // @Accept json
 // @Param request body types.DefaultSettings true "配置"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=types.DefaultSettings}
+// @Security Bearer
 // @Router /system/admin/model-defaults [put]
 func (h *SystemHandler) UpdateModelDefaults(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -253,10 +253,10 @@ func (h *SystemHandler) savePreference(c *gin.Context, key string, value, respon
 
 // GetModelDefaults godoc
 // @Summary 查询模型默认值
-// @Tags System
-// @Security Bearer
+// @Tags 系统信息
 // @Produce json
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=types.DefaultSettings}
+// @Security Bearer
 // @Router /system/model-defaults [get]
 func (h *SystemHandler) GetModelDefaults(c *gin.Context) {
 	var cfg types.DefaultSettings
@@ -268,10 +268,10 @@ func (h *SystemHandler) GetModelDefaults(c *gin.Context) {
 
 // GetParserConfig godoc
 // @Summary 查询解析配置
-// @Tags System
-// @Security Bearer
+// @Tags 系统设置
 // @Produce json
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=types.ParserEngineConfig}
+// @Security Bearer
 // @Router /system/admin/parser-config [get]
 func (h *SystemHandler) GetParserConfig(c *gin.Context) {
 	var cfg types.ParserEngineConfig
@@ -282,10 +282,10 @@ func (h *SystemHandler) GetParserConfig(c *gin.Context) {
 
 // GetRetrievalConfig godoc
 // @Summary 查询检索配置
-// @Tags System
-// @Security Bearer
+// @Tags 系统设置
 // @Produce json
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=types.RetrievalConfig}
+// @Security Bearer
 // @Router /system/admin/retrieval-config [get]
 func (h *SystemHandler) GetRetrievalConfig(c *gin.Context) {
 	var cfg types.RetrievalConfig
@@ -295,13 +295,24 @@ func (h *SystemHandler) GetRetrievalConfig(c *gin.Context) {
 }
 
 // IdentityMapping godoc
-// @Summary 查询或更新应用外部用户映射
-// @Tags System
-// @Security Bearer
+// @Summary 查询应用外部用户映射
+// @Tags API 密钥
 // @Produce json
 // @Param key_id path integer true "密钥 ID"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} handler.DataResponse{data=identityMappingView}
+// @Security Bearer
 // @Router /api-keys/{key_id}/identity [get]
+
+// @Summary 更新应用外部用户映射
+// @Tags API 密钥
+// @Description users 是外部标识到本地用户 ID 的完整映射。非空映射需至少 32 字节的签名密钥，省略 secret 沿用原密钥。清空 users 同时移除密钥。
+// @Accept json
+// @Produce json
+// @Param key_id path integer true "密钥 ID"
+// @Param request body types.IdentityMapping true "外部用户映射与签名密钥"
+// @Success 200 {object} handler.DataResponse{data=identityMappingView} "返回 users 和 configured，隐藏签名密钥"
+// @Failure 400 {object} map[string]string "密钥或用户映射无效"
+// @Security Bearer
 // @Router /api-keys/{key_id}/identity [put]
 func (h *SystemHandler) IdentityMapping(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("key_id"), 10, 64)

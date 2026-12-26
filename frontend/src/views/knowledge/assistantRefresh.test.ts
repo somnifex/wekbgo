@@ -1,3 +1,4 @@
+import * as helpers from '../../composables/knowledgeBaseSidebarHelpers.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as vue from 'vue'
@@ -116,7 +117,10 @@ test('refreshes Wiki pages, selected content and statistics for its own KB only'
 
 test('refreshes the mounted KB list with force for knowledge_base changes only', async t => {
   const f = fixture(t)
-  const fetchKnowledgeBasesForList = t.mock.fn(async (_params: unknown, _force: boolean) => [{ id: 'kb', name: 'Updated KB' }])
+  const rawKnowledgeBases = vue.ref([{ id: 'kb', name: 'Old KB' }])
+  const ensureKnowledgeBases = t.mock.fn(async (force: boolean) => {
+    if (force) rawKnowledgeBases.value = [{ id: 'kb', name: 'Updated KB' }]
+  })
   const { vm } = f.component(new URL('./KnowledgeBaseList.vue', import.meta.url), {
     'lucide-vue-next': {},
     'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({}) },
@@ -124,11 +128,12 @@ test('refreshes the mounted KB list with force for knowledge_base changes only',
     'tdesign-vue-next': { MessagePlugin: {} },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
     '@/stores/ui': { useUIStore: () => ({}) },
-    '@/stores/chatResources': { useChatResourcesStore: () => ({ fetchKnowledgeBasesForList }) },
+    '@/stores/chatResources': { useChatResourcesStore: () => vue.reactive({ ensureKnowledgeBases, rawKnowledgeBases }) },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },
     '@/composables/useModelReadiness': { useModelReadiness: () => ({ loaded: vue.ref(true), isReadyForDocumentKb: vue.ref(true) }) },
     '@/composables/useListUrlState': { useListUrlState: () => ({ scope: vue.ref('all'), creator: vue.ref('all'), query: vue.ref('') }) },
     '@/composables/useResourcePins': { useResourcePins: () => ({ favorites: vue.ref([]), recents: vue.ref([]) }) },
+    '@/composables/knowledgeBaseSidebarHelpers': helpers,
     '@/composables/useKnowledgeBaseActions': {
       KB_SAVED_EVENT: 'wekbgo:kb-saved',
       useKnowledgeBaseActions: () => ({ openKnowledgeBase() {}, openCreateKnowledgeBase() {}, togglePin: async () => true }),
@@ -138,14 +143,15 @@ test('refreshes the mounted KB list with force for knowledge_base changes only',
     '@/utils/resourceListSearch': {}, '@/utils/card-list-badge': {}, '@/utils/resourceSorting': sorting,
   })
   await flush()
-  fetchKnowledgeBasesForList.mock.resetCalls()
+  assert.equal(vm.kbs[0].name, 'Old KB')
+  ensureKnowledgeBases.mock.resetCalls()
   f.emit(change('unknown.update'))
   t.mock.timers.tick(300)
-  assert.equal(fetchKnowledgeBasesForList.mock.callCount(), 0)
+  assert.equal(ensureKnowledgeBases.mock.callCount(), 0)
   f.emit(change('knowledge_base.generate_profile'))
   t.mock.timers.tick(300)
   await flush()
-  assert.equal(fetchKnowledgeBasesForList.mock.callCount(), 1)
-  assert.equal(fetchKnowledgeBasesForList.mock.calls[0].arguments[1], true)
+  assert.equal(ensureKnowledgeBases.mock.callCount(), 1)
+  assert.equal(ensureKnowledgeBases.mock.calls[0].arguments[0], true)
   assert.equal(vm.kbs[0].name, 'Updated KB')
 })

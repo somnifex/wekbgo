@@ -82,7 +82,7 @@ func (p PatchDataSourceSyncRequest) apply(existing *types.DataSource) (*types.Da
 
 // PatchSyncSettings godoc
 // @Summary 修改数据源同步配置
-// @Tags DataSource
+// @Tags 数据源
 // @Accept json
 // @Produce json
 // @Param id path string true "数据源 ID"
@@ -90,6 +90,7 @@ func (p PatchDataSourceSyncRequest) apply(existing *types.DataSource) (*types.Da
 // @Success 200 {object} dto.DataSourceResponse
 // @Security Bearer
 // @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_datasources"]}
 // @Router /datasource/{id}/sync-settings [patch]
 func (h *DataSourceHandler) PatchSyncSettings(c *gin.Context) {
 	var patch PatchDataSourceSyncRequest

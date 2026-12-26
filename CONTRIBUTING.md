@@ -62,25 +62,31 @@ npm run build
 
 ```bash
 make docs
-go test -mod=readonly -count=1 ./docs
+node scripts/build-api-docs.mjs
+go test -mod=readonly -count=1 ./docs ./internal/router
 ```
+
+[API 手册](docs/api.md)维护认证、调用流程、根路径和 MCP 工具。[接口索引](docs/api-index.md)由 Swagger 生成。每个操作使用中文 `@Summary` 和 `@Tags`，按路由设置 `@Security`。允许密钥的操作同时填写 `@x-api-key`，`scope` 指定应用或平台，`anyOf` 列出路由接受的能力。多个方法共用处理器时，按请求和响应差异分别注释。路由测试检查方法、路径、路径参数和密钥声明的一致性。
+
+用 `node scripts/build-api-docs.mjs --check` 检查索引。安装前端依赖后，运行 `node scripts/build-api-docs.mjs --html /tmp/wekbgo-api.html` 生成离线手册。生成的 HTML 作为发布附件保存在仓库外。
 
 ## 回归测试
 
-PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库或生产库。通过环境变量传入连接字符串，未设置时部分测试会跳过。若多个测试包共用一套临时数据库，使用上面的 `-p 1` 串行执行，避免并发初始化互相干扰。
+PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库或生产库。通过环境变量传入连接字符串，未设置时部分测试会跳过。先运行 `go test -mod=readonly -count=1 ./internal/database` 初始化临时库，再按上面的 `-p 1` 串行执行全量测试。关键词检索测试需单独准备空库。
 
 | 环境变量 | 验证范围 |
 | --- | --- |
 | `WEKBGO_SCHEMA_TEST_POSTGRES_DSN` | 空库初始化、重复启动、不兼容结构与审计 |
-| `WEKBGO_CLOSURE_TEST_POSTGRES_DSN` | 注销账号、所有者和管理员保护 |
+| `WEKBGO_CLOSURE_TEST_POSTGRES_DSN` | 注销账号、所有者和管理员保护，需已初始化的临时库 |
 | `WEKBGO_REPAIR_TEST_POSTGRES_DSN` | 独立部署的数据修复测试 |
-| `WEKBGO_RETRIEVER_TEST_POSTGRES_DSN` | PostgreSQL 关键词检索，依赖对应扩展 |
+| `WEKBGO_RETRIEVER_TEST_POSTGRES_DSN` | 关键词评分函数兼容性，使用未安装 `pg_search` 的空库 |
 
 涉及权限和并发时，补跑 `go test -race -shuffle=on -count=1 ./internal/application/access/...`。解析与文件预览分别参照 [DocReader 测试](docreader/README.md#本地测试)和[来源定位测试](frontend/tests/source-locate/README.md)。
 
 | 变更范围 | 在隔离环境中验证 |
 | --- | --- |
 | [标志与主题](docs/design/branding.md) | 核对标志比例、明暗主题、窄屏页头和图表。检查[帮助页链接](frontend/src/utils/docsUrl.test.ts)及首页的两张示例截图 |
+| [知识库导航](docs/getting-started.md#切换与置顶知识库) | 核对侧栏与未筛选的卡片列表。验证置顶、折叠切换、键盘操作、新建与删除、未配置模型提示，以及跨库切换后的查询和批量选择 |
 | [角色和知识库授权](docs/design/permission-architecture.md#实现与测试) | 用所有者、授权用户、无权用户核对列表、检索、引用、预览和下载。验证到期、撤权、注销交接、最后一位管理员保护、版本冲突和审计回滚 |
 | [知识库配置](internal/application/service/kb_update_test.go) | 覆盖新建、初始化、PUT 和 PATCH。检查非法模型、零值、并发删除、写入失败和重启回读。图库属性修改后刷新并重置 |
 | [模型与文档](internal/handler/kb_model_bindings_test.go) | 一条渠道添加多个模型，测试停用与恢复。用含唯一短语的文件、图片和音频核对解析、索引和来源，重试后检查重复分块 |

@@ -29,10 +29,12 @@ func NewIAMHandler(db *gorm.DB, iamService interfaces.IAMService, auditService i
 }
 
 // @Summary 权限目录
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Success 200 {object} DataResponse{data=[]policy.ActionDefinition}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/permissions [get]
 func (h *IAMHandler) PermissionCatalog(c *gin.Context) {
 	catalog, err := h.iamService.PermissionCatalog(c.Request.Context())
@@ -44,10 +46,12 @@ func (h *IAMHandler) PermissionCatalog(c *gin.Context) {
 }
 
 // @Summary 当前账号的管理权限
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Success 200 {object} DataResponse{data=interfaces.IAMSummary}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/me/summary [get]
 func (h *IAMHandler) MyIAMSummary(c *gin.Context) {
 	summary, err := h.iamService.MyIAMSummary(c.Request.Context())
@@ -59,13 +63,15 @@ func (h *IAMHandler) MyIAMSummary(c *gin.Context) {
 }
 
 // @Summary 查询角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param kind query string false "kind"
 // @Param status query string false "status"
 // @Param keyword query string false "keyword"
 // @Success 200 {object} DataResponse{data=[]interfaces.RoleDetail}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles [get]
 func (h *IAMHandler) ListRoles(c *gin.Context) {
 	roles, err := h.iamService.ListRoles(
@@ -82,11 +88,13 @@ func (h *IAMHandler) ListRoles(c *gin.Context) {
 }
 
 // @Summary 获取角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param role_id path string true "role_id"
 // @Success 200 {object} DataResponse{data=interfaces.RoleDetail}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles/{role_id} [get]
 func (h *IAMHandler) GetRole(c *gin.Context) {
 	role, err := h.iamService.GetRole(c.Request.Context(), c.Param("role_id"))
@@ -98,12 +106,14 @@ func (h *IAMHandler) GetRole(c *gin.Context) {
 }
 
 // @Summary 创建角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Accept json
 // @Param request body interfaces.CreateRoleRequest true "配置"
 // @Success 201 {object} DataResponse{data=interfaces.RoleDetail}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles [post]
 func (h *IAMHandler) CreateRole(c *gin.Context) {
 	var req interfaces.CreateRoleRequest
@@ -120,13 +130,15 @@ func (h *IAMHandler) CreateRole(c *gin.Context) {
 }
 
 // @Summary 更新角色、权限和管理范围
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param role_id path string true "role_id"
 // @Accept json
 // @Param request body interfaces.UpdateRoleRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.RoleDetail}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles/{role_id} [put]
 func (h *IAMHandler) UpdateRole(c *gin.Context) {
 	var req interfaces.UpdateRoleRequest
@@ -147,13 +159,15 @@ type setRoleStatusRequest struct {
 }
 
 // @Summary 启用或停用角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param role_id path string true "role_id"
 // @Accept json
 // @Param request body setRoleStatusRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.RoleDetail}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles/{role_id}/status [patch]
 func (h *IAMHandler) SetRoleStatus(c *gin.Context) {
 	var body setRoleStatusRequest
@@ -170,11 +184,13 @@ func (h *IAMHandler) SetRoleStatus(c *gin.Context) {
 }
 
 // @Summary 删除角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param role_id path string true "role_id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles/{role_id} [delete]
 func (h *IAMHandler) DeleteRole(c *gin.Context) {
 	if err := h.iamService.DeleteRole(c.Request.Context(), c.Param("role_id")); err != nil {
@@ -189,13 +205,15 @@ type setRolePermissionsRequest struct {
 }
 
 // @Summary 设置角色权限
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param role_id path string true "role_id"
 // @Accept json
 // @Param request body setRolePermissionsRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.RoleDetail}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles/{role_id}/permissions [put]
 func (h *IAMHandler) SetRolePermissions(c *gin.Context) {
 	var body setRolePermissionsRequest
@@ -216,13 +234,15 @@ type setRoleScopesRequest struct {
 }
 
 // @Summary 设置角色管理范围
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param role_id path string true "role_id"
 // @Accept json
 // @Param request body setRoleScopesRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.RoleDetail}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles/{role_id}/scopes [put]
 func (h *IAMHandler) SetRoleScopes(c *gin.Context) {
 	var body setRoleScopesRequest
@@ -239,11 +259,13 @@ func (h *IAMHandler) SetRoleScopes(c *gin.Context) {
 }
 
 // @Summary 查看角色影响范围
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param role_id path string true "role_id"
 // @Success 200 {object} DataResponse{data=interfaces.RoleImpactPreview}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/roles/{role_id}/impact [get]
 func (h *IAMHandler) PreviewRoleImpact(c *gin.Context) {
 	preview, err := h.iamService.PreviewRoleImpact(c.Request.Context(), c.Param("role_id"))
@@ -255,12 +277,14 @@ func (h *IAMHandler) PreviewRoleImpact(c *gin.Context) {
 }
 
 // @Summary 查询用户角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param user_id path string true "user_id"
 // @Param include_revoked query boolean false "include_revoked"
 // @Success 200 {object} DataResponse{data=[]interfaces.UserRoleView}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/users/{user_id}/roles [get]
 func (h *IAMHandler) ListUserRoles(c *gin.Context) {
 	includeRevoked := strings.EqualFold(strings.TrimSpace(c.Query("include_revoked")), "true") || c.Query("include_revoked") == "1"
@@ -273,13 +297,15 @@ func (h *IAMHandler) ListUserRoles(c *gin.Context) {
 }
 
 // @Summary 分配用户角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param user_id path string true "user_id"
 // @Accept json
 // @Param request body interfaces.GrantUserRoleRequest true "配置"
 // @Success 201 {object} DataResponse{data=interfaces.UserRoleView}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/users/{user_id}/roles [post]
 func (h *IAMHandler) GrantUserRole(c *gin.Context) {
 	var req interfaces.GrantUserRoleRequest
@@ -296,12 +322,14 @@ func (h *IAMHandler) GrantUserRole(c *gin.Context) {
 }
 
 // @Summary 撤销用户角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param user_id path string true "user_id"
 // @Param user_role_id path string true "user_role_id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/users/{user_id}/roles/{user_role_id} [delete]
 func (h *IAMHandler) RevokeUserRole(c *gin.Context) {
 	if err := h.iamService.RevokeUserRole(c.Request.Context(), c.Param("user_id"), c.Param("user_role_id")); err != nil {
@@ -312,10 +340,10 @@ func (h *IAMHandler) RevokeUserRole(c *gin.Context) {
 }
 
 // @Summary 查询本人角色
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Success 200 {object} DataResponse{data=[]interfaces.UserRoleView}
+// @Security Bearer
 // @Router /me/roles [get]
 func (h *IAMHandler) ListMyRoles(c *gin.Context) {
 	items, err := h.iamService.ListMyRoles(c.Request.Context())
@@ -327,12 +355,12 @@ func (h *IAMHandler) ListMyRoles(c *gin.Context) {
 }
 
 // @Summary 预览个人凭证权限
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Accept json
 // @Param request body interfaces.CredentialScopePreviewRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.CredentialScopePreview}
+// @Security Bearer
 // @Router /me/credential-scope/preview [post]
 func (h *IAMHandler) PreviewMyCredentialScope(c *gin.Context) {
 	var req interfaces.CredentialScopePreviewRequest
@@ -349,11 +377,13 @@ func (h *IAMHandler) PreviewMyCredentialScope(c *gin.Context) {
 }
 
 // @Summary 查询知识库授权
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param id path string true "id"
 // @Success 200 {object} DataResponse{data=interfaces.KBGrantsOverview}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/knowledge-bases/{id}/grants [get]
 func (h *IAMHandler) ListKBGrants(c *gin.Context) {
 	overview, err := h.iamService.ListKBGrants(c.Request.Context(), c.Param("id"))
@@ -369,13 +399,15 @@ type addKBOwnerRequest struct {
 }
 
 // @Summary 添加知识库所有者
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param id path string true "id"
 // @Accept json
 // @Param request body addKBOwnerRequest true "配置"
 // @Success 200 {object} DataResponse{data=[]interfaces.KBOwnerView}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/knowledge-bases/{id}/owners [post]
 func (h *IAMHandler) AddKBOwner(c *gin.Context) {
 	var body addKBOwnerRequest
@@ -392,12 +424,14 @@ func (h *IAMHandler) AddKBOwner(c *gin.Context) {
 }
 
 // @Summary 移除知识库所有者
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param id path string true "id"
 // @Param user_id path string true "user_id"
 // @Success 200 {object} DataResponse{data=[]interfaces.KBOwnerView}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/knowledge-bases/{id}/owners/{user_id} [delete]
 func (h *IAMHandler) RemoveKBOwner(c *gin.Context) {
 	owners, err := h.iamService.RemoveKBOwner(c.Request.Context(), c.Param("id"), c.Param("user_id"))
@@ -409,13 +443,15 @@ func (h *IAMHandler) RemoveKBOwner(c *gin.Context) {
 }
 
 // @Summary 设置知识库角色授权
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param id path string true "id"
 // @Accept json
 // @Param request body interfaces.UpsertKBRoleGrantRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.KBRoleGrantView}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/knowledge-bases/{id}/role-grants [put]
 func (h *IAMHandler) UpsertKBRoleGrant(c *gin.Context) {
 	var req interfaces.UpsertKBRoleGrantRequest
@@ -432,12 +468,14 @@ func (h *IAMHandler) UpsertKBRoleGrant(c *gin.Context) {
 }
 
 // @Summary 撤销知识库角色授权
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param id path string true "id"
 // @Param role_id path string true "role_id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/knowledge-bases/{id}/role-grants/{role_id} [delete]
 func (h *IAMHandler) RevokeKBRoleGrant(c *gin.Context) {
 	if err := h.iamService.RevokeKBRoleGrant(c.Request.Context(), c.Param("id"), c.Param("role_id")); err != nil {
@@ -448,13 +486,15 @@ func (h *IAMHandler) RevokeKBRoleGrant(c *gin.Context) {
 }
 
 // @Summary 设置知识库用户授权
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param id path string true "id"
 // @Accept json
 // @Param request body interfaces.UpsertKBUserGrantRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.KBUserGrantView}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/knowledge-bases/{id}/user-grants [put]
 func (h *IAMHandler) UpsertKBUserGrant(c *gin.Context) {
 	var req interfaces.UpsertKBUserGrantRequest
@@ -471,12 +511,14 @@ func (h *IAMHandler) UpsertKBUserGrant(c *gin.Context) {
 }
 
 // @Summary 撤销知识库用户授权
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param id path string true "id"
 // @Param user_id path string true "user_id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/knowledge-bases/{id}/user-grants/{user_id} [delete]
 func (h *IAMHandler) RevokeKBUserGrant(c *gin.Context) {
 	if err := h.iamService.RevokeKBUserGrant(c.Request.Context(), c.Param("id"), c.Param("user_id")); err != nil {
@@ -487,8 +529,7 @@ func (h *IAMHandler) RevokeKBUserGrant(c *gin.Context) {
 }
 
 // @Summary 查询权限审计日志
-// @Tags IAM
-// @Security Bearer
+// @Tags 角色与授权
 // @Produce json
 // @Param after_id query integer false "after_id"
 // @Param limit query integer false "limit"
@@ -498,6 +539,9 @@ func (h *IAMHandler) RevokeKBUserGrant(c *gin.Context) {
 // @Param outcome query string false "outcome"
 // @Param actor query string false "actor"
 // @Success 200 {object} auditLogListResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_iam"]}
 // @Router /iam/audit-log [get]
 func (h *IAMHandler) ListIAMAuditLog(c *gin.Context) {
 	ctx := c.Request.Context()

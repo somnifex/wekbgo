@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeKBGo API 手册</title>
+<style>
+@@THEME@@
+*{box-sizing:border-box}
+body{margin:0;color:var(--app-body);background:var(--app-surface);font:15px/1.75 system-ui,"Microsoft YaHei",sans-serif;display:grid;grid-template-columns:330px minmax(0,1fr)}
+nav{height:100dvh;position:sticky;top:0;background:var(--app-page);border-right:1px solid var(--app-divider);padding:22px 16px 0;display:flex;flex-direction:column}
+header{font-size:19px;font-weight:650;color:var(--app-brand-ink);display:flex;align-items:center;gap:10px;margin-bottom:12px}
+small{font-size:13px;font-weight:400;color:var(--app-subtle)}
+nav a{color:inherit;display:block;text-decoration:none;padding:7px 9px;border-radius:5px;font-size:14px}
+nav a:hover,summary:hover{color:var(--app-brand);text-decoration:underline}
+a[aria-current]{background:var(--app-selection);color:var(--app-brand-ink);font-weight:600}
+#shortcuts,#filters{display:flex;gap:5px}
+#list{overflow:auto;padding:0 4px 18px 0;flex:1}
+#list a{display:grid;grid-template-columns:56px 1fr;line-height:1.55;align-items:baseline}
+#list small{display:block;margin:15px 8px 4px;font-weight:600}
+input,select{min-width:0;width:100%;font:inherit;font-size:14px;background:var(--app-surface);border:1px solid var(--app-divider);border-radius:6px;color:inherit;padding:7px 8px}
+input{margin:14px 0 7px}select:last-child{width:125px}#count{margin:10px 8px 0}
+main{max-width:1060px;width:100%;padding:44px clamp(24px,5vw,82px) 96px;margin:0 auto;overflow-wrap:anywhere}
+h1,h2,h3{color:var(--app-brand-ink);line-height:1.45}h1{font-size:28px;margin:4px 0 18px}h2{font-size:20px;margin:32px 0 12px}h3{font-size:17px;margin:25px 0 8px}
+pre,code,b[data-method]{font:14px/1.6 ui-monospace,Consolas,monospace}pre{overflow:auto;padding:16px;background:var(--app-page);border-radius:6px}code{color:var(--app-brand);overflow-wrap:anywhere}
+#list b{font-size:12px;font-weight:650}b[data-method]{color:var(--app-brand);font-weight:650}b[data-method="POST"]{color:light-dark(#315e9f,#99c3ff)}b[data-method="DELETE"]{color:light-dark(#a83f32,#ffaca1)}b[data-method="PUT"],b[data-method="PATCH"]{color:light-dark(#87561d,#f5c68a)}
+.route{background:var(--app-page);border-left:3px solid var(--app-brand);padding:12px 15px;display:flex;align-items:baseline;gap:14px}.route code{color:inherit;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.65}th,td{border-bottom:1px solid var(--app-divider);padding:9px;text-align:left;vertical-align:top}th{color:var(--app-subtle);background:var(--app-page)}
+details{margin-top:12px;border-top:1px solid var(--app-divider);padding:11px 0 0}summary{cursor:pointer;color:var(--app-brand-ink);font-weight:550}
+.field{border-left:1px solid var(--app-divider);padding:6px 0 6px 15px;margin:8px 0 0 5px;font-size:14px}.field p{margin:1px 0;white-space:pre-wrap}.field details{border:none;padding:0;margin:3px 0}.field summary{font-size:13px;color:var(--app-subtle);font-weight:400}.field small{margin-left:12px}em{color:light-dark(#a83f32,#ffaca1);font-style:normal;font-size:12px;margin-left:12px}
+:focus-visible{outline:2px solid var(--app-brand);outline-offset:1px}
+@media(max-width:760px){body{display:block}nav{height:auto;position:static;padding:10px 14px;border:0;border-bottom:1px solid var(--app-divider)}header{margin:0}input{margin:6px 0}#list{flex:auto;max-height:150px;padding:0}#list small{margin-top:6px}main{padding:23px 16px 64px}h1{font-size:23px}table{display:block;overflow:auto}td{min-width:88px}td:last-child{min-width:140px}.field{padding-left:9px;margin-left:2px}}
+</style>
+</head>
+<body>
+<nav aria-label="接口导航">
+  <header>WeKBGo API <small>v@@VERSION@@</small></header>
+  <div id="shortcuts"><a href="#guide">接入手册</a><a href="#examples">调用示例</a><a href="#mcp">MCP 工具</a></div>
+  <input id="search" type="search" placeholder="搜索接口、路径或能力" aria-label="搜索接口、路径或能力">
+  <div id="filters"><select id="group" aria-label="业务分组"><option value="">全部分组</option></select><select id="method" aria-label="请求方法"><option value="">全部方法</option></select></div>
+  <small id="count" aria-live="polite"></small><div id="list"></div>
+</nav>
+<main tabindex="-1"></main>
+<template id="guide"><h1>接入手册</h1><p>默认后端地址为 <code>http://localhost:18081</code>。下文 REST 路径省略 <code>/api/v1</code>。经网关访问时保留部署前缀。</p>@@GUIDE@@</template>
+<template id="examples"><h1>调用示例</h1>@@EXAMPLES@@</template>
+<script type="application/json" id="spec">@@SPEC@@</script>
+<script>
+const $ = selector => document.querySelector(selector)
+const {operations, definitions, base} = JSON.parse($('#spec').textContent)
+const theme = matchMedia('(prefers-color-scheme: dark)')
+function updateTheme() { document.documentElement.setAttribute('theme-mode', theme.matches ? 'dark' : 'light') }
+theme.onchange = updateTheme
+updateTheme()
+function add(parent, tag, text, className) {
+  const node = document.createElement(tag)
+  if (text != null) node.textContent = text
+  if (className) node.className = className
+  parent.append(node)
+  return node
+}
+const list = $('#list'), main = $('main'), search = $('#search'), group = $('#group'), method = $('#method')
+const link = op => '#' + op.method + ':' + op.path
+for (const value of new Set(operations.map(op => op.group))) group.add(new Option(value))
+for (const value of new Set(operations.map(op => op.method))) method.add(new Option(value))
+function filter() {
+  list.replaceChildren()
+  const words = search.value.trim().toLowerCase().split(/\s+/)
+  let section, count = 0
+  for (const op of operations) {
+    if (group.value && group.value !== op.group || method.value && method.value !== op.method) continue
+    const text = [op.method, base + op.path, op.group, op.summary, op.auth, op.ability].join(' ').toLowerCase()
+    if (!words.every(word => text.includes(word))) continue
+    if (section !== op.group) add(list, 'small', section = op.group)
+    const a = add(list, 'a')
+    a.href = link(op)
+    a.title = op.method + ' ' + base + op.path
+    add(a, 'b', op.method).dataset.method = op.method
+    add(a, 'span', op.summary)
+    count++
+  }
+  $('#count').textContent = count ? count + ' 个操作' : '无匹配接口'
+  list.scrollTop = 0
+  highlight()
+}
+function highlight() {
+  for (const a of document.querySelectorAll('nav a')) {
+    if (a.hash === (location.hash || '#guide')) a.setAttribute('aria-current','page')
+    else a.removeAttribute('aria-current')
+  }
+}
+search.oninput = group.onchange = method.onchange = filter
+// 将通用响应和每个接口声明的 data 类型合并。嵌套属性在展开时才解析，允许递归模型。
+function resolve(schema) {
+  if (schema.$ref) return definitions[schema.$ref.split('/').pop()]
+  if (!schema.allOf) return schema
+  const parts = schema.allOf.map(resolve)
+  return { ...Object.assign({}, ...parts), properties: Object.assign({}, ...parts.map(p => p.properties)),
+    required: parts.flatMap(p => p.required || []) }
+}
+function typeOf(s) {
+  if (s.type === 'array') return typeOf(resolve(s.items || {})) + '[]'
+  if (s.additionalProperties) return 'map<string, ' + typeOf(resolve(s.additionalProperties)) + '>'
+  return s.type || 'any'
+}
+const constraints = {enum:'可选值', default:'默认值', example:'示例', minimum:'最小值', maximum:'最大值',
+  minItems:'最少项数', maxItems:'最多项数', minLength:'最短长度', maxLength:'最长长度', pattern:'格式', format:'类型格式', collectionFormat:'数组格式'}
+function field(parent, name, schema, required, description, open = false) {
+  const s = resolve(schema)
+  const row = add(parent, 'div', null, 'field')
+  add(row, 'code', name)
+  add(row, 'small', typeOf(s))
+  if (required) add(row, 'em', '必填')
+  const note = description || schema.description || s.description
+  if (note) add(row, 'p', note)
+  for (const [key, label] of Object.entries(constraints)) {
+    if (s[key] !== undefined) add(row, 'p', label + ' ' + JSON.stringify(s[key]))
+  }
+  const child = s.items || s.additionalProperties
+  if (!s.properties && (!child || child === true || Object.keys(child).every(k => k === 'type'))) return
+  const details = add(row, 'details')
+  add(details, 'summary', s.properties ? '字段' : s.items ? '数组元素' : '映射值')
+  function populate() {
+    if (!details.open || details.childElementCount > 1) return
+    if (s.properties) {
+      for (const [key, sub] of Object.entries(s.properties)) field(details, key, sub, s.required?.includes(key))
+    } else field(details, s.items ? '元素' : '值', child)
+  }
+  details.ontoggle = populate
+  details.open = open
+  populate()
+}
+const locations = {query:'查询参数', path:'路径参数', header:'请求头', body:'请求体', formData:'表单字段'}
+function renderOperation(op) {
+  add(main, 'small', op.group)
+  add(main, 'h1', op.summary)
+  const route = add(main, 'div', null, 'route')
+  add(route, 'b', op.method).dataset.method = op.method
+  add(route, 'code', base + op.path)
+  if (op.description) add(main, 'p', op.description)
+  const table = add(main, 'table')
+  for (const [label, value] of [['凭据', op.auth], ['密钥能力', op.ability], ['请求格式', op.consumes?.join(', ')], ['响应格式', op.produces?.join(', ')]]) {
+    if (!value) continue
+    const tr = add(table, 'tr')
+    add(tr, 'th', label)
+    add(tr, 'td', value)
+  }
+  for (const [key, label] of Object.entries(locations)) {
+    const params = (op.parameters || []).filter(p => p.in === key)
+    if (!params.length) continue
+    add(main, 'h2', label)
+    for (const p of params) field(main, key === 'body' ? 'JSON' : p.name, p.schema || p, p.required, p.description, true)
+  }
+  add(main, 'h2', '响应')
+  for (const [code, response] of Object.entries(op.responses)) {
+    const section = add(main, 'details')
+    add(section, 'summary', code + '  ' + response.description)
+    section.open = code.startsWith('2')
+    if (response.schema) field(section, '响应体', response.schema, false, '', true)
+    for (const [name, header] of Object.entries(response.headers || {})) field(section, name, header)
+  }
+}
+function show() {
+  main.replaceChildren()
+  const op = operations.find(o => link(o) === location.hash)
+  if (op) renderOperation(op)
+  else {
+    const template = location.hash === '#examples' ? $('#examples') : $('#guide')
+    main.append(template.content.cloneNode(true))
+    if (location.hash === '#mcp') {
+      const heading = [...main.querySelectorAll('h2')].find(h => h.textContent === 'MCP 工具')
+      while (main.firstChild && main.firstChild !== heading) main.firstChild.remove()
+    }
+  }
+  document.title = main.querySelector('h1,h2').textContent + ' · WeKBGo API'
+  highlight()
+  window.scrollTo(0,0)
+  if (location.hash && innerWidth <= 760) main.scrollIntoView()
+}
+window.onhashchange = show
+filter()
+show()
+</script>
+</body>
+</html>

@@ -29,6 +29,19 @@ type auditLogListResponse struct {
 	NextCursor uint64 `json:"next_cursor" extensions:"x-agent"`
 }
 
+// @Summary 查询知识库活动记录
+// @Tags 审计日志
+// @Produce json
+// @Param id path string true "知识库 ID"
+// @Param after_id query int false "上页末条记录的 ID，返回更早的活动"
+// @Param limit query int false "每页条数，默认 50，最多 100"
+// @Param action query string false "操作标识"
+// @Param outcome query string false "操作结果"
+// @Param actor query string false "操作用户 ID"
+// @Success 200 {object} auditLogListResponse
+// @Failure 404 {object} handler.ErrorResponse
+// @Security Bearer
+// @Router /knowledge-bases/{id}/activity [get]
 func (h *AuditLogHandler) ListKnowledgeBaseActivity(c *gin.Context) {
 	ctx := c.Request.Context()
 	kbID := c.Param("id")
@@ -85,8 +98,8 @@ func parseAuditCursor(c *gin.Context) (uint64, int) {
 
 // ListSystemAuditLog godoc
 // @Summary      获取平台审计日志
+// @Tags 审计日志
 // @Description  返回 system-scope的审计事件，覆盖 system.setting_changed / system.admin_promoted / system.admin_revoked 等 SystemAdmin 操作。按 id 倒序的游标分页。
-// @Tags         审计日志
 // @Produce      json
 // @Param        after_id  query  int     false  "游标：返回 id 小于此值的记录（默认从最新开始）"
 // @Param        limit     query  int     false  "页大小，1-100，默认 50"
@@ -94,9 +107,10 @@ func parseAuditCursor(c *gin.Context) (uint64, int) {
 // @Param        outcome   query  string  false  "按 outcome 精确过滤（success / denied）"
 // @Param        actor     query  string  false  "按 actor_user_id 精确过滤"
 // @Success      200  {object}  auditLogListResponse
-// @Failure      500  {object}  errors.AppError
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      500  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_audit_read"]}
 // @Router       /system/admin/audit-log [get]
 func (h *AuditLogHandler) ListSystemAuditLog(c *gin.Context) {
 	ctx := c.Request.Context()

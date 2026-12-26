@@ -25,18 +25,19 @@ func NewChunkHandler(service interfaces.ChunkService, kgService interfaces.Knowl
 
 // GetChunkByIDOnly godoc
 // @Summary      通过ID获取分块
+// @Tags 文档分块
 // @Description  仅通过分块ID获取分块详情（不需要knowledge_id）
-// @Tags         分块管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "分块ID" extensions(x-agent=chunk_id)
 // @Success      200  {object}  handler.DataResponse{data=handler.AgentChunkDetail}  "分块详情"
-// @Failure      400  {object}  errors.AppError         "请求参数错误"
-// @Failure      404  {object}  errors.AppError         "分块不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      404  {object}  handler.ErrorResponse         "分块不存在"
 // @x-agent {"id":"chunk.get","risk":"read"}
 // @x-agent-hint "Read a chunk before editing. knowledge_id identifies its parent document; content_revision is required as expected_revision for changes. If truncated, do not reconstruct missing content."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /chunks/by-id/{id} [get]
 func (h *ChunkHandler) GetChunkByIDOnly(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -69,10 +70,10 @@ func (h *ChunkHandler) GetChunkByIDOnly(c *gin.Context) {
 
 // ListKnowledgeChunks godoc
 // @Summary      获取知识分块列表
+// @Tags 文档分块
 // @Description  获取指定知识下的所有分块列表，支持分页。chunk_type 可重复，缺省 text
 // @Description  取值 text, parent_text, image_ocr, image_caption, image_vector, summary, entity,
 // @Description  relationship, faq, web_search, table_summary, table_column, wiki_page
-// @Tags         分块管理
 // @Accept       json
 // @Produce      json
 // @Param        knowledge_id  path      string  true   "知识ID"  extensions(x-agent)
@@ -80,11 +81,12 @@ func (h *ChunkHandler) GetChunkByIDOnly(c *gin.Context) {
 // @Param        page_size     query     int     false  "每页数量"  default(10)  minimum(1)  maximum(100)  extensions(x-agent,x-agent-maximum=20)
 // @Param        chunk_type    query     []string  false  "分块类型，可重复，缺省 text"  collectionFormat(multi)  Enums(text,parent_text,image_ocr,image_caption,image_vector,summary,entity,relationship,faq,web_search,table_summary,table_column,wiki_page)  extensions(x-agent)
 // @Success      200           {object}  handler.PageResponse{data=[]types.Chunk}  "分块列表"
-// @Failure      400           {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400           {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"chunk.list","risk":"read"}
 // @x-agent-hint "The chunks a document was split into, in order; use it to check how a document was parsed. meta.total counts every chunk."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /chunks/{knowledge_id} [get]
 func (h *ChunkHandler) ListKnowledgeChunks(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -180,20 +182,21 @@ func (h *ChunkHandler) fetchChunkAndVerifyOwnership(c *gin.Context) (*types.Chun
 
 // UpdateChunk godoc
 // @Summary      更新分块
+// @Tags 文档分块
 // @Description  更新指定分块的内容和属性
-// @Tags         分块管理
 // @Accept       json
 // @Produce      json
 // @Param        knowledge_id  path      string              true  "知识ID" extensions(x-agent)
 // @Param        id            path      string              true  "分块ID" extensions(x-agent=chunk_id)
 // @Param        request       body      UpdateChunkRequest  true  "更新请求"
 // @Success      200           {object}  handler.UpdateChunkResponse  "更新后的分块"
-// @Failure      400           {object}  errors.AppError         "请求参数错误"
-// @Failure      404           {object}  errors.AppError         "分块不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400           {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      404           {object}  handler.ErrorResponse         "分块不存在"
 // @x-agent {"id":"chunk.update","risk":"write","target":"chunk.get","label":"chunk_id","require_complete_target":true}
 // @x-agent-hint "Edit the complete content of a document chunk or set is_enabled; omitted fields stay unchanged. Read chunk.get first and pass its content_revision as expected_revision. Do not edit truncated content. A conflict requires rereading and reconciling edits. Reindexes affected content and preserves revision history; FAQ and wiki chunks use their own editors."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /chunks/{knowledge_id}/{id} [put]
 func (h *ChunkHandler) UpdateChunk(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -243,16 +246,17 @@ func (h *ChunkHandler) UpdateChunk(c *gin.Context) {
 
 // ListChunkRevisions godoc
 // @Summary 获取分块历史版本
-// @Tags 分块管理
+// @Tags 文档分块
 // @Accept json
 // @Produce json
 // @Param knowledge_id path string true "知识ID" extensions(x-agent)
 // @Param id path string true "分块ID" extensions(x-agent=chunk_id)
 // @Success 200 {object} handler.DataResponse{data=[]types.ChunkRevision}
-// @Security Bearer
-// @Security ApiKeyAuth
 // @x-agent {"id":"chunk.list_revisions","risk":"read"}
 // @x-agent-hint "Read saved earlier revisions of a document chunk. Current revision is returned by chunk.get."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router /chunks/{knowledge_id}/{id}/revisions [get]
 func (h *ChunkHandler) ListChunkRevisions(c *gin.Context) {
 	chunk, _, err := h.fetchChunkAndVerifyOwnership(c)
@@ -277,17 +281,18 @@ type RevertChunkRequest struct {
 
 // RevertChunk godoc
 // @Summary 恢复分块历史版本
-// @Tags 分块管理
+// @Tags 文档分块
 // @Accept json
 // @Produce json
 // @Param knowledge_id path string true "知识ID" extensions(x-agent)
 // @Param id path string true "分块ID" extensions(x-agent=chunk_id)
 // @Param request body RevertChunkRequest true "恢复请求"
 // @Success 200 {object} handler.DataResponse{data=types.Chunk}
-// @Security Bearer
-// @Security ApiKeyAuth
 // @x-agent {"id":"chunk.revert","risk":"write","target":"chunk.get","label":"chunk_id"}
 // @x-agent-hint "Restore content and enabled state from a saved revision, creating a new revision and reindexing. Get revision from chunk.list_revisions and expected_revision from chunk.get; on conflict reread before retrying."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router /chunks/{knowledge_id}/{id}/revert [post]
 func (h *ChunkHandler) RevertChunk(c *gin.Context) {
 	chunk, knowledgeID, err := h.fetchChunkAndVerifyOwnership(c)
@@ -335,6 +340,18 @@ type UpsertGeneratedQuestionRequest struct {
 	Question   string `json:"question" binding:"required"`
 }
 
+// @Summary 新增或修改分块问题
+// @Tags 文档分块
+// @Accept json
+// @Produce json
+// @Param id path string true "分块 ID"
+// @Param request body UpsertGeneratedQuestionRequest true "新增时省略 question_id，更新时指定已有问题 ID"
+// @Success 200 {object} DataResponse{data=types.GeneratedQuestion}
+// @Failure 400 {object} handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
+// @Router /chunks/by-id/{id}/questions [put]
 func (h *ChunkHandler) UpsertGeneratedQuestion(c *gin.Context) {
 	chunkID := secutils.SanitizeForLog(c.Param("id"))
 	if chunkID == "" {
@@ -354,6 +371,16 @@ func (h *ChunkHandler) UpsertGeneratedQuestion(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": item})
 }
 
+// @Summary 重新生成分块问题
+// @Tags 文档分块
+// @Produce json
+// @Param id path string true "分块 ID"
+// @Success 200 {object} DataResponse{data=[]types.GeneratedQuestion}
+// @Failure 400 {object} handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
+// @Router /chunks/by-id/{id}/questions/regenerate [post]
 func (h *ChunkHandler) RegenerateGeneratedQuestions(c *gin.Context) {
 	chunkID := secutils.SanitizeForLog(c.Param("id"))
 	if chunkID == "" {
@@ -370,17 +397,18 @@ func (h *ChunkHandler) RegenerateGeneratedQuestions(c *gin.Context) {
 
 // DeleteChunk godoc
 // @Summary      删除分块
+// @Tags 文档分块
 // @Description  删除指定的分块
-// @Tags         分块管理
 // @Accept       json
 // @Produce      json
 // @Param        knowledge_id  path      string  true  "知识ID"
 // @Param        id            path      string  true  "分块ID"
 // @Success      200           {object}  handler.MessageResponse  "删除成功"
-// @Failure      400           {object}  errors.AppError         "请求参数错误"
-// @Failure      404           {object}  errors.AppError         "分块不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400           {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      404           {object}  handler.ErrorResponse         "分块不存在"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /chunks/{knowledge_id}/{id} [delete]
 func (h *ChunkHandler) DeleteChunk(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -406,15 +434,16 @@ func (h *ChunkHandler) DeleteChunk(c *gin.Context) {
 
 // DeleteChunksByKnowledgeID godoc
 // @Summary      删除知识下所有分块
+// @Tags 文档分块
 // @Description  删除指定知识下的所有分块
-// @Tags         分块管理
 // @Accept       json
 // @Produce      json
 // @Param        knowledge_id  path      string  true  "知识ID"
 // @Success      200           {object}  handler.MessageResponse  "删除成功"
-// @Failure      400           {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400           {object}  handler.ErrorResponse         "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /chunks/{knowledge_id} [delete]
 func (h *ChunkHandler) DeleteChunksByKnowledgeID(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -441,17 +470,18 @@ func (h *ChunkHandler) DeleteChunksByKnowledgeID(c *gin.Context) {
 
 // DeleteGeneratedQuestion godoc
 // @Summary      删除生成的问题
+// @Tags 文档分块
 // @Description  删除分块中生成的问题
-// @Tags         分块管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                       true  "分块ID"
 // @Param        request  body      object{question_id=string}   true  "问题ID"
 // @Success      200      {object}  handler.MessageResponse       "删除成功"
-// @Failure      400      {object}  errors.AppError              "请求参数错误"
-// @Failure      404      {object}  errors.AppError              "分块不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse              "请求参数错误"
+// @Failure      404      {object}  handler.ErrorResponse              "分块不存在"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /chunks/by-id/{id}/questions [delete]
 func (h *ChunkHandler) DeleteGeneratedQuestion(c *gin.Context) {
 	ctx := c.Request.Context()

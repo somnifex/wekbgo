@@ -36,11 +36,12 @@ func favoriteContext(c *gin.Context) (string, bool) {
 }
 
 // ListFavorites godoc
-// @Summary      List my favorites
+// @Summary 列出我的收藏
+// @Tags 收藏
 // @Description  Lists this user's starred resources for a given type
-// @Tags         User
 // @Param        type  query     string  true  "Resource type (kb | agent)"
 // @Success      200   {object}  handler.DataResponse{data=[]types.UserResourceFavorite}
+// @Security Bearer
 // @Router       /user/favorites [get]
 func (h *UserResourceFavoriteHandler) ListFavorites(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -72,10 +73,11 @@ type AddFavoriteRequest struct {
 }
 
 // AddFavorite godoc
-// @Summary      Star a resource
-// @Tags         User
+// @Summary 收藏资源
+// @Tags 收藏
 // @Param        body  body      AddFavoriteRequest  true  "Type + id"
 // @Success      200   {object}  handler.SuccessResponse
+// @Security Bearer
 // @Router       /user/favorites [post]
 func (h *UserResourceFavoriteHandler) AddFavorite(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -101,11 +103,12 @@ func (h *UserResourceFavoriteHandler) AddFavorite(c *gin.Context) {
 }
 
 // RemoveFavorite godoc
-// @Summary      Unstar a resource
-// @Tags         User
+// @Summary 取消收藏
+// @Tags 收藏
 // @Param        type  path      string  true  "Resource type"
 // @Param        id    path      string  true  "Resource id"
 // @Success      200   {object}  handler.SuccessResponse
+// @Security Bearer
 // @Router       /user/favorites/{type}/{id} [delete]
 func (h *UserResourceFavoriteHandler) RemoveFavorite(c *gin.Context) {
 	ctx := c.Request.Context()

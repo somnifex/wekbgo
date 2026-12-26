@@ -26,7 +26,7 @@ test:
 
 docs:
 	go tool swag init -g cmd/server/main.go \
-		--parseDependencyLevel 1 --parseInternal --exclude frontend,docreader \
+		--parseDependencyLevel 1 --parseInternal --parseFuncBody --exclude frontend,docreader \
 		--overridesFile docs/swag.overrides --outputTypes json,yaml
 
 clean:

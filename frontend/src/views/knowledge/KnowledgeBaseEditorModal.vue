@@ -556,7 +556,7 @@
 
       <!-- 数据源管理（仅编辑模式） -->
       <div v-if="!isFAQ && editorMode === 'edit' && activeKbId && currentSection === 'datasource'" class="section">
-        <DataSourceSettings :can-manage="actions.includes('kb.key.manage')" :kb-id="activeKbId" @count="dsCount = $event" />
+        <DataSourceSettings :can-manage="actions.includes('kb.datasource.manage')" :kb-id="activeKbId" @count="dsCount = $event" />
       </div>
 
       <!-- 活动记录（仅编辑模式，按库权限控制） -->
@@ -749,7 +749,7 @@ const generatedProfileMeta = computed(() => {
 const initialIndexingStrategy = ref<any>(null)
 const dsCount = ref(0)
 const actions = ref<string[]>([])
-const canViewActivity = computed(() => editorMode.value === 'edit' && !!activeKbId.value && actions.value.includes('member.manage'))
+const canViewActivity = computed(() => editorMode.value === 'edit' && !!activeKbId.value && actions.value.includes('kb.audit.view'))
 // 用户是否在分块设置中手动改过任何值。一旦为 true，就不再根据索引策略自动调整默认分块参数。
 const chunkingDirty = ref(false)
 
@@ -797,7 +797,7 @@ const navItems = computed(() => {
       { key: 'graph', icon: 'chart-bubble', label: t('knowledgeEditor.sidebar.graph') },
       { key: 'advanced', icon: 'setting', label: t('knowledgeEditor.sidebar.advanced') }
     )
-    if (editorMode.value === 'edit' && activeKbId.value) {
+    if (editorMode.value === 'edit' && activeKbId.value && actions.value.includes('kb.datasource.manage')) {
       items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
     }
   }

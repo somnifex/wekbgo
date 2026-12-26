@@ -36,7 +36,7 @@ export function isKbInitialized(kb: KnowledgeBaseSummary): boolean {
 }
 
 export function canManageKb(kb: KnowledgeBaseSummary): boolean {
-  return !!kb.allowed_actions?.includes('kb.key.manage')
+  return !!kb.allowed_actions?.includes('kb.configure')
 }
 
 export function splitSidebarKnowledgeBases<T extends Pick<KnowledgeBaseSummary, 'is_pinned'>>(

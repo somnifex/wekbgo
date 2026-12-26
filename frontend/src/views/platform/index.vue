@@ -56,7 +56,9 @@ const { t } = useI18n();
 const handleKBEditorSuccess = async (kbId: string) => {
     const mode = uiStore.kbEditorMode
     chatResources.invalidateKnowledgeBaseDetail(kbId)
-    await chatResources.ensureKnowledgeBases(true).catch(() => {})
+    await chatResources.ensureKnowledgeBases(true).catch(() => {
+        MessagePlugin.error(t('menu.knowledgeBasesLoadFailed'))
+    })
     dispatchKbSaved({ kbId, mode })
 }
 
@@ -113,13 +115,13 @@ const checkKnowledgeBaseInitialization = async (): Promise<boolean> => {
         if (!kb?.allowed_actions?.includes('asset.upload') || kb.type === 'faq') return false;
         
         if (!kb.summary_model_id) {
-            MessagePlugin.warning(t(kb.allowed_actions.includes('kb.key.manage') ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
+            MessagePlugin.warning(t(kb.allowed_actions.includes('kb.configure') ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
             return false;
         }
         const strategy = kb.indexing_strategy;
         const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled;
         if (needsEmbedding && !kb.embedding_model_id) {
-            MessagePlugin.warning(t(kb.allowed_actions.includes('kb.key.manage') ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
+            MessagePlugin.warning(t(kb.allowed_actions.includes('kb.configure') ? 'knowledgeBase.notInitialized' : 'knowledgeBase.contactOwnerForModels'));
             return false;
         }
         return true;

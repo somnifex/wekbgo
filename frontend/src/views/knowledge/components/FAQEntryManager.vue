@@ -44,7 +44,7 @@
                 :kb-info="kbInfo"
               />
               <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
-                <button type="button" class="kb-settings-button" @click="handleOpenKBSettings">
+                <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" @click="handleOpenKBSettings">
                   <AppIcon name="setting" size="16px" />
                 </button>
               </t-tooltip>
@@ -95,7 +95,6 @@
               </div>
             </div>
           </div>
-          <p class="faq-subtitle">{{ $t('knowledgeEditor.faq.subtitle') }}</p>
         </div>
       </div>
 
@@ -959,7 +958,7 @@ const chatResources = useChatResourcesStore()
 
 const canWrite = (action: string) => !!kbInfo.value?.allowed_actions?.includes(action)
 const canEdit = computed(() => canWrite('content.edit'))
-const canManage = computed(() => canWrite('kb.key.manage'))
+const canManage = computed(() => canWrite('kb.configure'))
 const canDelete = computed(() => canWrite('content.delete'))
 const canViewTasks = computed(() => canWrite('task.view') && !!authStore.currentUserId)
 const canExport = computed(() => !!kbInfo.value?.allowed_actions?.includes('asset.download'))
@@ -3388,14 +3387,6 @@ watch(() => entries.value.map(e => ({
     line-height: 32px;
   }
 
-  .faq-subtitle {
-    margin: 0;
-    color: var(--td-text-color-placeholder);
-    font-family: var(--app-font-family);
-    font-size: var(--app-text-base);
-    font-weight: 400;
-    line-height: 20px;
-  }
 }
 
 // 导入结果入口：默认仅图标，hover / 点击展开浮层

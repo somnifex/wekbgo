@@ -118,14 +118,14 @@ func (h *SystemHandler) complexPasswordEnabled(ctx context.Context) bool {
 
 // Register godoc
 // @Summary      用户注册
+// @Tags 认证与账号
 // @Description  注册新用户账号
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Param        request  body      types.RegisterRequest  true  "注册请求参数"
 // @Success      201      {object}  types.RegisterResponse
-// @Failure      400      {object}  errors.AppError  "请求参数错误"
-// @Failure      403      {object}  errors.AppError  "注册功能已禁用"
+// @Failure      400      {object}  handler.ErrorResponse  "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse  "注册功能已禁用"
 // @Router       /auth/register [post]
 func (h *AuthHandler) Register(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -175,7 +175,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	req.Username = secutils.SanitizeForLog(req.Username)
 	req.Email = secutils.SanitizeForLog(req.Email)
-	// Call service to register user
 	user, err := h.userService.Register(ctx, &req)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to register user: %v", err)
@@ -184,7 +183,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	// Return success response
 	response := &types.RegisterResponse{
 		Success: true,
 		Message: "Registration successful",
@@ -197,13 +195,13 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 // Login godoc
 // @Summary      用户登录
+// @Tags 认证与账号
 // @Description  用户登录并获取访问令牌
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Param        request  body      types.LoginRequest  true  "登录请求参数"
 // @Success      200      {object}  types.LoginResponse
-// @Failure      401      {object}  errors.AppError  "认证失败"
+// @Failure      401      {object}  handler.ErrorResponse  "认证失败"
 // @Router       /auth/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -227,7 +225,6 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// Call service to authenticate user
 	response, err := h.userService.Login(ctx, &req)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to login user: %v", err)
@@ -251,14 +248,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 // GetOIDCAuthorizationURL godoc
 // @Summary      获取OIDC授权地址
+// @Tags 认证与账号
 // @Description  根据后端OIDC配置生成第三方登录跳转地址
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Param        redirect_uri  query     string  true  "OIDC回调地址"
 // @Success      200           {object}  types.OIDCAuthURLResponse
-// @Failure      400           {object}  errors.AppError  "请求参数错误"
-// @Failure      403           {object}  errors.AppError  "OIDC未启用"
+// @Failure      400           {object}  handler.ErrorResponse  "请求参数错误"
+// @Failure      403           {object}  handler.ErrorResponse  "OIDC未启用"
 // @Router       /auth/oidc/url [get]
 func (h *AuthHandler) GetOIDCAuthorizationURL(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -322,10 +319,10 @@ func oidcCallbackURL(c *gin.Context, cfg *config.Config) string {
 
 // OIDCStart godoc
 // @Summary      发起 OIDC 登录（直接 302）
+// @Tags 认证与账号
 // @Description  与 /auth/oidc/url 不同，此端点直接 302 重定向到 OIDC Provider 的授权页，
 // @Description  无需前端 JS 介入。适用于外部平台（如企业门户）直接给出一个链接即可
 // @Description  触发 OIDC 授权码流程，借助 IdP 的 SSO session 实现免再次输密码。
-// @Tags         认证
 // @Success      302
 // @Router       /auth/oidc/start [get]
 func (h *AuthHandler) OIDCStart(c *gin.Context) {
@@ -344,8 +341,8 @@ func (h *AuthHandler) OIDCStart(c *gin.Context) {
 
 // GetOIDCConfig godoc
 // @Summary      获取OIDC登录配置
+// @Tags 认证与账号
 // @Description  返回OIDC是否启用以及provider展示名称，供前端决定是否展示OIDC登录入口
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  types.OIDCConfigResponse
@@ -368,8 +365,8 @@ func (h *AuthHandler) GetOIDCConfig(c *gin.Context) {
 
 // OIDCRedirectCallback godoc
 // @Summary      OIDC登录重定向回调
+// @Tags 认证与账号
 // @Description  接收OIDC provider回调并由后端完成code交换，随后重定向回前端登录页
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Param        code   query string false "OIDC授权码"
@@ -497,20 +494,19 @@ func urlQueryEscape(value string) string {
 
 // Logout godoc
 // @Summary      用户登出
+// @Tags 认证与账号
 // @Description  撤销当前访问令牌并登出
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  handler.MessageResponse  "登出成功"
-// @Failure      400  {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse         "请求参数错误"
+// @Security Bearer
 // @Router       /auth/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	logger.Info(ctx, "Start user logout")
 
-	// Extract token from Authorization header
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
 		logger.Error(ctx, "Missing Authorization header")
@@ -549,13 +545,13 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 
 // RefreshToken godoc
 // @Summary      刷新令牌
+// @Tags 认证与账号
 // @Description  使用刷新令牌获取新的访问令牌
-// @Tags         认证
 // @Accept       json
 // @Produce      json
-// @Param        request  body      object{refreshToken=string}  true  "刷新令牌"
+// @Param        request  body      refreshTokenBody  true  "刷新令牌"
 // @Success      200      {object}  handler.RefreshTokenResponse       "新令牌"
-// @Failure      401      {object}  errors.AppError              "令牌无效"
+// @Failure      401      {object}  handler.ErrorResponse              "令牌无效"
 // @Router       /auth/refresh [post]
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -573,7 +569,6 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		return
 	}
 
-	// Call service to refresh token
 	accessToken, newRefreshToken, err := h.userService.RefreshToken(ctx, req.RefreshToken)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to refresh token: %v", err)
@@ -593,13 +588,13 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 
 // GetCurrentUser godoc
 // @Summary      获取当前用户信息
+// @Tags 认证与账号
 // @Description  获取当前登录用户的详细信息
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  handler.DataResponse{data=handler.CurrentUserData}  "用户信息"
-// @Failure      401  {object}  errors.AppError         "未授权"
-// @Security     Bearer
+// @Failure      401  {object}  handler.ErrorResponse         "未授权"
+// @Security Bearer
 // @Router       /auth/me [get]
 func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -626,16 +621,16 @@ type updateMyPreferencesRequest struct {
 
 // UpdateMyPreferences godoc
 // @Summary      更新当前用户的个性化设置
+// @Tags 认证与账号
 // @Description  按 PATCH 语义合并用户偏好（仅覆盖请求体里出现的字段，其余字段保持不变），
 // @Description  数据存放在 users.preferences (JSON)，跨设备/浏览器自动同步。
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Param        request  body      updateMyPreferencesRequest  true  "Preferences patch"
 // @Success      200      {object}  handler.DataResponse{data=types.UserPreferences}      "更新后的偏好"
-// @Failure      400      {object}  errors.AppError             "请求参数错误"
-// @Failure      401      {object}  errors.AppError             "未授权"
-// @Security     Bearer
+// @Failure      400      {object}  handler.ErrorResponse             "请求参数错误"
+// @Failure      401      {object}  handler.ErrorResponse             "未授权"
+// @Security Bearer
 // @Router       /auth/me/preferences [put]
 func (h *AuthHandler) UpdateMyPreferences(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -673,14 +668,14 @@ func (h *AuthHandler) UpdateMyPreferences(c *gin.Context) {
 
 // ChangePassword godoc
 // @Summary      修改密码
+// @Tags 认证与账号
 // @Description  修改当前用户的登录密码。新密码须满足 8–32 位且同时包含字母与数字；开启复杂密码后还需包含大小写与特殊字符。成功后所有会话被撤销，需重新登录。
-// @Tags         认证
 // @Accept       json
 // @Produce      json
-// @Param        request  body      object{old_password=string,new_password=string}  true  "密码修改请求"
+// @Param        request  body      passwordChangeBody  true  "密码修改请求"
 // @Success      200      {object}  handler.MessageResponse                           "修改成功"
-// @Failure      400      {object}  errors.AppError                                  "请求参数错误"
-// @Security     Bearer
+// @Failure      400      {object}  handler.ErrorResponse                                  "请求参数错误"
+// @Security Bearer
 // @Router       /auth/change-password [post]
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -746,8 +741,8 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 
 // GetAuthConfig godoc
 // @Summary      获取认证配置
+// @Tags 认证与账号
 // @Description  返回当前部署的注册模式与密码复杂度开关，供前端决定是否展示注册入口以及密码校验规则
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  handler.GetAuthConfigResponse  "认证配置"
@@ -778,12 +773,13 @@ func (h *AuthHandler) GetAuthConfig(c *gin.Context) {
 }
 
 // @Summary      自动初始化（Lite 桌面版）
+// @Tags 认证与账号
 // @Description  Lite 版专用：首次启动时自动创建默认用户并返回令牌，首次及后续启动均须通过桌面原生凭据认证，免除手动注册/登录流程
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  types.LoginResponse
-// @Failure      403  {object}  errors.AppError  "非 Lite 版本"
+// @Failure      403  {object}  handler.ErrorResponse  "非 Lite 版本"
+// @Param X-WeKBGo-Desktop-Token header string true "Lite 桌面端原生凭据"
 // @Router       /auth/auto-setup [post]
 func (h *AuthHandler) AutoSetup(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -854,20 +850,19 @@ func (h *AuthHandler) AutoSetup(c *gin.Context) {
 
 // ValidateToken godoc
 // @Summary      验证令牌
+// @Tags 认证与账号
 // @Description  验证访问令牌是否有效
-// @Tags         认证
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  handler.ValidateTokenResponse  "令牌有效"
-// @Failure      401  {object}  errors.AppError         "令牌无效"
-// @Security     Bearer
+// @Failure      401  {object}  handler.ErrorResponse         "令牌无效"
+// @Security Bearer
 // @Router       /auth/validate [get]
 func (h *AuthHandler) ValidateToken(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	logger.Info(ctx, "Start token validation")
 
-	// Extract token from Authorization header
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
 		logger.Error(ctx, "Missing Authorization header")

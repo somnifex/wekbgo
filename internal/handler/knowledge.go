@@ -298,22 +298,25 @@ func rebuildIndexMode(c *gin.Context) (string, error) {
 
 // CreateKnowledgeFromFile godoc
 // @Summary      从文件创建知识
+// @Tags 文档管理
 // @Description  上传文件并创建知识条目
-// @Tags         知识管理
 // @Accept       multipart/form-data
 // @Produce      json
 // @Param        id                path      string  true   "知识库ID"
 // @Param        file              formData  file    true   "上传的文件"
 // @Param        fileName          formData  string  false  "自定义文件名"
 // @Param        metadata          formData  string  false  "元数据JSON"
+// @Param        channel           formData  string  false  "导入渠道"
 // @Param        enable_multimodel formData  bool    false  "启用多模态处理"
 // @Param        tag_ids       formData  string  false  "分类ID列表，逗号分隔"
 // @Param        process_config    formData  string  false  "处理配置JSON（KnowledgeProcessOverrides）"
 // @Success      200               {object}  handler.DataResponse{data=types.Knowledge}  "创建的知识"
-// @Failure      400               {object}  errors.AppError         "请求参数错误"
+// @Failure      400               {object}  handler.ErrorResponse         "请求参数错误"
 // @Failure      409               {object}  map[string]interface{}  "文件重复"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      507               {object}  map[string]interface{}  "存储配额不足"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/knowledge/file [post]
 func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -489,19 +492,20 @@ type CreateKnowledgeFromURLRequest struct {
 
 // CreateKnowledgeFromURL godoc
 // @Summary      从URL创建知识
+// @Tags 文档管理
 // @Description  从指定URL抓取内容并创建知识条目。当提供 file_name/file_type 或 URL 路径含已知文件扩展名时，自动切换为文件下载模式
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string  true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        request  body      CreateKnowledgeFromURLRequest  true  "URL请求"
 // @Success      201      {object}  handler.DataResponse{data=types.Knowledge}  "创建的知识"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
 // @Failure      409      {object}  map[string]interface{}  "URL重复"
-// @Security     Bearer
-// @Security     ApiKeyAuth
 // @x-agent      {"id":"knowledge.create_from_url","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Imports a user-provided public web page or file URL as a source document; ingests asynchronously. Check knowledge.get_parse_progress."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/knowledge/url [post]
 func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -580,18 +584,19 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 
 // CreateManualKnowledge godoc
 // @Summary      手工创建知识
+// @Tags 文档管理
 // @Description  手工录入Markdown格式的知识内容
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                       true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        request  body      types.ManualKnowledgePayload true  "手工知识内容"
 // @Success      200      {object}  handler.DataResponse{data=types.Knowledge}       "创建的知识"
-// @Failure      400      {object}  errors.AppError              "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse              "请求参数错误"
 // @x-agent      {"id":"knowledge.create_manual","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Creates a source document from complete Markdown. Set status publish to start asynchronous ingestion; omitted status defaults to draft without indexing. Use draft only when requested. Check knowledge.get_parse_progress."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/knowledge/manual [post]
 func (h *KnowledgeHandler) CreateManualKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -641,18 +646,19 @@ func (h *KnowledgeHandler) CreateManualKnowledge(c *gin.Context) {
 
 // GetKnowledge godoc
 // @Summary      获取知识详情
+// @Tags 文档管理
 // @Description  根据ID获取知识条目详情
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "知识ID"  extensions(x-agent=knowledge_id)
 // @Success      200  {object}  handler.DataResponse{data=types.Knowledge}  "知识详情"
-// @Failure      400  {object}  errors.AppError                             "请求参数错误"
-// @Failure      403  {object}  errors.AppError                             "无权访问所属知识库"
-// @Failure      404  {object}  errors.AppError                             "知识不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse                             "请求参数错误"
+// @Failure      403  {object}  handler.ErrorResponse                             "无权访问所属知识库"
+// @Failure      404  {object}  handler.ErrorResponse                             "知识不存在"
 // @x-agent      {"id":"knowledge.get","risk":"read"}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge/{id} [get]
 func (h *KnowledgeHandler) GetKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -687,28 +693,73 @@ func (h *KnowledgeHandler) GetKnowledge(c *gin.Context) {
 	})
 }
 
+// 路由别名独立声明，避免继承主操作的 x-agent 标识。
+
+// @Summary 查询文档处理阶段
+// @Tags 文档管理
+// @Description 与 GET /knowledge/{id}/spans 返回相同的处理时间线。
+// @Produce json
+// @Param id path string true "文档 ID"
+// @Param attempt query int false "处理尝试序号，省略时获取最近一次"
+// @Success 200 {object} DataResponse{data=KnowledgeSpansData}
+// @Failure 404 {object} handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
+// @Router /knowledge/{id}/stages [get]
+
+// @Summary 在指定知识库重新解析文档
+// @Tags 文档管理
+// @Accept json
+// @Produce json
+// @Param id path string true "知识库 ID"
+// @Param knowledge_id path string true "属于该库的文档 ID"
+// @Param body body ReparseKnowledgeRequest false "省略时沿用上传配置"
+// @Success 200 {object} DataMessageResponse{data=types.Knowledge} "已提交重新解析任务"
+// @Failure 400 {object} handler.ErrorResponse
+// @Failure 404 {object} handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
+// @Router /knowledge-bases/{id}/knowledge/{knowledge_id}/reparse [post]
+
+// @Summary 在指定知识库批量重新解析文档
+// @Tags 文档管理
+// @Accept json
+// @Produce json
+// @Param id path string true "知识库 ID"
+// @Param request body scopedReparseBody true "同一库中 1 至 200 个文档，去重后计数"
+// @Success 200 {object} SubmittedTaskResponse
+// @Failure 400 {object} handler.ErrorResponse
+// @Failure 403 {object} handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
+// @Router /knowledge-bases/{id}/knowledge/batch-reparse [post]
+type scopedReparseBody struct {
+	KBID          string                           `json:"kb_id,omitempty"` // 如指定，必须与路径中的知识库 ID 相同。
+	IDs           []string                         `json:"ids" binding:"required"`
+	ProcessConfig *types.KnowledgeProcessOverrides `json:"process_config,omitempty"`
+}
+
 // GetKnowledgeSpans godoc
 // @Summary      获取知识文档解析的 Span 树（含历史尝试）
+// @Tags 文档管理
 // @Description  返回该知识在解析流水线的 trace tree（root → stage → subspan）：每段状态、耗时、input/output、错误码、langfuse_trace_id。支持 ?attempt=N 查看历史尝试；不传则返回最新尝试。前端用于渲染时间线 + 多模态/embedding 子节点 + 一键跳转 Langfuse。
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id        path   string  true   "知识ID"  extensions(x-agent=knowledge_id)
 // @Param        attempt   query  int     false  "指定尝试号；省略或非正数=最新"  minimum(1)
 // @Success      200       {object}  handler.DataResponse{data=handler.KnowledgeSpansData}
-// @Failure      403       {object}  errors.AppError  "无权访问所属知识库"
-// @Failure      404       {object}  errors.AppError  "知识不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      403       {object}  handler.ErrorResponse  "无权访问所属知识库"
+// @Failure      404       {object}  handler.ErrorResponse  "知识不存在"
 // @x-agent      {"id":"knowledge.get_parse_progress","risk":"read"}
 // @x-agent-hint "Use when a document is stuck or failed: tells a stalled parse from a running one, names the failed stage."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge/{id}/spans [get]
-// /knowledge/{id}/stages is registered as a pure alias of this handler
-// (issue #1909). It is deliberately NOT annotated as a second @Router:
-// swag would copy the x-agent block above onto the alias path, and the
-// agent operations catalog enforces global uniqueness of operation IDs,
-// so annotating it would make server startup fail with
-// operation "knowledge.get_parse_progress" declared twice.
+// The /stages alias has its own Swagger block to avoid duplicating the x-agent ID.
 //
 // Always returns the canonical 5-stage timeline; missing stage rows are
 // synthesized as "pending" so the frontend timeline always renders five
@@ -1060,8 +1111,8 @@ func buildSpanTree(knowledgeID string, attempt int, rows []types.KnowledgeProces
 
 // ListKnowledge godoc
 // @Summary      获取知识列表
+// @Tags 文档管理
 // @Description  获取知识库下的知识列表，支持分页和筛选
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Description  不传 parse_status 时不返回删除中（deleting）的文档。
@@ -1080,12 +1131,13 @@ func buildSpanTree(knowledgeID string, attempt int, rows []types.KnowledgeProces
 // @Param        sort_by      query     string  false  "排序字段" Enums(created_at,updated_at,file_name) default(created_at)  extensions(x-agent)
 // @Param        sort_order   query     string  false  "排序方向"  Enums(asc, desc)  default(desc)  extensions(x-agent)
 // @Success      200        {object}  handler.PageResponse{data=[]types.Knowledge}  "知识列表"
-// @Failure      400        {object}  errors.AppError                               "请求参数错误"
-// @Failure      403        {object}  errors.AppError                               "无权访问知识库"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400        {object}  handler.ErrorResponse                               "请求参数错误"
+// @Failure      403        {object}  handler.ErrorResponse                               "无权访问知识库"
 // @x-agent      {"id":"knowledge.list","risk":"read"}
 // @x-agent-hint "Use parse_status=failed to find documents that failed to parse; meta.total counts every match."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/knowledge [get]
 func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1208,8 +1260,8 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 // ListImages lists the image assets of a knowledge base for the gallery view.
 //
 // @Summary      列出知识库图片资产
+// @Tags 图库与图片处理
 // @Description  浏览某知识库内的全部图片资产，支持关键字搜索（caption/OCR 文本）、按图片属性筛选（attr_filters / attr_rules）与排序分页。
-// @Tags         knowledge
 // @Accept       json
 // @Produce      json
 // @Param        id          path      string  true  "知识库 ID"
@@ -1224,9 +1276,10 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 // @Param        attr_filters query    string  false "属性筛选 JSON，同一属性多值 OR、属性间 AND"
 // @Param        attr_rules  query     string  false "属性逐值裁决 JSON（off 隐藏 / on 强制显示，on 优先）"
 // @Success      200  {object}  handler.PageResponse{data=[]types.ImageAsset}  "图片资产分页列表"
-// @Failure      400  {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/images [get]
 func (h *KnowledgeHandler) ListImages(c *gin.Context) {
 	_, kbID, _, err := h.validateKnowledgeBaseAccess(c)
@@ -1394,16 +1447,17 @@ type imageListRequestBody struct {
 // as a JSON body.
 //
 // @Summary      列出知识库图片资产（body 版）
+// @Tags 图库与图片处理
 // @Description  与 GET /images 同义，筛选参数改经 JSON body 传递：knowledge_ids 不再受 URL 长度限制（上限 1000），供来源文档全选使用。
-// @Tags         knowledge
 // @Accept       json
 // @Produce      json
 // @Param        id    path      string              true  "知识库 ID"
 // @Param        body  body      imageListRequestBody false "筛选参数（与 GET /images 同名参数同义）"
 // @Success      200  {object}  handler.PageResponse{data=[]types.ImageAsset}  "图片资产分页列表"
-// @Failure      400  {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/images [post]
 func (h *KnowledgeHandler) ListImagesPost(c *gin.Context) {
 	_, kbID, _, err := h.validateKnowledgeBaseAccess(c)
@@ -1527,6 +1581,16 @@ func (h *KnowledgeHandler) resolveGalleryConfig(ctx context.Context, kbID string
 // (mode + per-field status). The frontend renders its filter panel, search
 // field checkboxes and sort dropdown purely from this response — no gallery
 // UI rule is hardcoded client-side.
+//
+// @Summary 获取图库属性与搜索设置
+// @Tags 图库与图片处理
+// @Produce json
+// @Param id path string true "知识库 ID"
+// @Success 200 {object} DataResponse{data=types.GalleryResolvedConfig}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
+// @Router /knowledge-bases/{id}/gallery-config [get]
 func (h *KnowledgeHandler) GetGalleryConfig(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -1555,17 +1619,18 @@ func (h *KnowledgeHandler) GetGalleryConfig(c *gin.Context) {
 
 // ListKnowledgeFolders godoc
 // @Summary      获取知识库文件夹目录树
+// @Tags 文档管理
 // @Description  返回知识库内由文件夹上传形成的目录树，包含每个文件夹的直接文档数与含子目录的总数
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  handler.DataResponse{data=types.KnowledgeFolderTree}  "目录树"
-// @Failure      400  {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"knowledge.list_folders","risk":"read","root":"data.folders","max_items":200}
 // @x-agent-hint "Top-level document folders, up to 200. meta.root_document_count is documents with no folder and meta.total_document_count is every document. Sub-folders are not listed; filter knowledge.list by folder_path to look inside one."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/knowledge/folders [get]
 func (h *KnowledgeHandler) ListKnowledgeFolders(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1604,18 +1669,19 @@ type MoveKnowledgeToFolderRequest struct {
 
 // MoveKnowledgeToFolder godoc
 // @Summary      移动知识到文件夹
+// @Tags 文档管理
 // @Description  批量修改知识条目所属文件夹。文件夹由路径推导而来，因此目标路径不存在时会自动创建；空路径表示知识库顶层。仅调整归类，不会重新解析文档
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        request  body      MoveKnowledgeToFolderRequest  true  "移动请求"
 // @Success      200      {object}  handler.DataResponse{data=handler.FolderMoveData}  "移动成功"
-// @Failure      400      {object}  errors.AppError               "请求参数错误"
-// @Failure      403      {object}  errors.AppError               "权限不足"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse               "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse               "权限不足"
 // @x-agent      {"id":"knowledge.move_to_folder","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Files documents of one knowledge base under a folder path such as docs/spec, created on demand; an empty path moves them back to the top level. Nothing is reparsed."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/folder [post]
 func (h *KnowledgeHandler) MoveKnowledgeToFolder(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1680,19 +1746,20 @@ type RenameKnowledgeFolderRequest struct {
 
 // RenameKnowledgeFolder godoc
 // @Summary      重命名或移动文件夹
+// @Tags 文档管理
 // @Description  把一个文件夹及其所有子目录改到新路径。目标路径已存在时两个文件夹合并；不能移动到自身子目录下
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                        true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        request  body      RenameKnowledgeFolderRequest  true  "重命名请求"
 // @Success      200      {object}  handler.DataResponse{data=handler.FolderMoveData}  "重命名成功"
-// @Failure      400      {object}  errors.AppError               "请求参数错误"
-// @Failure      403      {object}  errors.AppError               "权限不足"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse               "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse               "权限不足"
 // @x-agent      {"id":"knowledge.rename_folder","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Moves a document folder and everything under it to a new path; an existing path is merged into."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/knowledge/folders [put]
 func (h *KnowledgeHandler) RenameKnowledgeFolder(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1788,20 +1855,21 @@ func (h *KnowledgeHandler) requireKnowledgeInKB(
 
 // DeleteKnowledge godoc
 // @Summary      删除知识
+// @Tags 文档管理
 // @Description  根据ID异步删除知识条目。请求会被入队到与批量删除相同的异步管道（asynq）；
 // @Description  接口返回 200 仅表示任务已提交（响应 data.task_id 为任务 ID），实际删除由后台 worker 完成。
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "知识ID"  extensions(x-agent=knowledge_id)
 // @Success      200  {object}  handler.DataMessageResponse{data=handler.TaskIDData}  "任务已提交"
-// @Failure      400  {object}  errors.AppError  "请求参数错误或知识正在移动"
-// @Failure      403  {object}  errors.AppError  "需要编辑权限"
-// @Failure      404  {object}  errors.AppError  "知识不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse  "请求参数错误或知识正在移动"
+// @Failure      403  {object}  handler.ErrorResponse  "需要编辑权限"
+// @Failure      404  {object}  handler.ErrorResponse  "知识不存在"
 // @x-agent      {"id":"knowledge.delete","risk":"destructive","target":"knowledge.get","label":"title"}
 // @x-agent-hint "Removes the document with its chunks, embeddings and graph data. Cannot be undone."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/{id} [delete]
 func (h *KnowledgeHandler) DeleteKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1858,18 +1926,19 @@ type BatchDeleteKnowledgeRequest struct {
 
 // BatchDeleteKnowledge godoc
 // @Summary      批量删除知识
+// @Tags 文档管理
 // @Description  按 ID 列表批量删除单个知识库下的多个知识条目
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        request  body      BatchDeleteKnowledgeRequest  true  "批量删除请求"
 // @Success      200      {object}  handler.SubmittedTaskResponse  "删除成功"
-// @Failure      400      {object}  errors.AppError              "请求参数错误"
-// @Failure      403      {object}  errors.AppError              "权限不足"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse              "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse              "权限不足"
 // @x-agent      {"id":"knowledge.batch_delete","risk":"destructive","target":"knowledge_base.get","label":"name","items":{"param":"knowledge_ids","target":"knowledge.get","as":"knowledge_id","label":"title"}}
 // @x-agent-hint "Removes up to 20 documents of one knowledge base with their chunks, embeddings and graph data. Cannot be undone; the confirmation lists every document."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/batch-delete [post]
 func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1950,16 +2019,15 @@ func (h *KnowledgeHandler) BatchDeleteKnowledge(c *gin.Context) {
 
 // ClearKnowledgeBaseContents godoc
 // @Summary      清空知识库内容
+// @Tags 文档管理
 // @Description  删除知识库下的所有知识条目（异步任务）。知识库本身保留，仅清空其中的内容
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "知识库ID"
 // @Success      200  {object}  handler.SubmittedTaskResponse  "清空任务已提交"
-// @Failure      400  {object}  errors.AppError         "请求参数错误"
-// @Failure      403  {object}  errors.AppError         "权限不足"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      403  {object}  handler.ErrorResponse         "权限不足"
+// @Security Bearer
 // @Router       /knowledge-bases/{id}/knowledge [delete]
 func (h *KnowledgeHandler) ClearKnowledgeBaseContents(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2018,15 +2086,16 @@ func (h *KnowledgeHandler) ClearKnowledgeBaseContents(c *gin.Context) {
 
 // DownloadKnowledgeFile godoc
 // @Summary      下载知识文件
+// @Tags 文档管理
 // @Description  下载知识条目关联的原始文件
-// @Tags         知识管理
 // @Accept       json
 // @Produce      application/octet-stream
 // @Param        id   path      string  true  "知识ID"
 // @Success      200  {file}    file    "文件内容"
-// @Failure      400  {object}  errors.AppError  "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse  "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge/{id}/download [get]
 func (h *KnowledgeHandler) DownloadKnowledgeFile(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2068,15 +2137,16 @@ func (h *KnowledgeHandler) DownloadKnowledgeFile(c *gin.Context) {
 
 // PreviewKnowledgeFile godoc
 // @Summary      预览知识文件
+// @Tags 文档管理
 // @Description  返回知识条目关联的原始文件，Content-Type 根据文件类型设置，用于浏览器内嵌预览
-// @Tags         知识管理
 // @Accept       json
 // @Produce      application/pdf,image/jpeg,image/png,text/plain
 // @Param        id   path      string  true  "知识ID"
 // @Success      200  {file}    file    "文件内容"
-// @Failure      400  {object}  errors.AppError  "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse  "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge/{id}/preview [get]
 func (h *KnowledgeHandler) PreviewKnowledgeFile(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2114,16 +2184,17 @@ type GetKnowledgeBatchRequest struct {
 
 // GetKnowledgeBatch godoc
 // @Summary      批量获取知识
+// @Tags 文档管理
 // @Description  批量获取调用者有权访问的知识条目。
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        ids       query     []string  true   "知识ID列表"
 // @Param        kb_id     query     string   false  "可选，知识库ID"
 // @Success      200       {object}  handler.DataResponse{data=[]types.Knowledge}  "知识列表"
-// @Failure      400       {object}  errors.AppError        "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400       {object}  handler.ErrorResponse        "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge/batch [get]
 func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2293,18 +2364,19 @@ type UpdateKnowledgeRequest struct {
 
 // UpdateKnowledge godoc
 // @Summary      更新知识
+// @Tags 文档管理
 // @Description  部分更新知识条目（标题/描述/自定义元数据）；未传字段保持不变，显式传空 description 可清空摘要
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                   true  "知识ID"  extensions(x-agent=knowledge_id)
 // @Param        request  body      UpdateKnowledgeRequest   true  "更新字段（均可选）"
 // @Success      200      {object}  handler.UpdateKnowledgeResponse  "更新成功"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"knowledge.update","risk":"write","target":"knowledge.get","label":"title"}
 // @x-agent-hint "Sets a document's title or summary; a field left out is kept."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/{id} [put]
 func (h *KnowledgeHandler) UpdateKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2361,6 +2433,17 @@ func (h *KnowledgeHandler) UpdateKnowledge(c *gin.Context) {
 }
 
 // RegenerateKnowledgeSummary refreshes a stale summary after chunk or metadata edits.
+//
+// @Summary 重新生成文档摘要
+// @Tags 文档管理
+// @Produce json
+// @Param id path string true "文档 ID"
+// @Success 200 {object} DataResponse{data=types.Knowledge} "文档当前状态，刷新进度见 summary_status"
+// @Failure 400 {object} handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
+// @Router /knowledge/{id}/regenerate-summary [post]
 func (h *KnowledgeHandler) RegenerateKnowledgeSummary(c *gin.Context) {
 	ctx := c.Request.Context()
 	id := secutils.SanitizeForLog(c.Param("id"))
@@ -2407,18 +2490,19 @@ func (h *KnowledgeHandler) RegenerateKnowledgeSummary(c *gin.Context) {
 
 // UpdateManualKnowledge godoc
 // @Summary      更新手工知识
+// @Tags 文档管理
 // @Description  更新手工录入的Markdown知识内容
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                       true  "知识ID"  extensions(x-agent=knowledge_id)
 // @Param        request  body      types.ManualKnowledgePayload true  "手工知识内容"
 // @Success      200      {object}  handler.DataResponse{data=types.Knowledge}       "更新后的知识"
-// @Failure      400      {object}  errors.AppError              "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse              "请求参数错误"
 // @x-agent      {"id":"knowledge.update_manual","risk":"write","target":"knowledge.get","label":"title"}
 // @x-agent-hint "Replaces the whole Markdown of a document created as manual knowledge. Send the complete content, not a diff. status draft keeps it out of search; publish indexes it. Uploaded files cannot be edited this way."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/manual/{id} [put]
 func (h *KnowledgeHandler) UpdateManualKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2472,20 +2556,21 @@ type ReparseKnowledgeRequest struct {
 
 // ReparseKnowledge godoc
 // @Summary      重新解析知识
+// @Tags 文档管理
 // @Description  删除知识中现有的文档内容并重新解析，使用异步任务方式处理
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string                   true   "知识ID"  extensions(x-agent=knowledge_id)
 // @Param        body  body  ReparseKnowledgeRequest  false  "可选；不传则沿用上传时的处理配置"
 // @Success      200  {object}  handler.DataMessageResponse{data=types.Knowledge}  "重新解析任务已提交"
-// @Failure      400  {object}  errors.AppError  "请求参数错误"
-// @Failure      403  {object}  errors.AppError  "权限不足"
-// @Failure      404  {object}  errors.AppError  "知识不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse  "请求参数错误"
+// @Failure      403  {object}  handler.ErrorResponse  "权限不足"
+// @Failure      404  {object}  handler.ErrorResponse  "知识不存在"
 // @x-agent      {"id":"knowledge.reparse","risk":"write","target":"knowledge.get","label":"title"}
 // @x-agent-hint "Runs in the background; follow it with knowledge.get_parse_progress. Search results change meanwhile."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/{id}/reparse [post]
 func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2525,7 +2610,6 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 		processOverrides = req.ProcessConfig
 	}
 
-	// Call service to reparse knowledge
 	knowledge, err = h.kgService.ReparseKnowledge(effCtx, id, processOverrides)
 	if err != nil {
 		if appErr, ok := errors.IsAppError(err); ok {
@@ -2549,18 +2633,19 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 
 // CancelKnowledgeParse godoc
 // @Summary      取消知识解析
+// @Tags 文档管理
 // @Description  取消进行中的知识解析任务。当前已写入的 chunk / 索引保留，可通过 reparse 接口重新触发解析。已完成 / 已失败 / 删除中的知识不支持取消。
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "知识ID"  extensions(x-agent=knowledge_id)
 // @Success      200  {object}  handler.DataMessageResponse{data=types.Knowledge}  "取消已提交"
-// @Failure      400  {object}  errors.AppError         "状态不支持取消"
-// @Failure      403  {object}  errors.AppError         "权限不足"
-// @Failure      404  {object}  errors.AppError         "知识不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "状态不支持取消"
+// @Failure      403  {object}  handler.ErrorResponse         "权限不足"
+// @Failure      404  {object}  handler.ErrorResponse         "知识不存在"
 // @x-agent      {"id":"knowledge.cancel_parse","risk":"write","target":"knowledge.get","label":"title"}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/{id}/cancel-parse [post]
 func (h *KnowledgeHandler) CancelKnowledgeParse(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2660,17 +2745,18 @@ func applyKnowledgeTagBatch(req *KnowledgeTagBatchRequest) error {
 
 // UpdateKnowledgeTagBatch godoc
 // @Summary      批量更新知识标签
+// @Tags 文档管理
 // @Description  批量更新知识条目的标签。传 updates，或传 knowledge_ids 与 tag_ids。可选 kb_id：指定时按该知识库校验编辑权限
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        request  body      handler.KnowledgeTagBatchRequest  true  "标签更新请求"
 // @Success      200      {object}  handler.SuccessResponse  "更新成功"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"knowledge.set_tags","risk":"write","target":"knowledge_base.get","label":"name","items":{"param":"knowledge_ids","target":"knowledge.get","as":"knowledge_id","label":"title"}}
 // @x-agent-hint "Sets the same tags on up to 20 documents in one knowledge base, replacing the tags they have now. To add or remove one tag, read each document's tags with knowledge.get or knowledge.list first and pass the full resulting list. tag_ids come from knowledge_base.list_tags; an empty tag_ids clears every tag. It does not delete documents."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/tags [put]
 func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2728,17 +2814,18 @@ func (h *KnowledgeHandler) UpdateKnowledgeTagBatch(c *gin.Context) {
 
 // UpdateImageInfo godoc
 // @Summary      更新图像信息
+// @Tags 文档管理
 // @Description  更新知识分块的图像信息
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        id        path      string  true  "知识ID"
 // @Param        chunk_id  path      string  true  "分块ID"
 // @Param        request   body      object{image_info=string}  true  "图像信息"
 // @Success      200       {object}  handler.MessageResponse     "更新成功"
-// @Failure      400       {object}  errors.AppError            "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400       {object}  handler.ErrorResponse            "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/image/{id}/{chunk_id} [put]
 func (h *KnowledgeHandler) UpdateImageInfo(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2794,9 +2881,9 @@ func (h *KnowledgeHandler) UpdateImageInfo(c *gin.Context) {
 }
 
 // SearchKnowledge godoc
-// @Summary      Search knowledge
+// @Summary 搜索文档
+// @Tags 文档管理
 // @Description  Search knowledge files by keyword. Pass recent=true without a keyword to browse recent files.
-// @Tags         Knowledge
 // @Accept       json
 // @Produce      json
 // @Param        keyword    query     string  false "Keyword to search"
@@ -2805,9 +2892,10 @@ func (h *KnowledgeHandler) UpdateImageInfo(c *gin.Context) {
 // @Param        file_types query     string  false "Comma-separated file extensions to filter (e.g., csv,xlsx)"
 // @Param        recent     query     bool    false "Return recent files when keyword is empty"
 // @Success      200         {object}  handler.KnowledgeSearchKnowledgeResponse     "Search results"
-// @Failure      400         {object}  errors.AppError            "Invalid request"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400         {object}  handler.ErrorResponse            "Invalid request"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge/search [get]
 func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -2908,17 +2996,18 @@ type MoveKnowledgeResponse struct {
 //
 // MoveKnowledge godoc
 // @Summary      移动知识到其他知识库
+// @Tags 文档管理
 // @Description  将一条或多条知识从源知识库移动到目标知识库（异步），返回任务 ID 用于查询进度
-// @Tags         知识
 // @Accept       json
 // @Produce      json
 // @Param        request  body      handler.MoveKnowledgeRequest  true  "{source_kb_id, target_kb_id, knowledge_ids}"
 // @Success      200      {object}  handler.DataResponse{data=handler.MoveKnowledgeResponse}  "任务信息"
-// @Failure      400      {object}  errors.AppError                "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse                "请求参数错误"
 // @x-agent      {"id":"knowledge.move","risk":"write","target":"knowledge_base.get","label":"name","items":{"param":"knowledge_ids","target":"knowledge.get","as":"knowledge_id","label":"title"}}
 // @x-agent-hint "Moves up to 20 documents to another knowledge base; knowledge_base_id is the destination, from knowledge_base.list_move_targets. Runs in the background; follow with knowledge.get_move_progress."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/move [post]
 func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -3091,15 +3180,16 @@ func (h *KnowledgeHandler) MoveKnowledge(c *gin.Context) {
 //
 // GetKnowledgeMoveProgress godoc
 // @Summary      获取知识移动进度
+// @Tags 文档管理
 // @Description  按任务 ID 查询移动进度
-// @Tags         知识
 // @Produce      json
 // @Param        task_id  path      string                       true  "移动任务 ID"  extensions(x-agent)
 // @Success      200      {object}  handler.DataResponse{data=types.KnowledgeMoveProgress}  "进度信息"
-// @Failure      404      {object}  errors.AppError              "任务不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404      {object}  handler.ErrorResponse              "任务不存在"
 // @x-agent      {"id":"knowledge.get_move_progress","risk":"read"}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge/move/progress/{task_id} [get]
 func (h *KnowledgeHandler) GetKnowledgeMoveProgress(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -3176,18 +3266,19 @@ type batchReparseKnowledgeRequest struct {
 
 // BatchReparseKnowledge godoc
 // @Summary      批量重新解析知识
+// @Tags 文档管理
 // @Description  按 ID 列表批量重新解析单个知识库下的多个知识条目
-// @Tags         知识管理
 // @Accept       json
 // @Produce      json
 // @Param        request  body      batchReparseKnowledgeRequest  true  "批量重解析请求"
 // @Success      200      {object}  handler.SubmittedTaskResponse  "任务已提交"
-// @Failure      400      {object}  errors.AppError               "请求参数错误"
-// @Failure      403      {object}  errors.AppError               "权限不足"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse               "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse               "权限不足"
 // @x-agent      {"id":"knowledge.batch_reparse","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Reparses several documents of one knowledge base in the background; check them afterwards with knowledge.list parse_status. Search results change meanwhile."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge/batch-reparse [post]
 func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -3292,22 +3383,20 @@ type RebuildIndexRequest struct {
 
 // RebuildKnowledgeBaseIndex godoc
 // @Summary      重建整个知识库的索引
-// @Description  索引策略变更后，把知识库下全部文档提交重新解析。前端知识库设置弹窗
-// @Description  (KnowledgeBaseEditorModal) 在保存新策略后调用此接口，此前该路由在后端缺失，调用返回 404。
-// @Description  mode=reembed rebuilds the index entries from the stored chunks and generated
-// @Description  questions instead, calling only the embedding model (no re-parse, no LLM or VLM calls).
-// @Tags         知识管理
+// @Tags 知识库
+// @Description  默认 reparse 重新解析全部文档。reembed 用已有分块和问题重建索引，仅调用向量模型。
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string               true   "知识库ID"
-// @Param        request  body      RebuildIndexRequest  false  "Rebuild mode, defaults to reparse"
-// @Success      200  {object}  handler.DataResponse  "任务已提交"
-// @Failure      400  {object}  errors.AppError       "请求参数错误"
-// @Failure      403  {object}  errors.AppError       "权限不足"
-// @Failure      404  {object}  errors.AppError       "知识库不存在"
-// @Failure      409  {object}  errors.AppError       "有文档正在迁移中"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Param        request  body      RebuildIndexRequest  false  "重建模式，默认 reparse"
+// @Success      200  {object}  handler.DataMessageResponse{data=rebuildIndexResult}  "任务已提交"
+// @Failure      400  {object}  handler.ErrorResponse       "请求参数错误"
+// @Failure      403  {object}  handler.ErrorResponse       "权限不足"
+// @Failure      404  {object}  handler.ErrorResponse       "知识库不存在"
+// @Failure      409  {object}  handler.ErrorResponse       "有文档正在迁移中"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/rebuild-index [post]
 func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 	kbID := strings.TrimSpace(c.Param("id"))
@@ -3438,20 +3527,6 @@ func filterKnowledgesByKBAllowSet(knowledges []*types.Knowledge, allowed map[str
 	for _, k := range knowledges {
 		if k != nil && allowed[k.KnowledgeBaseID] {
 			filtered = append(filtered, k)
-		}
-	}
-	return filtered
-}
-
-func filterKnowledgeSearchScopesForAPIKey(ctx context.Context, scopes []types.KnowledgeSearchScope) []types.KnowledgeSearchScope {
-	allowed := apiKeyAllowedKBSet(ctx)
-	if allowed == nil {
-		return scopes
-	}
-	filtered := make([]types.KnowledgeSearchScope, 0, len(scopes))
-	for _, scope := range scopes {
-		if allowed[scope.KBID] {
-			filtered = append(filtered, scope)
 		}
 	}
 	return filtered

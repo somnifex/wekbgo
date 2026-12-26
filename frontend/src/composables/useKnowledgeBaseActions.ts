@@ -1,4 +1,3 @@
-import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -39,13 +38,6 @@ export function useKnowledgeBaseActions() {
   const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useModelReadiness()
   const { t } = useI18n()
 
-  const canCreateKb = computed(
-    () =>
-      authStore.isLiteMode ||
-      authStore.isSystemAdmin ||
-      !!authStore.iamSummary?.allowed_actions?.includes('kb.create'),
-  )
-
   const openKnowledgeBase = (kb: KnowledgeBaseSummary) => {
     pins.touchRecent('kb', kb.id)
     if (!isKbInitialized(kb) && canManageKb(kb)) {
@@ -67,25 +59,23 @@ export function useKnowledgeBaseActions() {
     uiStore.openCreateKB(type, initialSection)
   }
 
-  const togglePin = async (kbId: string): Promise<boolean> => {
-    try {
-      const res = await togglePinKnowledgeBase(kbId)
-      if (res?.success && res.data) {
-        MessagePlugin.success(
-          res.data.is_pinned ? t('knowledgeList.pin.pinSuccess') : t('knowledgeList.pin.unpinSuccess'),
-        )
-        await chatResources.ensureKnowledgeBases(true)
-        return true
-      }
-    } catch (error) {
-      console.error('Failed to toggle pin:', error)
+  const togglePin = async (kbId: string) => {
+    const res = await togglePinKnowledgeBase(kbId).catch(() => null)
+    if (!res?.success || !res.data) {
       MessagePlugin.error(t('knowledgeList.pin.failed'))
+      return
     }
-    return false
+    try {
+      await chatResources.ensureKnowledgeBases(true)
+      MessagePlugin.success(
+        res.data.is_pinned ? t('knowledgeList.pin.pinSuccess') : t('knowledgeList.pin.unpinSuccess'),
+      )
+    } catch {
+      MessagePlugin.error(t('menu.knowledgeBasesLoadFailed'))
+    }
   }
 
   return {
-    canCreateKb,
     openKnowledgeBase,
     openCreateKnowledgeBase,
     togglePin,

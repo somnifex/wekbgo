@@ -56,8 +56,8 @@ type updateLastFAQImportResultDisplayStatusRequest struct {
 
 // ListEntries godoc
 // @Summary      获取FAQ条目列表
+// @Tags 问答库
 // @Description  获取知识库下的FAQ条目列表，支持分页和筛选
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id           path      string  true   "知识库ID"  extensions(x-agent=knowledge_base_id)
@@ -70,11 +70,12 @@ type updateLastFAQImportResultDisplayStatusRequest struct {
 // @Param        sort_order   query     string  false  "排序方式: asc(按更新时间正序), 默认按更新时间倒序"  Enums(asc)  extensions(x-agent)
 // @Param        is_enabled   query     bool    false  "启用状态筛选；不传时返回全部"  extensions(x-agent)
 // @Success      200        {object}  handler.DataResponse{data=handler.FAQEntryPage}  "FAQ列表"
-// @Failure      400        {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400        {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"faq.list_entries","risk":"read","root":"data.data"}
 // @x-agent-hint "FAQ entries of an FAQ knowledge base, newest first; keyword searches questions and answers."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/faq/entries [get]
 func (h *FAQHandler) ListEntries(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -142,20 +143,21 @@ func parseOptionalFAQEnabled(c *gin.Context) (*bool, error) {
 
 // UpsertEntries godoc
 // @Summary      批量更新/插入FAQ条目
+// @Tags 问答库
 // @Description  异步批量更新或插入FAQ条目。支持 dry_run 模式（设置 dry_run=true），异步验证不实际导入。
 // @Description  dry_run 模式是异步操作，返回 task_id，通过 /faq/import/progress/{task_id} 查询进度和结果。
 // @Description  验证内容包括：1) 条目基本格式 2) 重复问题（批次内和知识库已有） 3) 内容安全检查。
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                    true  "知识库ID"
 // @Description  追加需要 content.edit，替换还需要 content.delete。
-// @Failure 403 {object} errors.AppError "导入权限不足"
+// @Failure 403 {object} handler.ErrorResponse "导入权限不足"
 // @Param        request  body      types.FAQBatchUpsertPayload  true  "批量操作请求"
 // @Success      200      {object}  handler.DataResponse{data=handler.TaskIDData}  "任务ID"
-// @Failure      400      {object}  errors.AppError           "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse           "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/entries [post]
 func (h *FAQHandler) UpsertEntries(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -192,18 +194,19 @@ func (h *FAQHandler) UpsertEntries(c *gin.Context) {
 
 // CreateEntry godoc
 // @Summary      创建单个FAQ条目
+// @Tags 问答库
 // @Description  同步创建单个FAQ条目
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        request  body      types.FAQEntryPayload true  "FAQ条目"
 // @Success      200      {object}  handler.DataResponse{data=types.FAQEntry}  "创建的FAQ条目"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"faq.create_entry","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Adds one FAQ entry. Questions already used by another entry are refused."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/entry [post]
 func (h *FAQHandler) CreateEntry(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -231,19 +234,20 @@ func (h *FAQHandler) CreateEntry(c *gin.Context) {
 
 // UpdateEntry godoc
 // @Summary      更新FAQ条目
+// @Tags 问答库
 // @Description  更新指定的FAQ条目
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id        path      string                true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        entry_id  path      int                   true  "FAQ条目ID(seq_id)"  extensions(x-agent)
 // @Param        request   body      types.FAQEntryPayload true  "FAQ条目"
 // @Success      200       {object}  handler.DataResponse{data=types.FAQEntry}  "更新成功"
-// @Failure      400       {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400       {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"faq.update_entry","risk":"write","require_complete_target":true,"target":"faq.get_entry","label":"standard_question"}
 // @x-agent-hint "Replaces the whole entry. Read it with faq.get_entry first and send every field, changed or not, or the rest is lost. Updates are refused if the current entry is truncated; use the FAQ editor for entries beyond the complete-read limits. To only add phrasings, use faq.add_similar_questions."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/entries/{entry_id} [put]
 func (h *FAQHandler) UpdateEntry(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -277,16 +281,17 @@ func (h *FAQHandler) UpdateEntry(c *gin.Context) {
 
 // UpdateEntryTagBatch godoc
 // @Summary      批量更新FAQ标签
+// @Tags 问答库
 // @Description  批量更新FAQ条目的标签
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string  true  "知识库ID"
-// @Param        request  body      object  true  "标签更新请求"
+// @Param        request  body      faqEntryTagBatchRequest  true  "按条目 ID 更新标签，值为 null 时移除标签"
 // @Success      200      {object}  handler.SuccessResponse  "更新成功"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/entries/tags [put]
 func (h *FAQHandler) UpdateEntryTagBatch(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -310,16 +315,17 @@ func (h *FAQHandler) UpdateEntryTagBatch(c *gin.Context) {
 
 // UpdateEntryFieldsBatch godoc
 // @Summary      批量更新FAQ字段
+// @Tags 问答库
 // @Description  批量更新FAQ条目的多个字段（is_enabled, is_recommended, tag_id）
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                        true  "知识库ID"
 // @Param        request  body      types.FAQEntryFieldsBatchUpdate  true  "字段更新请求"
 // @Success      200      {object}  handler.SuccessResponse        "更新成功"
-// @Failure      400      {object}  errors.AppError               "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse               "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/entries/fields [put]
 func (h *FAQHandler) UpdateEntryFieldsBatch(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -343,18 +349,19 @@ func (h *FAQHandler) UpdateEntryFieldsBatch(c *gin.Context) {
 
 // DeleteEntries godoc
 // @Summary      批量删除FAQ条目
+// @Tags 问答库
 // @Description  批量删除指定的FAQ条目
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string  true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        request  body      faqDeleteRequest  true  "要删除的FAQ ID列表(seq_id)"
 // @Success      200      {object}  handler.SuccessResponse  "删除成功"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"faq.delete_entries","risk":"destructive","target":"knowledge_base.get","label":"name","items":{"param":"entry_ids","target":"faq.get_entry","as":"entry_id","label":"standard_question"}}
 // @x-agent-hint "Removes up to 20 FAQ entries. Cannot be undone; the confirmation lists every question."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/entries [delete]
 func (h *FAQHandler) DeleteEntries(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -380,16 +387,17 @@ func (h *FAQHandler) DeleteEntries(c *gin.Context) {
 
 // SearchFAQ godoc
 // @Summary      搜索FAQ
+// @Tags 问答库
 // @Description  使用混合搜索在FAQ中搜索，支持两级优先级标签召回：first_priority_tag_ids优先级最高，second_priority_tag_ids次之
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                true  "知识库ID"
 // @Param        request  body      types.FAQSearchRequest  true  "搜索请求"
 // @Success      200      {object}  handler.DataResponse{data=[]types.FAQEntry}  "搜索结果"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/faq/search [post]
 func (h *FAQHandler) SearchFAQ(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -423,17 +431,18 @@ func (h *FAQHandler) SearchFAQ(c *gin.Context) {
 
 // ExportEntries godoc
 // @Summary      导出FAQ条目
+// @Tags 问答库
 // @Description  将所有FAQ条目导出为 CSV（默认）或 JSON。?format=json 返回与 FAQEntryPayload 结构兼容的数组。
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      text/csv
 // @Produce      application/json
 // @Param        id      path      string  true   "知识库ID"
 // @Param        format  query     string  false  "导出格式：csv（默认）或 json"
 // @Success      200     {file}    file    "导出文件"
-// @Failure      400     {object}  errors.AppError  "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400     {object}  handler.ErrorResponse  "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/faq/entries/export [get]
 func (h *FAQHandler) ExportEntries(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -470,18 +479,19 @@ func (h *FAQHandler) ExportEntries(c *gin.Context) {
 
 // GetEntry godoc
 // @Summary      获取FAQ条目详情
+// @Tags 问答库
 // @Description  根据ID获取单个FAQ条目的详情
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id        path      string  true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        entry_id  path      int     true  "FAQ条目ID(seq_id)"  extensions(x-agent)
 // @Success      200       {object}  handler.DataResponse{data=types.FAQEntry}  "FAQ条目详情"
-// @Failure      400       {object}  errors.AppError         "请求参数错误"
-// @Failure      404       {object}  errors.AppError         "条目不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400       {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      404       {object}  handler.ErrorResponse         "条目不存在"
 // @x-agent      {"id":"faq.get_entry","risk":"read"}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/faq/entries/{entry_id} [get]
 func (h *FAQHandler) GetEntry(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -508,15 +518,16 @@ func (h *FAQHandler) GetEntry(c *gin.Context) {
 
 // GetImportProgress godoc
 // @Summary      获取FAQ导入进度
+// @Tags 问答库
 // @Description  获取FAQ导入任务的进度
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        task_id  path      string  true  "任务ID"
 // @Success      200      {object}  handler.DataResponse{data=types.FAQImportProgress}  "导入进度"
-// @Failure      404      {object}  errors.AppError         "任务不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404      {object}  handler.ErrorResponse         "任务不存在"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest","retrieve"]}
 // @Router       /faq/import/progress/{task_id} [get]
 func (h *FAQHandler) GetImportProgress(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -542,17 +553,18 @@ func (h *FAQHandler) GetImportProgress(c *gin.Context) {
 
 // UpdateLastImportResultDisplayStatus godoc
 // @Summary      更新FAQ最后一次导入结果显示状态
+// @Tags 问答库
 // @Description  更新FAQ知识库导入结果统计卡片的显示或隐藏状态
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id      path      string                                         true  "知识库ID"
 // @Param        request body      updateLastFAQImportResultDisplayStatusRequest  true  "状态更新请求"
 // @Success      200     {object}  handler.SuccessResponse                         "更新成功"
-// @Failure      400     {object}  errors.AppError                                "请求参数错误"
-// @Failure      404     {object}  errors.AppError                                "知识库不存在或无导入记录"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400     {object}  handler.ErrorResponse                                "请求参数错误"
+// @Failure      404     {object}  handler.ErrorResponse                                "知识库不存在或无导入记录"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/import/last-result/display [put]
 func (h *FAQHandler) UpdateLastImportResultDisplayStatus(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -578,20 +590,21 @@ func (h *FAQHandler) UpdateLastImportResultDisplayStatus(c *gin.Context) {
 
 // AddSimilarQuestions godoc
 // @Summary      添加相似问
+// @Tags 问答库
 // @Description  向指定的FAQ条目添加相似问题
-// @Tags         FAQ管理
 // @Accept       json
 // @Produce      json
 // @Param        id        path      string                      true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        entry_id  path      int                         true  "FAQ条目ID(seq_id)"  extensions(x-agent)
 // @Param        request   body      addSimilarQuestionsRequest  true  "相似问列表"
 // @Success      200       {object}  handler.DataResponse{data=types.FAQEntry}      "更新后的FAQ条目"
-// @Failure      400       {object}  errors.AppError             "请求参数错误"
-// @Failure      404       {object}  errors.AppError             "条目不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400       {object}  handler.ErrorResponse             "请求参数错误"
+// @Failure      404       {object}  handler.ErrorResponse             "条目不存在"
 // @x-agent      {"id":"faq.add_similar_questions","risk":"write","target":"faq.get_entry","label":"standard_question"}
 // @x-agent-hint "Adds phrasings to an entry and keeps everything else."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/faq/entries/{entry_id}/similar-questions [post]
 func (h *FAQHandler) AddSimilarQuestions(c *gin.Context) {
 	ctx := c.Request.Context()

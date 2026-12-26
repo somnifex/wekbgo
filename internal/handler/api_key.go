@@ -53,10 +53,10 @@ type apiKeyCreateResponse struct {
 
 // ListAPIKeys godoc
 // @Summary 列出可管理的应用密钥
-// @Tags System
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} DataResponse{data=[]apiKeyResponse}
+// @Security Bearer
 // @Router /api-keys [get]
 func (h *SystemHandler) ListAPIKeys(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -76,12 +76,12 @@ func (h *SystemHandler) ListAPIKeys(c *gin.Context) {
 
 // CreateAPIKey godoc
 // @Summary 创建应用密钥，仅本次返回明文
-// @Tags System
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
 // @Accept json
 // @Param request body apiKeyCreateRequest true "配置"
-// @Success 201 {object} map[string]interface{}
+// @Success 201 {object} DataResponse{data=apiKeyCreateResponse}
+// @Security Bearer
 // @Router /api-keys [post]
 func (h *SystemHandler) CreateAPIKey(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -129,13 +129,13 @@ func (h *SystemHandler) CreateAPIKey(c *gin.Context) {
 
 // UpdateAPIKey godoc
 // @Summary 更新应用密钥及目标知识库
-// @Tags System
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
 // @Param key_id path integer true "密钥 ID"
 // @Accept json
 // @Param request body apiKeyCreateRequest true "配置"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} DataResponse{data=apiKeyResponse}
+// @Security Bearer
 // @Router /api-keys/{key_id} [put]
 func (h *SystemHandler) UpdateAPIKey(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -179,11 +179,11 @@ func (h *SystemHandler) UpdateAPIKey(c *gin.Context) {
 
 // DeleteAPIKey godoc
 // @Summary 撤销应用密钥
-// @Tags System
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
 // @Param key_id path integer true "密钥 ID"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} SuccessResponse
+// @Security Bearer
 // @Router /api-keys/{key_id} [delete]
 func (h *SystemHandler) DeleteAPIKey(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -204,10 +204,10 @@ func (h *SystemHandler) DeleteAPIKey(c *gin.Context) {
 }
 
 // @Summary 列出个人密钥
-// @Tags 个人密钥
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
 // @Success 200 {object} DataResponse{data=[]apiKeyResponse}
+// @Security Bearer
 // @Router /me/api-keys [get]
 func (h *SystemHandler) ListMyAPIKeys(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -224,12 +224,12 @@ func (h *SystemHandler) ListMyAPIKeys(c *gin.Context) {
 }
 
 // @Summary 创建个人密钥
-// @Tags 个人密钥
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
 // @Accept json
 // @Param request body apiKeyCreateRequest true "配置"
 // @Success 201 {object} DataResponse{data=apiKeyCreateResponse}
+// @Security Bearer
 // @Router /me/api-keys [post]
 func (h *SystemHandler) CreateMyAPIKey(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -271,13 +271,13 @@ func (h *SystemHandler) CreateMyAPIKey(c *gin.Context) {
 }
 
 // @Summary 更新个人密钥
-// @Tags 个人密钥
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
 // @Param key_id path integer true "key_id"
 // @Accept json
 // @Param request body apiKeyCreateRequest true "配置"
 // @Success 200 {object} DataResponse{data=apiKeyResponse}
+// @Security Bearer
 // @Router /me/api-keys/{key_id} [put]
 func (h *SystemHandler) UpdateMyAPIKey(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -319,11 +319,11 @@ func (h *SystemHandler) UpdateMyAPIKey(c *gin.Context) {
 }
 
 // @Summary 撤销个人密钥
-// @Tags 个人密钥
-// @Security Bearer
+// @Tags API 密钥
 // @Produce json
 // @Param key_id path integer true "key_id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
 // @Router /me/api-keys/{key_id} [delete]
 func (h *SystemHandler) DeleteMyAPIKey(c *gin.Context) {
 	ctx := c.Request.Context()

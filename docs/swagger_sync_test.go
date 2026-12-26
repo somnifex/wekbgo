@@ -37,6 +37,7 @@ func TestSwaggerDocsSync(t *testing.T) {
 		OutputTypes:        []string{"json", "yaml"},
 		ParseDependency:    1,
 		ParseInternal:      true,
+		ParseFuncBody:      true,
 		ParseDepth:         100,
 		OverridesFile:      "./docs/swag.overrides",
 		ParseGoList:        true,

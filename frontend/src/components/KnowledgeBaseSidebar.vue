@@ -1,7 +1,10 @@
 <template>
   <div v-if="collapsed" class="kb-sidebar-collapsed">
     <KBSwitcherDropdown
-      :kb-list="switcherKbList"
+      :kb-list="allKnowledgeBases"
+      :loading="loading"
+      :load-error="loadError"
+      @retry="loadKnowledgeBases(true)"
       :current-kb-id="activeKbId"
       placement="right-top"
       @select="handleSwitcherSelect"
@@ -35,7 +38,7 @@
 
     <!-- 加载失败且无缓存 -->
     <div v-else-if="loadError && !allKnowledgeBases.length" class="kb-sidebar-state">
-      <span class="kb-state-text">{{ t('knowledgeBase.getInfoFailed') }}</span>
+      <span class="kb-state-text">{{ t('menu.knowledgeBasesLoadFailed') }}</span>
       <button type="button" class="kb-retry-btn" @click="loadKnowledgeBases(true)">
         <RotateCw
           :size="13"
@@ -46,104 +49,10 @@
     </div>
 
     <template v-else>
-      <!-- 置顶分组 -->
-      <section v-if="grouped.pinned.length" class="kb-section">
+      <section v-for="group in sections" :key="group.key" class="kb-section">
         <div class="kb-section-header">
-          <span class="kb-section-title">{{ t('knowledgeList.sections.pinned') }}</span>
-        </div>
-        <div class="kb-list" role="list">
-          <div
-            v-for="kb in grouped.pinned"
-            :key="kb.id"
-            :ref="(el) => setRowRef(kb.id, el as HTMLElement | null)"
-            class="kb-row"
-            :class="{
-              'is-active': isKbActive(kb.id),
-              'is-menu-open': openMenuKbId === kb.id,
-            }"
-            role="listitem"
-          >
-            <button
-              type="button"
-              class="kb-row-main"
-              :title="kb.name"
-              @click="openKnowledgeBase(kb)"
-            >
-              <MessageCircleQuestion
-                v-if="kb.type === 'faq'"
-                class="kb-row-icon"
-                :size="16"
-                aria-hidden="true"
-              />
-              <Folder
-                v-else
-                class="kb-row-icon"
-                :size="16"
-                aria-hidden="true"
-              />
-              <span class="kb-row-name">{{ kb.name }}</span>
-              <t-tooltip
-                v-if="!isKbInitialized(kb) && canManageKb(kb)"
-                :content="t('knowledgeBase.notInitialized')"
-                placement="right"
-              >
-                <span class="kb-row-warning-dot" aria-hidden="true" />
-              </t-tooltip>
-            </button>
-
-            <t-popup
-              trigger="click"
-              placement="right-top"
-              overlay-class-name="card-more-popup"
-              :visible="openMenuKbId === kb.id"
-              @visible-change="(visible: boolean) => setMenuVisible(kb.id, visible)"
-            >
-              <template #content>
-                <div class="popup-menu" @click.stop>
-                  <div class="popup-menu-item" @click.stop="handleTogglePin(kb.id)">
-                    <Pin
-                      class="menu-icon"
-                      :size="15"
-                      :fill="kb.is_pinned ? 'currentColor' : 'none'"
-                      aria-hidden="true"
-                    />
-                    <span>{{ kb.is_pinned ? t('knowledgeList.pin.unpin') : t('knowledgeList.pin.pin') }}</span>
-                  </div>
-                  <div
-                    v-if="canManageKb(kb)"
-                    class="popup-menu-item"
-                    @click.stop="handleOpenSettings(kb.id)"
-                  >
-                    <Settings
-                      class="menu-icon"
-                      :size="15"
-                      aria-hidden="true"
-                    />
-                    <span>{{ t('knowledgeBase.settings') }}</span>
-                  </div>
-                </div>
-              </template>
-              <button
-                type="button"
-                class="kb-row-more"
-                :aria-label="t('common.more')"
-                @click.stop
-              >
-                <Ellipsis
-                  :size="15"
-                  aria-hidden="true"
-                />
-              </button>
-            </t-popup>
-          </div>
-        </div>
-      </section>
-
-      <!-- 知识库常规分组 -->
-      <section class="kb-section">
-        <div class="kb-section-header">
-          <span class="kb-section-title">{{ t('menu.knowledgeBase') }}</span>
-          <t-tooltip v-if="canCreateKb" :content="t('knowledgeList.create')" placement="top">
+          <span class="kb-section-title">{{ group.title }}</span>
+          <t-tooltip v-if="group.key === 'regular'" :content="t('knowledgeList.create')" placement="top">
             <button
               type="button"
               class="kb-section-action"
@@ -158,9 +67,9 @@
           </t-tooltip>
         </div>
 
-        <div v-if="grouped.regular.length" class="kb-list" role="list">
+        <div v-if="group.items.length" class="kb-list" role="list">
           <div
-            v-for="kb in grouped.regular"
+            v-for="kb in group.items"
             :key="kb.id"
             :ref="(el) => setRowRef(kb.id, el as HTMLElement | null)"
             class="kb-row"
@@ -174,6 +83,7 @@
               type="button"
               class="kb-row-main"
               :title="kb.name"
+              :aria-current="isKbActive(kb.id) ? 'page' : undefined"
               @click="openKnowledgeBase(kb)"
             >
               <MessageCircleQuestion
@@ -191,23 +101,24 @@
               <span class="kb-row-name">{{ kb.name }}</span>
               <t-tooltip
                 v-if="!isKbInitialized(kb) && canManageKb(kb)"
-                :content="t('knowledgeBase.notInitialized')"
+                :content="t('menu.modelsNotConfigured')"
                 placement="right"
               >
-                <span class="kb-row-warning-dot" aria-hidden="true" />
+                <span class="kb-row-warning-dot" :aria-label="t('menu.modelsNotConfigured')" role="img" />
               </t-tooltip>
             </button>
 
             <t-popup
               trigger="click"
+              destroy-on-close
               placement="right-top"
               overlay-class-name="card-more-popup"
               :visible="openMenuKbId === kb.id"
               @visible-change="(visible: boolean) => setMenuVisible(kb.id, visible)"
             >
               <template #content>
-                <div class="popup-menu" @click.stop>
-                  <div class="popup-menu-item" @click.stop="handleTogglePin(kb.id)">
+                <div class="popup-menu" @vue:mounted="focusPopupAction" @click.stop @keydown.esc.stop="closeMenu(kb.id)">
+                  <button type="button" class="popup-menu-item" @click.stop="handleTogglePin(kb.id)">
                     <Pin
                       class="menu-icon"
                       :size="15"
@@ -215,8 +126,9 @@
                       aria-hidden="true"
                     />
                     <span>{{ kb.is_pinned ? t('knowledgeList.pin.unpin') : t('knowledgeList.pin.pin') }}</span>
-                  </div>
-                  <div
+                  </button>
+                  <button
+                    type="button"
                     v-if="canManageKb(kb)"
                     class="popup-menu-item"
                     @click.stop="handleOpenSettings(kb.id)"
@@ -227,13 +139,15 @@
                       aria-hidden="true"
                     />
                     <span>{{ t('knowledgeBase.settings') }}</span>
-                  </div>
+                  </button>
                 </div>
               </template>
               <button
                 type="button"
                 class="kb-row-more"
-                :aria-label="t('common.more')"
+                :aria-label="t('menu.moreActions')"
+                :aria-expanded="openMenuKbId === kb.id"
+                @keydown.esc.stop="closeMenu(kb.id)"
                 @click.stop
               >
                 <Ellipsis
@@ -245,7 +159,7 @@
           </div>
         </div>
 
-        <div v-else-if="!grouped.pinned.length" class="kb-sidebar-empty">
+        <div v-else-if="!allKnowledgeBases.length" class="kb-sidebar-empty">
           {{ t('common.noData') }}
         </div>
       </section>
@@ -266,8 +180,8 @@ import {
   RotateCw,
   Settings,
 } from 'lucide-vue-next'
+import { focusPopupAction } from './focusPopupAction'
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue'
-import { useAuthStore } from '@/stores/auth'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useUIStore } from '@/stores/ui'
 import {
@@ -284,34 +198,23 @@ const props = defineProps<{
 
 const route = useRoute()
 const { t } = useI18n()
-const authStore = useAuthStore()
 const chatResources = useChatResourcesStore()
 const uiStore = useUIStore()
-const { canCreateKb, openKnowledgeBase, openCreateKnowledgeBase, togglePin } = useKnowledgeBaseActions()
+const { openKnowledgeBase, openCreateKnowledgeBase, togglePin } = useKnowledgeBaseActions()
 
 const loading = ref(false)
 const loadError = ref(false)
 const openMenuKbId = ref<string | null>(null)
 const rowRefs = new Map<string, HTMLElement>()
 
-const allKnowledgeBases = computed<KnowledgeBaseSummary[]>(() =>
-  (chatResources.rawKnowledgeBases || []).map((item: any) => ({
-    ...item,
-    id: String(item.id),
-    name: item.name || '',
-    type: item.type || 'document',
-  })),
-)
+const allKnowledgeBases = computed<KnowledgeBaseSummary[]>(() => chatResources.rawKnowledgeBases)
 
-const grouped = computed(() => splitSidebarKnowledgeBases(allKnowledgeBases.value))
-
-const switcherKbList = computed(() =>
-  allKnowledgeBases.value.map((kb) => ({
-    id: kb.id,
-    name: kb.name,
-    type: kb.type,
-  })),
-)
+const sections = computed(() => {
+  const { pinned, regular } = splitSidebarKnowledgeBases(allKnowledgeBases.value)
+  const groups = [{ key: 'regular', title: t('menu.knowledgeBase'), items: regular }]
+  if (pinned.length) groups.unshift({ key: 'pinned', title: t('knowledgeList.sections.pinned'), items: pinned })
+  return groups
+})
 
 const isDetailRoute = computed(() => route.name === 'knowledgeBaseDetail')
 
@@ -329,6 +232,11 @@ const setRowRef = (kbId: string, el: HTMLElement | null) => {
 const setMenuVisible = (kbId: string, visible: boolean) => {
   if (visible) openMenuKbId.value = kbId
   else if (openMenuKbId.value === kbId) openMenuKbId.value = null
+}
+
+const closeMenu = (kbId: string) => {
+  openMenuKbId.value = null
+  rowRefs.get(kbId)?.querySelector<HTMLButtonElement>('.kb-row-more')?.focus()
 }
 
 const handleTogglePin = async (kbId: string) => {
@@ -366,9 +274,7 @@ const scrollActiveIntoView = () => {
   })
 }
 
-watch(activeKbId, () => {
-  scrollActiveIntoView()
-})
+watch([activeKbId, allKnowledgeBases], scrollActiveIntoView)
 
 watch(
   () => props.collapsed,
@@ -380,12 +286,27 @@ watch(
 
 onMounted(() => {
   void loadKnowledgeBases()
-  void authStore.ensureIAMSummary().catch(() => {})
   scrollActiveIntoView()
 })
 </script>
 
 <style lang="less" scoped>
+button.popup-menu-item {
+  border: 0;
+  background: transparent;
+
+  &:hover, &:focus-visible {
+    background: var(--td-bg-color-container-hover);
+  }
+}
+
+@media (hover: none) {
+  .kb-row .kb-row-more {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .kb-sidebar-collapsed {
   display: flex;
   flex-direction: column;

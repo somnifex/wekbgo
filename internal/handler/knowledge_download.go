@@ -40,21 +40,22 @@ type knowledgeDownloadEntry struct {
 
 // BatchDownloadKnowledge godoc
 // @Summary 批量下载知识文件
+// @Tags 文档管理
 // @Description 将同一知识库的最多 200 个文档打包为 ZIP，原始内容合计不超过 512 MiB。无原文件的条目会被跳过；无权访问、跨库或读取失败时不返回残缺压缩包。
-// @Tags 知识管理
 // @Accept json
 // @Produce application/zip
 // @Param id path string true "知识库ID"
 // @Param request body BatchDownloadKnowledgeRequest true "文档ID列表"
 // @Success 200 {file} file "ZIP 压缩包"
-// @Failure 400 {object} errors.AppError
-// @Failure 401 {object} errors.AppError
-// @Failure 403 {object} errors.AppError
-// @Failure 404 {object} errors.AppError
-// @Failure 429 {object} errors.AppError
-// @Failure 500 {object} errors.AppError
+// @Failure 400 {object} handler.ErrorResponse
+// @Failure 401 {object} handler.ErrorResponse
+// @Failure 403 {object} handler.ErrorResponse
+// @Failure 404 {object} handler.ErrorResponse
+// @Failure 429 {object} handler.ErrorResponse
+// @Failure 500 {object} handler.ErrorResponse
 // @Security Bearer
 // @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router /knowledge-bases/{id}/knowledge/batch-download [post]
 func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64*1024)
@@ -256,10 +257,6 @@ func (r *knowledgeDownloadReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return r.reader.Read(p)
-}
-
-func uniqueKnowledgeDownloadName(filename string, used map[string]bool) string {
-	return uniqueKnowledgeDownloadZipPath("", filename, used)
 }
 
 func uniqueKnowledgeDownloadZipPath(folderPath, filename string, used map[string]bool) string {

@@ -2,7 +2,6 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { QuestionOrigin } from '@/utils/questionOrigin'
 
-type MenuChild = Record<string, any>
 type MaybeQuestionOrigin = QuestionOrigin | null
 
 export const useMenuStore = defineStore('menuStore', () => {
@@ -14,14 +13,6 @@ export const useMenuStore = defineStore('menuStore', () => {
   const firstAttachmentFiles = ref<any[]>([])
   const firstQuestionOrigin = ref<MaybeQuestionOrigin>(null)
   const prefillQuery = ref('')
-
-  const updataMenuChildren = (_item: MenuChild) => {
-    // 会话侧栏已移除，保留空实现以兼容聊天页与嵌入助手调用
-  }
-
-  const updatasessionTitle = (_sessionId: string, _title: string) => {
-    // 会话侧栏已移除，保留空实现以兼容聊天页调用
-  }
 
   const changeIsFirstSession = (payload: boolean) => {
     isFirstSession.value = payload
@@ -62,8 +53,6 @@ export const useMenuStore = defineStore('menuStore', () => {
     firstAttachmentFiles,
     firstQuestionOrigin,
     prefillQuery,
-    updataMenuChildren,
-    updatasessionTitle,
     changeIsFirstSession,
     changeFirstQuery,
     setPrefillQuery,

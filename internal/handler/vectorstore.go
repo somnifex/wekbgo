@@ -71,18 +71,19 @@ func envStoreReadonlyError() gin.H {
 // --- endpoints ---
 
 // CreateStore godoc
-// @Summary      Create vector store
+// @Summary 创建向量存储
+// @Tags 向量存储
 // @Description  Create a new vector store configuration
-// @Tags         VectorStore
 // @Accept       json
 // @Produce      json
 // @Param        request  body      CreateStoreRequest       true  "Vector store configuration"
 // @Success      201      {object}  handler.DataResponse{data=types.VectorStoreResponse}   "Created vector store"
-// @Failure      400      {object}  errors.AppError          "Invalid request or validation error"
+// @Failure      400      {object}  handler.ErrorResponse          "Invalid request or validation error"
 // @Failure      401      {object}  map[string]interface{}   "Unauthorized"
-// @Failure      409      {object}  errors.AppError          "Duplicate endpoint and index"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      409      {object}  handler.ErrorResponse          "Duplicate endpoint and index"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores [post]
 func (h *VectorStoreHandler) CreateStore(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -115,14 +116,15 @@ func (h *VectorStoreHandler) CreateStore(c *gin.Context) {
 }
 
 // ListStores godoc
-// @Summary      List vector stores
+// @Summary 列出向量存储
+// @Tags 向量存储
 // @Description  List all vector stores, including environment-configured and user-created stores
-// @Tags         VectorStore
 // @Produce      json
 // @Success 200 {object} handler.DataResponse{data=[]types.VectorStoreResponse}   "List of vector stores (env + DB)"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores [get]
 func (h *VectorStoreHandler) ListStores(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -154,16 +156,17 @@ func (h *VectorStoreHandler) ListStores(c *gin.Context) {
 }
 
 // GetStore godoc
-// @Summary      Get vector store
+// @Summary 获取向量存储
+// @Tags 向量存储
 // @Description  Retrieve a single vector store by ID. Supports both DB stores and env stores (__env_* IDs)
-// @Tags         VectorStore
 // @Produce      json
 // @Param        id   path      string  true  "Vector store ID"
 // @Success      200  {object}  handler.DataResponse{data=types.VectorStoreResponse}   "Vector store details"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
 // @Failure      404  {object}  map[string]interface{}   "Vector store not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores/{id} [get]
 func (h *VectorStoreHandler) GetStore(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -198,19 +201,20 @@ func (h *VectorStoreHandler) GetStore(c *gin.Context) {
 }
 
 // UpdateStore godoc
-// @Summary      Update vector store
+// @Summary 更新向量存储
+// @Tags 向量存储
 // @Description  Update a vector store (name only). Engine type, connection config, and index config are immutable. Env stores cannot be modified.
-// @Tags         VectorStore
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string               true  "Vector store ID"
 // @Param        request  body      UpdateStoreRequest   true  "Updated fields"
-// @Success      200      {object}  map[string]interface{}   "Updated vector store"
+// @Success      200      {object}  handler.DataResponse{data=types.VectorStoreResponse}   "Updated vector store"
 // @Failure      400      {object}  map[string]interface{}   "Env store or validation error"
 // @Failure      401      {object}  map[string]interface{}   "Unauthorized"
 // @Failure      404      {object}  map[string]interface{}   "Vector store not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores/{id} [put]
 func (h *VectorStoreHandler) UpdateStore(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -263,17 +267,18 @@ func (h *VectorStoreHandler) UpdateStore(c *gin.Context) {
 }
 
 // DeleteStore godoc
-// @Summary      Delete vector store
+// @Summary 删除向量存储
+// @Tags 向量存储
 // @Description  Soft-delete a vector store. Env stores cannot be deleted.
-// @Tags         VectorStore
 // @Produce      json
 // @Param        id   path      string  true  "Vector store ID"
 // @Success      200  {object}  handler.SuccessResponse   "Deletion success"
 // @Failure      400  {object}  map[string]interface{}   "Env store cannot be deleted"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
 // @Failure      404  {object}  map[string]interface{}   "Vector store not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores/{id} [delete]
 func (h *VectorStoreHandler) DeleteStore(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -302,11 +307,14 @@ func (h *VectorStoreHandler) DeleteStore(c *gin.Context) {
 }
 
 // ListStoreTypes godoc
-// @Summary      List vector store types
+// @Summary 列出向量存储类型
+// @Tags 向量存储
 // @Description  Return supported engine types with connection and index field schemas for UI form generation
-// @Tags         VectorStore
 // @Produce      json
 // @Success 200 {object} handler.DataResponse{data=[]types.VectorStoreTypeInfo}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores/types [get]
 func (h *VectorStoreHandler) ListStoreTypes(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
@@ -316,16 +324,17 @@ func (h *VectorStoreHandler) ListStoreTypes(c *gin.Context) {
 }
 
 // TestStoreByID godoc
-// @Summary      Test vector store connection by ID
+// @Summary 测试已保存的向量存储连接
+// @Tags 向量存储
 // @Description  Test connectivity of an existing saved or env store. Returns detected server version. For DB stores, the version is automatically saved to connection_config.
-// @Tags         VectorStore
 // @Produce      json
 // @Param        id   path      string  true  "Vector store ID"
 // @Success      200  {object}  handler.TestStoreByIDResponse   "Connection test result (success, version)"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
 // @Failure      404  {object}  map[string]interface{}   "Vector store not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores/{id}/test [post]
 func (h *VectorStoreHandler) TestStoreByID(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -374,17 +383,18 @@ func (h *VectorStoreHandler) TestStoreByID(c *gin.Context) {
 }
 
 // TestStoreRaw godoc
-// @Summary      Test vector store connection with raw credentials
+// @Summary 测试向量存储连接配置
+// @Tags 向量存储
 // @Description  Test connectivity using provided credentials without persisting. Returns detected server version.
-// @Tags         VectorStore
 // @Accept       json
 // @Produce      json
 // @Param        request  body      TestStoreRequest         true  "Engine type and connection config"
 // @Success      200      {object}  handler.TestStoreRawResponse   "Connection test result (success, version)"
-// @Failure      400      {object}  errors.AppError          "Invalid request"
+// @Failure      400      {object}  handler.ErrorResponse          "Invalid request"
 // @Failure      401      {object}  map[string]interface{}   "Unauthorized"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /vector-stores/test [post]
 func (h *VectorStoreHandler) TestStoreRaw(c *gin.Context) {
 	ctx := c.Request.Context()

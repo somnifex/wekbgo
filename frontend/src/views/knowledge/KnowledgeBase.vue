@@ -263,7 +263,7 @@ const goToParserSettings = () => {
 
 const docPermissions = computed(() => documentPermissions(kbInfo.value?.allowed_actions));
 const canEdit = computed(() => docPermissions.value.edit);
-const canManage = computed(() => !!kbInfo.value?.allowed_actions?.includes('kb.key.manage'));
+const canManage = computed(() => !!kbInfo.value?.allowed_actions?.includes('kb.configure'));
 const canUpload = computed(() => docPermissions.value.upload);
 const canMutateKnowledge = computed(() => docPermissions.value.remove);
 const canDownloadKnowledge = computed(() => docPermissions.value.download);
@@ -1067,7 +1067,6 @@ const loadKnowledgeBaseInfo = async (targetKbId: string, force = false) => {
     kbInfo.value = data;
     selectedTagIds.value = [];
     selectedTagNames.value = {};
-    uiStore.clearSelectedTagIds();
     // 重置store中的标签选择状态，避免上传文档时自动带上之前选择的标签
     uiStore.clearSelectedTagIds();
     if (!isFAQ.value) {
@@ -1131,6 +1130,10 @@ watch(() => kbId.value, (newKbId, oldKbId) => {
     kbInfo.value = null;
     batchMode.value = false;
     if (oldKbId) {
+      docSearchKeyword.value = '';
+      filtersExpanded.value = false;
+      documentSortPanelVisible.value = false;
+      clearDocumentFilters();
       const nextTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents';
       activeKbTab.value = nextTab;
     }
@@ -1155,7 +1158,7 @@ watch(() => kbId.value, (newKbId, oldKbId) => {
 }, { immediate: true });
 
 watch(selectedTagIds, (newVal, oldVal) => {
-  if (oldVal === undefined) return;
+  if (oldVal === undefined || !kbInfo.value) return;
   if (kbId.value) {
     loadKnowledgeFiles(kbId.value);
   }
@@ -1180,7 +1183,8 @@ watch(tagSearchQuery, (newVal, oldVal) => {
 
 // 监听文档搜索关键词变化
 watch(docSearchKeyword, (newVal, oldVal) => {
-  if (newVal === oldVal) return;
+  // 切换知识库时，重置筛选产生的变更由新库首次加载统一处理。
+  if (newVal === oldVal || !kbInfo.value) return;
   cancelDocSearchDebounce();
   docSearchDebounce = window.setTimeout(() => {
     docSearchDebounce = null;
@@ -1193,7 +1197,7 @@ watch(docSearchKeyword, (newVal, oldVal) => {
 
 // 监听文件类型筛选变化
 watch(selectedFileType, (newVal, oldVal) => {
-  if (newVal === oldVal) return;
+  if (newVal === oldVal || !kbInfo.value) return;
   if (kbId.value) {
     resetPage();
     loadKnowledgeFiles(kbId.value);
@@ -1202,7 +1206,7 @@ watch(selectedFileType, (newVal, oldVal) => {
 
 // 监听解析状态/来源/更新时间范围筛选变化（与文件类型行为一致）
 watch([selectedParseStatus, selectedSource, updatedTimeRange], () => {
-  if (kbId.value) {
+  if (kbId.value && kbInfo.value) {
     resetPage();
     loadKnowledgeFiles(kbId.value);
   }
@@ -1211,7 +1215,7 @@ watch([selectedParseStatus, selectedSource, updatedTimeRange], () => {
 // 切换目录只改变列表范围，行为与其他筛选一致。浏览态与筛选态之间的切换由各筛选项
 // 自身的 watcher 触发刷新，这里不重复请求。
 watch(selectedFolderPath, () => {
-  if (!kbId.value || isFAQ.value) return;
+  if (!kbId.value || !kbInfo.value || isFAQ.value) return;
   clearSelection();
   resetPage();
   loadKnowledgeFiles(kbId.value);
@@ -1220,16 +1224,13 @@ watch(selectedFolderPath, () => {
 // 监听文件上传事件
 const handleFileUploaded = (event: CustomEvent) => {
   const uploadedKbId = event.detail.kbId;
-  console.log('接收到文件上传事件，上传的知识库ID:', uploadedKbId, '当前知识库ID:', kbId.value);
   if (uploadedKbId && uploadedKbId === kbId.value && !isFAQ.value) {
     // Mid-batch refreshes (settled === false) only bring new rows and folders
     // in, and are skipped once the user scrolled past the first page because
     // reloading resets the list to it. The batch's final event refreshes fully.
     const midBatch = event.detail.settled === false;
     if (midBatch && page > 1) return;
-    console.log('匹配当前知识库，开始刷新文件列表');
-    // 如果上传的文件属于当前知识库，使用 loadKnowledgeFiles 刷新文件列表
-    resetPage(); // Reset page counter when reloading files after upload
+    resetPage();
     loadKnowledgeFiles(uploadedKbId);
     void loadFolderTree(uploadedKbId);
     if (midBatch) return;
@@ -1243,7 +1244,6 @@ const handleFileUploaded = (event: CustomEvent) => {
 // 监听从菜单触发的URL导入事件
 const handleOpenURLImportDialog = (event: CustomEvent) => {
   const eventKbId = event.detail.kbId;
-  console.log('接收到URL导入对话框打开事件，知识库ID:', eventKbId, '当前知识库ID:', kbId.value);
   if (eventKbId && eventKbId === kbId.value && !isFAQ.value) {
     if (ensureDocumentKbReady()) {
       uploadSourceRef.value?.openUrlDialog();
@@ -1362,14 +1362,11 @@ watch(() => cardList.value, (newValue) => {
   }
   docListLoading.value = false;
 
-  // Auto-open document if navigated with ?knowledge_id=xxx.
   if (pendingKnowledgeId.value) {
     tryAutoOpenDocument();
   }
 
-  let analyzeList = [];
-  // Filter items that need polling: parsing in progress OR summary generation in progress
-  analyzeList = newValue.filter(needsStatusPolling);
+  const analyzeList = newValue.filter(needsStatusPolling);
   if (timeout !== null) {
     clearTimeout(timeout);
     timeout = null;
@@ -1681,7 +1678,7 @@ const handleMoveConfirm = async () => {
       else moveSubmitting.value = false;
     } else {
       moveSubmitting.value = false;
-      resetPage(); // Reset page counter when reloading files after move
+      resetPage();
       loadKnowledgeFiles(kbId.value);
       void loadFolderTree(kbId.value);
     }
@@ -1750,7 +1747,7 @@ watch([kbId, () => authStore.currentUserId, () => docPermissions.value.task], st
 
 const manualEditorSuccess = ({ kbId: savedKbId }: { kbId: string; knowledgeId: string; status: 'draft' | 'publish' }) => {
   if (savedKbId === kbId.value && !isFAQ.value) {
-    resetPage(); // Reset page counter when reloading files after manual edit
+    resetPage();
     loadKnowledgeFiles(savedKbId);
     void loadFolderTree(savedKbId);
   }
@@ -2757,7 +2754,8 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                     <p v-else-if="folderEmptyState === 'folder'" class="doc-empty-folder">
                       {{ $t('knowledgeBase.folderTree.emptyFolder') }}
                     </p>
-                    <EmptyKnowledge v-else />
+                    <EmptyKnowledge v-else-if="canUpload" />
+                    <p v-else class="doc-empty-folder">{{ $t('common.noData') }}</p>
                   </div>
                 </template>
               </div>

@@ -128,11 +128,12 @@ func channelView(c *gin.Context, ch *types.ModelChannel) *channelResponse {
 
 // @Summary 列出模型渠道
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param provider query string false "按服务商筛选"
 // @Success 200 {object} handler.DataResponse{data=[]channelResponse}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels [get]
 func (h *ModelChannelHandler) List(c *gin.Context) {
 	rows, err := h.svc.Repo.List(c.Request.Context(), c.Query("provider"))
@@ -145,11 +146,12 @@ func (h *ModelChannelHandler) List(c *gin.Context) {
 
 // @Summary 获取模型渠道
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Success 200 {object} handler.DataResponse{data=channelResponse}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id} [get]
 func (h *ModelChannelHandler) Get(c *gin.Context) {
 	ch, err := h.svc.Repo.Get(c.Request.Context(), c.Param("id"))
@@ -165,12 +167,13 @@ func bindChannel(c *gin.Context, r any) bool {
 
 // @Summary 创建模型渠道
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Accept json
 // @Param request body channelRequest true "配置"
 // @Success 200 {object} handler.DataResponse{data=channelResponse}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels [post]
 func (h *ModelChannelHandler) Create(c *gin.Context) {
 	var r channelRequest
@@ -185,13 +188,14 @@ func (h *ModelChannelHandler) Create(c *gin.Context) {
 
 // @Summary 更新渠道配置
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Accept json
 // @Param request body channelRequest true "配置"
 // @Success 200 {object} handler.DataResponse{data=channelResponse}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id} [put]
 func (h *ModelChannelHandler) Update(c *gin.Context) {
 	var r channelRequest
@@ -204,11 +208,12 @@ func (h *ModelChannelHandler) Update(c *gin.Context) {
 
 // @Summary 删除空渠道
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Success 200 {object} handler.DataResponse{data=any}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id} [delete]
 func (h *ModelChannelHandler) Delete(c *gin.Context) {
 	channelData(c, nil, h.svc.Delete(c.Request.Context(), c.Param("id")))
@@ -216,11 +221,12 @@ func (h *ModelChannelHandler) Delete(c *gin.Context) {
 
 // @Summary 检查渠道连接
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Success 200 {object} handler.DataResponse{data=any}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id}/test [post]
 func (h *ModelChannelHandler) Test(c *gin.Context) {
 	channelData(c, nil, h.svc.Test(c.Request.Context(), c.Param("id")))
@@ -228,11 +234,12 @@ func (h *ModelChannelHandler) Test(c *gin.Context) {
 
 // @Summary 列出渠道模型
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Success 200 {object} handler.DataResponse{data=channelModelsResponse}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id}/models [get]
 func (h *ModelChannelHandler) Models(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -249,13 +256,14 @@ func (h *ModelChannelHandler) Models(c *gin.Context) {
 
 // @Summary 批量添加模型
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Accept json
 // @Param request body batchRequest true "配置"
 // @Success 200 {object} handler.DataResponse{data=[]batchResult}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id}/models [post]
 func (h *ModelChannelHandler) Batch(c *gin.Context) {
 	var r batchRequest
@@ -285,13 +293,14 @@ func (h *ModelChannelHandler) Batch(c *gin.Context) {
 
 // @Summary 轮换共享凭据
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Accept json
 // @Param request body types.ChannelSecrets true "配置"
 // @Success 200 {object} handler.DataResponse{data=channelResponse}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id}/credentials [put]
 func (h *ModelChannelHandler) Credentials(c *gin.Context) {
 	var r types.ChannelSecrets
@@ -329,11 +338,12 @@ func (h *ModelChannelHandler) Credentials(c *gin.Context) {
 
 // @Summary 清除共享凭据
 // @Tags 模型渠道
-// @Security Bearer
-// @Security ApiKeyAuth
 // @Produce json
 // @Param id path string true "渠道 ID"
 // @Param field path string true "api_key、app_secret 或 custom_headers"
 // @Success 200 {object} handler.DataResponse{data=channelResponse}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router /model-channels/{id}/credentials/{field} [delete]
 func (h *ModelChannelHandler) ClearCredential(c *gin.Context) { h.Credentials(c) }

@@ -86,8 +86,7 @@
                 </span>
                 <!-- The card menu always exists when the card is visible: pin
                      is now per-user and available to anyone who can see the KB
-                     (backend route only requires KB read access). Settings /
-                     Delete are mutations, so they stay behind canManageKBCard. -->
+                     (backend route only requires KB read access). Settings and deletion check their respective permissions. -->
                 <t-popup :visible="openKbMenuId === kb.id" @visible-change="(visible: boolean) => setOpenKbMenu(kb.id, visible)"
                   overlayClassName="card-more-popup" trigger="click" destroy-on-close placement="bottom-right">
                   <button type="button" :aria-label="$t('common.expand')" class="more-wrap" @click.stop
@@ -108,16 +107,14 @@
                       <div v-if="kb.allowed_actions?.includes('member.manage')" class="popup-menu-item" @click.stop="openPermissions(kb)">
                           <ShieldCheck class="menu-icon" :size="16" aria-hidden="true" /><span>{{ t('resourceFilter.access') }}</span>
                       </div>
-                      <template v-if="canManageKBCard(kb)">
-                        <div class="popup-menu-item" @click.stop="handleSettingsById(kb.id)">
-                          <Settings class="menu-icon" :size="16" aria-hidden="true" />
-                          <span>{{ $t('knowledgeBase.settings') }}</span>
-                        </div>
-                        <div class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
-                          <Trash2 class="menu-icon" :size="16" aria-hidden="true" />
-                          <span>{{ $t('common.delete') }}</span>
-                        </div>
-                      </template>
+                      <div v-if="canManageKBCard(kb)" class="popup-menu-item" @click.stop="handleSettingsById(kb.id)">
+                        <Settings class="menu-icon" :size="16" aria-hidden="true" />
+                        <span>{{ $t('knowledgeBase.settings') }}</span>
+                      </div>
+                      <div v-if="kb.allowed_actions?.includes('kb.delete')" class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
+                        <Trash2 class="menu-icon" :size="16" aria-hidden="true" />
+                        <span>{{ $t('common.delete') }}</span>
+                      </div>
                     </div>
                   </template>
                 </t-popup>
@@ -171,8 +168,7 @@
             </div>
           </template>
         </div>
-        <EmptyState v-if="!keyword.trim() && ['all', 'mine', 'direct'].includes(listScope) && filteredKnowledgeBases.length === 0 && !loading" :title="$t('knowledgeList.empty.title')"
-          :description="$t('knowledgeList.empty.description')">
+        <EmptyState v-if="!keyword.trim() && ['all', 'mine', 'direct'].includes(listScope) && filteredKnowledgeBases.length === 0 && !loading" :title="$t('knowledgeList.empty.title')">
           <template #icon><ResourceIcon type="knowledge" :size="32" /></template>
           <t-button theme="primary" class="kb-create-btn"
             data-guide="kb-list-create" @click="handleCreateKnowledgeBase">
@@ -223,8 +219,8 @@ import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
-import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
-import { useModelReadiness } from '@/composables/useModelReadiness'
+import { isContextualGuideDone } from '@/config/contextualGuides'
+import { canManageKb as canManageKBCard, isKbInitialized as isInitialized } from '@/composables/knowledgeBaseSidebarHelpers'
 import { useI18n } from 'vue-i18n'
 import { useListUrlState } from '@/composables/useListUrlState'
 import { useResourcePins } from '@/composables/useResourcePins'
@@ -239,7 +235,6 @@ const router = useRouter()
 const route = useRoute()
 const uiStore = useUIStore()
 const authStore = useAuthStore()
-const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useModelReadiness()
 const chatResources = useChatResourcesStore()
 const { t } = useI18n()
 const permissionKB = ref<{id:string;name:string}|null>(null)
@@ -286,7 +281,16 @@ const flatKnowledgeBaseSortAccessors: ResourceSortAccessors<any> = {
   getCreatedAt: item => item?.created_at ,
 }
 
-const kbs = ref<KB[]>([])
+// 侧栏和卡片共用全量快照，创建者筛选只影响总览。
+const kbs = computed<KB[]>(() => chatResources.rawKnowledgeBases
+  .filter(kb => creatorFilter.value === 'all' ||
+    (kb.creator_id && isMyKb(kb) === (creatorFilter.value === 'mine')))
+  .map(kb => ({
+    ...kb,
+    updated_at: kb.updated_at ? formatStringDate(new Date(kb.updated_at)) : '',
+    isProcessing: !!kb.is_processing,
+    processing_count: kb.processing_count || 0,
+  })))
 const loading = ref(false)
 const confirmDelete = useConfirmDelete()
 const openKbMenuId = ref<string | null>(null)
@@ -347,17 +351,11 @@ const showKbListContextualGuide = computed(
   () => showKbListEmpty.value && !uiStore.showKBEditorModal,
 )
 
-const applyKbListData = (data: any[]) => {
-  kbs.value = data.map((kb: any) => ({
-    ...kb,
-    updated_at: kb.updated_at ? formatStringDate(new Date(kb.updated_at)) : '',
-    isProcessing: kb.is_processing || false,
-    processing_count: kb.processing_count || 0
-  }))
+watch(kbResourceIndex, () => {
   if (permissionKB.value && !kbResourceIndex.value.get(permissionKB.value.id)?.allowed_actions?.includes('member.manage')) {
     permissionKB.value = null
   }
-}
+})
 
 function openRequestedPermissions() {
   const id = route.query.permissions
@@ -373,11 +371,10 @@ let listVersion = 0
 const fetchList = (force = false) => {
   const version = ++listVersion
   loading.value = true
-  return chatResources.fetchKnowledgeBasesForList({ creator: creatorFilter.value }, force)
-    .then(data => { if (version === listVersion) applyKbListData(data) })
+  return chatResources.ensureKnowledgeBases(force)
+    .catch(() => { MessagePlugin.error(t('menu.knowledgeBasesLoadFailed')) })
     .finally(() => { if (version === listVersion) loading.value = false })
 }
-watch(creatorFilter, () => fetchList(true))
 watch(() => route.query.permissions, id => {
   if (typeof id === 'string') void fetchList(true).then(openRequestedPermissions)
 })
@@ -444,10 +441,6 @@ function kbCountLabel(kb: { type?: string; chunk_count?: number; knowledge_count
   return t(isFaq ? 'mentionDetail.faqCount' : 'knowledgeBase.documentCount', { count })
 }
 
-function canManageKBCard(kb: KB): boolean {
-  return !!kb.allowed_actions?.includes('kb.key.manage')
-}
-
 function canDuplicateKBCard(kb: KB): boolean {
   return !!kb.allowed_actions?.includes('asset.download')
 }
@@ -472,10 +465,7 @@ const { openKnowledgeBase, openCreateKnowledgeBase, togglePin: togglePinKb } = u
 
 const handleTogglePinById = async (id: string) => {
   openKbMenuId.value = null
-  const ok = await togglePinKb(id)
-  if (ok) {
-    fetchList(true)
-  }
+  await togglePinKb(id)
 }
 
 const handleDuplicateById = async (id: string) => {
@@ -503,7 +493,7 @@ const duplicateKB = async (id: string) => {
 }
 
 const requestDelete = (kb: KB) => {
-  const canDelete = () => kbs.value.some(current => current.id === kb.id && canManageKBCard(current))
+  const canDelete = () => kbs.value.some(current => current.id === kb.id && current.allowed_actions?.includes('kb.delete'))
   if (!canDelete()) return
   confirmDelete({
     title: t('knowledgeList.delete.confirmTitle'),
@@ -523,16 +513,6 @@ const requestDelete = (kb: KB) => {
       }
     },
   })
-}
-
-const isInitialized = (kb: KB) => {
-  // LLM (summary) model is always required
-  if (!kb.summary_model_id || kb.summary_model_id === '') return false
-  // Embedding model only required when RAG indexing is enabled (vector or keyword)
-  const strategy = (kb as any).indexing_strategy
-  const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled
-  if (needsEmbedding && (!kb.embedding_model_id || kb.embedding_model_id === '')) return false
-  return true
 }
 
 const isWikiKb = (kb: unknown) =>
@@ -574,8 +554,8 @@ const handleCreateKnowledgeBase = () => {
 const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   const kbId = event.detail?.kbId
   if (!kbId) return
-  const shouldOpenDetailForUploadGuide = !isContextualGuideDone('kbDetail')
-  fetchList(true).then(() => {
+  const shouldOpenDetailForUploadGuide = event.detail.mode === 'create' && !isContextualGuideDone('kbDetail')
+  nextTick(() => {
     if (shouldOpenDetailForUploadGuide && kbId && !uiStore.showKBEditorModal) {
       goDetail(kbId)
     }

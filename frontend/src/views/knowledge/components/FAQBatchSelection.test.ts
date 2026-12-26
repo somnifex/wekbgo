@@ -33,7 +33,7 @@ async function setup(t: TestContext, permission = 'admin') {
       getKnowledgeBaseById: async (id: string) => ({ data: {
         id, type: 'faq',
         get allowed_actions() {
-          if (access.permission === 'admin') return ['content.edit', 'content.delete', 'asset.download', 'kb.key.manage']
+          if (access.permission === 'admin') return ['content.edit', 'content.delete', 'asset.download', 'kb.configure']
           if (access.permission === 'editor') return ['content.edit']
           return access.permission === 'viewer' ? [] : undefined
         },

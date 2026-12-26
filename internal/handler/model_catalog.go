@@ -186,16 +186,17 @@ func providerDTO(v *modelruntime.Provider, modelType types.ModelType, includeMod
 
 // ListModelProviders godoc
 // @Summary      获取模型厂商列表
+// @Tags 模型管理
 // @Description  根据模型类型获取支持的厂商定义（含图标、默认地址、额外字段、内置模型目录与思考能力）
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        model_type  query     string  false  "模型类型 (chat, embedding, rerank, vllm, asr)"  Enums(chat,embedding,rerank,vllm,asr)  extensions(x-agent)
 // @Success      200         {object}  handler.DataResponse{data=[]handler.ModelProviderDTO}  "厂商列表"
-// @Security     Bearer
-// @Security     ApiKeyAuth
 // @x-agent      {"id":"model.list_providers","risk":"read","max_items":200}
 // @x-agent-hint "Lists the providers of the model catalog, including vendors an admin added, by id and name. Use the id as model_draft.provider in open_page, and read one provider's models with model.get_provider."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/providers [get]
 func (h *ModelHandler) ListModelProviders(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -245,20 +246,21 @@ func parseProviderModelType(c *gin.Context, modelType string) (types.ModelType, 
 
 // GetModelProvider godoc
 // @Summary      获取单个模型厂商
+// @Tags 模型管理
 // @Description  返回一个厂商的定义及其模型目录，可按模型类型与关键词过滤模型
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        provider    path      string  true   "厂商标识"  extensions(x-agent=provider)
 // @Param        model_type  query     string  false  "模型类型 (chat, embedding, rerank, vllm, asr)"  Enums(chat,embedding,rerank,vllm,asr)  extensions(x-agent)
 // @Param        keyword     query     string  false  "按模型 ID 或名称过滤（不区分大小写）"  extensions(x-agent)
 // @Success      200         {object}  handler.DataResponse{data=handler.ModelProviderDTO}  "厂商详情"
-// @Failure      400         {object}  errors.AppError  "请求参数错误"
-// @Failure      404         {object}  errors.AppError  "厂商不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400         {object}  handler.ErrorResponse  "请求参数错误"
+// @Failure      404         {object}  handler.ErrorResponse  "厂商不存在"
 // @x-agent      {"id":"model.get_provider","risk":"read"}
 // @x-agent-hint "One catalog provider with the models it offers: model_name is what model_draft.model_name takes in open_page. Pass model_type to keep one kind, and keyword when the list is truncated."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/providers/{provider} [get]
 func (h *ModelHandler) GetModelProvider(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -293,16 +295,17 @@ func (h *ModelHandler) GetModelProvider(c *gin.Context) {
 
 // ResolveModelCatalog godoc
 // @Summary      解析模型的有效接入配置
+// @Tags 模型管理
 // @Description  根据厂商、模型名、Base URL 与 extra_config 返回目录解析结果（协议、思考等级、上下文等），供模型编辑器实时展示
-// @Tags         模型管理
 // @Produce      json
 // @Param        provider    query     string  true   "厂商标识"
 // @Param        model       query     string  false  "模型名"
 // @Param        base_url    query     string  false  "Base URL"
 // @Param        model_type  query     string  false  "模型类型"
-// @Success      200         {object}  map[string]interface{}  "解析结果"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Success      200         {object}  handler.DataResponse{data=modelResolveResult}  "解析结果"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/catalog/resolve [get]
 func (h *ModelHandler) ResolveModelCatalog(c *gin.Context) {
 	// POST carries the row spec in the body; GET remains compatible with old clients.
@@ -421,15 +424,16 @@ func (h *ModelHandler) ResolveModelCatalog(c *gin.Context) {
 // never mounted.
 //
 // @Summary      解析模型的有效接入配置（JSON 请求体）
+// @Tags 模型管理
 // @Description  与 GET 同函数；参数走 JSON 请求体，支持可选 spec 覆盖
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
-// @Param        request  body      map[string]interface{}  true  "{provider, model?, base_url?, model_type?, spec?: {api?, reasoning?, input?, context_window?, max_output_tokens?, thinking_levels?, compat?}}"
-// @Success      200      {object}  handler.DataResponse  "解析结果"
-// @Failure      400      {object}  errors.AppError       "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Param        request  body      modelResolveBody  true  "可附加厂商的非敏感字符串配置"
+// @Success      200      {object}  handler.DataResponse{data=modelResolveResult}  "解析结果"
+// @Failure      400      {object}  handler.ErrorResponse       "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/catalog/resolve [post]
 //
 //nolint:unused // documentation-only stub for the POST half of a dual-verb route

@@ -152,25 +152,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     return resources[key].isLoaded()
   }
 
-  /**
-   * 知识库列表（支持 creator 筛选）。默认复用全部可访问库的快照。
-   */
-  async function fetchKnowledgeBasesForList(
-    params?: { creator?: ListCreatorFilter },
-    force = false,
-  ): Promise<any[]> {
-    const creator = params?.creator ?? 'all'
-    // 带 creator 过滤的列表是列表页专用、不进快照，直接透传请求。
-    // 写操作后的强刷同时把全量快照刷一遍，避免继续展示已删除的知识库。
-    if (creator !== 'all') {
-      if (force) void ensureKnowledgeBases(true).catch(() => {})
-      const res: any = await listKnowledgeBases({ creator })
-      return res?.data && Array.isArray(res.data) ? res.data : []
-    }
-    await ensureKnowledgeBases(force)
-    return rawKnowledgeBases.value
-  }
-
   async function ensureKnowledgeBases(force = false): Promise<void> {
     await knowledgeBasesResource.ensure(force)
   }
@@ -309,7 +290,6 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     webSearchProviders,
     sandboxConfigs,
     isLoaded,
-    fetchKnowledgeBasesForList,
     fetchAgentsForList,
     ensureKnowledgeBases,
     ensureAgents,

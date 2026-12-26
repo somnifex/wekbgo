@@ -70,15 +70,16 @@ type CreateModelRequest struct {
 
 // CreateModel godoc
 // @Summary      创建模型
+// @Tags 模型管理
 // @Description  创建新的模型配置
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        request  body      CreateModelRequest  true  "模型信息"
 // @Success      201      {object}  handler.DataResponse{data=dto.ModelResponse}  "创建的模型"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models [post]
 func (h *ModelHandler) CreateModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -122,19 +123,20 @@ type CopyModelRequest struct {
 
 // CopyModel godoc
 // @Summary      复制模型
+// @Tags 模型管理
 // @Description  复制模型配置。name 与源模型一致，凭证从已存记录复制，不接受客户端重传。
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string           true  "源模型ID" extensions(x-agent=model_id)
 // @Param        request  body      CopyModelRequest true  "副本展示名"
 // @Success      201      {object}  handler.DataResponse{data=dto.ModelResponse}  "复制的模型"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Failure      404      {object}  errors.AppError         "模型不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      404      {object}  handler.ErrorResponse         "模型不存在"
 // @x-agent {"id":"model.copy","risk":"write","role":"admin","target":"model.get","label":"name"}
 // @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/{id}/copy [post]
 func (h *ModelHandler) CopyModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -181,16 +183,17 @@ func (h *ModelHandler) CopyModel(c *gin.Context) {
 
 // GetModel godoc
 // @Summary      获取模型详情
+// @Tags 模型管理
 // @Description  根据ID获取模型详情
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "模型ID"  extensions(x-agent=model_id)
 // @Success      200  {object}  handler.DataResponse{data=dto.ModelResponse}  "模型详情"
-// @Failure      404  {object}  errors.AppError         "模型不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404  {object}  handler.ErrorResponse         "模型不存在"
 // @x-agent      {"id":"model.get","risk":"read"}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/{id} [get]
 func (h *ModelHandler) GetModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -227,16 +230,17 @@ func (h *ModelHandler) GetModel(c *gin.Context) {
 
 // ListModels godoc
 // @Summary      获取模型列表
+// @Tags 模型管理
 // @Description  获取可用模型
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  handler.DataResponse{data=[]dto.ModelResponse}  "模型列表"
-// @Failure      400  {object}  errors.AppError         "请求参数错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "请求参数错误"
 // @x-agent      {"id":"model.list","risk":"read","max_items":200}
 // @x-agent-hint "Lists configured models by name, type and provider. An agent's chat model must be of type KnowledgeQA. base_url is shown only to users who may manage integrations and is empty for builtin models; keys are never shown. The provider is an id for model.get_provider."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models [get]
 func (h *ModelHandler) ListModels(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -425,6 +429,24 @@ func modelDebugChatAcceptsImages(model *types.Model) bool {
 // DebugModel executes a saved model through the same service constructors used
 // by production calls and returns the complete normalized response. Credentials
 // stay server-side; the request preview contains only non-secret fields.
+//
+// @Summary 调试已配置的模型
+// @Tags 模型管理
+// @Description 按模型类型提供文本、候选文档、图片或音频。会调用实际模型，检查 data.ok 和 data.error 判断调用结果。
+// @Accept multipart/form-data
+// @Produce json
+// @Param id path string true "模型 ID"
+// @Param input formData string false "输入文本，最多 64 KiB"
+// @Param documents formData string false "候选文档，JSON 字符串数组，最多 100 项"
+// @Param options formData string false "模型参数 JSON 对象，可按模型能力设置 temperature、top_p、max_tokens、thinking、reasoning_effort、system_prompt、similarity"
+// @Param file formData file false "模型支持的图片或音频文件"
+// @Success 200 {object} DataResponse{data=modelDebugResult}
+// @Failure 400 {object} handler.ErrorResponse
+// @Failure 404 {object} handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
+// @Router /models/{id}/debug [post]
 func (h *ModelHandler) DebugModel(c *gin.Context) {
 	ctx := c.Request.Context()
 	started := time.Now()
@@ -705,16 +727,17 @@ type UpdateModelRequest struct {
 
 // UpdateModel godoc
 // @Summary      更新模型
+// @Tags 模型管理
 // @Description  更新模型配置信息
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string              true  "模型ID"
 // @Param        request  body      UpdateModelRequest  true  "更新信息"
 // @Success      200      {object}  handler.DataResponse{data=dto.ModelResponse}  "更新后的模型"
-// @Failure      404      {object}  errors.AppError         "模型不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404      {object}  handler.ErrorResponse         "模型不存在"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/{id} [put]
 func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -833,20 +856,21 @@ type PatchModelRequest struct {
 
 // PatchModel godoc
 // @Summary      修改模型显示信息
+// @Tags 模型管理
 // @Description  只修改显示名称和描述；接入配置与凭据保持不变。
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string             true  "模型ID"  extensions(x-agent=model_id)
 // @Param        request  body      PatchModelRequest  true  "要修改的字段"
 // @Success      200      {object}  handler.DataResponse{data=dto.ModelResponse}  "更新后的模型"
-// @Failure      400      {object}  errors.AppError         "请求参数错误"
-// @Failure      403      {object}  errors.AppError         "内置模型只能由系统管理员修改"
-// @Failure      404      {object}  errors.AppError         "模型不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse         "内置模型只能由系统管理员修改"
+// @Failure      404      {object}  handler.ErrorResponse         "模型不存在"
 // @x-agent      {"id":"model.update","risk":"write","role":"admin","target":"model.get","label":"name"}
 // @x-agent-hint "Renames a model for display or changes its description; its endpoint, key and settings stay as they are. To change those, give the user open_page with model_id."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/{id} [patch]
 func (h *ModelHandler) PatchModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -898,18 +922,19 @@ func (h *ModelHandler) PatchModel(c *gin.Context) {
 
 // DeleteModel godoc
 // @Summary      删除模型
+// @Tags 模型管理
 // @Description  删除指定的模型
-// @Tags         模型管理
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "模型ID"  extensions(x-agent=model_id)
 // @Success      200  {object}  handler.MessageResponse  "删除成功"
-// @Failure      400  {object}  errors.AppError         "模型仍被知识库、智能体或长期记忆引用"
-// @Failure      404  {object}  errors.AppError         "模型不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse         "模型仍被知识库、智能体或长期记忆引用"
+// @Failure      404  {object}  handler.ErrorResponse         "模型不存在"
 // @x-agent      {"id":"model.delete","risk":"destructive","role":"admin","target":"model.get","label":"name"}
 // @x-agent-hint "Deletes one model while preserving its channel. Refused while a knowledge base, agent or long-term memory still uses it; the error names them, so tell the user what to switch first. Cannot be undone."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_models"]}
 // @Router       /models/{id} [delete]
 func (h *ModelHandler) DeleteModel(c *gin.Context) {
 	ctx := c.Request.Context()

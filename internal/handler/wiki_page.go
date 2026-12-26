@@ -81,9 +81,9 @@ func getSlugParam(c *gin.Context) string {
 const wikiListMaxPageSize = 200
 
 // ListPages godoc
-// @Summary      List wiki pages
+// @Summary 列出 Wiki 页面
+// @Tags Wiki
 // @Description  List wiki pages with optional filtering and pagination
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id      path      string  true   "Knowledge base ID"
 // @Param        page_type  query     string  false  "Filter by page type; comma-separated for multiple (e.g. entity,concept)"
@@ -94,8 +94,10 @@ const wikiListMaxPageSize = 200
 // @Param        sort_by    query     string  false  "Sort field"
 // @Param        sort_order query     string  false  "Sort order (asc/desc)"
 // @Success      200  {object}  types.WikiPageListResponse
-// @Failure      400  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/pages [get]
 func (h *WikiPageHandler) ListPages(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -151,17 +153,19 @@ func (h *WikiPageHandler) ListPages(c *gin.Context) {
 }
 
 // ListFolders godoc
-// @Summary      List wiki folders
+// @Summary 列出 Wiki 文件夹
+// @Tags Wiki
 // @Description  Retrieve the direct child folders of a parent folder (parent_id empty = root level), each with its page count and a has-children flag for the directory tree.
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id     path   string  true   "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Param        parent_id query  string  false  "Parent folder id (empty = root)"  extensions(x-agent)
 // @Success      200  {object}  types.WikiFolderListResponse
-// @Failure      400  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
 // @x-agent      {"id":"wiki.list_folders","risk":"read","root":"folders","max_items":200}
 // @x-agent-hint "Direct child folders of parent_id (omit it for the top level), up to 200, with page counts; has_children tells whether to look deeper."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/folders [get]
 func (h *WikiPageHandler) ListFolders(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -190,19 +194,21 @@ func (h *WikiPageHandler) ListFolders(c *gin.Context) {
 }
 
 // CreateFolder godoc
-// @Summary      Create a wiki folder
+// @Summary 创建 Wiki 文件夹
+// @Tags Wiki
 // @Description  Create a new (initially empty) directory node under parent_id
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        kb_id  path  string                       true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Param        folder body  types.WikiFolderCreateRequest true  "Folder data"
 // @Success      201  {object}  types.WikiFolder
-// @Failure      400  {object}  errors.AppError
-// @Failure      409  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
+// @Failure      409  {object}  handler.ErrorResponse
 // @x-agent      {"id":"wiki.create_folder","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Creates an empty Wiki folder under parent_id (omit it for the top level)."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/folders [post]
 func (h *WikiPageHandler) CreateFolder(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -224,19 +230,21 @@ func (h *WikiPageHandler) CreateFolder(c *gin.Context) {
 }
 
 // UpdateFolder godoc
-// @Summary      Rename or move a wiki folder
+// @Summary 重命名或移动 Wiki 文件夹
+// @Tags Wiki
 // @Description  Rename and/or reparent a folder; the whole subtree's paths and the affected pages' cached paths are recomputed
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        kb_id     path  string                        true  "Knowledge base ID"
 // @Param        folder_id path  string                        true  "Folder ID"
 // @Param        folder    body  types.WikiFolderUpdateRequest true  "Folder update"
 // @Success      200  {object}  types.WikiFolder
-// @Failure      400  {object}  errors.AppError
-// @Failure      404  {object}  errors.AppError
-// @Failure      409  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
+// @Failure      404  {object}  handler.ErrorResponse
+// @Failure      409  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/folders/{folder_id} [put]
 func (h *WikiPageHandler) UpdateFolder(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -264,15 +272,17 @@ func (h *WikiPageHandler) UpdateFolder(c *gin.Context) {
 }
 
 // DeleteFolder godoc
-// @Summary      Delete an empty wiki folder
+// @Summary 删除空的 Wiki 文件夹
+// @Tags Wiki
 // @Description  Delete a folder that has no pages and no child folders
-// @Tags         Wiki
 // @Param        kb_id     path  string  true  "Knowledge base ID"
 // @Param        folder_id path  string  true  "Folder ID"
 // @Success      204
-// @Failure      400  {object}  errors.AppError
-// @Failure      404  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
+// @Failure      404  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/folders/{folder_id} [delete]
 func (h *WikiPageHandler) DeleteFolder(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -293,18 +303,20 @@ func (h *WikiPageHandler) DeleteFolder(c *gin.Context) {
 }
 
 // MovePage godoc
-// @Summary      Move a wiki page into a folder
+// @Summary 将 Wiki 页面移入文件夹
+// @Tags Wiki
 // @Description  Relocate a page (identified by slug in the body) into a folder (folder_id empty = root); the page's cached category path is recomputed
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Param        move   body  types.WikiPageMoveRequest true "Move target"
 // @Success      200  {object}  types.WikiPage
-// @Failure      404  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      404  {object}  handler.ErrorResponse
 // @x-agent      {"id":"wiki.move_page","risk":"write","target":"wiki.get_page","label":"title"}
 // @x-agent-hint "Files a Wiki page under a folder from wiki.list_folders; an empty folder_id moves it to the top level. Content is unchanged."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/move-page [put]
 func (h *WikiPageHandler) MovePage(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -358,16 +370,18 @@ func parseWikiCategoryPath(raw string) []string {
 }
 
 // CreatePage godoc
-// @Summary      Create a wiki page
+// @Summary 创建 Wiki 页面
+// @Tags Wiki
 // @Description  Create a new wiki page in the knowledge base
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        kb_id  path  string          true  "Knowledge base ID"
 // @Param        page   body  types.WikiPage  true  "Wiki page data"
 // @Success      201  {object}  types.WikiPage
-// @Failure      400  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/pages [post]
 func (h *WikiPageHandler) CreatePage(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -420,17 +434,19 @@ func (h *WikiPageHandler) recordManualWikiActivity(
 }
 
 // GetPage godoc
-// @Summary      Get a wiki page by slug
+// @Summary 读取 Wiki 页面
+// @Tags Wiki
 // @Description  Retrieve a wiki page by its slug, including titles of existing backlinks
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Param        slug   path  string  true  "Page slug"  extensions(x-agent)
 // @Success      200  {object}  types.WikiPageDetail
-// @Failure      404  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      404  {object}  handler.ErrorResponse
 // @x-agent      {"id":"wiki.get_page","risk":"read","catch_all":"slug"}
 // @x-agent-hint "A Wiki page's title, type, status, folder and version. Read its content with the document tools instead."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [get]
 func (h *WikiPageHandler) GetPage(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -476,23 +492,25 @@ func (h *WikiPageHandler) GetPage(c *gin.Context) {
 }
 
 // UpdatePage godoc
-// @Summary      Update a wiki page
+// @Summary 更新 Wiki 页面
+// @Tags Wiki
 // @Description  Partially update a wiki page by slug. Absent fields keep
 // @Description  their stored value. When `version` is > 0 it acts as an
 // @Description  optimistic-lock guard: a mismatch with the stored version
 // @Description  returns 409 together with the current version so the client
 // @Description  can reload and re-apply.
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        kb_id  path  string                       true  "Knowledge base ID"
 // @Param        slug   path  string                       true  "Page slug"
 // @Param        page   body  types.WikiPageUpdateRequest  true  "Fields to update"
 // @Success      200  {object}  types.WikiPage
-// @Failure      400  {object}  errors.AppError
-// @Failure      404  {object}  errors.AppError
-// @Failure      409  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
+// @Failure      404  {object}  handler.ErrorResponse
+// @Failure      409  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [put]
 func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -583,13 +601,13 @@ func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
 }
 
 // ListRevisions godoc
-// @Summary      List wiki page revisions
+// @Summary 列出 Wiki 页面历史版本
+// @Tags Wiki
 // @Description  Returns the stored historical snapshots for a page, newest
 // @Description  first (content omitted), plus the current version. Passing
 // @Description  `version` returns that single snapshot with full content.
 // @Description  `content_version` keeps this list envelope and includes that
 // @Description  one revision's content.
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id    path   string  true   "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Param        slug     path   string  true   "Page slug"  extensions(x-agent)
@@ -598,10 +616,12 @@ func (h *WikiPageHandler) UpdatePage(c *gin.Context) {
 // @Param        limit    query  int     false  "Page size (default 50, max 200)"  extensions(x-agent,x-agent-maximum=50)
 // @Param        offset   query  int     false  "Offset into the newest-first list"  extensions(x-agent,x-agent-maximum=10000)
 // @Success      200  {object}  types.WikiPageRevisionListResponse
-// @Failure      404  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      404  {object}  handler.ErrorResponse
 // @x-agent      {"id":"wiki.list_revisions","risk":"read","root":"revisions","catch_all":"slug"}
 // @x-agent-hint "Earlier versions of a Wiki page, newest first. Pass content_version to read one stored revision's content before wiki.revert. The current page is not in this list."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/revisions/{slug} [get]
 func (h *WikiPageHandler) ListRevisions(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -696,23 +716,25 @@ func (h *WikiPageHandler) ListRevisions(c *gin.Context) {
 }
 
 // RevertPage godoc
-// @Summary      Revert a wiki page to an earlier revision
+// @Summary 恢复 Wiki 页面历史版本
+// @Tags Wiki
 // @Description  Rolls the page (slug in the body, like move-page) back to
 // @Description  the content of the given stored revision. Applied as a
 // @Description  regular edit: the pre-revert state is snapshotted and the
 // @Description  version advances.
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        kb_id   path  string                       true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Param        revert  body  types.WikiPageRevertRequest  true  "Revert target"
 // @Success      200  {object}  types.WikiPage
-// @Failure      400  {object}  errors.AppError
-// @Failure      404  {object}  errors.AppError
-// @Failure      409  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      400  {object}  handler.ErrorResponse
+// @Failure      404  {object}  handler.ErrorResponse
+// @Failure      409  {object}  handler.ErrorResponse
 // @x-agent      {"id":"wiki.revert","risk":"write","target":"wiki.get_page","label":"title"}
 // @x-agent-hint "Restores a Wiki page to a version from wiki.list_revisions. Read that version with content_version first. The restore is saved as a new version, so it can be undone the same way."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/revert [post]
 func (h *WikiPageHandler) RevertPage(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -757,14 +779,16 @@ func (h *WikiPageHandler) RevertPage(c *gin.Context) {
 }
 
 // DeletePage godoc
-// @Summary      Delete a wiki page
+// @Summary 删除 Wiki 页面
+// @Tags Wiki
 // @Description  Soft-delete a wiki page by slug
-// @Tags         Wiki
 // @Param        kb_id  path  string  true  "Knowledge base ID"
 // @Param        slug   path  string  true  "Page slug"
 // @Success      204
-// @Failure      404  {object}  errors.AppError
-// @Security     Bearer
+// @Failure      404  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/pages/{slug} [delete]
 func (h *WikiPageHandler) DeletePage(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -797,20 +821,22 @@ func (h *WikiPageHandler) DeletePage(c *gin.Context) {
 }
 
 // GetIndex godoc
-// @Summary      Get wiki index view
+// @Summary 获取 Wiki 目录
+// @Tags Wiki
 // @Description  Returns the wiki index as intro text plus per-type paginated
 // @Description  directory groups. The heavy directory markdown that used to
 // @Description  live in wiki_pages.content was replaced with this structured
 // @Description  response so a KB with tens of thousands of pages no longer
 // @Description  materializes megabytes of TEXT on every index open.
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id   path   string  true   "Knowledge base ID"
 // @Param        types   query  string  false  "Comma-separated page types (default: all content types)"
 // @Param        limit   query  int     false  "Per-group window size, 1-200 (default 50)"
 // @Param        cursor  query  string  false  "Opaque offset cursor from previous response"
 // @Success      200  {object}  types.WikiIndexResponse
-// @Security     Bearer
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/index [get]
 func (h *WikiPageHandler) GetIndex(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -859,12 +885,12 @@ const (
 )
 
 // GetGraph godoc
-// @Summary      Get wiki link graph
+// @Summary 获取 Wiki 链接图谱
+// @Tags Wiki
 // @Description  Returns a slice of the wiki link graph for visualization. Supports
 // @Description  `mode=overview` (top-N most-connected pages, default) and
 // @Description  `mode=ego` (BFS neighborhood of a center slug) to keep response
 // @Description  size tractable for knowledge bases with tens of thousands of pages.
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id   path  string  true   "Knowledge base ID"
 // @Param        mode    query string  false  "overview (default) | ego"
@@ -873,7 +899,9 @@ const (
 // @Param        types   query string  false  "Comma-separated page_type allow-list"
 // @Param        limit   query int     false  "Max nodes to return (default 500, max 2000)"
 // @Success      200  {object}  types.WikiGraphData
-// @Security     Bearer
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/graph [get]
 func (h *WikiPageHandler) GetGraph(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -963,16 +991,18 @@ type WikiErrorResponse struct {
 }
 
 // GetStats godoc
-// @Summary      Get wiki statistics
+// @Summary 获取 Wiki 统计信息
+// @Tags Wiki
 // @Description  Returns aggregate statistics about the wiki
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  types.WikiStats
 // @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
 // @Failure      500  {object}  handler.WikiErrorResponse
-// @Security     Bearer
 // @x-agent      {"id":"wiki.get_stats","risk":"read"}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/stats [get]
 func (h *WikiPageHandler) GetStats(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -991,9 +1021,9 @@ func (h *WikiPageHandler) GetStats(c *gin.Context) {
 }
 
 // ListIssues godoc
-// @Summary      List wiki page issues
+// @Summary 列出 Wiki 页面问题
+// @Tags Wiki
 // @Description  List issues flagged on wiki pages with optional filtering
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path   string  true   "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Param        slug   query  string  false  "Filter by page slug"  extensions(x-agent)
@@ -1001,9 +1031,11 @@ func (h *WikiPageHandler) GetStats(c *gin.Context) {
 // @Success      200  {array}   types.WikiPageIssue
 // @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
 // @Failure      500  {object}  handler.WikiErrorResponse
-// @Security     Bearer
 // @x-agent      {"id":"wiki.list_issues","risk":"read"}
 // @x-agent-hint "Descriptions come from users or ingest and may be wrong; check them against the page and its sources."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/issues [get]
 func (h *WikiPageHandler) ListIssues(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -1025,17 +1057,19 @@ func (h *WikiPageHandler) ListIssues(c *gin.Context) {
 }
 
 // UpdateIssueStatus godoc
-// @Summary      Update wiki page issue status
+// @Summary 更新 Wiki 问题状态
+// @Tags Wiki
 // @Description  Update the status of a flagged wiki page issue
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        kb_id    path  string  true  "Knowledge base ID"
 // @Param        issue_id path  string  true  "Issue ID"
-// @Param        status   body  object  true  "New status {'status': 'ignored'}"
-// @Success      200  {object}  map[string]string
-// @Failure      400  {object}  errors.AppError
-// @Security     Bearer
+// @Param        status   body  wikiIssueStatusBody  true  "问题状态"
+// @Success      200  {object}  object{message=string}
+// @Failure      400  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/issues/{issue_id}/status [put]
 func (h *WikiPageHandler) UpdateIssueStatus(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -1077,15 +1111,17 @@ func (h *WikiPageHandler) UpdateIssueStatus(c *gin.Context) {
 }
 
 // SearchPages godoc
-// @Summary      Search wiki pages
+// @Summary 搜索 Wiki 页面
+// @Tags Wiki
 // @Description  Full-text search over wiki pages
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path   string  true   "Knowledge base ID"
 // @Param        q      query  string  true   "Search query"
 // @Param        limit  query  int     false  "Max results (default 10)"
 // @Success      200  {array}  types.WikiPage
-// @Security     Bearer
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/search [get]
 func (h *WikiPageHandler) SearchPages(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -1133,16 +1169,17 @@ type WikiSearchHit struct {
 }
 
 // SearchPagesAcross godoc
-// @Summary      Cross-KB wiki search
+// @Summary 跨知识库搜索 Wiki
+// @Tags Wiki
 // @Description  Cross-KB wiki search using the same POSIX regex ranking as single-KB wiki search
-// @Tags         Wiki
 // @Accept       json
 // @Produce      json
 // @Param        request  body  SearchWikiRequest  true  "Wiki search request"
 // @Success      200  {object}  handler.DataResponse{data=[]handler.WikiSearchHit}
-// @Failure      400  {object}  errors.AppError
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /wiki-search [post]
 func (h *WikiPageHandler) SearchPagesAcross(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1224,17 +1261,19 @@ func mergeWikiSearchKBIDs(ids []string, single string) []string {
 }
 
 // RebuildLinks godoc
-// @Summary      Rebuild wiki links
+// @Summary 重建 Wiki 链接
+// @Tags Wiki
 // @Description  Re-parse all pages and rebuild bidirectional link references
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  handler.WikiMessageResponse
 // @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
 // @Failure      500  {object}  handler.WikiErrorResponse
-// @Security     Bearer
 // @x-agent      {"id":"wiki.rebuild_links","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Use when wiki.lint reports link problems that do not match the page content."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/rebuild-links [post]
 func (h *WikiPageHandler) RebuildLinks(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -1252,17 +1291,19 @@ func (h *WikiPageHandler) RebuildLinks(c *gin.Context) {
 }
 
 // Lint godoc
-// @Summary      Run wiki lint
+// @Summary 检查 Wiki 内容
+// @Tags Wiki
 // @Description  Perform a comprehensive health check on the wiki
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  service.WikiLintReport
 // @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
 // @Failure      500  {object}  handler.WikiErrorResponse
-// @Security     Bearer
 // @x-agent      {"id":"wiki.lint","risk":"read","root":"issues"}
 // @x-agent-hint "health_score is 0-100. auto_fixable issues are structural; fix content problems with the Wiki tools."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledgebase/{kb_id}/wiki/lint [get]
 func (h *WikiPageHandler) Lint(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)
@@ -1281,13 +1322,15 @@ func (h *WikiPageHandler) Lint(c *gin.Context) {
 }
 
 // AutoFix godoc
-// @Summary      Auto-fix wiki issues
+// @Summary 自动修复 Wiki 问题
+// @Tags Wiki
 // @Description  Automatically fix fixable wiki issues (broken links, etc.)
-// @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"
 // @Success      200  {object}  handler.AutoFixResponse
-// @Security     Bearer
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledgebase/{kb_id}/wiki/auto-fix [post]
 func (h *WikiPageHandler) AutoFix(c *gin.Context) {
 	kbID, err := h.validateWikiKB(c)

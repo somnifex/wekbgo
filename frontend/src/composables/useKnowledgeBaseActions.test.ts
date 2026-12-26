@@ -44,7 +44,8 @@ test('isKbInitialized checks summary model and embedding requirement', () => {
   )
 })
 
-test('canManageKb checks kb.key.manage action', () => {
+test('canManageKb checks kb.configure action', () => {
   assert.equal(canManageKb({ id: '1', name: 'A', allowed_actions: ['kb.read'] }), false)
-  assert.equal(canManageKb({ id: '2', name: 'B', allowed_actions: ['kb.key.manage'] }), true)
+  assert.equal(canManageKb({ id: '3', name: 'C', allowed_actions: ['kb.key.manage'] }), false)
+  assert.equal(canManageKb({ id: '2', name: 'B', allowed_actions: ['kb.configure'] }), true)
 })

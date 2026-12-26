@@ -40,9 +40,9 @@ type storageBackendRequest struct {
 }
 
 // Options godoc
-// @Summary List active storage choices for knowledge bases
+// @Summary 列出知识库可选的存储实例
+// @Tags 文件存储
 // @Description Only ID, name, provider and status are included. The default ID is returned separately.
-// @Tags StorageBackend
 // @Produce json
 // @Success 200 {object} handler.ListResponse
 // @Security Bearer
@@ -68,14 +68,15 @@ func (h *StorageBackendHandler) Options(c *gin.Context) {
 }
 
 // List godoc
-// @Summary      List storage backends
+// @Summary 列出存储实例
+// @Tags 文件存储
 // @Description  List all storage backend instances, with credentials masked. The system default backend id is returned alongside the list.
-// @Tags         StorageBackend
 // @Produce      json
 // @Success      200  {object}  handler.ListResponse   "List of storage backends and default_storage_backend_id"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends [get]
 func (h *StorageBackendHandler) List(c *gin.Context) {
 
@@ -99,16 +100,17 @@ func (h *StorageBackendHandler) List(c *gin.Context) {
 }
 
 // Get godoc
-// @Summary      Get storage backend
+// @Summary 获取存储实例
+// @Tags 文件存储
 // @Description  Retrieve a single storage backend by ID. Credentials are masked.
-// @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
 // @Success      200  {object}  handler.DataResponse{data=types.StorageBackend}   "Storage backend details"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
-// @Failure      404  {object}  apperrors.AppError          "Storage backend not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404  {object}  handler.ErrorResponse          "Storage backend not found"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends/{id} [get]
 func (h *StorageBackendHandler) Get(c *gin.Context) {
 	backend, err := h.repo.GetByID(c.Request.Context(), c.Param("id"))
@@ -124,18 +126,19 @@ func (h *StorageBackendHandler) Get(c *gin.Context) {
 }
 
 // Create godoc
-// @Summary      Create storage backend
+// @Summary 创建存储实例
+// @Tags 文件存储
 // @Description  Register a new object/file storage instance. The configuration is validated and a connectivity test is run before the backend is persisted.
-// @Tags         StorageBackend
 // @Accept       json
 // @Produce      json
 // @Param        request  body      storageBackendRequest    true  "Storage backend configuration"
 // @Success      201      {object}  handler.DataResponse{data=types.StorageBackend}   "Created storage backend"
-// @Failure      400      {object}  apperrors.AppError          "Invalid request, validation, or connectivity test failure"
+// @Failure      400      {object}  handler.ErrorResponse          "Invalid request, validation, or connectivity test failure"
 // @Failure      401      {object}  map[string]interface{}   "Unauthorized"
-// @Failure      409      {object}  apperrors.AppError          "A storage backend with this name already exists"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      409      {object}  handler.ErrorResponse          "A storage backend with this name already exists"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends [post]
 func (h *StorageBackendHandler) Create(c *gin.Context) {
 	var req storageBackendRequest
@@ -152,19 +155,20 @@ func (h *StorageBackendHandler) Create(c *gin.Context) {
 }
 
 // Update godoc
-// @Summary      Update storage backend
+// @Summary 更新存储实例
+// @Tags 文件存储
 // @Description  Update a storage backend's mutable fields (name, credentials, status). Provider and physical location (endpoint, region, bucket, path prefix) are immutable; use storage migration to move data. Environment-sourced backends are read-only. Redacted secret placeholders preserve the stored credentials.
-// @Tags         StorageBackend
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                   true  "Storage backend ID"
 // @Param        request  body      storageBackendRequest    true  "Updated storage backend fields"
 // @Success      200      {object}  handler.DataResponse{data=types.StorageBackend}   "Updated storage backend"
-// @Failure      400      {object}  apperrors.AppError          "Immutable field change, read-only backend, validation, or connectivity failure"
+// @Failure      400      {object}  handler.ErrorResponse          "Immutable field change, read-only backend, validation, or connectivity failure"
 // @Failure      401      {object}  map[string]interface{}   "Unauthorized"
-// @Failure      404      {object}  apperrors.AppError          "Storage backend not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404      {object}  handler.ErrorResponse          "Storage backend not found"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends/{id} [put]
 func (h *StorageBackendHandler) Update(c *gin.Context) {
 	var req storageBackendRequest
@@ -186,17 +190,18 @@ func (h *StorageBackendHandler) Update(c *gin.Context) {
 }
 
 // Delete godoc
-// @Summary      Delete storage backend
+// @Summary 删除存储实例
+// @Tags 文件存储
 // @Description  Soft-delete a storage backend. A backend that is the system default, still bound to knowledge bases, environment-sourced, or a legacy alias cannot be deleted.
-// @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
 // @Success      200  {object}  handler.SuccessResponse   "Deletion success"
-// @Failure      400  {object}  apperrors.AppError          "Backend is default, bound, read-only, or legacy alias"
+// @Failure      400  {object}  handler.ErrorResponse          "Backend is default, bound, read-only, or legacy alias"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
-// @Failure      404  {object}  apperrors.AppError          "Storage backend not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404  {object}  handler.ErrorResponse          "Storage backend not found"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends/{id} [delete]
 func (h *StorageBackendHandler) Delete(c *gin.Context) {
 	if err := h.service.Delete(c.Request.Context(), c.Param("id")); err != nil {
@@ -207,17 +212,18 @@ func (h *StorageBackendHandler) Delete(c *gin.Context) {
 }
 
 // SetDefault godoc
-// @Summary      Set default storage backend
+// @Summary 设置默认存储实例
+// @Tags 文件存储
 // @Description  Mark a storage backend as the system default. Only an active backend can become the default. New knowledge bases without an explicit binding use the default.
-// @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
 // @Success      200  {object}  handler.SuccessResponse   "Default set successfully"
-// @Failure      400  {object}  apperrors.AppError          "Backend is not active"
+// @Failure      400  {object}  handler.ErrorResponse          "Backend is not active"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
-// @Failure      404  {object}  apperrors.AppError          "Storage backend not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404  {object}  handler.ErrorResponse          "Storage backend not found"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends/{id}/default [put]
 func (h *StorageBackendHandler) SetDefault(c *gin.Context) {
 	if err := h.service.SetDefault(c.Request.Context(), c.Param("id")); err != nil {
@@ -228,17 +234,18 @@ func (h *StorageBackendHandler) SetDefault(c *gin.Context) {
 }
 
 // TestRaw godoc
-// @Summary      Test storage backend with raw config
+// @Summary 测试存储连接配置
+// @Tags 文件存储
 // @Description  Test connectivity for the provided storage configuration without persisting it. Returns success=false with a sanitized error message on failure (the HTTP status stays 200).
-// @Tags         StorageBackend
 // @Accept       json
 // @Produce      json
 // @Param        request  body      storageBackendRequest    true  "Storage backend configuration to test"
 // @Success      200      {object}  handler.SuccessErrorResponse   "Connectivity test result (success, error)"
-// @Failure      400      {object}  apperrors.AppError          "Invalid request or validation error"
+// @Failure      400      {object}  handler.ErrorResponse          "Invalid request or validation error"
 // @Failure      401      {object}  map[string]interface{}   "Unauthorized"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends/test [post]
 func (h *StorageBackendHandler) TestRaw(c *gin.Context) {
 	var req storageBackendRequest
@@ -263,18 +270,19 @@ type storageConnectionDraft struct {
 }
 
 // TestByID godoc
-// @Summary Test saved storage or an unsaved credential change
+// @Summary 测试存储实例或待保存的凭据
+// @Tags 文件存储
 // @Description Draft credentials are merged in memory. The storage destination cannot change.
 // @Accept json
 // @Param request body storageConnectionDraft false "Optional draft configuration"
-// @Tags         StorageBackend
 // @Produce      json
 // @Param        id   path      string  true  "Storage backend ID"
 // @Success      200  {object}  handler.SuccessErrorResponse   "Connectivity test result (success, error)"
 // @Failure      401  {object}  map[string]interface{}   "Unauthorized"
-// @Failure      404  {object}  apperrors.AppError          "Storage backend not found"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      404  {object}  handler.ErrorResponse          "Storage backend not found"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends/{id}/test [post]
 func (h *StorageBackendHandler) TestByID(c *gin.Context) {
 	backend, err := h.repo.GetByID(c.Request.Context(), c.Param("id"))
@@ -310,13 +318,14 @@ func (h *StorageBackendHandler) TestByID(c *gin.Context) {
 }
 
 // Types godoc
-// @Summary      List allowed storage provider types
+// @Summary 列出存储服务类型
+// @Tags 文件存储
 // @Description  Return the storage provider types allowed by STORAGE_ALLOW_LIST for UI form generation (e.g. local, minio, cos, tos, s3, oss, ks3, obs).
-// @Tags         StorageBackend
 // @Produce      json
 // @Success      200  {object}  handler.DataResponse{data=[]string}   "List of allowed storage provider types"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_storage_backends"]}
 // @Router       /storage-backends/types [get]
 func (h *StorageBackendHandler) Types(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": storageallowlist.AllowedList()})

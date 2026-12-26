@@ -20,9 +20,9 @@ func NewServiceAccountHandler(svc interfaces.ServiceAccountService) *ServiceAcco
 
 // @Summary 列出服务账号
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Success 200 {object} DataResponse{data=[]interfaces.ServiceAccountDetail}
+// @Security Bearer
 // @Router /system/admin/service-accounts [get]
 func (h *ServiceAccountHandler) List(c *gin.Context) {
 	items, err := h.svc.List(c.Request.Context())
@@ -35,10 +35,10 @@ func (h *ServiceAccountHandler) List(c *gin.Context) {
 
 // @Summary 获取服务账号
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Success 200 {object} DataResponse{data=interfaces.ServiceAccountDetail}
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id} [get]
 func (h *ServiceAccountHandler) Get(c *gin.Context) {
 	item, err := h.svc.Get(c.Request.Context(), c.Param("id"))
@@ -51,11 +51,11 @@ func (h *ServiceAccountHandler) Get(c *gin.Context) {
 
 // @Summary 创建服务账号
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Accept json
 // @Param request body interfaces.CreateServiceAccountRequest true "配置"
 // @Success 201 {object} DataResponse{data=interfaces.ServiceAccountDetail}
+// @Security Bearer
 // @Router /system/admin/service-accounts [post]
 func (h *ServiceAccountHandler) Create(c *gin.Context) {
 	var req interfaces.CreateServiceAccountRequest
@@ -73,12 +73,12 @@ func (h *ServiceAccountHandler) Create(c *gin.Context) {
 
 // @Summary 更新服务账号
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Accept json
 // @Param request body interfaces.UpdateServiceAccountRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.ServiceAccountDetail}
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id} [put]
 func (h *ServiceAccountHandler) Update(c *gin.Context) {
 	var req interfaces.UpdateServiceAccountRequest
@@ -96,10 +96,10 @@ func (h *ServiceAccountHandler) Update(c *gin.Context) {
 
 // @Summary 删除服务账号
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id} [delete]
 func (h *ServiceAccountHandler) Delete(c *gin.Context) {
 	if err := h.svc.Delete(c.Request.Context(), c.Param("id")); err != nil {
@@ -115,12 +115,12 @@ type grantRoleRequest struct {
 
 // @Summary 分配服务账号角色
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Accept json
 // @Param request body grantRoleRequest true "配置"
 // @Success 201 {object} DataResponse{data=interfaces.ServiceAccountRoleView}
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id}/roles [post]
 func (h *ServiceAccountHandler) GrantRole(c *gin.Context) {
 	var body grantRoleRequest
@@ -138,11 +138,11 @@ func (h *ServiceAccountHandler) GrantRole(c *gin.Context) {
 
 // @Summary 撤销服务账号角色
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Param sa_role_id path string true "sa_role_id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id}/roles/{sa_role_id} [delete]
 func (h *ServiceAccountHandler) RevokeRole(c *gin.Context) {
 	if err := h.svc.RevokeRole(c.Request.Context(), c.Param("id"), c.Param("sa_role_id")); err != nil {
@@ -154,10 +154,10 @@ func (h *ServiceAccountHandler) RevokeRole(c *gin.Context) {
 
 // @Summary 列出服务账号密钥
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Success 200 {object} DataResponse{data=[]apiKeyResponse}
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id}/api-keys [get]
 func (h *ServiceAccountHandler) ListKeys(c *gin.Context) {
 	items, err := h.svc.ListKeys(c.Request.Context(), c.Param("id"))
@@ -174,12 +174,12 @@ func (h *ServiceAccountHandler) ListKeys(c *gin.Context) {
 
 // @Summary 预览服务账号密钥权限
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Accept json
 // @Param request body interfaces.IssueServiceAccountKeyRequest true "配置"
 // @Success 200 {object} DataResponse{data=interfaces.CredentialScopePreview}
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id}/credential-scope/preview [post]
 func (h *ServiceAccountHandler) PreviewKeyScope(c *gin.Context) {
 	var req interfaces.IssueServiceAccountKeyRequest
@@ -197,12 +197,12 @@ func (h *ServiceAccountHandler) PreviewKeyScope(c *gin.Context) {
 
 // @Summary 签发服务账号密钥
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Accept json
 // @Param request body interfaces.IssueServiceAccountKeyRequest true "配置"
 // @Success 201 {object} DataResponse{data=apiKeyCreateResponse}
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id}/api-keys [post]
 func (h *ServiceAccountHandler) IssueKey(c *gin.Context) {
 	var req interfaces.IssueServiceAccountKeyRequest
@@ -223,11 +223,11 @@ func (h *ServiceAccountHandler) IssueKey(c *gin.Context) {
 
 // @Summary 撤销服务账号密钥
 // @Tags 服务账号
-// @Security Bearer
 // @Produce json
 // @Param id path string true "id"
 // @Param key_id path integer true "key_id"
-// @Success 200 {object} map[string]bool
+// @Success 200 {object} handler.SuccessResponse
+// @Security Bearer
 // @Router /system/admin/service-accounts/{id}/api-keys/{key_id} [delete]
 func (h *ServiceAccountHandler) RevokeKey(c *gin.Context) {
 	keyID, err := strconv.ParseUint(c.Param("key_id"), 10, 64)

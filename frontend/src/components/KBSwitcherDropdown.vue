@@ -2,12 +2,13 @@
   <t-popup
     v-model:visible="popupVisible"
     trigger="click"
+    destroy-on-close
     :placement="placement"
     :overlay-style="{ padding: 0 }"
     :overlay-inner-style="{ padding: 0 }"
   >
     <template #content>
-      <div class="kb-switcher-card">
+      <div class="kb-switcher-card" @vue:mounted="focusPopupAction" @keydown.esc.stop="closePopup">
         <div class="kb-switcher-list">
           <button
             v-for="item in sortedList"
@@ -15,6 +16,7 @@
             type="button"
             class="kb-switcher-row"
             :class="{ active: item.id === currentKbId }"
+            :aria-current="item.id === currentKbId ? 'page' : undefined"
             @click="handleSelect(item.id)"
           >
             <MessageCircleQuestion
@@ -38,7 +40,11 @@
             />
           </button>
           <div v-if="!sortedList.length" class="kb-switcher-empty">
-            {{ t('common.noData') }}
+            <span v-if="loading">{{ t('common.loading') }}</span>
+            <button v-else-if="loadError" type="button" class="kb-switcher-row" @click="emit('retry')">
+              <RotateCw :size="14" aria-hidden="true" />{{ t('common.retry') }}
+            </button>
+            <span v-else>{{ t('common.noData') }}</span>
           </div>
         </div>
       </div>
@@ -48,9 +54,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { focusPopupAction } from './focusPopupAction'
 import { useI18n } from 'vue-i18n'
-import { Check, Folder, MessageCircleQuestion } from 'lucide-vue-next'
+import { Check, Folder, MessageCircleQuestion, RotateCw } from 'lucide-vue-next'
 
 interface KBEntry {
   id: string
@@ -61,17 +68,29 @@ interface KBEntry {
 const props = withDefaults(defineProps<{
   kbList: KBEntry[]
   currentKbId: string
+  loading?: boolean
+  loadError?: boolean
   placement?: 'bottom-left' | 'right-top' | 'right'
 }>(), {
   placement: 'bottom-left',
 })
 
 const emit = defineEmits<{
+  (e: 'retry'): void
   (e: 'select', kbId: string): void
 }>()
 
 const { t } = useI18n()
 const popupVisible = ref(false)
+let trigger: HTMLElement | null = null
+watch(popupVisible, visible => {
+  trigger = visible && document.activeElement instanceof HTMLElement ? document.activeElement : null
+})
+
+function closePopup() {
+  popupVisible.value = false
+  trigger?.focus({ preventScroll: true })
+}
 
 // Sort the list with the current KB pinned to the top so users always
 // see "where they are" without scrolling. The rest preserves the
@@ -86,7 +105,7 @@ const sortedList = computed<KBEntry[]>(() => {
 })
 
 const handleSelect = (id: string): void => {
-  popupVisible.value = false
+  closePopup()
   if (id === props.currentKbId) return
   emit('select', id)
 }
@@ -95,7 +114,7 @@ const handleSelect = (id: string): void => {
 <style scoped lang="less">
 .kb-switcher-card {
   min-width: 220px;
-  max-width: 320px;
+  max-width: min(320px, 80vw);
   /* Mirror the info popover's cap so both header surfaces stay inside
      the viewport on shorter laptops. */
   max-height: min(60vh, 420px);
@@ -142,7 +161,7 @@ const handleSelect = (id: string): void => {
 
 .kb-switcher-row-icon {
   flex: 0 0 auto;
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
 
   .kb-switcher-row.active & {
     color: var(--td-brand-color);
@@ -165,6 +184,6 @@ const handleSelect = (id: string): void => {
   padding: 16px;
   text-align: center;
   font-size: var(--app-text-sm);
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
 }
 </style>

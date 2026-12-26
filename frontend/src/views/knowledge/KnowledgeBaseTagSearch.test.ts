@@ -219,12 +219,18 @@ test('cancels pending search debounce timers on KB switch', async (t) => {
   s.docCalls.length = 0
   s.vm.tagSearchQuery = 'pending-tag'
   s.vm.docSearchKeyword = 'pending-doc'
+  s.vm.selectedFileType = 'pdf'
+  s.vm.filtersExpanded = true
   await flush()
 
   // Switch KB before 300ms debounce fires
   s.route.params.kbId = 'kb-b'
   await flush()
   const tagsAfterSwitch = s.tagRequests.length
+  assert.equal(s.vm.docSearchKeyword, '')
+  assert.equal(s.vm.selectedFileType, '')
+  assert.equal(s.vm.filtersExpanded, false)
+  assert.equal(s.docCalls.at(-1)?.query.keyword, undefined)
   const docsAfterSwitch = s.docCalls.length
 
   await s.tick(350)

@@ -273,12 +273,24 @@ func readSwaggerFile(t *testing.T, name string) []byte {
 func assertKnowledgeSearchRouteContract(t *testing.T, data []byte, parse func([]byte, any) error) {
 	t.Helper()
 	var spec struct {
+		Definitions map[string]struct {
+			Required   []string `json:"required" yaml:"required"`
+			Properties map[string]struct {
+				MinItems int `json:"minItems" yaml:"minItems"`
+				MaxItems int `json:"maxItems" yaml:"maxItems"`
+			} `json:"properties" yaml:"properties"`
+		} `json:"definitions" yaml:"definitions"`
 		Paths map[string]map[string]any `json:"paths" yaml:"paths"`
 	}
 	if err := parse(data, &spec); err != nil {
 		t.Fatalf("parse generated Swagger document: %v", err)
 	}
 
+	body := spec.Definitions["internal_handler.KnowledgeSearchRequest"]
+	bases := body.Properties["knowledge_base_ids"]
+	if !reflect.DeepEqual(body.Required, []string{"knowledge_base_ids", "query"}) || bases.MinItems != 1 || bases.MaxItems != 32 || body.Properties["knowledge_ids"].MaxItems != 20 {
+		t.Fatalf("unexpected knowledge search constraints: %+v", body)
+	}
 	knowledgeSearch, ok := spec.Paths["/knowledge-search"]
 	if !ok {
 		t.Fatal("generated Swagger document does not expose /knowledge-search")

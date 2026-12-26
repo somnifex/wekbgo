@@ -49,11 +49,11 @@ func stringValue(p *string) string {
 // ListToolCatalog returns the tools an endpoint can expose, grouped.
 //
 // @Summary      获取 MCP 端点工具目录
+// @Tags MCP 端点
 // @Description  返回MCP 端点可勾选的工具清单、分组和默认勾选项
-// @Tags         MCP端点
 // @Produce      json
-// @Success      200  {object}  map[string]interface{}  "工具目录"
-// @Security     Bearer
+// @Success      200  {object}  DataResponse{data=mcpToolCatalogView}  "工具目录"
+// @Security Bearer
 // @Router       /mcp-endpoints/tools [get]
 func (h *MCPEndpointHandler) ListToolCatalog(c *gin.Context) {
 	groups := types.MCPEndpointToolGroups()
@@ -70,14 +70,14 @@ func (h *MCPEndpointHandler) ListToolCatalog(c *gin.Context) {
 // CreateMCPEndpoint creates an endpoint and returns it with the one-time token.
 //
 // @Summary      创建 MCP 端点
+// @Tags MCP 端点
 // @Description  发布一个 MCP 端点，响应中的 token 只返回一次
-// @Tags         MCP端点
 // @Accept       json
 // @Produce      json
-// @Param        request  body      object  true  "端点配置：name、description、enabled、knowledge_base_ids、tools 等"
-// @Success      201      {object}  map[string]interface{}  "创建的端点，含一次性 token"
+// @Param        request  body      mcpEndpointRequest  true  "端点配置：name、description、enabled、knowledge_base_ids、tools 等"
+// @Success      201      {object}  DataResponse{data=mcpEndpointView}  "创建的端点，含一次性 token"
 // @Failure      400      {object}  map[string]interface{}  "请求参数错误"
-// @Security     Bearer
+// @Security Bearer
 // @Router       /mcp-endpoints [post]
 func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
 
@@ -142,10 +142,10 @@ func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
 // ListMCPEndpoints lists MCP endpoints without tokens.
 //
 // @Summary      获取 MCP 端点列表
-// @Tags         MCP端点
+// @Tags MCP 端点
 // @Produce      json
-// @Success      200  {object}  map[string]interface{}  "端点列表"
-// @Security     Bearer
+// @Success      200  {object}  DataResponse{data=[]mcpEndpointView}  "端点列表"
+// @Security Bearer
 // @Router       /mcp-endpoints [get]
 func (h *MCPEndpointHandler) ListMCPEndpoints(c *gin.Context) {
 
@@ -164,12 +164,12 @@ func (h *MCPEndpointHandler) ListMCPEndpoints(c *gin.Context) {
 // GetMCPEndpoint returns one endpoint.
 //
 // @Summary      获取 MCP 端点详情
-// @Tags         MCP端点
+// @Tags MCP 端点
 // @Produce      json
 // @Param        endpoint_id  path      string  true  "端点 ID"
-// @Success      200          {object}  map[string]interface{}  "端点详情"
+// @Success      200          {object}  DataResponse{data=mcpEndpointView}  "端点详情"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
-// @Security     Bearer
+// @Security Bearer
 // @Router       /mcp-endpoints/{endpoint_id} [get]
 func (h *MCPEndpointHandler) GetMCPEndpoint(c *gin.Context) {
 
@@ -185,16 +185,16 @@ func (h *MCPEndpointHandler) GetMCPEndpoint(c *gin.Context) {
 // UpdateMCPEndpoint applies a partial update; omitted fields are kept.
 //
 // @Summary      更新 MCP 端点
-// @Tags         MCP端点
+// @Tags MCP 端点
 // @Accept       json
 // @Produce      json
 // @Param        endpoint_id  path      string  true  "端点 ID"
-// @Param        request      body      object  true  "要更新的字段，未提供的字段保持不变"
-// @Success      200          {object}  map[string]interface{}  "更新后的端点"
+// @Param        request      body      mcpEndpointRequest  true  "要更新的字段，未提供的字段保持不变"
+// @Success      200          {object}  DataResponse{data=mcpEndpointView}  "更新后的端点"
 // @Failure      400          {object}  map[string]interface{}  "请求参数错误"
 // @Failure      409          {object}  map[string]interface{}  "端点已变更，请刷新后重试"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
-// @Security     Bearer
+// @Security Bearer
 // @Router       /mcp-endpoints/{endpoint_id} [put]
 func (h *MCPEndpointHandler) UpdateMCPEndpoint(c *gin.Context) {
 
@@ -233,13 +233,13 @@ func (h *MCPEndpointHandler) UpdateMCPEndpoint(c *gin.Context) {
 // DeleteMCPEndpoint soft-deletes an endpoint; connected clients lose access.
 //
 // @Summary      删除 MCP 端点
-// @Tags         MCP端点
+// @Tags MCP 端点
 // @Produce      json
 // @Param        endpoint_id  path      string  true  "端点 ID"
 // @Success      200          {object}  handler.SuccessResponse  "删除成功"
 // @Failure      409          {object}  map[string]interface{}  "端点已变更，请刷新后重试"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
-// @Security     Bearer
+// @Security Bearer
 // @Router       /mcp-endpoints/{endpoint_id} [delete]
 func (h *MCPEndpointHandler) DeleteMCPEndpoint(c *gin.Context) {
 
@@ -254,14 +254,14 @@ func (h *MCPEndpointHandler) DeleteMCPEndpoint(c *gin.Context) {
 // RotateMCPEndpointToken issues a fresh token and returns it once.
 //
 // @Summary      轮换 MCP 端点令牌
+// @Tags MCP 端点
 // @Description  生成新令牌并立即作废旧令牌，响应中的 token 只返回一次
-// @Tags         MCP端点
 // @Produce      json
 // @Param        endpoint_id  path      string  true  "端点 ID"
-// @Success      200          {object}  map[string]interface{}  "含新 token 的端点"
+// @Success      200          {object}  DataResponse{data=mcpEndpointView}  "含新 token 的端点"
 // @Failure      409          {object}  map[string]interface{}  "端点已变更，请刷新后重试"
 // @Failure      404          {object}  map[string]interface{}  "端点不存在"
-// @Security     Bearer
+// @Security Bearer
 // @Router       /mcp-endpoints/{endpoint_id}/rotate-token [post]
 func (h *MCPEndpointHandler) RotateMCPEndpointToken(c *gin.Context) {
 

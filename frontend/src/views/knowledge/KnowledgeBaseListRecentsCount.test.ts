@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
+import * as helpers from '../../composables/knowledgeBaseSidebarHelpers.ts'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 
 // The recents/favorites tabs resolve localStorage pin entries against the
@@ -22,6 +23,15 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
   const route = vue.reactive({ params: {}, query })
 
   let call = 0
+  const resources = vue.reactive({
+    rawKnowledgeBases: [] as any[],
+    async ensureKnowledgeBases() {
+      resources.rawKnowledgeBases = [
+        ...kbsByCall[Math.min(call++, kbsByCall.length - 1)],
+        { id: 'kb-direct-live', name: '直接授权库', directly_granted: true, creator_id: 'user-b' },
+      ]
+    },
+  })
 
   const pins = {
     favorites: vue.ref(makePins([
@@ -55,18 +65,14 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
       duplicateKnowledgeBase: async () => ({}),
       togglePinKnowledgeBase: async () => ({}),
     },
-    '@/stores/chatResources': { useChatResourcesStore: () => ({
-      // Each refetch returns the next snapshot, so a later test can model a
-      // KB deletion through the component's own reload path.
-      fetchKnowledgeBasesForList: async () => [...kbsByCall[Math.min(call++, kbsByCall.length - 1)], {id:'kb-direct-live', name:'直接授权库',directly_granted:true}],
-      invalidateKnowledgeBaseDetail() {},
-    }) },
+    '@/stores/chatResources': { useChatResourcesStore: () => resources },
+    '@/composables/knowledgeBaseSidebarHelpers': helpers,
     '@/stores/ui': { useUIStore: () => vue.reactive({
       showKBEditorModal: false, kbEditorMode: 'create', currentKBId: '', kbEditorType: 'document',
       closeKBEditor() {}, openKBSettings() {}, openCreateKB() {},
     }) },
     '@/stores/auth': { useAuthStore: () => ({
-      isSystemAdmin: false, isLiteMode: false,currentUserId:'user-a',
+      isSystemAdmin: false, isLiteMode: false, user: { id: 'user-a' },
     }) },
     '@/utils/index': { formatStringDate: (d: Date) => d.toISOString().slice(0, 10) },
     '@/utils/resourceListSearch': { matchesResourceQuery: () => true },
@@ -92,7 +98,7 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
   })
   await flush()
   await flush()
-  return { ...f, ...page, pins, creator, route }
+  return { ...f, ...page, pins, creator, route, resources }
 }
 
 test('recent and favorite counts match the resolved lists, not the raw pins', async t => {
@@ -121,8 +127,7 @@ test('a later deletion moves the list and the count together', async t => {
   assert.equal(f.vm.recentsList.length, 3)
   assert.equal(f.vm.kbRecentsCount, 3)
 
-  // The creator-filter watcher refetches through the component's own path.
-  f.creator.value = 'mine'
+  await f.resources.ensureKnowledgeBases()
   await flush()
   await flush()
 
@@ -150,15 +155,32 @@ test('交接深链不提供已撤权的库或无管理权的面板', async t => 
 })
 
 test('缺少模型的提示只针对当前分组可管理的库，撤权后关闭权限面板', async t => {
-  const kb = { id: 'kb', name: '示例', allowed_actions: ['kb.key.manage', 'member.manage'] }
-  const { vm } = await setup(t, [[kb]])
+  const kb = { id: 'kb', name: '示例', allowed_actions: ['kb.configure', 'member.manage'] }
+  const { vm, resources } = await setup(t, [[kb]])
   assert.equal(vm.hasUninitializedKbs, true)
   vm.listScope = 'favorites'
   assert.equal(vm.hasUninitializedKbs, false)
   vm.listScope = 'all'
   vm.openPermissions(kb)
   assert.equal(vm.permissionKB.id, 'kb')
-  vm.applyKbListData([{ ...kb, allowed_actions: ['asset.upload'] }])
+  resources.rawKnowledgeBases = [{ ...kb, allowed_actions: ['asset.upload'] }]
+  await flush()
   assert.equal(vm.hasUninitializedKbs, false)
   assert.equal(vm.permissionKB, null)
+})
+
+test('侧栏置顶后总览跟随共享快照更新，创建者筛选不改变侧栏数据', async t => {
+  const kb = { id: 'kb-live', name: '文档', creator_id: 'user-a' }
+  const { vm, creator, resources } = await setup(t, [[kb]])
+  creator.value = 'mine'
+  assert.equal(vm.kbs.length, 1)
+  assert.equal(vm.kbs[0].id, kb.id)
+  assert.equal(vm.sectionCounts.pinned, 0)
+  resources.rawKnowledgeBases = [{ ...kb, is_pinned: true }, resources.rawKnowledgeBases[1]]
+  assert.equal(vm.sectionCounts.pinned, 1)
+  creator.value = 'others'
+  assert.equal(vm.kbs[0].id, 'kb-direct-live')
+  assert.equal(resources.rawKnowledgeBases.length, 2)
+  creator.value = 'all'
+  assert.equal(vm.kbs.length, 2)
 })

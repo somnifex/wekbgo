@@ -1,6 +1,6 @@
 # 接入 REST API 与 MCP
 
-[文档中心](README.md) · [权限配置](permissions.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)
+[文档中心](README.md) · [API 手册](api.md) · [接口索引](api-index.md) · [权限配置](permissions.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)
 
 业务系统可通过 REST API 检索和写入知识库。支持 Streamable HTTP 的 MCP 客户端可直接连接 MCP 端点。两种方式各自使用凭据，并独立检查知识库授权。
 
@@ -34,10 +34,10 @@ read -rp '输入知识库 ID ' KB_ID
 curl -fsS "$API/knowledge-search" \
   -H "X-API-Key: $WEKBGO_API_KEY" \
   -H 'Content-Type: application/json' \
-  --data "{\"query\":\"北辰项目什么时候维护\",\"knowledge_base_ids\":[\"$KB_ID\"],\"knowledge_ids\":[]}"
+  --data "{\"query\":\"北辰项目什么时候维护\",\"knowledge_base_ids\":[\"$KB_ID\"]}"
 ```
 
-在返回的片段中查找「周三 20:00 至 20:30」，并核对来源文档。`query` 不能为空。一次可指定 1 至 32 个知识库，库之间需使用兼容的向量模型。`knowledge_ids` 最多指定 20 个文档，空数组表示不按文档过滤。处理器允许省略该字段，当前生成的 Swagger 将它列为必填，因此示例显式发送空数组。
+在返回的片段中查找「周三 20:00 至 20:30」，并核对来源文档。`query` 不能为空。一次可指定 1 至 32 个知识库，库之间需使用兼容的向量模型。`knowledge_ids` 可选，最多指定 20 个文档，省略或传空数组表示不按文档过滤。
 
 服务端会先核对全部目标库。不要依靠返回结果推断无权访问的库是否存在。正文命中也不会自动授予原件访问权限。
 

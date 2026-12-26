@@ -9,8 +9,7 @@
     <!-- 展开态顶栏：Logo + 全局搜索 + 折叠按钮 -->
     <div v-if="!uiStore.sidebarCollapsed" class="logo_row">
       <router-link class="logo_box" to="/platform/knowledge-bases">
-        <BrandLogo
-        />
+        <BrandLogo />
         <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
       </router-link>
       <div class="logo_actions">
@@ -118,6 +117,8 @@
           <button
             type="button"
             data-guide="nav-knowledge-bases"
+            :aria-label="t('menu.allKnowledgeBases')"
+            :aria-current="isKnowledgeBaseListActive ? 'page' : undefined"
             class="menu_item"
             :class="{ menu_item_active: isKnowledgeBaseListActive }"
             @click="goAllKnowledgeBases"
@@ -147,8 +148,7 @@
 
     <!-- 底栏：用户菜单 -->
     <div class="menu_bottom">
-      <UserMenu
-      />
+      <UserMenu />
     </div>
   </div>
 </template>
@@ -183,7 +183,7 @@ const isLiteEdition = ref(false)
 const isKnowledgeBaseListActive = computed(() => route.name === 'knowledgeBaseList')
 
 const goAllKnowledgeBases = () => {
-  if (route.name === 'knowledgeBaseList') return
+  if (route.name === 'knowledgeBaseList' && !Object.keys(route.query).length) return
   router.push('/platform/knowledge-bases')
 }
 
@@ -235,6 +235,10 @@ onMounted(() => {
 
   html.wails-desktop & {
     padding-top: 30px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 
   &--resizing {

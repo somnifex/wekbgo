@@ -85,28 +85,28 @@ type permissionResponse struct {
 }
 
 // @Summary 读取知识库权限与可选授权对象
-// @Tags 知识库
+// @Tags 知识库授权
 // @Produce json
-// @Security Bearer
 // @Param id path string true "知识库 ID"
 // @Success 200 {object} permissionResponse
 // @Failure 404 {object} map[string]string "知识库不存在或无管理权限"
+// @Security Bearer
 // @Router /knowledge-bases/{id}/permissions [get]
 func getPermissionSettings(store access.PermissionStore) gin.HandlerFunc {
 	return permissionSettings(store)
 }
 
 // @Summary 使用当前版本更新知识库权限
-// @Tags 知识库
+// @Tags 知识库授权
 // @Accept json
 // @Produce json
-// @Security Bearer
 // @Param id path string true "知识库 ID"
 // @Param settings body access.Settings true "完整配置及读取时的 revision"
 // @Success 200 {object} permissionResponse
 // @Failure 400 {object} map[string]string "权限配置无效"
 // @Failure 404 {object} map[string]string "知识库不存在或无管理权限"
 // @Failure 409 {object} map[string]string "版本冲突，重新读取后再保存"
+// @Security Bearer
 // @Router /knowledge-bases/{id}/permissions [put]
 func permissionSettings(store access.PermissionStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -141,11 +141,12 @@ func permissionSettings(store access.PermissionStore) gin.HandlerFunc {
 }
 
 // @Summary 所有者按用户名查找可添加的成员
-// @Tags 知识库
+// @Tags 知识库授权
 // @Produce json
 // @Param id path string true "知识库 ID"
 // @Param q query string true "用户名片段"
 // @Success 200 {object} object{data=[]access.Candidate}
+// @Security Bearer
 // @Router /knowledge-bases/{id}/permissions/users [get]
 func permissionUsers(store access.PermissionStore) gin.HandlerFunc {
 	return func(c *gin.Context) {

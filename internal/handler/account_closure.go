@@ -36,10 +36,11 @@ func (h *AuthHandler) closureSession(c *gin.Context, body any) string {
 
 // VerifyClosure godoc
 // @Summary 重新验证本人身份
-// @Tags 认证
+// @Tags 认证与账号
 // @Accept json
 // @Param request body object{password=string} true "本地密码或空对象"
 // @Success 200 {object} object{proof=string,authorization_url=string}
+// @Security Bearer
 // @Router /auth/me/close/verify [post]
 func (h *AuthHandler) VerifyClosure(c *gin.Context) {
 	var body struct {
@@ -65,11 +66,12 @@ func (h *AuthHandler) VerifyClosure(c *gin.Context) {
 
 // CloseAccount godoc
 // @Summary 注销本人账号
-// @Tags 认证
+// @Tags 认证与账号
 // @Accept json
 // @Param request body object{proof=string,confirm=boolean} true "注销确认"
 // @Success 204
 // @Failure 409 {object} types.ClosureBlockers
+// @Security Bearer
 // @Router /auth/me/close [post]
 func (h *AuthHandler) CloseAccount(c *gin.Context) {
 	var body struct {

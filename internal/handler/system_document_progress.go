@@ -15,9 +15,9 @@ import (
 
 // ListDocumentProgress godoc
 // @Description Web system administrators only. Results are restricted to libraries granting task.view.
-// @Summary List document ingestion and durable Wiki progress
+// @Summary 列出文档导入和 Wiki 处理进度
+// @Tags 任务管理
 // @Description SystemAdmin metadata view with separate current attempts and historical failures. No raw payloads.
-// @Tags System Admin
 // @Produce json
 // @Param page query int false "Page number" default(1)
 // @Param page_size query int false "Page size, at most 100" default(25)
@@ -55,9 +55,9 @@ func (h *SystemHandler) ListDocumentProgress(c *gin.Context) {
 
 // GetDocumentProgress godoc
 // @Description Requires a web system administrator and task.view on the parent library.
-// @Summary Read a document's current stages and historical failures
+// @Summary 查看文档处理阶段与历史失败记录
+// @Tags 任务管理
 // @Description Returns up to 50 original failures with bounded error previews. Excludes bodies and task payloads.
-// @Tags System Admin
 // @Produce json
 // @Param knowledge_id path string true "Knowledge ID"
 // @Success 200 {object} handler.DataResponse{data=service.DocumentProgressDetail}
@@ -89,10 +89,10 @@ func (h *SystemHandler) GetDocumentProgress(c *gin.Context) {
 
 // StartDocumentWiki godoc
 // @Description Web system administrators only. Only libraries granting task.view and index.rebuild are eligible.
-// @Summary Request immediate Wiki work for existing durable document operations
+// @Summary 立即启动待处理的 Wiki 任务
+// @Tags 任务管理
 // @Description Schedules up to 100 eligible documents, oldest first, under existing worker claims and limits.
 // @Description Ingestion and failure history are retained. Partial handoff errors include accepted counts.
-// @Tags System Admin
 // @Accept json
 // @Produce json
 // @Param request body service.DocumentWikiStartRequest true "One knowledge ID or a bounded count and optional filters"

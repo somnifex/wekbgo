@@ -107,12 +107,12 @@ type platformAPIKeyCreateRequest struct {
 }
 
 // ListPlatformAPIKeys godoc
-// @Summary      List platform API keys
+// @Summary 列出平台密钥
+// @Tags API 密钥
 // @Description  Lists platform API keys. Full tokens are always masked. Human SystemAdmin only.
-// @Tags         System Admin
 // @Produce      json
 // @Success      200 {object} handler.DataResponse{data=[]handler.apiKeyResponse}
-// @Security     Bearer
+// @Security Bearer
 // @Router       /system/admin/api-keys [get]
 func (h *SystemHandler) ListPlatformAPIKeys(c *gin.Context) {
 	keys, err := h.apiKeySvc.ListPlatformAPIKeys(c.Request.Context())
@@ -130,14 +130,14 @@ func (h *SystemHandler) ListPlatformAPIKeys(c *gin.Context) {
 }
 
 // CreatePlatformAPIKey godoc
-// @Summary      Create a platform API key
+// @Summary 创建平台密钥
+// @Tags API 密钥
 // @Description  Creates a system administration key. Save the plaintext token when it is returned.
-// @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        request body platformAPIKeyCreateRequest true "Platform API key"
 // @Success      201 {object} handler.DataResponse{data=handler.apiKeyCreateResponse}
-// @Security     Bearer
+// @Security Bearer
 // @Router       /system/admin/api-keys [post]
 func (h *SystemHandler) CreatePlatformAPIKey(c *gin.Context) {
 	var req platformAPIKeyCreateRequest
@@ -183,13 +183,13 @@ func (h *SystemHandler) CreatePlatformAPIKey(c *gin.Context) {
 }
 
 // DeletePlatformAPIKey godoc
-// @Summary      Revoke a platform API key
+// @Summary 撤销平台密钥
+// @Tags API 密钥
 // @Description  Immediately revokes a platform API key. Human SystemAdmin only.
-// @Tags         System Admin
 // @Produce      json
 // @Param        key_id path int true "API key ID"
 // @Success      200 {object} handler.SuccessResponse
-// @Security     Bearer
+// @Security Bearer
 // @Router       /system/admin/api-keys/{key_id} [delete]
 func (h *SystemHandler) DeletePlatformAPIKey(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("key_id"), 10, 64)
@@ -298,15 +298,17 @@ var (
 
 // GetSystemInfo godoc
 // @Summary      获取系统信息
+// @Tags 系统信息
 // @Description  仅系统管理员可以获取系统版本、构建信息和引擎配置
-// @Security Bearer
 // @Failure 403 {object} map[string]interface{} "需要系统管理员权限"
-// @Tags         系统
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  DataResponse{data=GetSystemInfoResponse}  "系统信息"
 // @x-agent {"id":"system.get_info","risk":"read"}
 // @x-agent-hint "Reads the backend version, edition, build, runtime and configured engines. Docreader build information is omitted when its service is unavailable or does not support GetInfo. Empty or unknown means unavailable information. Engine configuration does not prove connectivity. Frontend build/version is separate and is not reported by this API; do not infer frontend/backend version agreement or available upgrades."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /system/info [get]
 func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -381,11 +383,14 @@ func (h *SystemHandler) getDocReaderConnInfo() (addr, transport string) {
 // Merges Go-native static engines with engines discovered from the remote
 // docreader service, so newly added Python engines are auto-discovered.
 // @Summary      列出可用的文档解析引擎
-// @Tags         系统
+// @Tags 系统信息
 // @Produce      json
 // @Success      200  {object}  handler.ListParserEnginesResponse  "解析引擎列表"
 // @x-agent {"id":"knowledge_base.list_parser_engines","risk":"read"}
 // @x-agent-hint "Lists parser engine names, supported file extensions and availability. Choose an available engine supporting every requested file type before setting parser_engine in knowledge_base.update. Never guess an engine name."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /system/parser-engines [get]
 func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 	var cfg types.ParserEngineConfig
@@ -404,11 +409,16 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 
 // ReconnectDocReader reconnects the document converter to a new (or same) DocReader address.
 // @Summary      重连文档解析服务
-// @Tags         系统
+// @Tags 系统信息
 // @Accept       json
 // @Produce      json
-// @Param        request  body  object{addr string} true "DocReader 地址"
-// @Success      200
+// @Param        request  body  docReaderAddressBody true "DocReader 地址"
+// @Success      200 {object} handler.ListParserEnginesResponse "code 为 0 表示连接成功，连接失败返回 code 1 和 msg"
+// @Failure      400 {object} object{code=integer,msg=string} "无效的服务地址"
+// @Failure      500 {object} object{code=integer,msg=string} "服务未初始化"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /system/docreader/reconnect [post]
 func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 	var req struct {
@@ -457,11 +467,15 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 // CheckParserEngines runs availability check with the given config overrides (e.g. current form values).
 // Used to test engine availability without saving; body shape matches ParserEngineConfig.
 // @Summary      使用当前参数检测解析引擎可用性
-// @Tags         系统
+// @Tags 系统信息
 // @Accept       json
 // @Produce      json
-// @Param        body  body  object  true  "解析引擎配置（与保存接口同结构）"
-// @Success      200
+// @Param        body  body  types.ParserEngineConfig  true  "解析引擎配置（与保存接口同结构）"
+// @Success      200 {object} handler.ListParserEnginesResponse "引擎列表与连接状态"
+// @Failure      400 {object} object{code=integer,msg=string} "请求体格式错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /system/parser-engines/check [post]
 func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 	var body types.ParserEngineConfig
@@ -614,10 +628,13 @@ type GetStorageEngineStatusResponse struct {
 
 // GetStorageEngineStatus godoc
 // @Summary      获取存储引擎状态
+// @Tags 系统信息
 // @Description  返回 Local、MinIO、COS 各存储引擎的可用状态及说明，供全局设置与知识库选择使用
-// @Tags         系统
 // @Produce      json
 // @Success      200  {object}  GetStorageEngineStatusResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /system/storage-engine-status [get]
 func (h *SystemHandler) GetStorageEngineStatus(c *gin.Context) {
 	activeBackend := h.activeBackendProviders(c)
@@ -696,12 +713,15 @@ type StorageCheckResponse struct {
 
 // CheckStorageEngine tests connectivity for a single storage engine using the provided config.
 // @Summary      测试存储引擎连通性
+// @Tags 系统信息
 // @Description  使用当前填写的参数测试 MinIO/COS 连通性，不保存配置
-// @Tags         系统
 // @Accept       json
 // @Produce      json
 // @Param        body  body  StorageCheckRequest  true  "存储引擎配置"
 // @Success      200   {object}  StorageCheckResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
 // @Router       /system/storage-engine-check [post]
 func (h *SystemHandler) CheckStorageEngine(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1033,11 +1053,11 @@ type PromoteUserToSystemAdminRequest struct {
 }
 
 // PromoteUserToSystemAdmin godoc
-// @Summary      Promote a user to system administrator
+// @Summary 授予系统管理员权限
+// @Tags 用户管理
 // @Description  Grant system administrator privileges to a user (SystemAdmin only).
 // @Description  Idempotent: re-promoting an existing system admin returns 200 with no DB write.
 // @Description  Identify the user by email (preferred for human operators) or user_id (UUID, for API clients).
-// @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        request body PromoteUserToSystemAdminRequest true "User promotion request"
@@ -1045,6 +1065,7 @@ type PromoteUserToSystemAdminRequest struct {
 // @Failure      400  {object}  map[string]interface{}  "Bad request"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @Failure      404  {object}  map[string]interface{}  "User not found"
+// @Security Bearer
 // @Router       /system/admin/promote [post]
 func (h *SystemHandler) PromoteUserToSystemAdmin(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1121,13 +1142,13 @@ type RevokeSystemAdminRequest struct {
 }
 
 // RevokeSystemAdmin godoc
-// @Summary      Revoke system administrator privileges from a user
+// @Summary 撤销系统管理员权限
+// @Tags 用户管理
 // @Description  Remove system administrator privileges from a user (SystemAdmin only).
 // @Description  Two safety guards: the caller cannot revoke their own privileges,
 // @Description  and revoking the last remaining system admin is rejected — both
 // @Description  prevent a SystemAdmin from accidentally locking the platform out
 // @Description  of system-level administration. Idempotent on already-non-admin users.
-// @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        request body RevokeSystemAdminRequest true "User revocation request"
@@ -1135,6 +1156,7 @@ type RevokeSystemAdminRequest struct {
 // @Failure      400  {object}  map[string]interface{}  "Bad request / would remove last admin / self-revoke"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @Failure      404  {object}  map[string]interface{}  "User not found"
+// @Security Bearer
 // @Router       /system/admin/revoke [post]
 func (h *SystemHandler) RevokeSystemAdmin(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1206,12 +1228,12 @@ type ListSystemAdminsResponse struct {
 }
 
 // ListSystemAdmins godoc
-// @Summary      查询系统管理员（List system administrators）
+// @Summary      查询系统管理员
+// @Tags 用户管理
 // @Description  Retrieve a paginated list of users with system administrator
 // @Description  privileges (SystemAdmin only). Supports `offset` (default 0)
 // @Description  and `limit` (default 50, max 200) query parameters. Walks the
 // @Description  partial-friendly idx_users_is_system_admin index.
-// @Tags         System Admin
 // @Produce      json
 // @Param        offset query int false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
 // @Param        limit  query int false "Page size (max 200)" default(50) minimum(1) maximum(200) extensions(x-agent,x-agent-maximum=50)
@@ -1219,6 +1241,7 @@ type ListSystemAdminsResponse struct {
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @x-agent {"id":"system_admin.list_admins","risk":"read","system_admin":true,"root":"admins","max_items":50}
 // @x-agent-hint "Lists platform system administrators. Paginate with offset/limit until total is covered. Knowledge base permissions are independent."
+// @Security Bearer
 // @Router       /system/admin/list [get]
 func (h *SystemHandler) ListSystemAdmins(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1274,12 +1297,12 @@ type ListAllUsersResponse struct {
 }
 
 // ListUsers godoc
-// @Summary      查询平台用户（List platform users）
+// @Summary      查询平台用户
+// @Tags 用户管理
 // @Description  Retrieve a paginated list of every user (SystemAdmin only).
 // @Description  Supports `offset` (default 0), `limit` (default 50, max 200), and optional `q`.
 // @Description  `q` performs case-insensitive substring matching against username or email.
 // @Description  Password/hashes are never serialised — only the redacted UserInfo shape.
-// @Tags         System Admin
 // @Produce      json
 // @Param        q      query string false "Filter by username or email" extensions(x-agent)
 // @Param        offset query int    false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
@@ -1288,6 +1311,7 @@ type ListAllUsersResponse struct {
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @x-agent {"id":"system_admin.list_users","risk":"read","system_admin":true,"root":"users","max_items":50}
 // @x-agent-hint "Lists platform users, including account enabled state and system administrator flag. q filters username or email (not role); follow has_more using offset + limit."
+// @Security Bearer
 // @Router       /system/admin/users [get]
 func (h *SystemHandler) ListUsers(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1336,16 +1360,17 @@ type SetUserStatusRequest struct {
 }
 
 // SetUserStatus godoc
-// @Summary      Enable or disable a user account
+// @Summary 启用或停用用户
+// @Tags 用户管理
 // @Description  Disable revokes the target's active sessions immediately.
 // @Description  Self-disable and disabling the last active system administrator are rejected.
-// @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        request body SetUserStatusRequest true "Account status request"
 // @Success      200  {object}  handler.SetUserStatusResponse  "Status updated"
 // @Failure      400  {object}  map[string]interface{}  "Self-disable / last-admin guard"
 // @Failure      404  {object}  map[string]interface{}  "User not found"
+// @Security Bearer
 // @Router       /system/admin/users/status [post]
 func (h *SystemHandler) SetUserStatus(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1389,10 +1414,10 @@ type ResetUserPasswordRequest struct {
 }
 
 // ResetUserPassword godoc
-// @Summary      Reset another user's password
+// @Summary 重置用户密码
+// @Tags 用户管理
 // @Description  Replace another user's local password and revoke all of their existing sessions (SystemAdmin only).
 // @Description  A system administrator cannot reset their own password through this endpoint; self-service password change still requires the old password.
-// @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        request body ResetUserPasswordRequest true "Password reset request"
@@ -1400,6 +1425,7 @@ type ResetUserPasswordRequest struct {
 // @Failure      400  {object}  map[string]interface{}  "Invalid request, weak password, or self reset"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @Failure      404  {object}  map[string]interface{}  "User not found"
+// @Security Bearer
 // @Router       /system/admin/users/reset-password [post]
 func (h *SystemHandler) ResetUserPassword(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1458,13 +1484,13 @@ type CreateSystemUserResponse struct {
 }
 
 // CreateSystemUser godoc
-// @Summary      Create a new user (SystemAdmin)
+// @Summary 创建用户
+// @Tags 用户管理
 // @Description  Provision a new local user account (SystemAdmin only).
 // @Description  When `password` is omitted or null, a cryptographically random
 // @Description  password is generated (OIDC-style crypto/rand + base64url)
 // @Description  and returned once in the response body. Any provided value,
 // @Description  including empty string, is policy-checked.
-// @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        request body types.AdminCreateUserRequest true "User creation request"
@@ -1474,6 +1500,7 @@ type CreateSystemUserResponse struct {
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @Failure      409  {object}  map[string]interface{}  "Email and username refer to conflicting identities"
 // @Failure      500  {object}  map[string]interface{}  "Internal error"
+// @Security Bearer
 // @Router       /system/admin/users/create [post]
 func (h *SystemHandler) CreateSystemUser(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1616,12 +1643,15 @@ func sameQueueWeights(left, right map[string]int) bool {
 
 // GetRuntimeQueues godoc
 // @Summary      获取解析任务队列运行时状态
+// @Tags 任务管理
 // @Description  返回各 asynq 队列的实时深度（pending/active/scheduled/retry 等）与 worker 并发配置，仅系统管理员可见
-// @Tags         系统管理
 // @Produce      json
 // @Success      200  {object}  RuntimeQueuesResponse
 // @x-agent {"id":"system_admin.get_queues","risk":"read","system_admin":true}
 // @x-agent-hint "Reads platform-wide queue depth, worker pools and model concurrency. available false means unsupported, not healthy or empty. Check queues_error, workers_error and models_error before interpreting counts. failed is today's counter; retry/archived are current depths. Pool concurrency is per instance; cluster_capacity and active reflect live worker heartbeats. Does not control workers or retry tasks."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_runtime_read","system_runtime_manage"]}
 // @Router       /system/admin/runtime/queues [get]
 func (h *SystemHandler) GetRuntimeQueues(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -1773,8 +1803,8 @@ func (h *SystemHandler) listRuntimeTasks(c *gin.Context, state types.RuntimeTask
 
 // ListRuntimeTasks returns one live task-state page for the unified operator
 // drawer. Raw task payloads are never included.
-// @Summary      查询队列任务与失败记录（List runtime queue tasks）
-// @Tags         System Admin
+// @Summary      查询队列任务与失败记录
+// @Tags 任务管理
 // @Produce      json
 // @Param        queue path string true "Queue name" extensions(x-agent)
 // @Param        state query string true "Task state" Enums(pending,active,scheduled,retry,archived,completed) extensions(x-agent)
@@ -1783,6 +1813,9 @@ func (h *SystemHandler) listRuntimeTasks(c *gin.Context, state types.RuntimeTask
 // @Success      200 {object} RuntimeTasksResponse
 // @x-agent {"id":"system_admin.list_tasks","risk":"read","system_admin":true,"root":"tasks","max_items":50}
 // @x-agent-hint "Lists platform-wide tasks in one queue and state. Choose queue from system_admin.get_queues, never guess. For failures inspect retry and archived; active/pending help diagnose backlog. available false means unsupported. Continue with next_cursor while has_more; on expired cursor restart from the first page. error_category is a heuristic, not the full cause; unknown needs the operator task page/logs. Raw errors, payloads, results and worker addresses are omitted. This operation cannot retry, cancel or delete tasks."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_runtime_read","system_runtime_manage"]}
 // @Router       /system/admin/runtime/queues/{queue}/tasks [get]
 func (h *SystemHandler) ListRuntimeTasks(c *gin.Context) {
 	h.listRuntimeTasks(c, types.RuntimeTaskState(c.Query("state")))
@@ -1954,13 +1987,16 @@ func (h *SystemHandler) purgeOrphanRuntimeTask(
 
 // MutateRuntimeTask executes a backend-advertised action after re-reading the
 // current task state to close click/race windows.
-// @Summary      Run a safe runtime task action
-// @Tags         System Admin
+// @Summary 执行队列任务操作
+// @Tags 任务管理
 // @Produce      json
 // @Param        queue path string true "Queue name"
 // @Param        task_id path string true "Task ID"
 // @Param        action path string true "Action" Enums(cancel,run_now,delete)
-// @Success      200 {object} map[string]bool
+// @Success      200 {object} handler.SuccessResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_runtime_manage"]}
 // @Router       /system/admin/runtime/queues/{queue}/tasks/{task_id}/actions/{action} [post]
 func (h *SystemHandler) MutateRuntimeTask(c *gin.Context) {
 	h.mutateRuntimeTask(c, types.RuntimeTaskAction(c.Param("action")))
@@ -1971,11 +2007,14 @@ func (h *SystemHandler) MutateRuntimeTask(c *gin.Context) {
 // scheduled/retry tasks are untouched — and mirrors single-record delete
 // semantics by leaving business state as-is (archived tasks already had their
 // document status flipped to "failed" on their last retry).
-// @Summary      Purge all archived tasks in a queue
-// @Tags         System Admin
+// @Summary 清空队列中的归档任务
+// @Tags 任务管理
 // @Produce      json
 // @Param        queue path string true "Queue name"
 // @Success      200 {object} handler.PurgeArchivedRuntimeTasksResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_runtime_manage"]}
 // @Router       /system/admin/runtime/queues/{queue}/archived [delete]
 func (h *SystemHandler) PurgeArchivedRuntimeTasks(c *gin.Context) {
 	queue := c.Param("queue")
@@ -2004,13 +2043,16 @@ func (h *SystemHandler) PurgeArchivedRuntimeTasks(c *gin.Context) {
 }
 
 // ListSystemSettings godoc
-// @Summary      List system settings
+// @Summary 列出系统设置
+// @Tags 系统设置
 // @Description  Returns saved settings and effective defaults. Requires a system administrator or a platform API key with system_settings_read or system_settings_manage.
-// @Tags         System Admin
 // @Produce      json
 // @Success      200 {array} types.SystemSetting "Settings"
 // @Failure      403 {object} map[string]interface{} "Forbidden"
 // @Failure      500 {object} map[string]interface{} "Failed to list settings"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_settings_read","system_settings_manage"]}
 // @Router       /system/admin/settings [get]
 func (h *SystemHandler) ListSystemSettings(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -2080,14 +2122,17 @@ func (h *SystemHandler) enrichSystemSettings(ctx context.Context, rows []*types.
 }
 
 // GetSystemSetting godoc
-// @Summary      Get a single system setting by key
+// @Summary 读取单项系统设置
+// @Tags 系统设置
 // @Description  Returns the saved value or the effective default for a registered key.
-// @Tags         System Admin
 // @Produce      json
 // @Param        key path string true "Setting key (e.g. file.max_size_mb)"
 // @Success      200 {object} types.SystemSetting "the setting row"
 // @Failure      400 {object} map[string]interface{} "Unknown key"
 // @Failure      404 {object} map[string]interface{} "Setting unavailable"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_settings_read","system_settings_manage"]}
 // @Router       /system/admin/settings/{key} [get]
 func (h *SystemHandler) GetSystemSetting(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -2116,9 +2161,9 @@ type UpdateSystemSettingRequest struct {
 }
 
 // UpdateSystemSetting godoc
-// @Summary      Update a system setting value
+// @Summary 修改系统设置
+// @Tags 系统设置
 // @Description  Validates the value against value_type and records the change in the audit log.
-// @Tags         System Admin
 // @Accept       json
 // @Produce      json
 // @Param        key     path string                       true "Setting key"
@@ -2126,6 +2171,9 @@ type UpdateSystemSettingRequest struct {
 // @Success      200 {object} types.SystemSetting "the updated row"
 // @Failure      400 {object} map[string]interface{} "Bad request / unknown key / type mismatch"
 // @Failure      403 {object} map[string]interface{} "Forbidden"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_settings_manage"]}
 // @Router       /system/admin/settings/{key} [put]
 func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -2155,16 +2203,19 @@ func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 }
 
 // ResetSystemSetting godoc
-// @Summary      Reset a system setting to ENV / built-in default
+// @Summary 恢复环境变量或内置默认值
+// @Tags 系统设置
 // @Description  Removes the DB override for :key so the 3-tier resolver
 // @Description  falls back to the environment variable (when configured)
 // @Description  or the in-code default. Idempotent — resetting a key
 // @Description  that was never persisted returns 200.
-// @Tags         System Admin
 // @Param        key path string true "Setting key"
 // @Success      200 {object} handler.SuccessResponse "Reset acknowledged"
 // @Failure      400 {object} map[string]interface{} "Unknown key"
 // @Failure      500 {object} map[string]interface{} "DB write failed"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_settings_manage"]}
 // @Router       /system/admin/settings/{key} [delete]
 func (h *SystemHandler) ResetSystemSetting(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -2187,9 +2238,12 @@ type StorageUsage struct {
 
 // GetStorageUsage godoc
 // @Summary 查询原件、衍生文件与索引用量（字节）
-// @Tags System
+// @Tags 系统设置
 // @Produce json
 // @Success 200 {object} StorageUsage
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_settings_read","system_settings_manage"]}
 // @Router /system/admin/storage-usage [get]
 func (h *SystemHandler) GetStorageUsage(c *gin.Context) {
 	var usage StorageUsage

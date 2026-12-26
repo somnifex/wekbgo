@@ -263,6 +263,33 @@ func serveResourceGrants(
 	r.HEAD("/r/:token", handler)
 }
 
+// @Summary 预览知识库文件
+// @Tags 文件访问
+// @Description 需要 asset.preview。使用接口返回的资源引用，按查询参数编码一次。
+// @Produce application/octet-stream
+// @Param id path string true "知识库 ID"
+// @Param file_path query string true "与当前库绑定的文件引用"
+// @Success 200 {file} file "文件流，类型见 Content-Type"
+// @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
+// @Router /knowledge-bases/{id}/files [get]
+
+// @Summary 下载知识库文件
+// @Tags 文件访问
+// @Description 需要 asset.download。使用接口返回的资源引用，按查询参数编码一次。
+// @Produce application/octet-stream
+// @Param id path string true "知识库 ID"
+// @Param file_path query string true "与当前库绑定的文件引用"
+// @Success 200 {file} file "文件流，类型见 Content-Type"
+// @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
+// @Router /knowledge-bases/{id}/files/download [get]
 func serveKBScopedFiles(
 	r *gin.RouterGroup,
 	g *rbacGuards,
@@ -368,6 +395,29 @@ func fileAccessError(c *gin.Context, err error) bool {
 	return true
 }
 
+// @Summary 读取已有签名链接指向的文件
+// @Tags 文件访问
+// @Description 整体使用服务端返回的短效 URL。文件仍需有效绑定。
+// @Produce application/octet-stream
+// @Param file_path query string true "签名链接中的文件引用"
+// @Param expires query string true "签名链接中的到期时间"
+// @Param sig query string true "签名链接中的签名"
+// @Success 200 {file} file "文件流"
+// @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string "链接无效或已过期"
+// @Failure 404 "文件不可用"
+// @Router /files/presigned [get]
+
+// @Summary 获取签名文件的响应头
+// @Tags 文件访问
+// @Param file_path query string true "签名链接中的文件引用"
+// @Param expires query string true "签名链接中的到期时间"
+// @Param sig query string true "签名链接中的签名"
+// @Success 200 "返回文件响应头，无响应体"
+// @Failure 400 "参数无效"
+// @Failure 403 "链接无效或已过期"
+// @Failure 404 "文件不可用"
+// @Router /files/presigned [head]
 func servePresignedFiles(r *gin.Engine, storageResolver interfaces.StorageBackendResolver) {
 	handler := presignedFileHandler(localStorageAbsDir(), storageResolver)
 	r.GET("/api/v1/files/presigned", handler)
@@ -447,6 +497,17 @@ func presignedFileHandler(absDir string, resolvers ...interfaces.StorageBackendR
 	}
 }
 
+// @Summary 查询文件预览地址
+// @Tags 文件访问
+// @Description 仅限用户登录会话。rewritten 为 false 时检查存储配置和外部访问地址。
+// @Produce json
+// @Param file_path query string true "当前用户可访问的文件引用"
+// @Success 200 {object} filePreviewResponse
+// @Failure 400 {object} map[string]string
+// @Failure 403 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Security Bearer
+// @Router /files/presigned-preview [get]
 func servePresignedPreview(
 	r getRouteRegistrar,
 	storageResolver interfaces.StorageBackendResolver,
@@ -521,4 +582,12 @@ func servePresignedPreview(
 				"hint":      hint,
 			})
 		})
+}
+
+type filePreviewResponse struct {
+	FilePath  string `json:"file_path"`
+	Provider  string `json:"provider"`
+	URL       string `json:"url"`
+	Rewritten bool   `json:"rewritten"`
+	Hint      string `json:"hint"`
 }

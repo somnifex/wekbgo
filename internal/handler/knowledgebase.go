@@ -304,18 +304,19 @@ type KnowledgeSearchRequest struct {
 
 // SearchKnowledge godoc
 // @Summary 跨知识库检索
+// @Tags 检索
 // @Description 指定 1 至 32 个知识库，可按至多 20 个文档 ID 过滤。所有目标须有 search.execute 权限，且向量模型兼容。
-// @Tags 知识库
 // @Accept json
 // @Produce json
-// @Param request body KnowledgeSearchRequest true "检索条件"
+// @Param request body knowledgeSearchBody true "检索条件"
 // @Param resource_urls query string false "文件引用形式" Enums(handle, public) default(handle)
 // @Success 200 {object} handler.HybridSearchResponse
-// @Failure 400 {object} errors.AppError
-// @Failure 403 {object} errors.AppError
-// @Failure 404 {object} errors.AppError
+// @Failure 400 {object} handler.ErrorResponse
+// @Failure 403 {object} handler.ErrorResponse
+// @Failure 404 {object} handler.ErrorResponse
 // @Security Bearer
 // @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router /knowledge-search [post]
 func (h *KnowledgeBaseHandler) SearchKnowledge(c *gin.Context) {
 	limitJSONBody(c, hybridSearchJSONMaxBytes)
@@ -338,20 +339,21 @@ func (h *KnowledgeBaseHandler) SearchKnowledge(c *gin.Context) {
 
 // HybridSearch godoc
 // @Summary      混合搜索
+// @Tags 检索
 // @Description  底层召回：向量+关键词混合检索，默认不 rerank（可用 rerank 字段开启）；一般检索请用 /knowledge-search。推荐 POST，GET 带 JSON 体仅兼容旧客户端。
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id             path      string             true   "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        request        body      types.SearchParams true   "搜索参数"
 // @Param        resource_urls  query     string  false  "文件引用形式，public 返回可加载直链"  Enums(handle, public)  default(handle)
 // @Success      200            {object}  handler.HybridSearchResponse  "搜索结果"
-// @Failure      400            {object}  errors.AppError               "请求参数错误"
-// @Failure      404            {object}  errors.AppError               "知识库不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400            {object}  handler.ErrorResponse               "请求参数错误"
+// @Failure      404            {object}  handler.ErrorResponse               "知识库不存在"
 // @x-agent      {"id":"knowledge_base.search","risk":"probe","method":"post","max_items":30}
 // @x-agent-hint "Runs the raw vector and keyword recall of one knowledge base, without rerank, and returns the chunks it finds in rank order, so you can see why something is or is not found. match_type 0 is a vector hit, 1 a keyword hit; score ranks the merged results and is not a similarity. Each threshold filters its own retriever before merging: leave them out to see every candidate, or set them to an agent's vector_threshold and keyword_threshold to see what passes. For answering a question, use search_knowledge instead."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/hybrid-search [post]
 // @Router       /knowledge-bases/{id}/hybrid-search [get]
 func (h *KnowledgeBaseHandler) HybridSearch(c *gin.Context) {
@@ -366,7 +368,6 @@ func (h *KnowledgeBaseHandler) HybridSearch(c *gin.Context) {
 		return
 	}
 
-	// Parse request body
 	limitJSONBody(c, hybridSearchJSONMaxBytes)
 	var req types.SearchParams
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -451,25 +452,25 @@ func (h *KnowledgeBaseHandler) runHybridSearch(c *gin.Context, id string, req ty
 
 // CreateKnowledgeBase godoc
 // @Summary      创建知识库
+// @Tags 知识库
 // @Description  创建新的知识库
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        request  body      types.KnowledgeBase  true  "知识库信息"
 // @Success      201      {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "创建的知识库"
-// @Failure      400      {object}  errors.AppError                                      "请求参数错误"
-// @Failure      500      {object}  errors.AppError                                      "服务器错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse                                      "请求参数错误"
+// @Failure      500      {object}  handler.ErrorResponse                                      "服务器错误"
 // @x-agent      {"id":"knowledge_base.create","risk":"write","label_param":"name"}
 // @x-agent-hint "Creates a knowledge base owned by the user. Omit type for document. Omit indexing flags for vector and keyword search. Set embedding_model_id and summary_model_id from model.list. vector_store_id can be chosen only now. A field you leave out keeps its default."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs"]}
 // @Router       /knowledge-bases [post]
 func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	logger.Info(ctx, "Start creating knowledge base")
 
-	// Parse request body
 	limitJSONBody(c, knowledgeBaseJSONMaxBytes)
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
@@ -551,19 +552,20 @@ func (h *KnowledgeBaseHandler) validateAndGetKnowledgeBase(
 
 // GetKnowledgeBase godoc
 // @Summary      获取知识库详情
+// @Tags 知识库
 // @Description  根据ID获取知识库详情。
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id         path      string  true   "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "知识库详情"
-// @Failure      400  {object}  errors.AppError  "请求参数错误"
-// @Failure      403  {object}  errors.AppError  "无权访问知识库"
-// @Failure      404  {object}  errors.AppError  "知识库不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse  "请求参数错误"
+// @Failure      403  {object}  handler.ErrorResponse  "无权访问知识库"
+// @Failure      404  {object}  handler.ErrorResponse  "知识库不存在"
 // @x-agent      {"id":"knowledge_base.get","risk":"read"}
 // @x-agent-hint "Check which indexes are enabled (vector, keyword, Wiki, graph) and whether documents are processing."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id} [get]
 func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 	// Validate and get the knowledge base
@@ -584,19 +586,20 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 
 // ListKnowledgeBases godoc
 // @Summary      获取知识库列表
-// @Description  列出当前调用者有权查看的知识库。
-// @Tags         知识库
+// @Tags 知识库
+// @Description  列出当前调用者有权查看的知识库。search_scope=true 时仅返回 id、name、allowed_actions 及可选的 search_group。相同组可合并检索，组号只在当前响应内有效。
 // @Accept       json
 // @Produce      json
 // @Param        search_scope query bool false "仅列出当前可检索的库，并返回本次列表内可合并检索的向量模型分组"
 // @Param        creator   query     string  false  "按创建者过滤，仅 mine 与 others 生效"  Enums(mine, others)
 // @Success      200       {object}  handler.DataResponse{data=[]handler.KnowledgeBaseView}  "知识库列表"
-// @Failure      400       {object}  errors.AppError                                         "请求参数错误"
-// @Failure      500       {object}  errors.AppError                                         "服务器错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400       {object}  handler.ErrorResponse                                         "请求参数错误"
+// @Failure      500       {object}  handler.ErrorResponse                                         "服务器错误"
 // @x-agent      {"id":"knowledge_base.list","risk":"read","max_items":200}
 // @x-agent-hint "Lists accessible knowledge bases, up to 200."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases [get]
 func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -734,17 +737,18 @@ func pickUserDisplayName(u *types.User) string {
 
 // TogglePinKnowledgeBase godoc
 // @Summary      置顶/取消置顶知识库
+// @Tags 知识库
 // @Description  切换知识库的置顶状态
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id  path      string  true  "知识库ID"
 // @Success      200  {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "更新后的知识库"
-// @Failure      400  {object}  errors.AppError                                      "请求参数错误"
-// @Failure      404  {object}  errors.AppError                                      "知识库不存在"
-// @Failure      500  {object}  errors.AppError                                      "服务器错误"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse                                      "请求参数错误"
+// @Failure      404  {object}  handler.ErrorResponse                                      "知识库不存在"
+// @Failure      500  {object}  handler.ErrorResponse                                      "服务器错误"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/pin [put]
 func (h *KnowledgeBaseHandler) TogglePinKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -830,18 +834,19 @@ func kbSaveError(ctx context.Context, err error) error {
 
 // UpdateKnowledgeBase godoc
 // @Summary      更新知识库
+// @Tags 知识库
 // @Description  更新知识库的名称、描述和配置
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                     true  "知识库ID"
 // @Param        request  body      UpdateKnowledgeBaseRequest true  "更新请求"
 // @Success      200      {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "更新后的知识库"
-// @Failure      400      {object}  errors.AppError                                      "请求参数错误"
-// @Failure      403      {object}  errors.AppError                                      "无权限"
-// @Failure      404      {object}  errors.AppError                                      "知识库不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse                                      "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse                                      "无权限"
+// @Failure      404      {object}  handler.ErrorResponse                                      "知识库不存在"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs"]}
 // @Router       /knowledge-bases/{id} [put]
 func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -860,7 +865,6 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 		return
 	}
 
-	// Parse request body
 	var req UpdateKnowledgeBaseRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
@@ -1219,20 +1223,21 @@ func fillOmittedIndexingFlags(raw []byte, kb *types.KnowledgeBase) {
 
 // PatchKnowledgeBase godoc
 // @Summary      部分更新知识库
+// @Tags 知识库
 // @Description  修改请求里出现的设置。未出现的字段保持不变，包括分块、索引和模型里没写到的项。
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                            true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        request  body      handler.PatchKnowledgeBaseRequest true  "要修改的字段"
 // @Success      200      {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "更新后的知识库"
-// @Failure      400      {object}  errors.AppError                                      "请求参数错误"
-// @Failure      403      {object}  errors.AppError                                      "无权限"
-// @Failure      404      {object}  errors.AppError                                      "知识库不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse                                      "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse                                      "无权限"
+// @Failure      404      {object}  handler.ErrorResponse                                      "知识库不存在"
 // @x-agent      {"id":"knowledge_base.update","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Changes the settings you send; a field left out is kept, including one indexing flag or one chunking field. Model ids come from model.list. embedding_model_id cannot change after documents exist. vector_store_id cannot be changed. Parsing settings (strategy, enable_parent_child, parent_chunk_size, child_chunk_size, VLM/ASR and question_generation_enabled/question_count) affect future parses; existing documents need an explicit knowledge.reparse or knowledge.batch_reparse. Read current settings first. For parser routing send parser_file_types and parser_engine from knowledge_base.list_parser_engines; empty parser_engine restores defaults. Use image_pipeline=smartocr for adaptive OCR, or default plus image_caption_enabled/image_ocr_enabled for manual image processing. Graph node types stay in the knowledge base editor."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs"]}
 // @Router       /knowledge-bases/{id} [patch]
 func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1309,18 +1314,19 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 
 // GenerateKnowledgeBaseProfile godoc
 // @Summary      生成知识库描述
+// @Tags 知识库
 // @Description  基于文档画像聚合，立即重新生成知识库的 AI 描述（不覆盖手写描述）
-// @Tags         知识库
 // @Produce      json
 // @Param        id   path      string  true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  handler.DataResponse{data=types.KnowledgeBaseProfile}  "生成的知识库画像"
-// @Failure      400  {object}  errors.AppError                                       "知识库类型不支持或未配置模型"
-// @Failure      403  {object}  errors.AppError                                       "无权限"
-// @Failure      404  {object}  errors.AppError                                       "知识库不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse                                       "知识库类型不支持或未配置模型"
+// @Failure      403  {object}  handler.ErrorResponse                                       "无权限"
+// @Failure      404  {object}  handler.ErrorResponse                                       "知识库不存在"
 // @x-agent      {"id":"knowledge_base.generate_profile","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Regenerates the AI summary of what the knowledge base covers, with one model call. A description the user wrote is kept."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs"]}
 // @Router       /knowledge-bases/{id}/profile/generate [post]
 func (h *KnowledgeBaseHandler) GenerateKnowledgeBaseProfile(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1361,19 +1367,20 @@ const knowledgeBaseProfileRequestTimeout = 2 * time.Minute
 
 // DeleteKnowledgeBase godoc
 // @Summary      删除知识库
+// @Tags 知识库
 // @Description  删除指定的知识库及其所有内容
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  handler.MessageResponse  "删除成功"
-// @Failure      400  {object}  errors.AppError          "请求参数错误"
-// @Failure      403  {object}  errors.AppError          "仅所有者可删除"
-// @Failure      404  {object}  errors.AppError          "知识库不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse          "请求参数错误"
+// @Failure      403  {object}  handler.ErrorResponse          "仅所有者可删除"
+// @Failure      404  {object}  handler.ErrorResponse          "知识库不存在"
 // @x-agent      {"id":"knowledge_base.delete","risk":"destructive","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Deletes the knowledge base and every document in it. Cannot be undone. Only the owner can delete it."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs"]}
 // @Router       /knowledge-bases/{id} [delete]
 func (h *KnowledgeBaseHandler) DeleteKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1431,19 +1438,20 @@ type DuplicateKnowledgeBaseResponse struct {
 
 // CopyKnowledgeBase godoc
 // @Summary      复制知识库
+// @Tags 知识库
 // @Description  将一个知识库的内容复制到另一个知识库（异步任务）
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        request  body      CopyKnowledgeBaseRequest   true  "复制请求"
 // @Success      200      {object}  handler.DataResponse{data=handler.CopyKnowledgeBaseResponse}  "任务ID"
-// @Failure      400      {object}  errors.AppError                                              "请求参数错误"
-// @Failure      401      {object}  errors.AppError                                              "未认证"
-// @Failure      403      {object}  errors.AppError                                              "无权限"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse                                              "请求参数错误"
+// @Failure      401      {object}  handler.ErrorResponse                                              "未认证"
+// @Failure      403      {object}  handler.ErrorResponse                                              "无权限"
 // @x-agent {"id":"knowledge_base.copy","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Copy content into a NEW knowledge base. Starts a background job; follow knowledge_base.get_copy_progress until completed before claiming success. Existing destination replacement is not supported."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs"]}
 // @Router       /knowledge-bases/copy [post]
 func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1561,18 +1569,20 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 
 // DuplicateKnowledgeBase godoc
 // @Summary      创建知识库副本
+// @Tags 知识库
 // @Description  创建一个只包含设置的新知识库副本，不复制知识、FAQ 内容、分块、索引、Wiki 页面、分享或置顶状态
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                  true  "源知识库 ID" extensions(x-agent=knowledge_base_id)
 // @Success      201      {object}  handler.DataResponse{data=handler.DuplicateKnowledgeBaseData}  "创建后的知识库副本"
-// @Failure      400      {object}  errors.AppError                                               "请求参数错误"
-// @Failure      403      {object}  errors.AppError                                               "无权限"
-// @Failure      404      {object}  errors.AppError                                               "知识库不存在"
-// @Security     Bearer
+// @Failure      400      {object}  handler.ErrorResponse                                               "请求参数错误"
+// @Failure      403      {object}  handler.ErrorResponse                                               "无权限"
+// @Failure      404      {object}  handler.ErrorResponse                                               "知识库不存在"
 // @x-agent {"id":"knowledge_base.duplicate","risk":"write","target":"knowledge_base.get","label":"name"}
 // @x-agent-hint "Create an empty knowledge base with the source settings only. Does NOT copy documents, FAQ, chunks, indexes, wiki, sharing or pins. To copy content use knowledge_base.copy instead. Rename the new knowledge_base_id with knowledge_base.update if needed."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs"]}
 // @Router       /knowledge-bases/{id}/duplicate [post]
 func (h *KnowledgeBaseHandler) DuplicateKnowledgeBase(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1627,18 +1637,19 @@ func (h *KnowledgeBaseHandler) DuplicateKnowledgeBase(c *gin.Context) {
 
 // GetKBCloneProgress godoc
 // @Summary      获取知识库复制进度
+// @Tags 知识库
 // @Description  获取知识库复制任务的进度
-// @Tags         知识库
 // @Accept       json
 // @Produce      json
 // @Param        task_id  path      string  true  "任务ID" extensions(x-agent)
 // @Success      200      {object}  handler.DataResponse{data=types.KBCloneProgress}  "进度信息"
-// @Failure      400      {object}  errors.AppError                                  "请求参数错误"
-// @Failure      404      {object}  errors.AppError                                  "任务不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400      {object}  handler.ErrorResponse                                  "请求参数错误"
+// @Failure      404      {object}  handler.ErrorResponse                                  "任务不存在"
 // @x-agent {"id":"knowledge_base.get_copy_progress","risk":"read"}
 // @x-agent-hint "Read a task_id from knowledge_base.copy; distinguish queued/running work from a completed or failed copy."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["manage_kbs","retrieve"]}
 // @Router       /knowledge-bases/copy/progress/{task_id} [get]
 func (h *KnowledgeBaseHandler) GetKBCloneProgress(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1752,19 +1763,20 @@ type MoveTarget struct {
 //
 // ListMoveTargets godoc
 // @Summary      获取可移动目标知识库列表
+// @Tags 知识库
 // @Description  返回同类型、同嵌入模型的可写目标库及当前账号的有效动作
-// @Tags         知识库
 // @Produce      json
 // @Param        id   path      string                  true  "源知识库 ID"  extensions(x-agent=knowledge_base_id)
 // @Success      200  {object}  handler.DataResponse{data=[]handler.MoveTarget}  "可移动目标列表"
-// @Failure      400  {object}  errors.AppError                                   "请求参数错误"
-// @Failure      401  {object}  errors.AppError                                   "未认证"
-// @Failure      403  {object}  errors.AppError                                   "无权限"
-// @Failure      404  {object}  errors.AppError                                   "知识库不存在"
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Failure      400  {object}  handler.ErrorResponse                                   "请求参数错误"
+// @Failure      401  {object}  handler.ErrorResponse                                   "未认证"
+// @Failure      403  {object}  handler.ErrorResponse                                   "无权限"
+// @Failure      404  {object}  handler.ErrorResponse                                   "知识库不存在"
 // @x-agent      {"id":"knowledge_base.list_move_targets","risk":"read"}
 // @x-agent-hint "Knowledge bases the documents of this one can be moved to: same type and embedding model."
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/move-targets [get]
 func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -1833,12 +1845,13 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 
 // GetImageAttrsSchema godoc
 // @Summary      获取图片属性字典
+// @Tags 图库与图片处理
 // @Description  返回当前版本的图片属性注册表、提示词版本和默认动作。全局只读，不绑定知识库。
-// @Tags         知识库
 // @Produce      json
 // @Success      200  {object}  handler.DataResponse{data=handler.ImageAttrSchemaData}
-// @Security     Bearer
-// @Security     ApiKeyAuth
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /image-attrs/schema [get]
 func (h *KnowledgeBaseHandler) GetImageAttrsSchema(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
@@ -1862,6 +1875,15 @@ func (h *KnowledgeBaseHandler) GetImageAttrsSchema(c *gin.Context) {
 // private to the pipeline that declared it, which is why the knowledge base
 // stores them under that pipeline's own group rather than in one flat map.
 // Read-only, and global rather than per-KB, so only the Viewer role is required.
+//
+// @Summary 列出图片处理流程及参数规则
+// @Tags 图库与图片处理
+// @Produce json
+// @Success 200 {object} DataResponse{data=[]types.ImagePipelineSpec}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
+// @Router /image-pipelines [get]
 func (h *KnowledgeBaseHandler) GetImagePipelines(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1881,6 +1903,18 @@ func (h *KnowledgeBaseHandler) GetImagePipelines(c *gin.Context) {
 // Every broken rule is reported, each with the i18n key of its own wording and
 // the name of the field that is at fault: the panel translates and points, as
 // it does for the strings already on it.
+//
+// @Summary 校验图片处理参数
+// @Tags 图库与图片处理
+// @Accept json
+// @Produce json
+// @Param request body imagePipelineValidationRequest true "处理流程及参数"
+// @Success 200 {object} DataResponse{data=imagePipelineValidationResult} "查看 data.valid 判断是否通过，violations 列出不符合的规则"
+// @Failure 400 {object} map[string]interface{}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
+// @Router /image-pipelines/validate [post]
 func (h *KnowledgeBaseHandler) ValidateImagePipelines(c *gin.Context) {
 	var request struct {
 		PipelineID types.ImagePipelineID `json:"pipeline_id"`

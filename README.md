@@ -12,7 +12,7 @@
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-7c3aed.svg)](docs/integrations.md)
 [![License](https://img.shields.io/badge/License-MITNC--1.0-f59e0b.svg)](LICENSE)
 
-[快速开始](#快速开始) · [文档中心](docs/README.md) · [REST API 与 MCP](docs/integrations.md) · [更新日志](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md)
+[快速开始](#快速开始) · [文档中心](docs/README.md) · [API 手册](docs/api.md) · [接入示例](docs/integrations.md) · [更新日志](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md)
 
 </div>
 
@@ -21,7 +21,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 已有可用实例的用户可直接从[首次检索](docs/getting-started.md)开始，或查看[团队授权](docs/permissions.md)和[常见问题](docs/deployment.md#故障排查)。
 
 > [!IMPORTANT]
-> **v0.10.1 包含破坏性变更。** 请使用独立的空 PostgreSQL 数据库。已有部署请先阅读[升级说明](CHANGELOG.md#部署与回退)，保留原实例及数据。本版本不提供原地升级或增量迁移脚本。
+> 首次安装请使用独立的空 PostgreSQL 数据库。从 v0.10.2 [更新到 v0.10.3](docs/deployment.md#更新与回退)可保留现有数据。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/knowledge-bases-dark.png">
@@ -32,6 +32,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 
 | 功能 | 使用方式 |
 | --- | --- |
+| 知识库导航 | 在[侧栏](docs/getting-started.md#切换与置顶知识库)切换可见的知识库，置顶常用库，在「全部知识库」中搜索和排序 |
 | 资料导入 | 上传 PDF、Office、Markdown、图片和音频，或同步飞书、Notion、Confluence、GitLab 等[外部数据源](internal/datasource/README.md) |
 | 内容整理 | 配置分块、OCR 和图片描述，维护 FAQ，按需生成 Wiki 或提取知识图谱 |
 | 混合检索 | 结合关键词与向量检索，按库或文档限定范围，可选重排并核对来源 |
@@ -94,3 +95,21 @@ Copyright (c) 2026 WeKBGo Contributors
 WeKBGo 贡献者新增的代码、文档及修改部分采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)，条款来自 [the-shop/mitnc](https://github.com/the-shop/mitnc)。该许可明确排除 Anthropic 及条款中定义的相关主体，允许其他符合条件的使用者商业使用。
 
 来自腾讯 WeKnora 的原有代码仍按 MIT 许可使用。腾讯版权声明、MIT 许可全文及原项目列出的第三方声明见 [LICENSE-WeKnora](LICENSE-WeKnora)。第三方组件各自遵循其原有许可。再分发时请一并保留这两份文件及适用的第三方声明。
+
+## 友情链接
+
+- [Go](https://go.dev/)：支持并发编程的静态类型编译型语言。
+- [Vue](https://vuejs.org/)：用于构建用户界面的渐进式 JavaScript 框架。
+- [TypeScript](https://www.typescriptlang.org/)：在 JavaScript 基础上增加静态类型检查的编程语言。
+- [Vite](https://vite.dev/)：提供开发服务器、模块热更新和生产构建功能的前端工具。
+- [WeKnora](https://github.com/Tencent/WeKnora)：腾讯推出的文档理解与检索框架，支持文档解析、知识检索和问答。
+- [fastRAG](https://github.com/IntelLabs/fastRAG)：英特尔实验室开发的检索增强生成（RAG）研究框架。
+- [LightRAG](https://github.com/HKUDS/LightRAG)：结合知识图谱与向量检索的 RAG 框架。
+- [LINUX DO](https://linux.do/)：交流开发经验、分享开源项目的中文技术社区。
+- [Dify](https://github.com/langgenius/dify)：支持工作流编排、知识库管理和智能体开发的 AI 应用平台。
+- [FastGPT](https://github.com/labring/FastGPT)：提供文档问答和可视化工作流编排的知识库应用开发平台。
+- [RAGFlow](https://github.com/infiniflow/ragflow)：专注于文档解析与知识检索的 RAG 引擎。
+- [PostgreSQL](https://www.postgresql.org/)：支持事务、全文检索和自定义扩展的开源关系型数据库。
+- [Redis](https://redis.io/)：支持多种数据结构的内存数据库，常用于缓存和消息队列。
+- [Neo4j](https://neo4j.com/)：使用节点和关系组织数据、支持 Cypher 查询语言的图数据库。
+- [Docker](https://www.docker.com/)：用于构建、分发和运行容器化应用的平台。
