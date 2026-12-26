@@ -14434,7 +14434,7 @@
         },
         "/models/{id}/copy": {
             "post": {
-                "description": "复制模型配置。name 与源模型一致，凭证从已存记录复制，不接受客户端重传。",
+                "description": "复制模型配置。指定不同的渠道或模型名，未指定字段沿用源模型，凭据由目标渠道提供。",
                 "consumes": [
                     "application/json"
                 ],
@@ -14455,7 +14455,7 @@
                         "required": true
                     },
                     {
-                        "description": "副本展示名",
+                        "description": "副本展示名及目标渠道或模型名",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -14494,6 +14494,12 @@
                         "schema": {
                             "$ref": "#/definitions/internal_handler.ErrorResponse"
                         }
+                    },
+                    "409": {
+                        "description": "目标模型已存在或渠道已停用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
                     }
                 },
                 "security": [
@@ -14511,7 +14517,7 @@
                     "role": "admin",
                     "target": "model.get"
                 },
-                "x-agent-hint": "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings.",
+                "x-agent-hint": "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. Specify a different channel_id or name; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings.",
                 "x-api-key": {
                     "anyOf": [
                         "manage_models"
@@ -27845,8 +27851,15 @@
                 "display_name"
             ],
             "properties": {
+                "channel_id": {
+                    "type": "string",
+                    "x-agent": true
+                },
                 "display_name": {
-                    "description": "Display name of the new copy; the upstream model identifier stays unchanged.",
+                    "type": "string",
+                    "x-agent": true
+                },
+                "name": {
                     "type": "string",
                     "x-agent": true
                 }

@@ -1188,3 +1188,25 @@ test('parent save preserves description on edit and explicitly clears numeric li
   assert.equal(updates[0].parameters.max_concurrency, 0)
   assert.equal(updates[0].parameters.spec, null)
 })
+
+test('dismissing an external copy draft and opening plain add starts a clean form', async () => {
+  const f = await fixture({
+    type: 'chat',
+    draft: {
+      source: 'remote', provider: 'generic', channelId: 'generic',
+      modelName: 'copied-chat', displayName: 'copied-chat Copy',
+      copySource: { channelId: 'generic', name: 'copied-chat', type: 'chat' },
+    },
+  })
+  try {
+    assert.equal(f.vm.formData.modelName, 'copied-chat')
+    assert.ok((f.vm.formData as any).copySource)
+    f.props.visible = false
+    f.props.draft = undefined
+    await nextTick()
+    f.props.visible = true
+    await nextTick()
+    assert.equal(f.vm.formData.modelName, '')
+    assert.equal((f.vm.formData as any).copySource, undefined)
+  } finally { f.close() }
+})

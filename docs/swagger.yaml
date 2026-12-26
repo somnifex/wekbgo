@@ -7115,9 +7115,13 @@ definitions:
     type: object
   internal_handler.CopyModelRequest:
     properties:
+      channel_id:
+        type: string
+        x-agent: true
       display_name:
-        description: Display name of the new copy; the upstream model identifier stays
-          unchanged.
+        type: string
+        x-agent: true
+      name:
         type: string
         x-agent: true
     required:
@@ -18712,7 +18716,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: 复制模型配置。name 与源模型一致，凭证从已存记录复制，不接受客户端重传。
+      description: 复制模型配置。指定不同的渠道或模型名，未指定字段沿用源模型，凭据由目标渠道提供。
       parameters:
       - description: 源模型ID
         in: path
@@ -18720,7 +18724,7 @@ paths:
         required: true
         type: string
         x-agent: model_id
-      - description: 副本展示名
+      - description: 副本展示名及目标渠道或模型名
         in: body
         name: request
         required: true
@@ -18746,6 +18750,10 @@ paths:
           description: 模型不存在
           schema:
             $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: 目标模型已存在或渠道已停用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -18759,9 +18767,9 @@ paths:
         role: admin
         target: model.get
       x-agent-hint: Copies a system model configuration under a required new display_name.
-        Choose model_id from model.list; builtin models cannot be copied. The new
-        model shares the source channel; never request or resend credentials. The
-        copy is not the default and does not change agent or knowledge base bindings.
+        Choose model_id from model.list; builtin models cannot be copied. Specify
+        a different channel_id or name; never request or resend credentials. The copy
+        is not the default and does not change agent or knowledge base bindings.
       x-api-key:
         anyOf:
         - manage_models

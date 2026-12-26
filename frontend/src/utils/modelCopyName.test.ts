@@ -30,6 +30,9 @@ test('generateCopyDisplayName treats a name-only row as occupying that label', (
 
 test('generateCopyDisplayName fits the label into the display_name column', () => {
   const suffix = ' 副本'
+  const draft = generateCopyDisplayName('名'.repeat(100), [], suffix, 100)
+  assert.equal(draft.length, 100)
+  assert.ok(draft.endsWith(suffix))
   const base = '名'.repeat(300)
   const first = generateCopyDisplayName(base, [], suffix)
   assert.equal(Array.from(first).length, MODEL_DISPLAY_NAME_MAX_LEN)

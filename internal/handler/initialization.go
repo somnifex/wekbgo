@@ -890,14 +890,14 @@ func (h *InitializationHandler) loadTestModel(c *gin.Context, req ModelTestReque
 		if req.Spec != nil {
 			copyModel.Parameters.Spec = req.Spec
 		}
-		if req.Dimension > 0 {
+		if req.Dimension != 0 {
 			copyModel.Parameters.EmbeddingParameters.Dimension = req.Dimension
 		}
 		if req.SupportsDimensionOverride {
 			copyModel.Parameters.EmbeddingParameters.SupportsDimensionOverride = true
 		}
 		if m.Channel != nil {
-			if err := service.BindModelChannel(m.Channel, &copyModel); err != nil {
+			if err := service.BindChannelForProbe(m.Channel, &copyModel); err != nil {
 				_ = c.Error(errors.NewBadRequestError(err.Error()))
 				return nil
 			}
@@ -914,7 +914,7 @@ func (h *InitializationHandler) loadTestModel(c *gin.Context, req ModelTestReque
 				Dimension: req.Dimension, SupportsDimensionOverride: req.SupportsDimensionOverride,
 			},
 		}}
-		if err := service.BindModelChannel(ch, model); err != nil {
+		if err := service.BindChannelForProbe(ch, model); err != nil {
 			_ = c.Error(errors.NewBadRequestError(err.Error()))
 			return nil
 		}
@@ -999,23 +999,6 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 	if model == nil {
 		return
 	}
-	// 阿里云多模态 Embedding 模型暂不支持
-	if strings.ToLower(model.Parameters.Provider) == "aliyun" {
-		modelNameLower := strings.ToLower(model.Name)
-		if strings.Contains(modelNameLower, "vision") || strings.Contains(modelNameLower, "multimodal") {
-			logger.Infof(ctx, "Aliyun multimodal embedding model not supported: %s", model.Name)
-			c.JSON(http.StatusOK, gin.H{
-				"success": true,
-				"data": gin.H{
-					"available": false,
-					"message":   "阿里云多模态 Embedding 模型暂不支持，请使用纯文本 Embedding 模型（如 text-embedding-v4）",
-					"dimension": 0,
-				},
-			})
-			return
-		}
-	}
-
 	emb, err := embedding.NewEmbedder(embedding.ConfigFromModel(model), h.pooler)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"model": utils.SanitizeForLog(model.Name)})
@@ -1036,6 +1019,11 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		return
 	}
 
+	params := model.Parameters.EmbeddingParameters
+	if len(vec) == 0 || (params.SupportsDimensionOverride && params.Dimension > 0 && len(vec) != params.Dimension) {
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"available": false, "message": fmt.Sprintf("Embedding 返回维度异常，实际为 %d", len(vec)), "dimension": 0}})
+		return
+	}
 	logger.Infof(ctx, "Embedding test succeeded, dimension: %d", len(vec))
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1047,7 +1035,7 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 // body as a credential problem, whatever status code carried it.
 var authFailureMarkers = []string{
 	"api_key_invalid", "api key not valid", "invalid api key", "invalid_api_key",
-	"unauthorized", "authentication",
+	"unauthorized", "authentication", "invalid token",
 }
 
 // isAuthFailureBody reports whether an upstream error body describes a bad
@@ -1064,19 +1052,28 @@ func isAuthFailureBody(body string) bool {
 	return false
 }
 
-// classifyConnectionError maps an upstream error string to a short
-// human-readable hint in Chinese. Callers should always combine the hint
-// with the raw error message (e.g. fmt.Sprintf("%s：%v", hint, err)) so
-// the operator can still see what URL / response body the SDK actually
-// got — the hint is for "where to start looking", the raw error is for
-// "what actually happened".
-func classifyConnectionError(errMsg string) string {
+// Use the upstream status, not digits embedded in request IDs or model names.
+func classifyConnectionError(err error) string {
+	var upstream *modelapi.HTTPError
+	status := 0
+	if stderrors.As(err, &upstream) {
+		status = upstream.StatusCode
+	}
+	errMsg := strings.ToLower(err.Error())
 	switch {
-	case strings.Contains(errMsg, "401") || isAuthFailureBody(errMsg):
+	case status == http.StatusTooManyRequests:
+		return "请求受限或额度不足"
+	case status == http.StatusUnauthorized || isAuthFailureBody(errMsg):
 		return "认证失败，请检查API Key"
-	case strings.Contains(errMsg, "403") || strings.Contains(errMsg, "forbidden"):
+	case status == http.StatusForbidden || strings.Contains(errMsg, "forbidden"):
 		return "权限不足，请检查API Key权限"
-	case strings.Contains(errMsg, "404") || strings.Contains(errMsg, "not found"):
+	case status >= 500:
+		return "模型服务异常"
+	case strings.Contains(errMsg, "model_not_found") || strings.Contains(errMsg, "model not found"):
+		return "模型不存在，请检查模型名称"
+	case status == http.StatusBadRequest:
+		return "请求参数不兼容"
+	case status == http.StatusNotFound || strings.Contains(errMsg, "not found"):
 		return "API端点不存在，请检查Base URL"
 	case strings.Contains(errMsg, "timeout") || strings.Contains(errMsg, "context deadline exceeded"):
 		return "连接超时，请检查网络连接"
@@ -1098,35 +1095,20 @@ func (h *InitializationHandler) checkChatModelConnection(
 		return false, fmt.Sprintf("创建聊天实例失败: %v", err)
 	}
 
-	testMessages := []chat.Message{{Role: "user", Content: "test"}}
-	testOptions := &chat.ChatOptions{
-		MaxTokens: 1,
-		Thinking:  &[]bool{false}[0], // for dashscope.aliyuncs qwen3-32b
+	testMessages := []chat.Message{{Role: "user", Content: "Reply with OK."}}
+	result, err := chatInstance.Chat(ctx, testMessages, &chat.ChatOptions{MaxTokens: 32, Thinking: &[]bool{false}[0]})
+	var httpErr *modelapi.HTTPError
+	if stderrors.As(err, &httpErr) && httpErr.StatusCode == http.StatusBadRequest &&
+		!isAuthFailureBody(httpErr.Body) && !strings.Contains(httpErr.Body, "model_not_found") &&
+		(strings.Contains(httpErr.Body, "max_tokens") || strings.Contains(httpErr.Body, "enable_thinking")) {
+		result, err = chatInstance.Chat(ctx, testMessages, &chat.ChatOptions{})
 	}
-
-	_, err = chatInstance.Chat(ctx, testMessages, testOptions)
 	if err != nil {
-		// 400 = endpoint reachable + auth ok, just a parameter mismatch
-		// (e.g. max_tokens vs max_completion_tokens, or a reasoning model
-		// that cannot finish within the 1-token probe). Treat as success.
-		// Match the status code, not the message: the wording belongs to
-		// whichever HTTP client built the error and has changed before.
-		// Exception: some vendors (Gemini native) report an invalid key as
-		// 400, which must still fail the check.
-		var httpErr *modelapi.HTTPError
-		if stderrors.As(err, &httpErr) && httpErr.StatusCode == http.StatusBadRequest &&
-			!isAuthFailureBody(httpErr.Body) {
-			return true, "连接正常，模型可用"
-		}
-		errMsg := err.Error()
-		// For every other failure mode we surface a human-readable hint
-		// AND the upstream error verbatim. Swallowing the underlying
-		// message used to hide things like the actual URL the SDK
-		// tried, response body, etc. — making remote debugging nearly
-		// impossible. Format: "<hint>：<raw err>".
-		return false, fmt.Sprintf("%s：%v", classifyConnectionError(errMsg), err)
+		return false, fmt.Sprintf("%s：%v", classifyConnectionError(err), err)
 	}
-
+	if result == nil || (strings.TrimSpace(result.Content) == "" && strings.TrimSpace(result.ReasoningContent) == "") {
+		return false, "模型未返回有效内容"
+	}
 	return true, "连接正常，模型可用"
 }
 
@@ -1242,8 +1224,6 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 
 	if err != nil {
 		errMsg := err.Error()
-		// Always include the raw upstream error after the hint — see
-		// classifyConnectionError comment for rationale.
 		switch {
 		case strings.Contains(errMsg, "401") || strings.Contains(errMsg, "Unauthorized") || strings.Contains(errMsg, "authentication"):
 			available = false
@@ -1266,9 +1246,8 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 			available = false
 			message = fmt.Sprintf("模型不存在，请检查模型名称：%s", errMsg)
 		default:
-			logger.Infof(ctx, "ASR check got non-fatal error (endpoint reachable): %v", err)
-			available = true
-			message = fmt.Sprintf("ASR端点可达（非致命错误: %s）", errMsg)
+			available = false
+			message = fmt.Sprintf("%s：%s", classifyConnectionError(err), errMsg)
 		}
 	} else if text != "" {
 		message = fmt.Sprintf("ASR连接成功，转写结果: %s", text)

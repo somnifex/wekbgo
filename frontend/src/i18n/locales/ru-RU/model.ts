@@ -169,6 +169,7 @@ export default {
   modelSettings: {
     title: 'Настройки моделей',
     description: 'Управление моделями каналов',
+    copyConflict: 'Модель с таким именем уже есть. Выберите другой канал или измените имя модели.',
     copySuffix: ' копия',
     builtinTag: 'Встроенная',
     confirmDelete: 'Удалить модель «{name}»?',
@@ -274,10 +275,7 @@ export default {
       deleteFailed: 'Не удалось удалить модель',
       builtinCannotEdit: 'Встроенные модели нельзя редактировать',
       linkedModelMissing: 'Модель, на которую сослался ассистент, не найдена; возможно, она удалена',
-      builtinCannotDelete: 'Встроенные модели нельзя удалить',
-      builtinCannotCopy: 'Встроенные модели нельзя копировать',
-      copied: 'Модель скопирована',
-      copyFailed: 'Не удалось скопировать модель'
+      builtinCannotDelete: 'Встроенные модели нельзя удалить'
     },
     asr: {
       title: 'ASR модели речи',

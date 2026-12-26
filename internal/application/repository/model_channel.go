@@ -3,12 +3,12 @@ package repository
 import (
 	"context"
 	"errors"
-	"strings"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"strings"
 )
 
 type channelRepository struct{ db *gorm.DB }
@@ -26,15 +26,24 @@ func (r *channelRepository) List(ctx context.Context, provider string) ([]types.
 	return rows, err
 }
 func (r *channelRepository) Get(ctx context.Context, id string) (*types.ModelChannel, error) {
-	var c types.ModelChannel
-	err := r.db.WithContext(ctx).Where("id = ?", id).First(&c).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, apperrors.NewNotFoundError("model channel not found")
-	}
+	c, err := findChannel(r.db.WithContext(ctx), id)
 	if err != nil {
 		return nil, err
 	}
 	if err := r.db.WithContext(ctx).Model(&types.Model{}).Where("channel_id = ?", c.ID).Count(&c.ModelCount).Error; err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// Keep the lock local to the row lookup. PostgreSQL rejects FOR UPDATE on aggregates.
+func findChannel(query *gorm.DB, id string) (*types.ModelChannel, error) {
+	var c types.ModelChannel
+	err := query.Where("id = ?", id).First(&c).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperrors.NewNotFoundError("model channel not found")
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &c, nil
@@ -74,7 +83,7 @@ func (r *channelRepository) Delete(ctx context.Context, id string) error {
 // Serialize membership changes with channel deletion and configuration updates.
 func (r *channelRepository) WithLock(ctx context.Context, id string, fn func(*types.ModelChannel, interfaces.ModelChannelRepository, interfaces.ModelRepository) error) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		c, err := (&channelRepository{tx.Clauses(clause.Locking{Strength: "UPDATE"})}).Get(ctx, id)
+		c, err := findChannel(tx.Clauses(clause.Locking{Strength: "UPDATE"}), id)
 		if err != nil {
 			return err
 		}

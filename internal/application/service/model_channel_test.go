@@ -14,6 +14,17 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestChannelEmbeddingProbeOnlyAllowsUnknownDimensionDuringDiscovery(t *testing.T) {
+	ch := &types.ModelChannel{Source: types.ModelSourceRemote, Provider: "generic", BaseURL: "https://example.com/v1"}
+	m := &types.Model{Name: "unknown-embedding", Type: types.ModelTypeEmbedding}
+	require.NoError(t, BindChannelForProbe(ch, m))
+	require.ErrorContains(t, BindModelChannel(ch, m), "dimension is required")
+	m.Parameters.EmbeddingParameters.Dimension = -1
+	require.Error(t, BindChannelForProbe(ch, m))
+	m.Parameters.EmbeddingParameters.Dimension = 1024
+	require.NoError(t, BindModelChannel(ch, m))
+}
+
 func TestModelChannelLifecycle(t *testing.T) {
 	t.Setenv("SYSTEM_AES_KEY", "0123456789abcdef0123456789abcdef")
 	ctx := context.Background()
@@ -26,7 +37,7 @@ func TestModelChannelLifecycle(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.ModelChannel{}, &types.Model{}))
 	repo := repository.NewModelRepository(db)
 	channels := repository.NewModelChannelRepository(db)
-	svc := NewModelChannelService(channels)
+	svc := NewModelChannelService(channels, repo)
 	models := NewModelService(nil, repo, channels, nil, nil)
 	channel := &types.ModelChannel{Name: "Shared", Source: types.ModelSourceRemote, Provider: "openai", Secrets: types.ChannelSecrets{APIKey: "test-initial-secret", CustomHeaders: map[string]string{"X-Custom": "test-header-secret"}}}
 	require.NoError(t, svc.Create(ctx, channel))
@@ -90,7 +101,7 @@ func TestModelChannelGuardsAndEdgeCases(t *testing.T) {
 
 	repo := repository.NewModelRepository(db)
 	channels := repository.NewModelChannelRepository(db)
-	svc := NewModelChannelService(channels)
+	svc := NewModelChannelService(channels, repo)
 	models := NewModelService(nil, repo, channels, nil, nil)
 	adminCtx := context.WithValue(context.Background(), types.SystemAdminContextKey, true)
 	userCtx := context.Background()
@@ -140,6 +151,14 @@ func TestModelChannelGuardsAndEdgeCases(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "", res[0])
 	require.NotEmpty(t, res[1])
+	_, err = svc.Change(adminCtx, lkeap.ID, func(c *types.ModelChannel) error {
+		c.Secrets.AppSecret = "test-signing-secret"
+		return nil
+	})
+	require.ErrorContains(t, err, "signed rerank channels")
+	unchanged, err := channels.Get(adminCtx, lkeap.ID)
+	require.NoError(t, err)
+	require.Empty(t, unchanged.Secrets.AppSecret)
 
 	// 5. ListModels 跳过渠道被硬删的孤立记录，不拖垮全局列表
 	orphan := &types.Model{ID: "orphan-model", Name: "orphan", Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, ChannelID: "missing-channel", Status: types.ModelStatusActive}

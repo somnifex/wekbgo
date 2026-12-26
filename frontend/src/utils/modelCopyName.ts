@@ -16,17 +16,18 @@ export function generateCopyDisplayName(
   originalDisplayName: string,
   existingLabels: Iterable<string>,
   suffix: string,
+  maxLength = MODEL_DISPLAY_NAME_MAX_LEN,
 ): string {
   const base = originalDisplayName.trim()
   const taken = new Set(existingLabels)
   let counter: number | undefined
-  let candidate = fitCopyDisplayName(base, suffix, counter).trim()
+  let candidate = fitCopyDisplayName(base, suffix, counter, maxLength).trim()
   for (let attempt = 0; attempt < MAX_COPY_ATTEMPTS; attempt++) {
     if (candidate && !taken.has(candidate)) {
       return candidate
     }
     counter = counter == null ? 2 : counter + 1
-    const next = fitCopyDisplayName(base, suffix, counter).trim()
+    const next = fitCopyDisplayName(base, suffix, counter, maxLength).trim()
     if (next === candidate) {
       break
     }
@@ -35,13 +36,13 @@ export function generateCopyDisplayName(
   throw new Error('unique copy display name exceeds the length limit')
 }
 
-function fitCopyDisplayName(base: string, suffix: string, counter?: number): string {
+function fitCopyDisplayName(base: string, suffix: string, counter: number | undefined, maxLength: number): string {
   const tail = counter == null ? suffix : `${suffix} ${counter}`
   const tailChars = Array.from(tail)
   const baseChars = Array.from(base)
-  if (tailChars.length >= MODEL_DISPLAY_NAME_MAX_LEN) {
-    return tailChars.slice(tailChars.length - MODEL_DISPLAY_NAME_MAX_LEN).join('')
+  if (tailChars.length >= maxLength) {
+    return tailChars.slice(tailChars.length - maxLength).join('')
   }
-  const room = MODEL_DISPLAY_NAME_MAX_LEN - tailChars.length
+  const room = maxLength - tailChars.length
   return baseChars.slice(0, room).join('') + tail
 }

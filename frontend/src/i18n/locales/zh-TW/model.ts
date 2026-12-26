@@ -169,6 +169,7 @@ export default {
   modelSettings: {
     title: '模型設定',
     description: '管理渠道中的模型',
+    copyConflict: '請選擇其他渠道或修改模型名稱，目前渠道已有同名模型。',
     copySuffix: ' 副本',
     builtinTag: '內建',
     confirmDelete: '確定刪除模型「{name}」嗎？',
@@ -274,10 +275,7 @@ export default {
       deleteFailed: '刪除模型失敗',
       builtinCannotEdit: '內建模型不能編輯',
       linkedModelMissing: '找不到助手連結的模型，它可能已被刪除',
-      builtinCannotDelete: '內建模型不能刪除',
-      builtinCannotCopy: '內建模型不能複製',
-      copied: '模型已複製',
-      copyFailed: '複製模型失敗'
+      builtinCannotDelete: '內建模型不能刪除'
     },
     asr: {
       title: 'ASR 語音模型',

@@ -51,7 +51,7 @@ func TestChannelHTTPWorkflow(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.ModelChannel{}, &types.Model{}))
 	repo := repository.NewModelChannelRepository(db)
 	models := service.NewModelService(nil, repository.NewModelRepository(db), repo, nil, nil)
-	h := NewModelChannelHandler(service.NewModelChannelService(repo), models)
+	h := NewModelChannelHandler(service.NewModelChannelService(repo, repository.NewModelRepository(db)), models)
 	r := gin.New()
 	r.Use(middleware.ErrorHandler())
 	r.POST("/model-channels", h.Create)
@@ -109,6 +109,12 @@ func TestChannelHTTPWorkflow(t *testing.T) {
 		require.Equal(t, "channel-key-after", entry.Parameters.APIKey)
 		require.Equal(t, "channel-header-value", entry.Parameters.CustomHeaders["X-Test"])
 	}
+	embPath := "/models/" + results[1].Model.ID
+	request("PUT", embPath, `{"parameters":{"embedding_parameters":{"truncate_prompt_tokens":512}}}`, 200)
+	request("PUT", embPath, `{"parameters":{"embedding_parameters":{"dimension":1536}}}`, 200)
+	emb, err := models.GetModelForEdit(ctx, results[1].Model.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 512, emb.Parameters.EmbeddingParameters.TruncatePromptTokens)
 	first := results[0].Model
 	entry, err := models.GetModelForEdit(ctx, first.ID)
 	require.NoError(t, err)
@@ -166,7 +172,7 @@ func TestLoadTestModelAppliesDraftOverrides(t *testing.T) {
 
 	chRepo := repository.NewModelChannelRepository(db)
 	mRepo := repository.NewModelRepository(db)
-	chSvc := service.NewModelChannelService(chRepo)
+	chSvc := service.NewModelChannelService(chRepo, mRepo)
 	mSvc := service.NewModelService(nil, mRepo, chRepo, nil, nil)
 	ctx := context.WithValue(context.Background(), types.SystemAdminContextKey, true)
 

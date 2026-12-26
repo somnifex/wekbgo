@@ -59,6 +59,8 @@ func (s *modelService) CreateModel(ctx context.Context, m *types.Model) error {
 	return nil
 }
 
+const duplicateModel = "duplicate model"
+
 // Invalid and duplicate rows are reported by index. All accepted rows commit together.
 func (s *modelService) AddChannelModels(ctx context.Context, id string, rows []*types.Model) ([]string, error) {
 	if id == "" || len(rows) == 0 || len(rows) > 200 {
@@ -92,7 +94,7 @@ func (s *modelService) AddChannelModels(ctx context.Context, id string, rows []*
 			}
 			k := key{m.Type, m.Name}
 			if seen[k] {
-				results[i] = "duplicate model"
+				results[i] = duplicateModel
 				continue
 			}
 			seen[k] = true
@@ -110,7 +112,7 @@ func (s *modelService) AddChannelModels(ctx context.Context, id string, rows []*
 	return results, nil
 }
 
-func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName string) (*types.Model, error) {
+func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName, channelID, name string) (*types.Model, error) {
 	sourceID = strings.TrimSpace(sourceID)
 	if sourceID == "" {
 		return nil, apperrors.NewBadRequestError("model ID cannot be empty")
@@ -141,9 +143,14 @@ func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName stri
 	if err != nil {
 		return nil, err
 	}
+	if channelID == "" {
+		channelID = source.ChannelID
+	}
+	if name == "" {
+		name = source.Name
+	}
 	model := &types.Model{
-
-		ChannelID: source.ChannelID, Name: source.Name,
+		ChannelID: channelID, Name: name,
 		DisplayName: displayName,
 		Type:        source.Type,
 		Source:      source.Source,
@@ -152,18 +159,15 @@ func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName stri
 	}
 	logger.Infof(ctx, "Copying model %s as %q", source.ID, displayName)
 
-	err = s.channels.WithLock(ctx, source.ChannelID, func(c *types.ModelChannel, _ interfaces.ModelChannelRepository, repo interfaces.ModelRepository) error {
-		if c.Status != "active" {
-			return apperrors.NewConflictError("channel disabled")
-		}
-		if err := BindModelChannel(c, model); err != nil {
-			return apperrors.NewBadRequestError(err.Error())
-		}
-		model.Status = types.ModelStatusActive
-		return repo.Create(ctx, model)
-	})
+	results, err := s.AddChannelModels(ctx, channelID, []*types.Model{model})
 	if err != nil {
 		return nil, err
+	}
+	if results[0] == duplicateModel {
+		return nil, apperrors.NewConflictError("choose a different channel or model name")
+	}
+	if results[0] != "" {
+		return nil, apperrors.NewBadRequestError(results[0])
 	}
 	return model, nil
 }

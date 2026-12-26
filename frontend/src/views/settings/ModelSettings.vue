@@ -321,7 +321,6 @@ import ModelDebugDrawer from '@/components/ModelDebugDrawer.vue'
 import {
   listModels,
   createModel,
-  copyModelConfig,
   updateModel as updateModelAPI,
   deleteModel as deleteModelAPI,
   ModelInUseError,
@@ -394,7 +393,6 @@ watch(
 
 // 模型列表数据
 const allModels = ref<ModelConfig[]>([])
-const copyingModelId = ref<string | null>(null)
 
 // 后端 type → 前端分组 type 的映射
 const backendTypeToModelType: Record<string, ModelType> = {
@@ -418,6 +416,9 @@ function convertToLegacyFormat(model: ModelConfig) {
     disabled: model.channel?.status === 'disabled',
     channelId: model.channel_id || '',
     dimension: model.parameters.embedding_parameters?.dimension,
+    truncatePromptTokens: model.parameters.embedding_parameters?.truncate_prompt_tokens,
+    parameterSize: model.parameters.parameter_size,
+    description: model.description,
     supportsDimensionOverride: model.parameters.embedding_parameters?.supports_dimension_override || false,
     isBuiltin: model.is_builtin || false,
     supportsVision: model.parameters.supports_vision || false,
@@ -617,7 +618,7 @@ const handleModelSave = async (modelData: any) => {
       throw new Error(t('modelSettings.toasts.nameTooLong'))
     }
 
-    if (modelData.displayName && modelData.displayName.trim().length > 100) {
+    if (modelData.displayName && Array.from(String(modelData.displayName).trim()).length > 100) {
       throw new Error(t('modelSettings.toasts.displayNameTooLong'))
     }
 
@@ -627,6 +628,10 @@ const handleModelSave = async (modelData: any) => {
       }
     }
 
+    const origin = modelData.copySource
+    if (origin && origin.type === saveType && origin.channelId === modelData.channelId && origin.name === modelData.modelName.trim()) {
+      throw new Error(t('modelSettings.copyConflict'))
+    }
     const extraConfig: Record<string, string> = {}
     for (const [key, value] of Object.entries(modelData.extraConfig || {})) {
       const trimmed = String(value ?? '').trim()
@@ -660,14 +665,15 @@ const handleModelSave = async (modelData: any) => {
       display_name: modelData.displayName?.trim() || '',
       type: getModelType(saveType),
       channel_id: modelData.channelId,
-      ...(isEditing ? {} : { description: '' }),
+      ...(isEditing ? {} : { description: modelData.description || '' }),
       parameters: {
         extra_config: extraConfig,
+        ...(!isEditing && modelData.parameterSize ? { parameter_size: modelData.parameterSize } : {}),
 
         ...(saveType === 'embedding' && modelData.dimension ? {
           embedding_parameters: {
             dimension: modelData.dimension,
-            truncate_prompt_tokens: 0,
+            ...(!isEditing && modelData.truncatePromptTokens != null ? { truncate_prompt_tokens: modelData.truncatePromptTokens } : {}),
             supports_dimension_override: modelData.supportsDimensionOverride ?? false
           }
         } : {}),
@@ -806,37 +812,26 @@ const handleMenuAction = (data: { value: string }, type: ModelType, model: any) 
   if (value.indexOf('edit-') === 0) {
     editModel(type, model)
   } else if (value.indexOf('copy-') === 0) {
-    copyModel(type, model.id)
+    copyModel(type, model)
   }
 }
 
-// 复制模型。仅提交不重复的展示名，副本沿用源模型的配置与渠道。
-const copyModel = async (_type: ModelType, modelId: string) => {
-  const source = allModels.value.find(m => m.id === modelId)
-  if (!source?.id || copyingModelId.value) {
-    return
+// 复制为草稿，保存前可选择目标渠道或修改模型名。
+const copyModel = (type: ModelType, model: ReturnType<typeof convertToLegacyFormat>) => {
+  if (model.isBuiltin) return
+  const displayName = generateCopyDisplayName(
+    modelDisplayName(model), allModels.value.map(modelCopyLabel), t('modelSettings.copySuffix'), 100,
+  )
+  const { id: _id, ...rest } = model
+  currentModelType.value = type
+  editingModel.value = null
+  modelDraft.value = {
+    ...rest, isDefault: false, displayName,
+    extraConfig: { ...model.extraConfig },
+    specCompat: model.spec?.compat ? JSON.stringify(model.spec.compat, null, 2) : '',
+    copySource: { channelId: model.channelId, name: model.modelName, type },
   }
-  if (source.is_builtin) {
-    MessagePlugin.warning(t('modelSettings.toasts.builtinCannotCopy'))
-    return
-  }
-
-  copyingModelId.value = modelId
-  try {
-    const displayName = generateCopyDisplayName(
-      modelCopyLabel(source),
-      allModels.value.map(model => modelCopyLabel(model)),
-      t('modelSettings.copySuffix'),
-    )
-    await copyModelConfig(source.id, displayName)
-    MessagePlugin.success(t('modelSettings.toasts.copied'))
-    await loadModels()
-  } catch (error: any) {
-    console.error('复制模型失败:', error)
-    MessagePlugin.error(error.message || t('modelSettings.toasts.copyFailed'))
-  } finally {
-    copyingModelId.value = null
-  }
+  showDialog.value = true
 }
 
 // 获取后端模型类型

@@ -886,6 +886,7 @@ const getModelNamePlaceholder = () => {
 
 // 上一次打开时的 modelData id：用来判断切换模型/新增 vs. 同一次新增的连续打开
 const lastOpenedModelId = ref<string | null>(null)
+const openedFromExternalDraft = ref(false)
 
 const selectModelType = async (type: EditorModelType) => {
   if (saving.value || isEdit.value || draftModelType.value === type) return
@@ -921,6 +922,7 @@ const initializeVisibleForm = (val: boolean) => {
     hydratingForm.value = true
     try {
       if (props.modelData) {
+        openedFromExternalDraft.value = false
         const loadedExtra: Record<string, string> = {}
         for (const [key, value] of Object.entries(props.modelData.extraConfig || {})) {
           if (RESERVED_EXTRA_CONFIG_KEYS.has(key)) continue
@@ -940,9 +942,11 @@ const initializeVisibleForm = (val: boolean) => {
       } else if (props.draft) {
         resetForm()
         Object.assign(formData.value, props.draft)
-      } else if (typeChanged || lastOpenedModelId.value !== null || !formData.value.id) {
+        openedFromExternalDraft.value = true
+      } else if (typeChanged || lastOpenedModelId.value !== null || openedFromExternalDraft.value || !formData.value.id) {
         // 切换类型、上次是编辑某个模型，或第一次新增 → 重置成空白
         resetForm()
+        openedFromExternalDraft.value = false
       }
       // 同一类型连续两次"新增"打开（中间是点遮罩/ESC 关闭的）→ 保留上次填写
 
@@ -1192,6 +1196,7 @@ const handleConfirm = async () => {
     // 保存成功后重置草稿，下次打开新增模型时是空白
     resetForm()
     lastOpenedModelId.value = null
+    openedFromExternalDraft.value = false
     // 移除此处的成功提示，由父组件统一处理
   } catch (error: any) {
     saveError.value = error?.message || t('modelSettings.toasts.saveFailed')
@@ -1216,6 +1221,7 @@ const handleCancel = () => {
   if (saving.value) return
   resetForm()
   lastOpenedModelId.value = null
+  openedFromExternalDraft.value = false
   dialogVisible.value = false
 }
 </script>

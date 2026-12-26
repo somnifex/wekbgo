@@ -169,6 +169,7 @@ export default {
   modelSettings: {
     title: '모델 설정',
     description: '채널 모델 관리',
+    copyConflict: '같은 이름의 모델이 있습니다. 다른 채널을 선택하거나 모델 이름을 변경하세요.',
     copySuffix: ' 사본',
     builtinTag: '기본제공',
     confirmDelete: '모델 "{name}"을(를) 삭제하시겠습니까?',
@@ -274,10 +275,7 @@ export default {
       deleteFailed: '모델 삭제 실패',
       builtinCannotEdit: '기본 제공 모델은 편집할 수 없습니다',
       linkedModelMissing: '어시스턴트가 연결한 모델을 찾을 수 없습니다. 삭제되었을 수 있습니다',
-      builtinCannotDelete: '기본 제공 모델은 삭제할 수 없습니다',
-      builtinCannotCopy: '기본 제공 모델은 복사할 수 없습니다',
-      copied: '모델이 복사되었습니다',
-      copyFailed: '모델 복사에 실패했습니다'
+      builtinCannotDelete: '기본 제공 모델은 삭제할 수 없습니다'
     },
     asr: {
       title: 'ASR 음성 모델',

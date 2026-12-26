@@ -21,11 +21,12 @@ import (
 )
 
 type ModelChannelService struct {
-	Repo interfaces.ModelChannelRepository
+	Repo   interfaces.ModelChannelRepository
+	models interfaces.ModelRepository
 }
 
-func NewModelChannelService(repo interfaces.ModelChannelRepository) *ModelChannelService {
-	return &ModelChannelService{Repo: repo}
+func NewModelChannelService(repo interfaces.ModelChannelRepository, models interfaces.ModelRepository) *ModelChannelService {
+	return &ModelChannelService{Repo: repo, models: models}
 }
 func ValidateChannel(c *types.ModelChannel) error {
 	c.Name = strings.TrimSpace(c.Name)
@@ -69,6 +70,15 @@ func ValidateChannel(c *types.ModelChannel) error {
 	return nil
 }
 func BindModelChannel(c *types.ModelChannel, m *types.Model) error {
+	return bindModelChannel(c, m, false)
+}
+
+// A probe can discover a custom embedding model's native width before saving.
+func BindChannelForProbe(c *types.ModelChannel, m *types.Model) error {
+	return bindModelChannel(c, m, true)
+}
+
+func bindModelChannel(c *types.ModelChannel, m *types.Model, probe bool) error {
 	m.Name = strings.TrimSpace(m.Name)
 	if m.Name == "" || utf8.RuneCountInString(m.Name) > 255 || utf8.RuneCountInString(m.DisplayName) > 255 {
 		return fmt.Errorf("invalid model name")
@@ -95,7 +105,7 @@ func BindModelChannel(c *types.ModelChannel, m *types.Model) error {
 			m.Parameters.EmbeddingParameters.Dimension = spec.Dimension
 		}
 	}
-	if m.Type == types.ModelTypeEmbedding && m.Parameters.EmbeddingParameters.Dimension <= 0 {
+	if m.Type == types.ModelTypeEmbedding && m.Parameters.EmbeddingParameters.Dimension == 0 && !probe {
 		return fmt.Errorf("embedding dimension is required")
 	}
 	if m.Parameters.EmbeddingParameters.Dimension < 0 || m.Parameters.MaxConcurrency < 0 || m.Parameters.ContextWindow < 0 || m.Parameters.MaxOutputTokens < 0 {
@@ -139,7 +149,11 @@ func (s *ModelChannelService) Change(ctx context.Context, id string, change func
 		if err != nil {
 			return err
 		}
+		// All rows must belong to the same signing group as the first.
 		for _, m := range rows {
+			if err := checkSignedRerankChannelMix(c, rows[:1], m.Type); err != nil {
+				return errors.NewConflictError(m.Name + ": " + err.Error())
+			}
 			if err := BindModelChannel(c, m); err != nil {
 				return errors.NewConflictError(m.Name + ": " + err.Error())
 			}
@@ -167,7 +181,7 @@ func (s *ModelChannelService) Delete(ctx context.Context, id string) error {
 	})
 }
 
-// Test checks connectivity only. Model debug checks inference with the selected protocol.
+// Test checks the model list or probes a dedicated rerank endpoint.
 func (s *ModelChannelService) Test(ctx context.Context, id string) error {
 	c, err := s.Repo.Get(ctx, id)
 	if err != nil {
@@ -210,6 +224,16 @@ func (s *ModelChannelService) Test(ctx context.Context, id string) error {
 		return errors.NewBadRequestError("channel unavailable")
 	}
 	defer resp.Body.Close()
+	// Standalone rerank servers may only implement POST /rerank.
+	if c.Status == "active" && c.ModelCount > 0 && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed) {
+		rows, err := s.models.ListByChannel(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(rows) > 0 && !slices.ContainsFunc(rows, func(m *types.Model) bool { return m.Type != types.ModelTypeRerank }) {
+			return probeRerankChannel(ctx, c, rows[0], v.Definition)
+		}
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return errors.NewBadRequestError(fmt.Sprintf("GET /models: HTTP %d", resp.StatusCode))
 	}
@@ -232,7 +256,10 @@ func testSignedRerankChannel(ctx context.Context, c *types.ModelChannel, v *prov
 	if v.RerankAPI == api.RerankVolcengineKnowledge {
 		probeModel = "doubao-seed-rerank"
 	}
-	m := &types.Model{Name: probeModel, Type: types.ModelTypeRerank}
+	return probeRerankChannel(ctx, c, &types.Model{Name: probeModel, Type: types.ModelTypeRerank}, v)
+}
+
+func probeRerankChannel(ctx context.Context, c *types.ModelChannel, m *types.Model, v *providers.Definition) error {
 	m.BindChannel(c)
 	if m.Parameters.BaseURL == "" {
 		m.Parameters.BaseURL = v.GetDefaultURL(types.ModelTypeRerank)
@@ -244,8 +271,12 @@ func testSignedRerankChannel(ctx context.Context, c *types.ModelChannel, v *prov
 	if err != nil {
 		return errors.NewBadRequestError(err.Error())
 	}
-	if _, err := r.Rerank(ctx, "ping", []string{"ping"}); err != nil {
+	results, err := r.Rerank(ctx, "ping", []string{"ping"})
+	if err != nil {
 		return errors.NewBadRequestError(err.Error())
+	}
+	if len(results) == 0 {
+		return errors.NewBadRequestError("empty rerank response")
 	}
 	return nil
 }

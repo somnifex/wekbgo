@@ -382,11 +382,9 @@ export default {
       deleteFailed: 'Failed to delete model',
       builtinCannotEdit: 'Built-in models cannot be edited',
       linkedModelMissing: 'The model the assistant linked to was not found; it may have been deleted',
-      builtinCannotDelete: 'Built-in models cannot be deleted',
-      builtinCannotCopy: 'Built-in models cannot be copied',
-      copied: 'Model copied',
-      copyFailed: 'Failed to copy model'
+      builtinCannotDelete: 'Built-in models cannot be deleted'
     },
+    copyConflict: 'Choose another channel or change the model name. This model already exists in the current channel.',
     copySuffix: ' Copy',
     builtinModels: {
       title: 'Built-in Models',

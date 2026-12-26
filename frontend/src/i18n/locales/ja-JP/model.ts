@@ -382,11 +382,9 @@ export default {
       deleteFailed: 'モデルの削除に失敗しました',
       builtinCannotEdit: '組み込みモデルは編集できません',
       linkedModelMissing: 'アシスタントがリンクしたモデルが見つかりません。削除された可能性があります',
-      builtinCannotDelete: '組み込みモデルは削除できません',
-      builtinCannotCopy: '組み込みモデルはコピーできません',
-      copied: 'モデルをコピーしました',
-      copyFailed: 'モデルのコピーに失敗しました'
+      builtinCannotDelete: '組み込みモデルは削除できません'
     },
+    copyConflict: '同名のモデルがあるため、別のチャネルを選択するかモデル名を変更してください。',
     copySuffix: ' のコピー',
     builtinModels: {
       title: '組み込みモデル',

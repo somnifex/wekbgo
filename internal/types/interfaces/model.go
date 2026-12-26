@@ -15,7 +15,7 @@ import (
 type ModelService interface {
 	// CreateModel creates a model
 	CreateModel(ctx context.Context, model *types.Model) error
-	CopyModel(ctx context.Context, sourceID, displayName string) (*types.Model, error)
+	CopyModel(ctx context.Context, sourceID, displayName, channelID, name string) (*types.Model, error)
 	// GetModelByID gets a model by ID
 	GetModelByID(ctx context.Context, id string) (*types.Model, error)
 	// ListModels lists all models

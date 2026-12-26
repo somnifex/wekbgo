@@ -24,7 +24,7 @@
 
     <SettingDrawer v-model:visible="editing" :title="t(draftId ? 'modelChannels.edit' : 'modelChannels.create')"
       :close-on-overlay-click="!busy" :close-on-esc-keydown="!busy"
-      :confirm-loading="busy" :cancel-disabled="busy" :confirm-disabled="!draft.name.trim() || !draft.provider" @confirm="save">
+      :confirm-loading="busy" :cancel-disabled="busy" :confirm-disabled="testing || !draft.name.trim() || !draft.provider" @confirm="save">
       <section class="setting-drawer__section fields" :inert="busy || undefined">
         <label>{{ t('modelChannels.name') }}<t-input v-model="draft.name" maxlength="255" /></label>
         <label>{{ t('model.editor.providerLabel') }}
@@ -186,6 +186,8 @@ async function refresh(models = false) {
 onMounted(() => { void refresh(); void providers.ensureLoaded() })
 
 function openEditor(ch?: ModelChannel) {
+  testRevision++
+  testing.value = false
   savedChannel.value = ch
   draft.value = ch ? { ...emptyDraft(), name: ch.name, provider: ch.provider, status: ch.status, base_url: ch.base_url || '' } : emptyDraft()
   extra.value = { ...ch?.extra_config }
@@ -231,12 +233,19 @@ async function save() {
     await refresh(true)
   } catch (error) { formError.value = errorMessage(error) } finally { busy.value = false }
 }
+let testRevision = 0
 async function test(ch: ModelChannel) {
+  const revision = ++testRevision
   testing.value = true
   formError.value = ''
-  try { await testModelChannel(ch.id); MessagePlugin.success(t('model.editor.connectionSuccess')) }
-  catch (error) { formError.value = errorMessage(error) }
-  finally { testing.value = false }
+  try {
+    await testModelChannel(ch.id)
+    if (editing.value && revision === testRevision) MessagePlugin.success(t('model.editor.connectionSuccess'))
+  } catch (error) {
+    if (editing.value && revision === testRevision) formError.value = errorMessage(error)
+  } finally {
+    if (revision === testRevision) testing.value = false
+  }
 }
 function confirmDelete(ch: ModelChannel) {
   const dialog = DialogPlugin.confirm({

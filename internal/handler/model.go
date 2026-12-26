@@ -114,26 +114,27 @@ func (h *ModelHandler) CreateModel(c *gin.Context) {
 	})
 }
 
-// CopyModelRequest is the body of POST /models/:id/copy. Only the display
-// name is client-supplied. The copy shares its source channel.
+// CopyModelRequest selects the destination without accepting channel credentials.
 type CopyModelRequest struct {
-	// Display name of the new copy; the upstream model identifier stays unchanged.
 	DisplayName string `json:"display_name" binding:"required" extensions:"x-agent"`
+	ChannelID   string `json:"channel_id,omitempty" extensions:"x-agent"`
+	Name        string `json:"name,omitempty" extensions:"x-agent"`
 }
 
 // CopyModel godoc
 // @Summary      复制模型
 // @Tags 模型管理
-// @Description  复制模型配置。name 与源模型一致，凭证从已存记录复制，不接受客户端重传。
+// @Description  复制模型配置。指定不同的渠道或模型名，未指定字段沿用源模型，凭据由目标渠道提供。
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string           true  "源模型ID" extensions(x-agent=model_id)
-// @Param        request  body      CopyModelRequest true  "副本展示名"
+// @Param        request  body      CopyModelRequest true  "副本展示名及目标渠道或模型名"
 // @Success      201      {object}  handler.DataResponse{data=dto.ModelResponse}  "复制的模型"
 // @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
 // @Failure      404      {object}  handler.ErrorResponse         "模型不存在"
+// @Failure      409      {object}  handler.ErrorResponse         "目标模型已存在或渠道已停用"
 // @x-agent {"id":"model.copy","risk":"write","role":"admin","target":"model.get","label":"name"}
-// @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings."
+// @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. Specify a different channel_id or name; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings."
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"platform","anyOf":["manage_models"]}
@@ -155,7 +156,7 @@ func (h *ModelHandler) CopyModel(c *gin.Context) {
 		return
 	}
 
-	model, err := h.service.CopyModel(ctx, id, req.DisplayName)
+	model, err := h.service.CopyModel(ctx, id, req.DisplayName, req.ChannelID, req.Name)
 	if err != nil {
 		if err == service.ErrModelNotFound {
 			logger.Warnf(ctx, "Model not found, ID: %s", id)
@@ -801,8 +802,11 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 			c.Error(errors.NewBadRequestError("invalid parameters"))
 			return
 		}
-		if _, ok := fields["embedding_parameters"]; ok {
-			p.EmbeddingParameters = req.Parameters.EmbeddingParameters
+		if embedding, ok := fields["embedding_parameters"]; ok {
+			if err := json.Unmarshal(embedding, &p.EmbeddingParameters); err != nil {
+				c.Error(errors.NewBadRequestError("invalid embedding parameters"))
+				return
+			}
 		}
 		if _, ok := fields["parameter_size"]; ok {
 			p.ParameterSize = req.Parameters.ParameterSize
