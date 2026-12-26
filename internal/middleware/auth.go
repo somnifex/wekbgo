@@ -87,12 +87,33 @@ func Auth(userService interfaces.UserService, keys interfaces.APIKeyService, set
 				return
 			}
 			key, err := keys.AuthenticateAPIKey(ctx, keyValue)
-			if err != nil || key == nil || key.ID == 0 || len(key.Capabilities) == 0 || (!key.IsPlatform() && len(key.KnowledgeBaseIDs) == 0) {
+			if err != nil || key == nil || key.ID == 0 || len(key.Capabilities) == 0 {
+				deny()
+				return
+			}
+			hasManageIAM := (types.APIKeyScope{Capabilities: key.Capabilities}).HasCapability(types.APIKeyCapabilityManageIAM)
+			if !key.IsPlatform() && (key.AuthorizationStatus != types.CredentialRoleBound || (len(key.KnowledgeBaseIDs) == 0 && !hasManageIAM)) {
 				deny()
 				return
 			}
 			id := strconv.FormatUint(key.ID, 10)
-			scope := types.APIKeyScope{KeyID: key.ID, Name: key.Name, ScopeType: key.ScopeType, KnowledgeBaseIDs: key.KnowledgeBaseIDs, Capabilities: key.Capabilities}
+			holderID := ""
+			if key.HolderID != nil {
+				holderID = *key.HolderID
+			} else if key.HolderUserID != nil {
+				holderID = *key.HolderUserID
+			}
+			scope := types.APIKeyScope{
+				KeyID:            key.ID,
+				Name:             key.Name,
+				ScopeType:        key.ScopeType,
+				HolderType:       key.HolderType,
+				HolderID:         holderID,
+				KnowledgeBaseIDs: key.KnowledgeBaseIDs,
+				Capabilities:     key.Capabilities,
+				ActionMode:       key.ActionMode,
+				AllowedActions:   key.AllowedActions,
+			}
 			session := authSession{Principal: types.Principal{Type: types.PrincipalApplication, ID: id}, AuthSource: types.AuthSourceApplicationKey, APIKeyScope: &scope}
 			if key.IsPlatform() {
 				session.Principal.Type = types.PrincipalAPIPlatform

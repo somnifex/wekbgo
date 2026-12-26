@@ -3,6 +3,7 @@ package middleware
 import (
 	stderrors "errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -116,7 +117,8 @@ func (a *APIKeyRouteAuthorizer) authorize(scope types.APIKeyScope, method, fullP
 	if !ok {
 		return errAPIKeyScopeForbidden
 	}
-	if policy.PlatformOnly != scope.IsPlatform() || (!scope.IsPlatform() && (scope.ScopeType != types.APIKeyScopeApplication || len(scope.KnowledgeBaseIDs) == 0)) {
+	allowsEmptyKB := scope.HasCapability(types.APIKeyCapabilityManageIAM) && slices.Contains(policy.Capabilities, types.APIKeyCapabilityManageIAM)
+	if policy.PlatformOnly != scope.IsPlatform() || (!scope.IsPlatform() && (scope.ScopeType != types.APIKeyScopeApplication || (len(scope.KnowledgeBaseIDs) == 0 && !allowsEmptyKB))) {
 		return errAPIKeyScopeForbidden
 	}
 	if policy.PlatformOnly && len(policy.Capabilities) == 0 {
@@ -130,13 +132,9 @@ func (a *APIKeyRouteAuthorizer) authorize(scope types.APIKeyScope, method, fullP
 	return errAPIKeyScopeForbidden
 }
 
-// DenyAPIKeyPrincipal returns a middleware that rejects any X-API-Key
-// principal outright. Use it on routes registered directly on the engine
-// (outside the /api/v1 group) where the APIKeyRouteAuthorizer.Middleware
-// gate does NOT run — the JWT role guards (RequireRole / RequireSystemAdmin
-// / RequireOwnershipOrRole) short-circuit API-key principals on the
-// assumption the gate already authorized them, so an ungated route would
-// otherwise let any valid key through. JWT sessions pass straight through.
+// DenyAPIKeyPrincipal rejects API keys and lets other requests continue.
+// Use it on session-only routes outside the API-key gate. RequireSystemAdmin
+// assumes the gate already checked platform keys against the route policy.
 func DenyAPIKeyPrincipal() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, ok := types.APIKeyScopeFromContext(c.Request.Context()); ok {

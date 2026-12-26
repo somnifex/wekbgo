@@ -14,8 +14,15 @@ import (
 type APIKey struct {
 	ID               uint64          `json:"id" gorm:"primaryKey;autoIncrement"`
 	OwnerID          string          `json:"owner_id,omitempty"`
+	HolderUserID     *string         `json:"holder_user_id,omitempty" gorm:"type:varchar(36)"`
+	HolderType       CredentialHolderType `json:"holder_type" gorm:"type:varchar(24);not null;default:user"`
+	HolderID         *string         `json:"holder_id,omitempty" gorm:"type:varchar(36)"`
+	ActionMode       CredentialActionMode `json:"action_mode" gorm:"type:varchar(16);not null;default:inherit"`
+	AllowedActions   StringArray     `json:"allowed_actions,omitempty" gorm:"type:jsonb"`
+	AuthorizationStatus CredentialAuthorizationStatus `json:"authorization_status" gorm:"type:varchar(24);not null;default:role_bound"`
 	ScopeType        APIKeyScopeType `json:"scope_type" gorm:"type:varchar(16);not null;default:application;index"`
 	Name             string          `json:"name" gorm:"type:varchar(128);not null"`
+	UserRoleIDs      []string        `json:"user_role_ids,omitempty" gorm:"-"`
 	KeyHash          string          `json:"-" gorm:"type:varchar(64);not null;uniqueIndex"`
 	APIKey           string          `json:"-" gorm:"column:api_key;type:text;not null;default:''"`
 	KnowledgeBaseIDs StringArray     `json:"knowledge_base_ids" gorm:"type:jsonb;not null;default:'[]'"`
@@ -65,6 +72,8 @@ const (
 
 	APIKeyCapabilityManageKnowledgeBases APIKeyCapability = "manage_kbs"
 
+	APIKeyCapabilityManageIAM APIKeyCapability = "manage_iam"
+
 	APIKeyCapabilityManageAgents APIKeyCapability = "manage_agents"
 
 	APIKeyCapabilityMessageHistory APIKeyCapability = "message_history"
@@ -104,6 +113,8 @@ func NormalizeAPIKeyCapability(c APIKeyCapability) APIKeyCapability {
 		return APIKeyCapabilityIngest
 	case APIKeyCapabilityManageKnowledgeBases:
 		return APIKeyCapabilityManageKnowledgeBases
+	case APIKeyCapabilityManageIAM:
+		return APIKeyCapabilityManageIAM
 	case APIKeyCapabilityManageAgents:
 		return APIKeyCapabilityManageAgents
 	case APIKeyCapabilityMessageHistory:
@@ -182,6 +193,10 @@ type APIKeyScope struct {
 	KeyID            uint64
 	Name             string
 	ScopeType        APIKeyScopeType
+	HolderType       CredentialHolderType
+	HolderID         string
+	ActionMode       CredentialActionMode
+	AllowedActions   StringArray
 	KnowledgeBaseIDs StringArray
 	Capabilities     StringArray
 }
@@ -206,6 +221,10 @@ func (s APIKeyScope) Normalize() APIKeyScope {
 		KeyID:            s.KeyID,
 		Name:             s.Name,
 		ScopeType:        NormalizeAPIKeyScopeType(s.ScopeType),
+		HolderType:       s.HolderType,
+		HolderID:         strings.TrimSpace(s.HolderID),
+		ActionMode:       s.ActionMode,
+		AllowedActions:   normalizeIDArray(s.AllowedActions),
 		KnowledgeBaseIDs: normalizeIDArray(s.KnowledgeBaseIDs),
 		Capabilities:     NormalizeAPIKeyCapabilities(s.Capabilities),
 	}
@@ -358,7 +377,7 @@ func ValidKeyCapabilities(kind APIKeyScopeType, values []string) bool {
 	}
 	for _, v := range values {
 		switch APIKeyCapability(v) {
-		case APIKeyCapabilityRetrieve, APIKeyCapabilityIngest, APIKeyCapabilityManageKnowledgeBases, APIKeyCapabilityManageDataSources:
+		case APIKeyCapabilityRetrieve, APIKeyCapabilityIngest, APIKeyCapabilityManageKnowledgeBases, APIKeyCapabilityManageDataSources, APIKeyCapabilityManageIAM:
 			if kind != APIKeyScopeApplication {
 				return false
 			}

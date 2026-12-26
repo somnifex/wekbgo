@@ -29,7 +29,6 @@
         <label>{{ t('modelChannels.name') }}<t-input v-model="draft.name" maxlength="255" /></label>
         <label>{{ t('model.editor.providerLabel') }}
           <t-select v-model="draft.provider" filterable @change="onProviderChange">
-            <t-option value="ollama" label="Ollama" />
             <t-option v-for="p in providerOptions" :key="p.value" :value="p.value" :label="providers.labelFor(p.value)" />
           </t-select>
         </label>
@@ -39,45 +38,43 @@
             <t-option value="disabled" :label="t('modelChannels.disabled')" />
           </t-select>
         </label>
-        <template v-if="draft.provider !== 'ollama'">
-          <t-alert v-if="isSignedRerankProvider" theme="info" :message="t('modelChannels.signedRerankHint')" />
-          <label>{{ t('model.editor.baseUrlLabel') }}<t-input v-model="draft.base_url" :placeholder="defaultURL" /></label>
-          <label>{{ apiKeyLabel }}<t-input v-model="draft.api_key" type="password" autocomplete="new-password" :placeholder="credentialHint('api_key')" /></label>
-          <t-checkbox v-if="!providerChanged && savedChannel?.credentials?.api_key?.configured" v-model="clearKey" :disabled="!!draft.api_key">{{ t('modelChannels.clearKey') }}</t-checkbox>
-          <template v-if="secretField || (!providerChanged && savedChannel?.credentials?.app_secret?.configured)">
-            <label>{{ secretField ? extraFieldLabel(secretField, locale) : 'App Secret' }}
-              <t-input v-model="draft.app_secret" type="password" autocomplete="new-password" :placeholder="credentialHint('app_secret')" />
-            </label>
-            <t-checkbox v-if="!providerChanged && savedChannel?.credentials?.app_secret?.configured" v-model="clearSecret" :disabled="!!draft.app_secret">{{ t('modelChannels.clearSecret') }}</t-checkbox>
-          </template>
-          <label v-for="field in channelFields" :key="field.key" :class="{ required: field.required }">
-            <span>{{ extraFieldLabel(field, locale) }}<span v-if="field.required" class="required-mark"> *</span></span>
-            <t-switch v-if="field.type === 'boolean'"
-              :model-value="extra[field.key] === 'true'"
-              @change="(value: boolean) => { extra[field.key] = value ? 'true' : 'false' }" />
-            <t-select v-else-if="field.options?.length" v-model="extra[field.key]" clearable>
-              <t-option v-for="opt in field.options" :key="opt.value" :value="opt.value" :label="extraFieldOptionLabel(opt, locale)" />
-            </t-select>
-            <t-input-number v-else-if="field.type === 'number'"
-              :model-value="extra[field.key] ? Number(extra[field.key]) : undefined"
-              :placeholder="extraFieldPlaceholder(field, locale) || field.default"
-              @change="(value: number | undefined) => { extra[field.key] = value == null ? '' : String(value) }" />
-            <t-input v-else v-model="extra[field.key]" :placeholder="extraFieldPlaceholder(field, locale) || field.default" />
+        <t-alert v-if="isSignedRerankProvider" theme="info" :message="t('modelChannels.signedRerankHint')" />
+        <label>{{ t('model.editor.baseUrlLabel') }}<t-input v-model="draft.base_url" :placeholder="defaultURL" /></label>
+        <label>{{ apiKeyLabel }}<t-input v-model="draft.api_key" type="password" autocomplete="new-password" :placeholder="credentialHint('api_key')" /></label>
+        <t-checkbox v-if="!providerChanged && savedChannel?.credentials?.api_key?.configured" v-model="clearKey" :disabled="!!draft.api_key">{{ t('modelChannels.clearKey') }}</t-checkbox>
+        <template v-if="secretField || (!providerChanged && savedChannel?.credentials?.app_secret?.configured)">
+          <label>{{ secretField ? extraFieldLabel(secretField, locale) : 'App Secret' }}
+            <t-input v-model="draft.app_secret" type="password" autocomplete="new-password" :placeholder="credentialHint('app_secret')" />
           </label>
-          <div class="fields">
-            <strong>{{ t('model.editor.customHeadersLabel') }}</strong>
-            <p v-if="!providerChanged && savedChannel?.header_names?.length">{{ savedChannel.header_names.join(', ') }}</p>
-            <t-checkbox v-if="!providerChanged && savedChannel?.header_names?.length" v-model="replaceHeaders">{{ t('modelChannels.replaceHeaders') }}</t-checkbox>
-            <template v-if="replaceHeaders || providerChanged || !savedChannel?.header_names?.length">
-              <div v-for="(header, i) in headers" :key="i" class="actions">
-                <t-input v-model="header.name" :placeholder="t('model.editor.customHeadersKeyPlaceholder')" />
-                <t-input v-model="header.value" type="password" :placeholder="t('model.editor.customHeadersValuePlaceholder')" />
-                <t-button variant="text" @click="headers.splice(i, 1)">{{ t('common.delete') }}</t-button>
-              </div>
-              <t-button variant="outline" @click="headers.push({ name: '', value: '' })">{{ t('model.editor.customHeadersAdd') }}</t-button>
-            </template>
-          </div>
+          <t-checkbox v-if="!providerChanged && savedChannel?.credentials?.app_secret?.configured" v-model="clearSecret" :disabled="!!draft.app_secret">{{ t('modelChannels.clearSecret') }}</t-checkbox>
         </template>
+        <label v-for="field in channelFields" :key="field.key" :class="{ required: field.required }">
+          <span>{{ extraFieldLabel(field, locale) }}<span v-if="field.required" class="required-mark"> *</span></span>
+          <t-switch v-if="field.type === 'boolean'"
+            :model-value="extra[field.key] === 'true'"
+            @change="(value: boolean) => { extra[field.key] = value ? 'true' : 'false' }" />
+          <t-select v-else-if="field.options?.length" v-model="extra[field.key]" clearable>
+            <t-option v-for="opt in field.options" :key="opt.value" :value="opt.value" :label="extraFieldOptionLabel(opt, locale)" />
+          </t-select>
+          <t-input-number v-else-if="field.type === 'number'"
+            :model-value="extra[field.key] ? Number(extra[field.key]) : undefined"
+            :placeholder="extraFieldPlaceholder(field, locale) || field.default"
+            @change="(value: number | undefined) => { extra[field.key] = value == null ? '' : String(value) }" />
+          <t-input v-else v-model="extra[field.key]" :placeholder="extraFieldPlaceholder(field, locale) || field.default" />
+        </label>
+        <div class="fields">
+          <strong>{{ t('model.editor.customHeadersLabel') }}</strong>
+          <p v-if="!providerChanged && savedChannel?.header_names?.length">{{ savedChannel.header_names.join(', ') }}</p>
+          <t-checkbox v-if="!providerChanged && savedChannel?.header_names?.length" v-model="replaceHeaders">{{ t('modelChannels.replaceHeaders') }}</t-checkbox>
+          <template v-if="replaceHeaders || providerChanged || !savedChannel?.header_names?.length">
+            <div v-for="(header, i) in headers" :key="i" class="actions">
+              <t-input v-model="header.name" :placeholder="t('model.editor.customHeadersKeyPlaceholder')" />
+              <t-input v-model="header.value" type="password" :placeholder="t('model.editor.customHeadersValuePlaceholder')" />
+              <t-button variant="text" @click="headers.splice(i, 1)">{{ t('common.delete') }}</t-button>
+            </div>
+            <t-button variant="outline" @click="headers.push({ name: '', value: '' })">{{ t('model.editor.customHeadersAdd') }}</t-button>
+          </template>
+        </div>
         <t-alert v-if="formError" theme="error" :message="formError" />
       </section>
       <template v-if="savedChannel" #footer-left>
@@ -160,9 +157,9 @@ const clearSecret = ref(false)
 const members = ref<ModelConfig[]>([])
 const modelsLoading = ref(false)
 const modelsError = ref('')
-const providerOptions = computed(() => providers.providersFor().filter(p => p.value !== 'ollama'))
+const providerOptions = computed(() => providers.providersFor())
 const vendor = computed(() => providers.providerById(draft.value.provider))
-const providerDisplayName = (provider: string) => (provider === 'ollama' ? 'Ollama' : providers.labelFor(provider))
+const providerDisplayName = (provider: string) => providers.labelFor(provider)
 const providerChanged = computed(() => Boolean(savedChannel.value && draft.value.provider !== savedChannel.value.provider))
 const isSignedRerankProvider = computed(() => draft.value.provider === 'lkeap' || draft.value.provider === 'volcengine')
 const defaultURL = computed(() => Object.values(vendor.value?.defaultUrls ?? {})[0] || '')
@@ -210,24 +207,21 @@ async function save() {
   busy.value = true
   formError.value = ''
   try {
-    const local = draft.value.provider === 'ollama'
-    if (!local) {
-      for (const field of channelFields.value) {
-        if (field.required && !String(extra.value[field.key] ?? '').trim()) {
-          throw new Error(t('modelChannels.fieldRequired', { field: extraFieldLabel(field, locale.value) }))
-        }
+    for (const field of channelFields.value) {
+      if (field.required && !String(extra.value[field.key] ?? '').trim()) {
+        throw new Error(t('modelChannels.fieldRequired', { field: extraFieldLabel(field, locale.value) }))
       }
     }
     const input: ModelChannelInput = {
-      ...draft.value, name: draft.value.name.trim(), source: local ? 'local' : 'remote',
-      base_url: local ? '' : draft.value.base_url?.trim(),
-      extra_config: local ? {} : Object.fromEntries(Object.entries(extra.value).filter(([, value]) => value?.trim())),
-      api_key: local ? '' : draft.value.api_key?.trim() || (clearKey.value ? '' : undefined),
-      app_secret: local ? '' : draft.value.app_secret?.trim() || (clearSecret.value ? '' : undefined),
+      ...draft.value, name: draft.value.name.trim(), source: 'remote',
+      base_url: draft.value.base_url?.trim(),
+      extra_config: Object.fromEntries(Object.entries(extra.value).filter(([, value]) => value?.trim())),
+      api_key: draft.value.api_key?.trim() || (clearKey.value ? '' : undefined),
+      app_secret: draft.value.app_secret?.trim() || (clearSecret.value ? '' : undefined),
     }
-    if (local || replaceHeaders.value || headers.value.length) {
+    if (replaceHeaders.value || headers.value.length) {
       if (headers.value.some(h => !h.name.trim() || !h.value.trim())) throw new Error(t('modelChannels.headerRequired'))
-      input.custom_headers = local ? {} : Object.fromEntries(headers.value.map(h => [h.name.trim(), h.value.trim()]))
+      input.custom_headers = Object.fromEntries(headers.value.map(h => [h.name.trim(), h.value.trim()]))
     }
     if (draftId.value) await updateModelChannel(draftId.value, input)
     else await createModelChannel(input)
@@ -259,14 +253,13 @@ const types = { KnowledgeQA: 'chat', Embedding: 'embedding', Rerank: 'rerank', V
 const typeLabel = (type: ModelConfig['type']) => t('modelSettings.typeShort.' + types[type])
 const selectedIsSignedRerankProvider = computed(() => Boolean(selected.value && (selected.value.provider === 'lkeap' || selected.value.provider === 'volcengine')))
 const selectedSignedRerankOnly = computed(() => Boolean(selectedIsSignedRerankProvider.value && selected.value?.credentials?.app_secret?.configured))
-const providerCatalogMissing = computed(() => Boolean(selected.value && selected.value.source !== 'local' && !providers.providerById(selected.value.provider)))
+const providerCatalogMissing = computed(() => Boolean(selected.value && !providers.providerById(selected.value.provider)))
 const typeOptions = computed(() => {
   if (!selected.value) return []
   if (selectedSignedRerankOnly.value) {
     return [{ value: 'Rerank' as ModelConfig['type'], label: typeLabel('Rerank') }]
   }
-  const supported = selected.value.source === 'local' ? ['KnowledgeQA', 'Embedding', 'VLLM']
-    : providers.providerById(selected.value.provider)?.modelTypes ?? (Object.keys(types) as ModelConfig['type'][])
+  const supported = providers.providerById(selected.value.provider)?.modelTypes ?? (Object.keys(types) as ModelConfig['type'][])
   return (Object.keys(types) as ModelConfig['type'][]).filter(type => supported.includes(type) || supported.includes(types[type]))
     .map(type => ({ value: type, label: typeLabel(type) }))
 })

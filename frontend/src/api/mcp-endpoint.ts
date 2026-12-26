@@ -8,6 +8,12 @@ export interface McpEndpoint {
   name: string
   description: string
   enabled: boolean
+  holder_user_id?: string
+  user_role_ids?: string[]
+  action_mode?: 'inherit' | 'restricted'
+  allowed_actions?: string[]
+  authorization_status?: 'role_bound' | 'pending_assignment' | 'revoked'
+  expires_at?: string | null
   token_hint: string
   knowledge_base_ids: string[]
   tools: string[]
@@ -38,6 +44,11 @@ export interface McpEndpointPayload {
   name?: string
   description?: string
   enabled?: boolean
+  user_role_ids?: string[]
+  action_mode?: 'inherit' | 'restricted'
+  allowed_actions?: string[]
+  expires_at_unix?: number
+  clear_expires_at?: boolean
   knowledge_base_ids?: string[]
   tools?: string[]
   default_agent_id?: string

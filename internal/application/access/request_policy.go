@@ -3,8 +3,8 @@ package access
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -12,6 +12,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
+	"gorm.io/gorm"
 )
 
 type policyKey struct{}
@@ -43,24 +44,16 @@ func PrimePolicies(ctx context.Context, kbs []*types.KnowledgeBase) error {
 	for _, kb := range kbs {
 		ids = append(ids, kb.ID)
 	}
-	var rows []permissionRow
-	if err := p.store.DB.WithContext(ctx).Table("kb_permissions").Where("kb_id IN ?", ids).Find(&rows).Error; err != nil {
+	metas, err := loadKBPolicyMetas(p.store.DB.WithContext(ctx), ids)
+	if err != nil {
 		return err
 	}
-	configs := map[string]Settings{}
-	for _, row := range rows {
-		s, err := row.decode()
-		if err != nil {
-			return err
-		}
-		configs[row.KBID] = s
-	}
 	for _, id := range ids {
-		s, ok := configs[id]
+		m, ok := metas[id]
 		if !ok {
 			return fmt.Errorf("知识库 %s 的权限配置缺失", id)
 		}
-		p.settings[id] = s
+		p.metas[id] = m
 	}
 	return nil
 }
@@ -123,54 +116,93 @@ func PermissionView(ctx context.Context, kb *types.KnowledgeBase) map[string]any
 	if p == nil {
 		return nil
 	}
-	s, err := p.load(ctx, kb.ID)
+	snap, err := p.snapshot(ctx, kb.ID)
 	if err != nil {
 		return nil
 	}
 	allowed := []policy.Action{}
-	for _, a := range []policy.Action{policy.MemberManage, policy.ContentEdit, policy.ContentDelete, policy.AssetDownload, policy.AssetPreview, policy.AssetUpload, policy.AssetMetadata, policy.AssetConvert, policy.TaskView, policy.TaskCancel, policy.SearchExecute, policy.SearchCitationView, policy.IndexRebuild, policy.KBKeyManage} {
-		if d, e := s.evaluate(ctx, kb.ID, a); e == nil && d.Allowed {
+	for _, a := range policy.AllKBActions() {
+		if d, e := p.evaluateWithSnapshot(ctx, snap, a); e == nil && d.Allowed {
 			allowed = append(allowed, a)
 		}
 	}
-	caller := types.CallerFromContext(ctx)
-	direct := false
-	if caller.UserID != "" && caller.UserID != kb.CreatorID && caller.KeyID == 0 {
-		for _, member := range s.Members {
-			if member.UserID == caller.UserID && (member.ExpiresAt == nil || member.ExpiresAt.After(time.Now())) {
-				direct = true
-				break
-			}
-		}
+	return map[string]any{
+		"directly_granted": snap.directGrant,
+		"is_owner":         snap.isOwner,
+		"allowed_actions":  allowed,
+		"visibility":       snap.meta.Visibility,
+		"published":        snap.meta.Published,
 	}
-	return map[string]any{"directly_granted": direct, "allowed_actions": allowed, "visibility": s.Visibility, "published": s.Published}
 }
 
 type requestPolicy struct {
-	store    PermissionStore
-	action   policy.Action
-	mu       sync.Mutex
-	settings map[string]Settings
+	store     PermissionStore
+	action    policy.Action
+	mu        sync.Mutex
+	metas     map[string]KBPolicyMeta
+	snapshots map[string]kbSnapshot
 }
 
 // WithPolicy 只在当前请求中复用加载结果。授权主体始终取自原始认证上下文。
 func WithPolicy(ctx context.Context, store PermissionStore, action policy.Action) context.Context {
-	return context.WithValue(ctx, policyKey{}, &requestPolicy{store: store, action: action, settings: make(map[string]Settings)})
+	return context.WithValue(ctx, policyKey{}, &requestPolicy{
+		store:     store,
+		action:    action,
+		metas:     make(map[string]KBPolicyMeta),
+		snapshots: make(map[string]kbSnapshot),
+	})
 }
-func (p *requestPolicy) load(ctx context.Context, id string) (Settings, error) {
+
+func (p *requestPolicy) loadMeta(ctx context.Context, id string) (KBPolicyMeta, error) {
 	if p.store.DB == nil {
-		return Settings{}, ErrForbidden
+		return KBPolicyMeta{}, ErrForbidden
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if s, ok := p.settings[id]; ok {
-		return s, nil
+	if m, ok := p.metas[id]; ok {
+		return m, nil
 	}
-	s, err := loadSettings(p.store.DB.WithContext(ctx), id)
+	m, err := loadKBPolicyMeta(p.store.DB.WithContext(ctx), id)
 	if err == nil {
-		p.settings[id] = s
+		p.metas[id] = m
 	}
-	return s, err
+	return m, err
+}
+
+func snapshotCacheKey(ctx context.Context, kbID string) string {
+	principal, _ := types.PrincipalFromContext(ctx)
+	caller := types.CallerFromContext(ctx)
+	scope, hasKey := types.APIKeyScopeFromContext(ctx)
+	admin := types.IsSystemAdminFromContext(ctx)
+	authSrc := types.PrincipalAuthSourceFromContext(ctx)
+	return fmt.Sprintf("%s|%s:%s:%s|u=%s|k=%v:%d:%s|adm=%v|src=%s",
+		kbID, principal.Type, principal.ID, principal.ActingVia, caller.UserID, hasKey, scope.KeyID, scope.HolderType, admin, authSrc)
+}
+
+func (p *requestPolicy) snapshot(ctx context.Context, id string) (kbSnapshot, error) {
+	if id == "" {
+		return kbSnapshot{}, errors.New("empty knowledge base id")
+	}
+	key := snapshotCacheKey(ctx, id)
+	p.mu.Lock()
+	if snap, ok := p.snapshots[key]; ok {
+		p.mu.Unlock()
+		return snap, nil
+	}
+	p.mu.Unlock()
+
+	meta, err := p.loadMeta(ctx, id)
+	if err != nil {
+		return kbSnapshot{}, err
+	}
+	snap, err := resolveSnapshotForContext(ctx, p.store.DB.WithContext(ctx), p.store, meta)
+	if err != nil {
+		return kbSnapshot{}, err
+	}
+	p.mu.Lock()
+	p.snapshots[key] = snap
+	p.mu.Unlock()
+	return snap, nil
 }
 
 type grants []policy.Grant
@@ -179,66 +211,64 @@ func (g grants) Grants(context.Context, policy.Subject, policy.Resource) ([]poli
 	return g, nil
 }
 
-func (s Settings) evaluate(ctx context.Context, id string, action policy.Action) (policy.Decision, error) {
+func resolveSnapshotForContext(ctx context.Context, db *gorm.DB, store PermissionStore, meta KBPolicyMeta) (kbSnapshot, error) {
+	caller := types.CallerFromContext(ctx)
+	principal, _ := types.PrincipalFromContext(ctx)
+	scope, hasKey := types.APIKeyScopeFromContext(ctx)
+	if hasKey {
+		if ep, ok := ctx.Value(types.MCPEndpointContextKey).(*types.MCPEndpoint); ok && ep != nil && principal.Type == types.PrincipalMCPEndpoint {
+			return resolveMCPEndpointKBGrants(db, meta, ep)
+		}
+		return resolveAPIKeyKBGrants(db, meta, scope)
+	}
+	if principal.Type != types.PrincipalWebUser || principal.ID != caller.UserID || caller.UserID == "" {
+		return kbSnapshot{meta: meta}, nil
+	}
+	authSrc := types.PrincipalAuthSourceFromContext(ctx)
+	isSysAdmin := types.IsSystemAdminFromContext(ctx) && (authSrc == types.AuthSourceWeb || authSrc == "")
+	return resolveUserKBGrants(ctx, db, store, meta, caller.UserID, isSysAdmin)
+}
+
+func (p *requestPolicy) evaluateWithSnapshot(ctx context.Context, snap kbSnapshot, action policy.Action) (policy.Decision, error) {
 	caller := types.CallerFromContext(ctx)
 	actor := policy.Actor{Subject: policy.Subject{Kind: policy.User, ID: caller.UserID}, Active: true}
-	r := policy.Resource{Kind: policy.KnowledgeBase, ID: id, State: policy.Active, Published: s.Published}
-	var list grants
-	add := func(kind policy.SourceKind, source string, role policy.Preset, actions []policy.Action, expires *time.Time) {
-		g := policy.Grant{Source: kind, SourceID: source, Subject: actor.Subject, ResourceKind: r.Kind, Scope: policy.Scope{Mode: policy.Selected, IDs: []string{id}}, Active: true, Preset: role, Actions: actions}
-		if expires != nil {
-			g.ExpiresAt = *expires
-		}
-		list = append(list, g)
-	}
+	r := policy.Resource{Kind: policy.KnowledgeBase, ID: snap.meta.KBID, State: policy.Active, Published: snap.meta.Published}
 	principal, _ := types.PrincipalFromContext(ctx)
 	scope, key := types.APIKeyScopeFromContext(ctx)
 	switch {
 	case key:
 		actor.Kind, actor.ID = policy.APIKey, strconv.FormatUint(scope.KeyID, 10)
-		source := policy.KeyGrant
 		if ep, ok := ctx.Value(types.MCPEndpointContextKey).(*types.MCPEndpoint); ok && ep != nil && principal.Type == types.PrincipalMCPEndpoint {
-			actor.Kind, actor.ID, source = policy.Application, ep.ID, policy.ApplicationGrant
-			actor.Active = ep.Enabled && ep.ID != ""
+			actor.Kind, actor.ID = policy.Application, ep.ID
+			actor.Active = ep.Enabled && ep.ID != "" && (ep.ExpiresAt == nil || ep.ExpiresAt.After(time.Now()))
+			if !ep.AllowsKnowledgeBase(snap.meta.KBID) {
+				actor.Active = false
+			}
 		} else if scope.KeyID == 0 || scope.IsPlatform() || principal.Type != types.PrincipalApplication {
 			actor.Active = false
 		}
-		if !scope.AllowsKnowledgeBase(id) {
+		if !scope.AllowsKnowledgeBase(snap.meta.KBID) {
 			actor.Active = false
-		}
-		for _, m := range s.Integrations {
-			if m.Kind == actor.Kind && m.ID == actor.ID {
-				add(source, m.ID, m.Level, nil, nil)
-			}
 		}
 	case principal.Type != types.PrincipalWebUser || principal.ID != caller.UserID:
 		actor.Active = false
-	default:
-		if p, ok := ctx.Value(policyKey{}).(*requestPolicy); s.Visibility == "all_users" && ok && p.store.AllUsersEnabled(ctx) {
-			add(policy.RoleBinding, "all_users", policy.Viewer, nil, nil)
-		}
-		for _, m := range s.Members {
-			if m.UserID == caller.UserID {
-				add(policy.DirectMember, m.UserID, m.Role, nil, m.ExpiresAt)
-				for _, role := range s.Roles {
-					if slices.Contains(m.Roles, role.Name) {
-						add(policy.RoleBinding, role.Name, "", role.Actions, m.ExpiresAt)
-					}
-				}
-			}
-		}
 	}
-	decision, err := policy.Evaluate(ctx, list, policy.Request{Actor: actor, Resource: r, Action: action}, time.Time{})
+	decision, err := policy.Evaluate(ctx, grants(snap.grants), policy.Request{Actor: actor, Resource: r, Action: action}, time.Time{})
 	if err != nil || !decision.Allowed || !key || principal.ActingVia == "" {
 		return decision, err
 	}
 	if caller.UserID == "" || principal.ActingVia != "user:"+caller.UserID || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceAPISignedToken {
 		return policy.Decision{}, ErrForbidden
 	}
-	// Require a second independent decision for the mapped active account.
+	// Require a second independent decision for the mapped active account without system admin inheritance.
 	userCtx := context.WithValue(ctx, types.APIKeyScopeContextKey, nil)
+	userCtx = context.WithValue(userCtx, types.SystemAdminContextKey, false)
 	userCtx = types.WithPrincipal(userCtx, types.Principal{Type: types.PrincipalWebUser, ID: caller.UserID})
-	return s.evaluate(userCtx, id, action)
+	userSnap, err := p.snapshot(userCtx, snap.meta.KBID)
+	if err != nil {
+		return policy.Decision{}, err
+	}
+	return p.evaluateWithSnapshot(userCtx, userSnap, action)
 }
 
 // CheckPolicy 按本次请求的主体和目标库动作判定。
@@ -250,7 +280,7 @@ func CheckPolicy(ctx context.Context, id string, action policy.Action) (bool, er
 		}
 		return taskAllows(ctx, id, action), nil
 	}
-	s, err := p.load(ctx, id)
+	snap, err := p.snapshot(ctx, id)
 	if err != nil {
 		return false, err
 	}
@@ -263,12 +293,12 @@ func CheckPolicy(ctx context.Context, id string, action policy.Action) (bool, er
 	if action == "" {
 		action = policy.KBView
 	}
-	d, err := s.evaluate(ctx, id, action)
+	d, err := p.evaluateWithSnapshot(ctx, snap, action)
 	if err != nil {
 		return false, err
 	}
 	if !d.Allowed {
-		logger.Infof(ctx, "[kb-policy] kb=%s revision=%d action=%s reason=%s actor=%q", id, s.Revision, action, d.Reason, types.CallerFromContext(ctx).UserID)
+		logger.Infof(ctx, "[kb-policy] kb=%s revision=%d action=%s reason=%s actor=%q", id, snap.meta.Revision, action, d.Reason, types.CallerFromContext(ctx).UserID)
 	}
 	return d.Allowed, nil
 }

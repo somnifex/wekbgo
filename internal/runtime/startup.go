@@ -79,7 +79,7 @@ var startupEnvVars = []envVarSpec{
 	{name: "JWT_SECRET", sensitive: true},
 	// Runtime
 	{name: "GIN_MODE"},
-	{name: "AUTO_MIGRATE"},
+	{name: "AUTO_INIT_DB"},
 	// Database
 	{name: "DB_DRIVER"},
 	{name: "DB_HOST"},

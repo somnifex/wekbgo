@@ -50,18 +50,9 @@ type changeMessage struct {
 	OriginID string `json:"origin_id"`
 }
 
-// settingSpec is the in-code registry entry for a known system setting.
-// The registry serves as the **only** authority on which keys are legal
-// + what type they hold + what their ENV-fallback name is + what the
-// built-in default is. Adding a new tunable is a matter of:
-//  1. Adding an entry here.
-//  2. (Optional) adding a SQL seed row in a new migration so the UI
-//     shows the row even before any operator hits Update.
-//  3. Replacing existing os.Getenv() reads with calls into the
-//     service.
-//
-// Update rejects any key not in this registry — so the UI cannot inject
-// arbitrary keys into the DB, even with an attacker-controlled body.
+// settingSpec defines the type, environment fallback and default for a setting.
+// Update accepts only registered keys. List supplies virtual rows for keys
+// without a stored override.
 type settingSpec struct {
 	// Type is one of "int" | "string" | "bool" | "string_list". Update
 	// validates the payload's Go type against this; reads decode accordingly.
@@ -71,19 +62,14 @@ type settingSpec struct {
 	// (the caller passes the desired default explicitly via the GetXxx
 	// def parameter — useful when the cfg already coerced it at startup).
 	EnvName string
-	// Default is the built-in fallback used when both DB and ENV miss.
-	// Type must match the Type field (int → int64, string → string,
-	// bool → bool, string_list → []string); the typed Get* methods cast
-	// accordingly. Currently unused by the resolver (callers pass def
-	// inline) but kept for future cfg-less callsites.
+	// Default supplies the fallback for virtual rows and identifies bootstrap
+	// values. Its Go type must match Type for encodeDefault.
 	Default any
 	// Enum, when non-empty, restricts Update to values in this set.
 	// Only meaningful for Type=="string". Other types ignore it.
 	// Empty/nil means no restriction (free-form string).
 	Enum []string
-	// Category drives UI grouping. Stored on the row at first write;
-	// the seed migration sets it explicitly so management UI can
-	// render even before any Update.
+	// Category groups virtual rows in the UI and is stored on first write.
 	Category string
 	// Description is shown in the UI under the key. Stored on the row
 	// at first write (mirrors Category).
@@ -94,11 +80,8 @@ type settingSpec struct {
 	RequiresRestart bool
 }
 
-// registry pins the set of legal keys. Expanding it is a deliberate,
-// reviewable operation — the implicit contract is "every key here is
-// safely runtime-tunable (no startup caching that would not honour
-// the new value, no in-memory state bound at init time we cannot
-// re-derive)".
+// registry lists the settings accepted by Update. Mark startup-only settings
+// with RequiresRestart so the UI can warn operators before they save.
 var registry = map[string]settingSpec{
 	// NOTE: file.max_size_mb is intentionally NOT registered. Although
 	// the Go upload handlers accept a runtime override via
@@ -146,23 +129,11 @@ var registry = map[string]settingSpec{
 		Description: "是否启用复杂密码。开启后密码必须包含大小写字母、数字和特殊字符。" +
 			"修改后立即生效，只影响新注册用户或新密码修改/重置操作。特殊字符包含：!@#$%^&*()_+-=[]{}|;:,.<>?",
 	},
-	// gallery.policy is the platform-wide image-gallery attribute policy:
-	// a JSON document (types.GalleryPolicyTier) that can toggle attribute
-	// sources and override per-attribute usage flags (in_filter /
-	// in_searchfield / in_sortfield) on top of what the sources declare.
-	// Read on every gallery request — edits take effect on the next gallery
-	// page load, no restart. Empty string = no overrides (use source
-	// declarations as-is). See types.ResolveGalleryConfig for the merge
-	// semantics (user > KB > system > source).
 	"gallery.policy": {
-		Type:     "string",
-		EnvName:  "",
-		Default:  "",
-		Category: "gallery",
-		Description: "图库属性策略（JSON，可选）。可启停属性来源（sources）或按属性 ID 覆盖用法" +
-			"（overrides，字段级：in_filter / in_searchfield / in_sortfield），例如：" +
-			"{\"overrides\":{\"system:contain.text\":{\"in_searchfield\":true}}}。" +
-			"留空 = 完全使用来源端声明。修改后立即生效，刷新图库页可见。",
+		Type:        "string",
+		Default:     "",
+		Category:    "gallery",
+		Description: "图库属性设置",
 	},
 	"asynq.core_concurrency": {
 		Type:            "int",
@@ -616,14 +587,9 @@ func (s *systemSettingService) GetStringList(ctx context.Context, key string, en
 	return def
 }
 
-// List returns all known settings for the management UI. Persisted rows
-// are enriched with registry metadata. Registry keys without a saved DB
-// override are returned as virtual rows using the effective fallback
-// value (ENV/config/default), so merely migrating the schema never
-// changes runtime behaviour.
-// SummarizeSystemSettings excludes unknown rows and secrets. Registry metadata
-// is authoritative, so a stray database row cannot introduce arbitrary config
-// fields into the assistant's catalog. Values remain JSON to preserve type.
+// SummarizeSystemSettings uses registry metadata and omits unknown keys.
+// Secret, oversized and invalid values stay hidden. Visible values retain
+// their declared types as JSON.
 func SummarizeSystemSettings(rows []*types.SystemSetting, key string) []types.SystemSettingSummary {
 	out := []types.SystemSettingSummary{}
 	for _, row := range rows {
@@ -663,6 +629,8 @@ func SummarizeSystemSettings(rows []*types.SystemSetting, key string) []types.Sy
 	return out
 }
 
+// List returns saved settings and virtual rows with effective fallback values
+// for registered keys that have no saved override.
 func (s *systemSettingService) List(ctx context.Context) ([]*types.SystemSetting, error) {
 	rows, err := s.repo.List(ctx)
 	if err != nil {
@@ -714,12 +682,8 @@ func (s *systemSettingService) List(ctx context.Context) ([]*types.SystemSetting
 	return out, nil
 }
 
-// Get returns one row by key. Used by the management UI's "load before
-// edit" pattern. Returns (nil, nil) when missing (unknown-key handling
-// is done at the handler layer for nicer 404 vs 200-with-default UX).
-//
-// Enriches the row with registry-side `Enum` for the same UI reason
-// as List.
+// Get returns a registered setting with its enum options and effective value.
+// Unknown keys return an error. Missing overrides produce a virtual row.
 func (s *systemSettingService) Get(ctx context.Context, key string) (*types.SystemSetting, error) {
 	spec, ok := registry[key]
 	if !ok {
@@ -809,11 +773,9 @@ func (s *systemSettingService) fallbackJSONForSpec(key string, spec settingSpec)
 	return encoded
 }
 
-// isBootstrapDefaultRow treats old migration/service seeded defaults as
-// placeholders rather than operator-owned overrides. Those rows used an
-// empty last_modified_by and the registry default value, so deployments
-// that already ran the unsafe seed regain the intended ENV/config
-// fallback behaviour until a SystemAdmin explicitly saves a value.
+// isBootstrapDefaultRow recognizes a registry default without an editor.
+// These placeholders leave environment and configuration fallbacks active
+// until an administrator explicitly saves an override.
 func isBootstrapDefaultRow(row *types.SystemSetting, spec settingSpec) bool {
 	if row == nil || strings.TrimSpace(row.LastModifiedBy) != "" {
 		return false
@@ -836,17 +798,9 @@ func jsonEqual(a, b types.JSON) bool {
 	return bytes.Equal(ca.Bytes(), cb.Bytes())
 }
 
-// Update validates and persists a new value. Steps:
-//  1. Look up the registry spec — reject unknown keys with 400 semantics.
-//  2. Coerce + validate the rawValue against spec.Type. Numeric inputs
-//     from JSON unmarshalling arrive as float64; we accept both int64
-//     and float64 for "int" and round-trip through strconv to surface
-//     rejection of e.g. floats like 3.14 cleanly.
-//  3. Build the SystemSetting row, write via repo.Upsert.
-//  4. Emit an audit log carrying old + new values for forensics.
-//
-// Returns the persisted row (re-read from DB so updated_at /
-// last_modified_by are fresh).
+// Update validates a registered value, saves it, updates the local cache
+// and publishes the change. The audit record includes the old and new values.
+// If the read after a successful write fails, Update returns the submitted row.
 func (s *systemSettingService) Update(ctx context.Context, key string, rawValue any) (*types.SystemSetting, error) {
 	spec, ok := registry[key]
 	if !ok {
@@ -858,14 +812,7 @@ func (s *systemSettingService) Update(ctx context.Context, key string, rawValue 
 		return nil, fmt.Errorf("invalid value for %q (expected %s): %w", key, spec.Type, err)
 	}
 
-	// Enum check: only meaningful for "string". Compare the decoded
-	// string against the registry-declared whitelist. Done after
-	// encodeForType so we know the raw value passed type validation.
-	//
-	// Use a local name `str` rather than `s` to avoid shadowing the
-	// outer `*systemSettingService` receiver — the previous version
-	// relied on the shadow being unused inside the block, which was a
-	// trap for future edits.
+	// Type validation above guarantees a string before the enum check.
 	if len(spec.Enum) > 0 && spec.Type == "string" {
 		str, _ := rawValue.(string)
 		allowed := false
@@ -891,9 +838,8 @@ func (s *systemSettingService) Update(ctx context.Context, key string, rawValue 
 		return nil, fmt.Errorf("invalid value for %q: %w", key, err)
 	}
 
-	// Capture pre-image for the audit log — pulled fresh, not from
-	// any cache, so concurrent admin edits race-fairly (last writer
-	// wins, audit reflects what was actually replaced).
+	// Read the previous value directly for the audit log. A concurrent write
+	// may still occur between this read and the upsert.
 	prev, _ := s.repo.Get(ctx, key)
 	var oldValue types.JSON
 	var category, description string
@@ -905,9 +851,7 @@ func (s *systemSettingService) Update(ctx context.Context, key string, rawValue 
 		isSecret = prev.IsSecret
 		requiresRestart = prev.RequiresRestart
 	} else {
-		// First-write path: derive category/description from registry
-		// so the row matches the seeded migration shape. Operators can
-		// hand-edit description in the DB if they want richer copy.
+		// Initialize metadata from the registry only on the first write.
 		category = spec.Category
 		if category == "" {
 			category = "general"
@@ -1232,6 +1176,24 @@ func encodeForType(declared string, rawValue any) (types.JSON, error) {
 //     400 body verbatim).
 func validateRegistryEntry(key string, rawValue any) error {
 	switch key {
+	case "gallery.policy":
+		value, ok := rawValue.(string)
+		if !ok {
+			return errors.New("invalid gallery policy")
+		}
+		if value == "" {
+			return nil
+		}
+		// Search activation mode and status belong to personal preferences.
+		var policy *struct {
+			Sources   map[string]bool                       `json:"sources"`
+			Overrides map[string]types.GalleryUsageOverride `json:"overrides"`
+		}
+		dec := json.NewDecoder(strings.NewReader(value))
+		dec.DisallowUnknownFields()
+		if !json.Valid([]byte(value)) || dec.Decode(&policy) != nil || policy == nil {
+			return errors.New("invalid gallery policy")
+		}
 	case "storage.quota_mb":
 		n, err := coerceToPositiveInt64(rawValue)
 		if err != nil || n < 0 || n > 8796093022207 {

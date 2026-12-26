@@ -89,7 +89,7 @@ test('closing settings preserves a known in-app previous route', () => {
 })
 
 test('closing system settings retains its explicit knowledge-base destination', () => {
-  for (const section of ['model-catalog', 'system-global', 'runtime-queues', 'platform-api-keys', 'system-audit-log']) {
+  for (const section of ['model-catalog', 'system-global', 'runtime-queues', 'platform-api-keys', 'service-accounts', 'iam-roles', 'iam-audit-log', 'system-audit-log']) {
     assert.deepEqual(closeSettings('/platform/chat/session-123', section), [
       'blur', 'close', 'push:/platform/knowledge-bases',
     ])
@@ -110,7 +110,7 @@ const compiledSelect = ts.transpileModule(select.getText(ast), {
 
 function openSection(requested: unknown, admin = false, loaded = true) {
   const registered = ['general', 'userprofile', 'system', 'models', 'storage']
-  const visibleKeys = admin ? registered.slice(0, -1) : registered.slice(0, 3)
+  const visibleKeys = admin ? registered.slice(0, -1) : registered.slice(0, 2)
   const items = (keys: string[]) => ({ value: keys.map(key => ({ key })) })
   const changed: string[] = []
   const warnings: string[] = []
@@ -135,6 +135,8 @@ test('retired, unknown and repeated settings parameters open the first accessibl
 
 test('settings navigation waits for identity, distinguishes permission and capability, and preserves valid destinations', () => {
   assert.deepEqual(openSection('models', false, false), { section: '', changed: [], warnings: [] })
+  assert.deepEqual(openSection('system'), { section: 'general', changed: ['general'], warnings: ['settings.roleDenied.title'] })
+  assert.deepEqual(openSection('system', true), { section: 'system', changed: ['system'], warnings: [] })
   assert.deepEqual(openSection('models'), { section: 'general', changed: ['general'], warnings: ['settings.roleDenied.title'] })
   assert.deepEqual(openSection('storage', true), { section: 'general', changed: ['general'], warnings: ['settings.capabilityUnavailable'] })
   assert.deepEqual(openSection('models', true), { section: 'models', changed: ['models'], warnings: [] })

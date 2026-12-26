@@ -30,8 +30,8 @@
       </template>
     </template>
     <div class="content-wrapper" :class="{
-      'content-wrapper--resource-list': ['models', 'mymemory', 'platform-api-keys', 'model-catalog', 'sandbox'].includes(currentSection),
-      'content-wrapper--full': SYSTEM_ADMIN_SECTIONS.has(currentSection) || isIntegrationSection(currentSection),
+      'content-wrapper--resource-list': ['models', 'mymemory', 'platform-api-keys', 'service-accounts', 'iam-roles', 'model-catalog', 'sandbox'].includes(currentSection),
+      'content-wrapper--full': SYSTEM_ADMIN_SECTIONS.has(currentSection) || IAM_SECTIONS.has(currentSection) || isIntegrationSection(currentSection),
     }">
       <!-- 角色不允许访问当前 section（直接访问链接或角色降级）—— 优先于具体 section 渲染。
            正常导航走 navItems filter 不会到这里，但 watch(navItems) 的 fallback 会在角色降级
@@ -47,11 +47,6 @@
         <!-- 常规设置 -->
         <div v-if="currentSection === 'general'" class="section">
           <GeneralSettings />
-        </div>
-
-        <!-- Ollama 设置 -->
-        <div v-if="currentSection === 'ollama'" class="section">
-          <OllamaSettings />
         </div>
 
         <!-- 模型配置 -->
@@ -83,7 +78,7 @@
         </div>
 
         <!-- 系统信息 -->
-        <div v-if="currentSection === 'system'" class="section">
+        <div v-if="currentSection === 'system' && authStore.isSystemAdmin" class="section">
           <SystemInfo />
         </div>
 
@@ -103,6 +98,18 @@
 
         <div v-if="currentSection === 'platform-api-keys'" class="section">
           <PlatformAPIKeys />
+        </div>
+
+        <div v-if="currentSection === 'service-accounts'" class="section">
+          <ServiceAccounts />
+        </div>
+
+        <div v-if="currentSection === 'iam-roles'" class="section">
+          <RoleManagement />
+        </div>
+
+        <div v-if="currentSection === 'iam-audit-log'" class="section">
+          <IAMAuditLog />
         </div>
 
         <div v-if="currentSection === 'system-audit-log'" class="section">
@@ -126,8 +133,8 @@
 
 <script setup lang="ts">
 import {
-  ChevronDown, ChevronRight, Cloud, Database, FileSearch, History, Info, KeyRound, Layers,
-  Library, ListChecks, Lock, Server, Settings, ShieldCheck, SlidersHorizontal, UserRound, Wrench,
+  Bot, ChevronDown, ChevronRight, Cloud, Database, FileSearch, History, Info, KeyRound, Layers,
+  Library, ListChecks, Lock, Server, Settings, Shield, ShieldCheck, SlidersHorizontal, UserRound, Wrench,
   type LucideIcon,
 } from 'lucide-vue-next'
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
@@ -146,7 +153,6 @@ import GeneralSettings from './GeneralSettings.vue'
 import ModelSettings from './ModelSettings.vue'
 import ModelChannelSettings from './ModelChannelSettings.vue'
 import ModelCatalog from '../system/ModelCatalog.vue'
-import OllamaSettings from './OllamaSettings.vue'
 import DefaultSettings from './DefaultSettings.vue'
 import VectorStoreSettings from './VectorStoreSettings.vue'
 import ParserEngineSettings from './ParserEngineSettings.vue'
@@ -154,13 +160,17 @@ import StorageBackendSettings from './StorageBackendSettings.vue'
 import SystemSettings from '@/views/system/SystemSettings.vue'
 import RuntimeQueues from '@/views/system/RuntimeQueues.vue'
 import PlatformAPIKeys from '@/views/system/PlatformAPIKeys.vue'
+import ServiceAccounts from '@/views/system/ServiceAccounts.vue'
 import SystemAuditLog from '@/views/system/SystemAuditLog.vue'
+import RoleManagement from '@/views/iam/RoleManagement.vue'
+import IAMAuditLog from '@/views/iam/IAMAuditLog.vue'
 import IntegrationSettingsSection from '@/views/integrations/IntegrationSettingsSection.vue'
 import {
   INTEGRATION_PREVIEW_ITEMS,
   INTEGRATION_TAB_CAPABILITY,
 } from '@/config/integrations'
 import {
+  IAM_SETTINGS_SECTIONS,
   SYSTEM_ADMIN_SETTINGS_SECTIONS,
 } from '@/config/settingsAccess'
 import { SETTINGS_SECTION_CAPABILITY } from '@/config/deploymentCapabilities'
@@ -198,6 +208,7 @@ type NavGroup = {
 }
 
 const SYSTEM_ADMIN_SECTIONS = SYSTEM_ADMIN_SETTINGS_SECTIONS
+const IAM_SECTIONS = IAM_SETTINGS_SECTIONS
 
 const syncSettingsRoute = (sectionKey: string) => {
   if (route.path !== '/platform/settings') return
@@ -219,7 +230,12 @@ const isSectionSupported = (key: string): boolean => {
 }
 
 const canSeeSection = (key: string): boolean => {
-  return authStore.isSystemAdmin || (!isIntegrationSection(key) && !SYSTEM_ADMIN_SECTIONS.has(key))
+  if (SYSTEM_ADMIN_SECTIONS.has(key)) return authStore.isSystemAdmin
+  if (IAM_SECTIONS.has(key)) {
+    const action = key === 'iam-roles' ? 'iam.role.read' : 'iam.audit.read'
+    return authStore.isSystemAdmin || !!authStore.iamSummary?.allowed_actions.includes(action)
+  }
+  return true
 }
 
 const registeredItems = computed(() => {
@@ -230,7 +246,6 @@ const registeredItems = computed(() => {
   }))
   const all: NavItem[] = [
     { key: 'general', icon: Settings, label: t('general.title') },
-    { key: 'ollama', icon: Server, label: 'Ollama' },
     { key: 'models', icon: Layers, label: t('settings.modelManagement') },
     { key: 'model-channels', icon: Cloud, label: t('modelChannels.title') },
     { key: 'defaults', icon: SlidersHorizontal, label: t('defaultSettings.title') },
@@ -242,6 +257,9 @@ const registeredItems = computed(() => {
     { key: 'model-catalog', icon: Library, label: t('modelCatalog.title') },
     { key: 'runtime-queues', icon: ListChecks, label: t('settings.taskQueue') },
     { key: 'platform-api-keys', icon: ShieldCheck, label: t('platformApiKeys.title') },
+    { key: 'service-accounts', icon: Bot, label: t('serviceAccounts.title') },
+    { key: 'iam-roles', icon: Shield, label: t('iam.roles.title') },
+    { key: 'iam-audit-log', icon: History, label: t('iam.audit.title') },
     { key: 'system-audit-log', icon: History, label: t('system.globalSettings.audit.tabLabel') },
     { key: 'userprofile', icon: UserRound, label: t('userProfile.title') },
     ...integrationItems,
@@ -262,7 +280,7 @@ const navGroups = computed<NavGroup[]>(() => {
     {
       key: 'models_runtime',
       label: t('settings.navGroups.modelsRuntime'),
-      items: pickItems(['model-channels', 'models', 'defaults', 'ollama']),
+      items: pickItems(['model-channels', 'models', 'defaults']),
     },
     {
       key: 'integrations',
@@ -279,9 +297,14 @@ const navGroups = computed<NavGroup[]>(() => {
       ]),
     },
     {
+      key: 'iam',
+      label: t('settings.navGroups.iam'),
+      items: pickItems(['iam-roles', 'iam-audit-log']),
+    },
+    {
       key: 'system_administration',
       label: t('settings.navGroups.systemAdministration'),
-      items: pickItems(['system-global', 'model-catalog', 'runtime-queues', 'platform-api-keys', 'system-audit-log']),
+      items: pickItems(['system-global', 'model-catalog', 'runtime-queues', 'platform-api-keys', 'service-accounts', 'system-audit-log']),
     },
     {
       key: 'platform',
@@ -342,7 +365,7 @@ const handleClose = () => {
   // Only go back when Vue Router knows the previous route is inside the app.
   if (route.path === '/platform/settings') {
     const sec = route.query.section
-    if (sec === 'model-catalog' || sec === 'system-global' || sec === 'runtime-queues' || sec === 'platform-api-keys' || sec === 'system-audit-log') {
+    if (sec === 'model-catalog' || sec === 'system-global' || sec === 'runtime-queues' || sec === 'platform-api-keys' || sec === 'service-accounts' || sec === 'iam-roles' || sec === 'iam-audit-log' || sec === 'system-audit-log') {
       router.push('/platform/knowledge-bases')
     } else {
       const back = router.options.history.state.back
@@ -386,9 +409,14 @@ function selectSection(requested: unknown, subsection?: string | null) {
   syncSettingsRoute(next.key)
 }
 
-watch(() => [visible.value, route.path, route.query.section, authStore.currentUserId, deploymentCapabilities.loaded] as const,
-  ([open, path, section]) => {
+watch(() => [visible.value, route.path, route.query.section, authStore.currentUserId, authStore.canAccessIAM, deploymentCapabilities.loaded] as const,
+  async ([open, path, section], previous, onCleanup) => {
     if (!open) return
+    let current = true
+    onCleanup(() => { current = false })
+    if (!previous?.[0]) await authStore.refreshIAMSummary()
+    else await authStore.ensureIAMSummary()
+    if (!current) return
     selectSection(path === '/platform/settings' ? section : uiStore.settingsInitialSection, uiStore.settingsInitialSubSection)
   }, { immediate: true })
 

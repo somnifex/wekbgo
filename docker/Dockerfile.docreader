@@ -29,7 +29,6 @@ RUN apt-get update && apt-get install -y \
 # 检查是否存在本地protoc安装包，如果存在则离线安装，否则在线安装
 ARG TARGETARCH
 COPY packages/ /app/packages/
-RUN ls -lah /app/packages/
 # 兼容 BuildKit 和传统构建：如果 TARGETARCH 为空，使用 uname 检测
 RUN if [ -z "$TARGETARCH" ]; then \
         case $(uname -m) in \
@@ -94,7 +93,7 @@ RUN if [ -n "$APT_MIRROR" ]; then \
 WORKDIR /app
 COPY LICENSE LICENSE-WeKnora ./
 
-# 安装运行时依赖（已移除 OCR/PaddleOCR 相关依赖）
+# 安装文档转换和图片处理所需的运行时依赖
 RUN apt-get update && apt-get install -y \
     libjpeg62-turbo \
     wget \
@@ -161,6 +160,7 @@ RUN python -m playwright install-deps webkit
 
 COPY docreader/pyproject.toml docreader/uv.lock ./
 COPY --from=builder /app/docreader docreader
+COPY VERSION ./VERSION
 
 # 创建共享临时图片目录
 RUN mkdir -p /tmp/docreader

@@ -145,9 +145,16 @@ func MCPEndpointScope(ep *MCPEndpoint) APIKeyScope {
 	if len(ep.KnowledgeBaseIDs) > 0 {
 		kbIDs = append(kbIDs, ep.KnowledgeBaseIDs...)
 	}
+	holderID := ""
+	if ep.HolderUserID != nil {
+		holderID = *ep.HolderUserID
+	}
 	return APIKeyScope{
-		ScopeType: APIKeyScopeApplication,
-
+		ScopeType:        APIKeyScopeApplication,
+		HolderType:       HolderTypeUser,
+		HolderID:         holderID,
+		ActionMode:       ep.ActionMode,
+		AllowedActions:   ep.AllowedActions,
 		KnowledgeBaseIDs: kbIDs,
 		Capabilities:     StringArray(MCPEndpointCapabilitiesForTools(ep.Tools)),
 	}

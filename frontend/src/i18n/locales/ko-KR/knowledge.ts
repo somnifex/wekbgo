@@ -903,6 +903,7 @@ export default {
         denied: '거부됨'
       },
       actions: {
+        'kb.permissions.update': '지식 베이스 권한 수정',
         'kb.created': '지식 베이스 생성',
         'kb.updated': '지식 베이스 업데이트',
         'kb.deleted': '지식 베이스 삭제',

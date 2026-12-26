@@ -903,6 +903,7 @@ export default {
         denied: '已拒绝'
       },
       actions: {
+        'kb.permissions.update': '更新知识库权限',
         'kb.created': '创建知识库',
         'kb.updated': '更新知识库',
         'kb.deleted': '删除知识库',

@@ -1239,6 +1239,7 @@ export default {
     },
     capabilityUnavailable: 'Эта функция не поддерживается в текущем развёртывании. Выполнен переход на доступную страницу.',
     navGroups: {
+      iam: "Управление доступом",
       account: 'Аккаунт',
       modelsRuntime: 'Модели',
       dataExtensions: 'Данные и расширения',

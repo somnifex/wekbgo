@@ -54,7 +54,7 @@ export interface ModelConfig {
   name: string;
   display_name?: string;
   type: 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR';
-  source: 'local' | 'remote';
+  source: 'remote';
   description?: string;
   parameters: {
     base_url?: string;
@@ -65,8 +65,8 @@ export interface ModelConfig {
       truncate_prompt_tokens?: number;
       supports_dimension_override?: boolean;
     };
-    interface_type?: 'ollama' | 'openai'; // VLLM专用
-    parameter_size?: string; // Ollama模型参数大小 (e.g., "7B", "13B", "70B")
+    interface_type?: 'openai'; // VLLM专用
+    parameter_size?: string; // 模型参数大小 (e.g., "7B", "13B", "70B")
     extra_config?: Record<string, string>; // Provider-specific configuration
     // 自定义 HTTP 请求头（类似 Python OpenAI SDK 的 extra_headers），
     // 会在调用远程模型 API 时附加到每个请求上。Authorization、Content-Type 等保留头会被忽略。

@@ -1,9 +1,7 @@
 package runtime_test
 
-// Backward-compatibility guard for model rows written before the vendor
-// catalog existed (internal/models/provider). Every shape in this file is one
-// that a production `models` table can already contain, so a failure here
-// means an existing deployment breaks on upgrade without a migration.
+// These tests cover model parameters used before the vendor catalog was introduced.
+// They exercise validation and protocol resolution independently of database initialization.
 
 import (
 	"bytes"
@@ -15,9 +13,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
-// legacyProviderIDs is the complete set of parameters.provider values the
-// pre-catalog code could write: provider.AllProviders(),
-// as of internal/models/provider/provider.go before the refactor.
+// legacyProviderIDs lists the pre-catalog provider IDs still supported by this build.
 var legacyProviderIDs = []string{
 	"generic", "aliyun", "zhipu", "volcengine", "hunyuan",
 	"siliconflow", "deepseek", "minimax", "moonshot", "modelscope", "qianfan",
@@ -26,10 +22,8 @@ var legacyProviderIDs = []string{
 	"novita", "azure_openai",
 }
 
-// TestLegacyProviderIDsStillRegistered asserts that no provider id an old row
-// may carry has disappeared from the catalog. A missing id would silently
-// degrade that row to the generic OpenAI baseline (wrong auth, wrong URL,
-// wrong thinking encoding).
+// TestLegacyProviderIDsStillRegistered checks the provider IDs used by the legacy fixtures.
+// Resolution fails if an explicitly selected provider is missing from the catalog.
 func TestLegacyProviderIDsStillRegistered(t *testing.T) {
 	for _, id := range legacyProviderIDs {
 		if _, ok := modelruntime.Get(id); !ok {
@@ -87,12 +81,6 @@ func legacyRows() []legacyRow {
 			params: types.ModelParameters{
 				Provider: "aliyun", BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
 				InterfaceType: "openai", SupportsVision: true,
-			},
-		},
-		{
-			name: "local Ollama VLM row (interface_type ollama)", model: "llava:13b", typ: types.ModelTypeVLLM,
-			params: types.ModelParameters{
-				InterfaceType: "ollama", ParameterSize: "13B", BaseURL: "http://localhost:11434",
 			},
 		},
 		{

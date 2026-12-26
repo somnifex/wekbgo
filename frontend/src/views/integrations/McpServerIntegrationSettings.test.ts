@@ -7,41 +7,31 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import * as integration from './mcpServerIntegration'
 
-const filename = new URL('./McpServerIntegrationSettings.vue', import.meta.url)
-const { descriptor } = parse(readFileSync(filename, 'utf8'))
-const script = compileScript(descriptor, { id: 'mcp-server-settings-test' }).content
-  .replace(/__expose\([^;]*\);/g, '')
-  .replace('return __returned__', '__expose(__returned__); return __returned__')
-const compiled = ts.transpileModule(script, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText
+function compileSettings(file: string) {
+  const filename = new URL(file, import.meta.url)
+  const { descriptor } = parse(readFileSync(filename, 'utf8'))
+  const script = compileScript(descriptor, { id: 'mcp-server-settings-test' }).content
+    .replace(/__expose\([^;]*\);/g, '')
+    .replace('return __returned__', '__expose(__returned__); return __returned__')
+  const compiled = ts.transpileModule(script, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  return { compiled, descriptor }
+}
+const { compiled, descriptor } = compileSettings('./McpServerIntegrationSettings.vue')
+const api = compileSettings('./ApiIntegrationSettings.vue')
 
 const flush = async () => {
   await new Promise<void>(resolve => setImmediate(resolve))
   await vue.nextTick()
 }
 
-async function fixture() {
-  const calls = { knowledgeBases: 0, agents: 0 }
-  const resources = vue.reactive({
-    rawKnowledgeBases: [] as { id: string; name: string; allowed_actions?: string[] }[],
-    agents: [] as { id: string; name: string }[],
-    async ensureKnowledgeBases() {
-      calls.knowledgeBases++
-      resources.rawKnowledgeBases = [
-        { id: 'own-kb', name: 'Own knowledge base', allowed_actions: ['kb.key.manage'] },
-        { id: 'granted-kb', name: 'Granted knowledge base', allowed_actions: ['kb.key.manage'] },
-        { id: 'viewer-kb', name: 'Read only', allowed_actions: ['kb.view'] },
-        { id: 'unknown-kb', name: 'No projection' },
-      ]
-    },
-    async ensureAgents() {
-      calls.agents++
-      resources.agents = [{ id: 'agent', name: 'Default agent' }]
-    },
-  })
+async function fixture(componentCode = compiled) {
+  const calls = { preview: 0 }
   const endpoint = {
     id: 'endpoint', name: 'Docs', description: '', enabled: true,
+    user_role_ids: ['ur-1'], action_mode: 'inherit', allowed_actions: [],
+    authorization_status: 'role_bound',
     knowledge_base_ids: ['granted-kb'], tools: ['ask'], default_agent_id: 'agent',
     rate_limit_per_minute: 60,
   }
@@ -52,23 +42,55 @@ async function fixture() {
     vue,
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { error: assert.fail, success() {}, warning: (text: string) => warnings.push(text) } },
-    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: true }) },
     '@/utils/clipboard': { copyWithToast: assert.fail },
     '@/utils/mcpBaseUrl': { resolveMcpBaseUrl: () => '' },
     '@/composables/useApiBaseUrlDisplay': { useApiBaseUrlDisplay: () => ({ apiBaseUrlDisplay: vue.ref('https://example.com') }) },
     '@/components/settings/SettingDrawer.vue': { default: {} },
-    '@/stores/chatResources': { useChatResourcesStore: () => resources },
+    '@/api/iam': {
+      listMyRoles: async () => ({
+        data: [
+          { id: 'ur-1', role_id: 'r-1', role_code: 'reader', role_name: 'Reader', role_kind: 'business', role_status: 'active', assignable_to_key: true, revoked_at: null },
+          { id: 'ur-2', role_id: 'r-2', role_code: 'nobind', role_name: 'NoBind', role_kind: 'business', role_status: 'active', assignable_to_key: false, revoked_at: null },
+        ],
+      }),
+      previewMyCredentialScope: async () => {
+        calls.preview++
+        if (calls.preview > 5) throw new Error('Unexpected repeated preview')
+        return {
+          data: {
+            available_knowledge_bases: [
+              { kb_id: 'own-kb', kb_name: 'Own knowledge base', role_actions: ['kb.view', 'search.execute'], effective_actions: ['kb.view', 'search.execute'] },
+              { kb_id: 'granted-kb', kb_name: 'Granted knowledge base', role_actions: ['kb.view', 'search.execute'], effective_actions: ['kb.view', 'search.execute'] },
+            ],
+            effective_knowledge_bases: [
+              { kb_id: 'granted-kb', kb_name: 'Granted knowledge base', role_actions: ['kb.view', 'search.execute'], effective_actions: ['kb.view', 'search.execute'] },
+            ],
+            available_actions: ['kb.view', 'search.execute', 'asset.upload'],
+            effective_actions: ['kb.view', 'search.execute'],
+            read_only_actions: ['kb.view', 'search.execute'],
+          },
+        }
+      },
+    },
     '@/api/mcp-endpoint': {
       updateMcpEndpoint: async (id: string, body: unknown) => updates.push([id, body]),
+      createMcpEndpoint: async (body: unknown) => ({ data: { ...endpoint, ...body as object, token: 'tok' } }),
+      deleteMcpEndpoint: async () => ({}),
+      rotateMcpEndpointToken: async () => ({ data: { ...endpoint, token: 'tok2' } }),
       listMcpEndpoints: async () => ({ data: [endpoint] }),
       getMcpEndpointToolCatalog: async () => ({ data: {
         groups: ['chat'], tools: [{ name: 'ask', group: 'chat', destructive: false }], default_tools: ['ask'],
       } }),
     },
     './mcpServerIntegration': integration,
+    '@/api/keys': { listMyKeys: async () => ({ data: [] }) },
+    '@/config/apiKeyCapabilities': { APPLICATION_CAPABILITIES: [] },
+    '@/utils/api-base': { getApiBaseUrl: () => '' },
+    './knowledgeExample': {},
   }
   const exports: any = {}
-  runInNewContext(compiled, {
+  runInNewContext(componentCode, {
+    URL, location: { origin: 'http://localhost' },
     exports,
     require(name: string) {
       assert.ok(name in dependencies, `Unexpected dependency: ${name}`)
@@ -88,98 +110,40 @@ async function fixture() {
   return { state, endpoint, calls, warnings, updates, close: () => app.unmount() }
 }
 
-test('connection settings -> configuration loads named created and directly granted KBs without loading agents', async t => {
+test('loads assignable roles and previews authorized KBs when opening configuration', async t => {
   const f = await fixture()
   t.after(f.close)
-  f.state.handleMenuClick({ value: 'connect' }, f.endpoint)
-  assert.equal(f.state.wizardStep, 1)
-  assert.deepEqual(f.calls, { knowledgeBases: 0, agents: 0 })
-
-  // Both the Back button and the configuration step use this handler.
-  f.state.goToWizardStep(0)
-  assert.equal(f.state.wizardStep, 0)
-  assert.equal(f.state.kbLoading, true)
+  assert.deepEqual(f.state.assignableRoles.map((r: any) => r.id), ['ur-1'])
+  f.state.openCreate()
   await flush()
-
-  assert.deepEqual(f.calls, { knowledgeBases: 1, agents: 0 })
-  assert.deepEqual(Array.from(f.state.kbOptions, (option: unknown) => ({ ...option as object })), [
+  assert.equal(f.calls.preview, 1)
+  assert.deepEqual(Array.from(f.state.kbOptions, (o: any) => ({ ...o })), [
     { value: 'own-kb', label: 'Own knowledge base' },
     { value: 'granted-kb', label: 'Granted knowledge base' },
   ])
-  assert.equal(f.state.agentOptions.length, 0)
-  assert.deepEqual([...f.state.form.knowledge_base_ids], ['granted-kb'])
-  assert.equal(f.state.kbLoading, false)
-
-  f.state.goToWizardStep(0)
-  await flush()
-  assert.deepEqual(f.calls, { knowledgeBases: 1, agents: 0 },
-    'clicking the active configuration step must not reload options')
+  f.state.applyReadOnlyPreset()
+  assert.equal(f.state.form.action_mode, 'restricted')
+  assert.deepEqual([...f.state.form.allowed_actions], ['kb.view', 'search.execute'])
 })
 
-for (const mode of ['create', 'edit'] as const) {
-  test(`direct ${mode} still loads configuration options`, async t => {
-    const f = await fixture()
-    t.after(f.close)
-    if (mode === 'create') f.state.openCreate()
-    else f.state.openEdit(f.endpoint)
-    await flush()
-    assert.equal(f.state.wizardStep, 0)
-    assert.deepEqual(f.calls, { knowledgeBases: 1, agents: 0 })
-    assert.equal(f.state.kbOptions.length, 2)
-    assert.deepEqual([...f.state.form.knowledge_base_ids], mode === 'create' ? [] : ['granted-kb'])
-  })
-}
-
-test('returning from connection settings preserves unsaved configuration', async t => {
-  const f = await fixture()
-  t.after(f.close)
-  f.state.openEdit(f.endpoint)
-  await flush()
-  f.state.form.name = 'Edited name'
-  f.state.form.knowledge_base_ids = ['own-kb', 'granted-kb']
-  f.state.form.default_agent_id = ''
-
-  f.state.goToWizardStep(1)
-  f.state.goToWizardStep(0)
-  await flush()
-
-  assert.equal(f.state.form.name, 'Edited name')
-  assert.deepEqual([...f.state.form.knowledge_base_ids], ['own-kb', 'granted-kb'])
-  assert.equal(f.state.form.default_agent_id, '')
-  assert.deepEqual([...f.endpoint.knowledge_base_ids], ['granted-kb'])
-  assert.deepEqual(f.calls, { knowledgeBases: 2, agents: 0 },
-    'returning to configuration must reload options even after an earlier load')
-})
-
-test('a targetless MCP endpoint can only be removed', async t => {
-  const f = await fixture()
-  t.after(f.close)
-  const empty = { ...f.endpoint, knowledge_base_ids: [], enabled: false }
-  assert.equal(f.state.scopeLabel(empty), 'integrations.mcpserver.scopeNone')
-  f.state.openEdit(empty)
-  assert.equal(f.state.showDrawer, false)
-  await f.state.toggleEnabled(empty)
-  assert.deepEqual(f.warnings, ['integrations.mcpserver.scopeRequired'])
-})
-
-test('saving requires at least one manageable target, including the old targets on edit', async t => {
+test('saving requires bound role and authorized knowledge base', async t => {
   const f = await fixture()
   t.after(f.close)
   f.state.openCreate()
   await flush()
   f.state.form.name = 'Docs'
+  f.state.form.user_role_ids = []
   await f.state.saveForm()
-  f.state.form.knowledge_base_ids = ['viewer-kb']
-  await f.state.saveForm()
-  f.state.openEdit({ ...f.endpoint, knowledge_base_ids: ['viewer-kb'] })
+  assert.equal(f.warnings.at(-1), 'iam.credentials.rolesRequired')
+
+  f.state.form.user_role_ids = ['ur-1']
   await flush()
-  f.state.form.knowledge_base_ids = ['own-kb']
+  f.state.form.knowledge_base_ids = []
   await f.state.saveForm()
-  assert.deepEqual(f.warnings, Array(3).fill('integrations.mcpserver.scopeRequired'))
+  assert.equal(f.warnings.at(-1), 'integrations.mcpserver.scopeRequired')
 })
 
 test('re-enabling requires explicit confirmation, including a direct toggle', async t => {
-  // The drawer lives under body, above the settings modal's stacking context.
   assert.match(descriptor.template!.content, /<t-dialog [^>]*attach="body"/)
   const f = await fixture()
   t.after(f.close)
@@ -197,4 +161,22 @@ test('re-enabling requires explicit confirmation, including a direct toggle', as
   await f.state.confirmReenable()
   await f.state.confirmReenable()
   assert.equal(f.updates.length, 1)
+})
+test('API key preview runs once per change and stops after closing', async t => {
+  const f = await fixture(api.compiled)
+  t.after(f.close)
+  f.state.open()
+  await flush()
+  assert.equal(f.calls.preview, 1)
+  f.state.form.knowledge_base_ids = ['granted-kb']
+  await flush()
+  assert.equal(f.calls.preview, 2)
+  f.state.applyReadOnlyPreset()
+  await flush()
+  assert.equal(f.calls.preview, 3)
+  assert.deepEqual([...f.state.form.allowed_actions], ['kb.view', 'search.execute'])
+  f.state.editing = false
+  await flush()
+  assert.equal(f.state.preview, null)
+  assert.equal(f.calls.preview, 3)
 })

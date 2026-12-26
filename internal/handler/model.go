@@ -30,19 +30,12 @@ type ModelHandler struct {
 	service interfaces.ModelService
 }
 
-// NewModelHandler creates a new instance of ModelHandler
-// It requires a model service implementation that handles business logic
-// Parameters:
-//   - service: An implementation of the ModelService interface
-//
-// Returns a pointer to the newly created ModelHandler
+// NewModelHandler creates a handler for model operations.
 func NewModelHandler(service interfaces.ModelService) *ModelHandler {
 	return &ModelHandler{service: service}
 }
 
-// Per-response redaction/stripping for Model now lives in
-// dto.NewModelResponse — handlers must use it for every body that contains a
-// model. The previous hideSensitiveInfo helper has been removed.
+// Use dto.NewModelResponse or dto.NewModelResponses to keep credentials out of model responses.
 
 type ModelInput struct {
 	Name        string          `json:"name"`
@@ -141,7 +134,7 @@ type CopyModelRequest struct {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent {"id":"model.copy","risk":"write","role":"admin","target":"model.get","label":"name"}
-// @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings. Active local models are reused without downloading again; copying an unfinished or failed local model starts a background download, so read the returned model_id with model.get until its status is active or download_failed."
+// @x-agent-hint "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings."
 // @Router       /models/{id}/copy [post]
 func (h *ModelHandler) CopyModel(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -424,9 +417,6 @@ func consumeModelDebugChatStream(stream <-chan types.StreamResponse) (*modelDebu
 func modelDebugChatAcceptsImages(model *types.Model) bool {
 	if model.Parameters.SupportsVision {
 		return true
-	}
-	if model.Source == types.ModelSourceLocal {
-		return false
 	}
 	resolved, err := chat.Resolve(chat.ConfigFromModel(model))
 	return err == nil && resolved.Spec.AcceptsImages()
@@ -764,7 +754,6 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 		return
 	}
 
-	// Update model fields if they are provided in the request
 	if req.Name != "" {
 		model.Name = req.Name
 	}

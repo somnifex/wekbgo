@@ -68,6 +68,8 @@ type RouterParams struct {
 	DataSourceHandler            *handler.DataSourceHandler
 	DataSourceCredentialsHandler *handler.DataSourceCredentialsHandler
 	WikiPageHandler              *handler.WikiPageHandler
+	IAMHandler                   *handler.IAMHandler
+	ServiceAccountHandler        *handler.ServiceAccountHandler
 }
 
 // NewRouter creates and configures the Gin HTTP engine.
@@ -177,6 +179,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterUserFavoriteRoutes(v1, params.UserFavoriteHandler, rbacGuards)
 		RegisterMCPEndpointRoutes(v1, params.MCPEndpointHandler, rbacGuards)
 		RegisterDataSourceRoutes(v1, params.DataSourceHandler, params.DataSourceCredentialsHandler, rbacGuards)
+		RegisterIAMRoutes(v1, params.IAMHandler, params.ServiceAccountHandler, rbacGuards)
 
 		rbacGuards.assertAPIKeyPoliciesMatchRoutes(r)
 	}

@@ -14,7 +14,7 @@ func RegisterMCPEndpointRoutes(r *gin.RouterGroup, h *handler.MCPEndpointHandler
 	if h == nil {
 		return
 	}
-	grp := r.Group("/mcp-endpoints", g.SystemAdmin())
+	grp := r.Group("/mcp-endpoints")
 	grp.GET("", h.ListMCPEndpoints)
 	grp.GET("/tools", h.ListToolCatalog)
 	grp.POST("", h.CreateMCPEndpoint)

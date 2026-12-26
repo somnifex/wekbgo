@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"context"
+	"time"
 
 	"github.com/somnifex/wekbgo/internal/types"
 )
@@ -11,6 +12,7 @@ type MCPEndpointRepository interface {
 	GetByID(ctx context.Context, id string) (*types.MCPEndpoint, error)
 	GetByTokenHash(ctx context.Context, tokenHash string) (*types.MCPEndpoint, error)
 	ListAll(ctx context.Context) ([]*types.MCPEndpoint, error)
+	ListByHolder(ctx context.Context, holderUserID string) ([]*types.MCPEndpoint, error)
 	Update(ctx context.Context, ep *types.MCPEndpoint) error
 	Delete(ctx context.Context, ep *types.MCPEndpoint) error
 	TouchLastUsed(ctx context.Context, id string) error
@@ -22,6 +24,11 @@ type MCPEndpointUpdate struct {
 	Name               *string
 	Description        *string
 	Enabled            *bool
+	UserRoleIDs        *[]string
+	ActionMode         *types.CredentialActionMode
+	AllowedActions     *[]string
+	ExpiresAt          *time.Time
+	ClearExpiresAt     bool
 	KnowledgeBaseIDs   *[]string
 	Tools              *[]string
 	DefaultAgentID     *string

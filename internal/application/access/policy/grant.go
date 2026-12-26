@@ -13,6 +13,7 @@ const (
 	User        SubjectKind = "user"
 	Application SubjectKind = "application"
 	APIKey      SubjectKind = "api_key"
+	ServiceAccount SubjectKind = "service_account"
 )
 
 // Subject 只取服务端认证后的主体。
@@ -75,6 +76,8 @@ const (
 	ApplicationGrant SourceKind = "application"
 	KeyGrant         SourceKind = "api_key"
 	PlatformGrant    SourceKind = "platform"
+	KnowledgeOwner   SourceKind = "knowledge_owner"
+	SystemAdmin      SourceKind = "system_admin"
 )
 
 // Grant 是一个来源内不可拆分的授权。SourceID 标识具体绑定，不能使用密钥原文。
@@ -107,10 +110,10 @@ func (g Grant) matches(s Subject, r Resource) bool {
 	}
 	switch s.Kind {
 	case User:
-		return g.Source == RoleBinding || g.Source == DirectMember
+		return g.Source == RoleBinding || g.Source == DirectMember || g.Source == KnowledgeOwner || g.Source == SystemAdmin
 	case Application:
 		return g.Source == ApplicationGrant
-	case APIKey:
+	case APIKey, ServiceAccount:
 		return g.Source == KeyGrant
 	default:
 		return false

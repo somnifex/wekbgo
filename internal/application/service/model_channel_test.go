@@ -26,8 +26,8 @@ func TestModelChannelLifecycle(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.ModelChannel{}, &types.Model{}))
 	repo := repository.NewModelRepository(db)
 	channels := repository.NewModelChannelRepository(db)
-	svc := NewModelChannelService(channels, nil)
-	models := NewModelService(nil, repo, channels, nil, nil, nil)
+	svc := NewModelChannelService(channels)
+	models := NewModelService(nil, repo, channels, nil, nil)
 	channel := &types.ModelChannel{Name: "Shared", Source: types.ModelSourceRemote, Provider: "openai", Secrets: types.ChannelSecrets{APIKey: "test-initial-secret", CustomHeaders: map[string]string{"X-Custom": "test-header-secret"}}}
 	require.NoError(t, svc.Create(ctx, channel))
 	chat := &types.Model{Name: "gpt-4o-mini", Type: types.ModelTypeKnowledgeQA}
@@ -90,8 +90,8 @@ func TestModelChannelGuardsAndEdgeCases(t *testing.T) {
 
 	repo := repository.NewModelRepository(db)
 	channels := repository.NewModelChannelRepository(db)
-	svc := NewModelChannelService(channels, nil)
-	models := NewModelService(nil, repo, channels, nil, nil, nil)
+	svc := NewModelChannelService(channels)
+	models := NewModelService(nil, repo, channels, nil, nil)
 	adminCtx := context.WithValue(context.Background(), types.SystemAdminContextKey, true)
 	userCtx := context.Background()
 

@@ -784,9 +784,7 @@ onMounted(async () => {
   }
 }
 
-// 卡片视觉与 ModelSettings 的 model-card 同构（徽章 + 标题 / 副标题 / url 三段式）。
-// 现阶段两份样式各自维护避免过度抽象；如果后续 Mcp / 第四个消费者出现，
-// 再把共用片段抽到 components/settings/ 下的基类。
+// 搜索源与模型卡片共用 provider-card.less 的基础样式。
 .provider-card {
   .provider-card();
 
@@ -835,8 +833,7 @@ onMounted(async () => {
   .provider-card-badge-color(#0052d9);
 }
 
-// 真实品牌 logo：白底 + 细边，logo 用 mask-image 染成 currentColor（沿用品牌色）。
-// 多套一层 .provider-card 以胜过 `.provider-card--<id> .provider-card__badge` 的具体规则。
+// 彩色标志直接显示图片，单色标志由徽章的遮罩样式着色。
 .provider-card__badge-img {
   .provider-card-badge-img();
 }
@@ -859,9 +856,6 @@ onMounted(async () => {
 }
 .provider-card--searxng .provider-card__badge {
   .provider-card-badge-color(#215689);
-}
-.provider-card--ollama .provider-card__badge {
-  .provider-card-badge-color(#464646);
 }
 .provider-card--keenable .provider-card__badge {
   .provider-card-badge-color(#149e82);
@@ -971,13 +965,6 @@ onMounted(async () => {
     color: var(--td-text-color-placeholder);
     margin-bottom: 16px;
   }
-}
-
-.provider-option {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
 }
 
 // ---- 抽屉内容 — 与 ModelEditorDialog 同款约定 ----
@@ -1145,10 +1132,6 @@ onMounted(async () => {
 .websearch-drawer--searxng .setting-drawer__header-icon {
   background: rgba(33, 86, 137, 0.12);
   color: #215689;
-}
-.websearch-drawer--ollama .setting-drawer__header-icon {
-  background: rgba(70, 70, 70, 0.12);
-  color: #464646;
 }
 .websearch-drawer--keenable .setting-drawer__header-icon {
   background: rgba(20, 158, 130, 0.12);

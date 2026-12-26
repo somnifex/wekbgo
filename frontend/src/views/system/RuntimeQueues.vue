@@ -583,7 +583,7 @@ const taskStates: RuntimeTaskState[] = ['active', 'pending', 'scheduled', 'retry
 const runtimeTaskTypeKeys: Record<string, string> = {
   'document:process': 'documentProcess',
   'manual:process': 'manualProcess',
-	'temporary_document:process': 'temporaryDocumentProcess',
+  'temporary_document:process': 'temporaryDocumentProcess',
   'knowledge:post_process': 'postProcess',
   'summary:generation': 'summary',
   'datatable:summary': 'tableSummary',
@@ -592,6 +592,10 @@ const runtimeTaskTypeKeys: Record<string, string> = {
   'chunk:extract': 'graph',
   'datasource:sync': 'sync',
   'faq:import': 'faqImport',
+  'knowledge:list_reembed': 'batchReembed',
+  'knowledge:auto_tag': 'autoTag',
+  'kb:profile': 'kbProfile',
+  'memory:extract': 'memoryExtract',
   'knowledge:list_reparse': 'batchReparse',
   'knowledge:list_delete': 'batchDelete',
   'knowledge:move': 'move',
@@ -642,22 +646,19 @@ const totalArchived = computed(() => queues.value.reduce((s, q) => s + q.archive
 const taskQueueLabel = computed(() => taskQueue.value ? queueLabel(taskQueue.value.name) : '')
 const taskStateGuide = computed(() => t(`system.globalSettings.runtime.tasks.guides.${taskState.value}`))
 
-// Friendly per-queue label lives in i18n; falls back to the raw queue
-// name so a queue added on the backend still renders before translations
-// catch up.
 function queueLabel(name: string): string {
   const path = `system.globalSettings.runtime.queueNames.${name}`
-  return te(path) ? (t(path) as string) : name
+  return te(path) ? t(path) : t('system.globalSettings.audit.objects.other')
 }
 
 function queueDescription(name: string): string {
   const path = `system.globalSettings.runtime.queueDescriptions.${name}`
-  return te(path) ? (t(path) as string) : name
+  return te(path) ? t(path) : ''
 }
 
 function queueMeta(row: QueueStat): string {
   const scope = queueDescription(row.name)
-  if (poolQueueCount(row.pool) > 1) {
+  if (scope && poolQueueCount(row.pool) > 1) {
     return `${scope} · ${t('system.globalSettings.runtime.weightShort', { value: row.weight })}`
   }
   return scope
@@ -665,9 +666,9 @@ function queueMeta(row: QueueStat): string {
 
 function runtimeTaskTypeLabel(type: string): string {
   const key = runtimeTaskTypeKeys[type]
-  if (!key) return type
+  if (!key) return t('system.globalSettings.audit.objects.other')
   const path = `system.globalSettings.runtime.tasks.taskTypes.${key}`
-  return te(path) ? (t(path) as string) : type
+  return te(path) ? t(path) : t('system.globalSettings.audit.objects.other')
 }
 
 interface RuntimeTaskMeta {
@@ -745,12 +746,12 @@ function runtimeTaskMeta(task: RuntimeTask): RuntimeTaskMeta[] {
 
 function poolLabel(pool: string): string {
   const path = `system.globalSettings.runtime.pools.${pool}`
-  return te(path) ? (t(path) as string) : pool
+  return te(path) ? t(path) : t('system.globalSettings.audit.objects.other')
 }
 
 function poolDescription(pool: string): string {
   const path = `system.globalSettings.runtime.poolDescriptions.${pool}`
-  return te(path) ? (t(path) as string) : pool
+  return te(path) ? t(path) : ''
 }
 
 function poolQueueCount(pool: string): number {
@@ -1637,11 +1638,6 @@ onUnmounted(() => {
 
 .rq-number--warning {
   color: var(--td-warning-color);
-  font-weight: 600;
-}
-
-.rq-number--danger {
-  color: var(--td-error-color);
   font-weight: 600;
 }
 

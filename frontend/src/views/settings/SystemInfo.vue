@@ -1,8 +1,7 @@
 <template>
   <div class="system-info">
     <div class="section-header">
-      <h2>{{ $t('system.title') }}</h2>
-      <p class="section-description">{{ $t('system.sectionDescription') }}</p>
+      <h2>{{ $t('settings.versionInfo') }}</h2>
     </div>
 
     <!-- Loading state -->
@@ -26,11 +25,10 @@
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.versionLabel') }}</label>
-          <p class="desc">{{ $t('system.versionDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">
-              {{ systemInfo?.version || $t('system.unknown') }}
+              {{ versionLabel(systemInfo?.version) }}
               <t-tag
                 v-if="systemInfo?.edition"
                 :theme="systemInfo.edition === 'lite' ? 'primary' : 'default'"
@@ -38,7 +36,7 @@
                 size="small"
                 style="margin-left: 8px;"
               >{{ systemInfo.edition === 'lite' ? 'Lite' : 'Standard' }}</t-tag>
-              <span v-if="systemInfo?.commit_id" class="commit-info">
+              <span v-if="systemInfo?.commit_id && systemInfo.commit_id !== 'unknown'" class="commit-info">
                 ({{ systemInfo.commit_id }})
               </span>
           </span>
@@ -49,7 +47,6 @@
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.frontendVersionLabel') }}</label>
-          <p class="desc">{{ $t('system.frontendVersionDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">
@@ -69,13 +66,12 @@
       </div>
 
       <!-- Build time -->
-      <div v-if="systemInfo?.build_time" class="setting-row">
+      <div v-if="systemInfo?.build_time && systemInfo.build_time !== 'unknown'" class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.buildTimeLabel') }}</label>
-          <p class="desc">{{ $t('system.buildTimeDescription') }}</p>
         </div>
         <div class="setting-control">
-          <span class="info-value">{{ systemInfo.build_time }}</span>
+          <span class="info-value">{{ formatStartedAt(systemInfo.build_time) }}</span>
         </div>
       </div>
 
@@ -83,7 +79,6 @@
       <div v-if="systemInfo?.go_version" class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.goVersionLabel') }}</label>
-          <p class="desc">{{ $t('system.goVersionDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ systemInfo.go_version }}</span>
@@ -94,11 +89,10 @@
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.docreaderVersionLabel') }}</label>
-          <p class="desc">{{ $t('system.docreaderVersionDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">
-            {{ systemInfo?.docreader_version || $t('system.unknown') }}
+            {{ versionLabel(systemInfo?.docreader_version) }}
             <span v-if="systemInfo?.docreader_commit_id && systemInfo.docreader_commit_id !== 'unknown'" class="commit-info">
               ({{ systemInfo.docreader_commit_id }})
             </span>
@@ -110,7 +104,6 @@
       <div v-if="systemInfo?.started_at" class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.startedAtLabel') }}</label>
-          <p class="desc">{{ $t('system.startedAtDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ formatStartedAt(systemInfo.started_at) }}</span>
@@ -121,66 +114,19 @@
       <div v-if="displayUptimeSeconds != null" class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.uptimeLabel') }}</label>
-          <p class="desc">{{ $t('system.uptimeDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ formatUptime(displayUptimeSeconds) }}</span>
         </div>
       </div>
 
-      <!-- DB Version -->
-      <div v-if="systemInfo?.db_version || systemInfo?.db_migration_error" class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('system.dbVersionLabel') }}</label>
-          <p class="desc">{{ $t('system.dbVersionDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">
-            {{ systemInfo?.db_version || $t('system.unknown') }}
-            <t-tag
-              v-if="systemInfo?.db_migration_error"
-              theme="danger"
-              variant="light"
-              size="small"
-              style="margin-left: 8px;"
-            >{{ $t('system.dbMigrationFailedTag') }}</t-tag>
-          </span>
-        </div>
-      </div>
-
-      <!-- DB migration error: full-width banner under the row -->
-      <div v-if="systemInfo?.db_migration_error" class="setting-row migration-error-row">
-        <t-alert theme="error" :title="$t('system.dbMigrationFailedTitle')" style="width: 100%;">
-          <template #default>
-            <p class="migration-error-desc">{{ $t('system.dbMigrationFailedDesc') }}</p>
-            <pre class="migration-error-detail">{{ systemInfo.db_migration_error }}</pre>
-            <div class="migration-error-actions">
-              <t-link
-                theme="primary"
-                :href="troubleshootingDocsURL"
-                target="_blank"
-                rel="noopener noreferrer"
-              >{{ $t('system.dbMigrationViewDocs') }}</t-link>
-              <span class="migration-error-actions-sep">·</span>
-              <t-link
-                theme="primary"
-                :href="reportIssueURL"
-                target="_blank"
-                rel="noopener noreferrer"
-              >{{ $t('system.dbMigrationReportIssue') }}</t-link>
-            </div>
-          </template>
-        </t-alert>
-      </div>
-
       <!-- Keyword Index Engine -->
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.keywordIndexEngineLabel') }}</label>
-          <p class="desc">{{ $t('system.keywordIndexEngineDescription') }}</p>
         </div>
         <div class="setting-control">
-          <span class="info-value">{{ systemInfo?.keyword_index_engine || $t('system.unknown') }}</span>
+          <span class="info-value">{{ engineLabel(systemInfo?.keyword_index_engine) }}</span>
         </div>
       </div>
 
@@ -188,10 +134,9 @@
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.vectorStoreEngineLabel') }}</label>
-          <p class="desc">{{ $t('system.vectorStoreEngineDescription') }}</p>
         </div>
         <div class="setting-control">
-          <span class="info-value">{{ systemInfo?.vector_store_engine || $t('system.unknown') }}</span>
+          <span class="info-value">{{ engineLabel(systemInfo?.vector_store_engine) }}</span>
         </div>
       </div>
 
@@ -199,10 +144,9 @@
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('system.graphDatabaseEngineLabel') }}</label>
-          <p class="desc">{{ $t('system.graphDatabaseEngineDescription') }}</p>
         </div>
         <div class="setting-control">
-          <span class="info-value">{{ systemInfo?.graph_database_engine || $t('system.unknown') }}</span>
+          <span class="info-value">{{ engineLabel(systemInfo?.graph_database_engine) }}</span>
         </div>
       </div>
 
@@ -212,15 +156,13 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import type { SystemInfo } from '@/api/system'
-import { useEditorResourcesStore } from '@/stores/editorResources'
+import { getSystemInfo, type SystemInfo } from '@/api/system'
 import { useI18n } from 'vue-i18n'
-import { docsUrl } from '@/utils/docsUrl'
 
 const { t, locale } = useI18n()
 
 // Reactive state
-const editorResources = useEditorResourcesStore()
+const loadedAt = ref(0)
 const systemInfo = ref<SystemInfo | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -231,17 +173,22 @@ let uptimeTicker: ReturnType<typeof setInterval> | null = null
 const uptimeTick = ref(0)
 
 const displayUptimeSeconds = computed(() => {
-  void uptimeTick.value
-  const info = systemInfo.value
-  if (info?.started_at) {
-    const boot = new Date(info.started_at).getTime()
-    if (!Number.isNaN(boot)) {
-      return Math.floor((Date.now() - boot) / 1000)
-    }
-  }
-  if (info?.uptime_seconds != null) return info.uptime_seconds
-  return null
+  const seconds = systemInfo.value?.uptime_seconds
+  if (seconds == null) return null
+  return seconds + Math.max(0, Math.floor((uptimeTick.value - loadedAt.value) / 1000))
 })
+
+const engineNames: Record<string, string> = {
+  postgres: 'PostgreSQL', elasticsearch_v7: 'Elasticsearch 7', elasticsearch_v8: 'Elasticsearch 8',
+  milvus: 'Milvus', weaviate: 'Weaviate', doris: 'Apache Doris', sqlite: 'SQLite',
+  tencent_vectordb: 'Tencent Cloud VectorDB', opensearch: 'OpenSearch', qdrant: 'Qdrant',
+}
+function engineLabel(value?: string) {
+  return value?.split(',').map(name => engineNames[name.trim()] || name.trim()).join(', ') || t('system.engineDisabled')
+}
+function versionLabel(value?: string) {
+  return value && value !== 'unknown' ? value : t('system.unknown')
+}
 
 function formatStartedAt(iso: string): string {
   const d = new Date(iso)
@@ -264,51 +211,15 @@ function formatUptime(totalSeconds: number): string {
   return parts.join(' ')
 }
 
-const troubleshootingDocsURL = docsUrl('troubleshootingMigrations')
-
-// Pre-fills a new issue with the current migration error so users don't have to
-// paste it manually. Body is intentionally minimal — the bug template will fill
-// in the rest. Encode aggressively to survive newlines / quotes.
-const reportIssueURL = computed(() => {
-  const base = 'https://github.com/somnifex/wekbgo/issues/new'
-  const params = new URLSearchParams({
-    template: 'bug_report.yml',
-    title: '[Bug]: Database migration failed at startup',
-    labels: 'bug',
-  })
-  const errMsg = systemInfo.value?.db_migration_error
-  if (errMsg) {
-    const body = [
-      '### Environment',
-      `- WeKBGo version: ${systemInfo.value?.version || 'unknown'}`,
-      `- Commit: ${systemInfo.value?.commit_id || 'unknown'}`,
-      `- Frontend version: ${frontendVersion} (${frontendCommit})`,
-      `- DB version reported: ${systemInfo.value?.db_version || 'unknown'}`,
-      '',
-      '### Migration error',
-      '```',
-      errMsg,
-      '```',
-    ].join('\n')
-    params.set('body', body)
-  }
-  return `${base}?${params.toString()}`
-})
-
 // Methods
 const loadInfo = async () => {
   try {
     loading.value = true
     error.value = ''
-    
-    // 设置面板每次打开都要最新值；侧栏启动时拉过的快照走同一个 store。
-    await editorResources.ensureSystemInfo(true)
-
-    if (editorResources.systemInfo) {
-      systemInfo.value = editorResources.systemInfo
-    } else {
-      error.value = t('system.messages.fetchFailed')
-    }
+    const { data } = await getSystemInfo()
+    if (!data) throw new Error(t('system.messages.fetchFailed'))
+    systemInfo.value = data
+    loadedAt.value = uptimeTick.value = performance.now()
   } catch (err: any) {
     error.value = err?.message || t('system.messages.networkError')
   } finally {
@@ -320,8 +231,8 @@ const loadInfo = async () => {
 onMounted(() => {
   loadInfo()
   uptimeTicker = setInterval(() => {
-    uptimeTick.value++
-  }, 30_000)
+    uptimeTick.value = performance.now()
+  }, 1000)
 })
 
 onUnmounted(() => {
@@ -369,44 +280,6 @@ onUnmounted(() => {
 
 .setting-info {
   .setting-info();
-}
-
-.migration-error-row {
-  display: block;
-  padding: 0 0 20px 0;
-  border-bottom: 1px solid var(--td-component-stroke);
-}
-
-.migration-error-desc {
-  margin: 0 0 8px 0;
-  font-size: var(--app-text-md);
-  line-height: 1.5;
-  color: var(--td-text-color-primary);
-}
-
-.migration-error-detail {
-  margin: 0 0 12px 0;
-  padding: 8px 12px;
-  background: var(--td-bg-color-container-hover);
-  border-radius: var(--app-radius-xs);
-  font-size: var(--app-text-sm);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 200px;
-  overflow: auto;
-  color: var(--td-text-color-secondary);
-}
-
-.migration-error-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--app-text-md);
-
-  .migration-error-actions-sep {
-    color: var(--td-text-color-placeholder);
-  }
 }
 
 .setting-control {

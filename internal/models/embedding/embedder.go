@@ -9,7 +9,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/imageprep"
-	"github.com/somnifex/wekbgo/internal/models/utils/ollama"
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
 )
@@ -136,8 +135,8 @@ func ConfigFromModel(m *types.Model) Config {
 }
 
 // NewEmbedder creates an embedder based on the configuration
-func NewEmbedder(config Config, pooler EmbedderPooler, ollamaService *ollama.OllamaService) (Embedder, error) {
-	e, err := newEmbedder(config, pooler, ollamaService)
+func NewEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
+	e, err := newEmbedder(config, pooler)
 	if err != nil {
 		return e, err
 	}
@@ -157,20 +156,8 @@ func NewEmbedder(config Config, pooler EmbedderPooler, ollamaService *ollama.Oll
 	return e, nil
 }
 
-func newEmbedder(config Config, pooler EmbedderPooler, ollamaService *ollama.OllamaService) (Embedder, error) {
+func newEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 	switch strings.ToLower(string(config.Source)) {
-	case string(types.ModelSourceLocal):
-		keepAlive, err := parseOllamaEmbeddingKeepAlive(config.ExtraConfig["keep_alive"])
-		if err != nil {
-			return nil, err
-		}
-		e, err := NewOllamaEmbedder(config.BaseURL,
-			config.ModelName, config.TruncatePromptTokens, config.Dimensions, config.ModelID, pooler, ollamaService)
-		if err != nil {
-			return nil, err
-		}
-		e.keepAlive = keepAlive
-		return e, nil
 	case string(types.ModelSourceRemote):
 		return newRemoteEmbedder(config, pooler)
 	default:

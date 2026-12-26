@@ -66,6 +66,12 @@
           <template #created="{ row }"><span class="user-management__date">{{ formatDate(row.created_at) }}</span></template>
           <template #actions="{ row }">
             <div class="user-management__actions">
+              <t-button variant="text" class="user-management__action"
+                :disabled="loading || locked"
+                :title="t('iam.users.manageRoles')" :aria-label="t('iam.users.manageRoles')"
+                @click="openUserRoles(row)">
+                {{ t('iam.users.manageRoles') }}
+              </t-button>
               <ResetPasswordDialog :visible="resetVisibleId === row.id" :active="active" :email="row.email"
                 @update:visible="value => { resetVisibleId = value ? row.id : null }"
                 @busy-change="resetBusy = $event" @announced="announce">
@@ -105,6 +111,69 @@
         </t-button>
       </div>
     </div>
+    <t-dialog
+      :visible="!!roleDialogUser"
+      attach="body"
+      :z-index="3060"
+      width="min(620px, calc(100vw - 32px))"
+      :header="roleDialogUser ? `${t('iam.users.rolesTitle')} · ${roleDialogUser.username}` : ''"
+      :footer="false"
+      @close="closeUserRoles"
+    >
+      <div v-if="roleDialogUser" class="user-roles-dialog">
+        <div class="user-roles-dialog__grant">
+          <t-select
+            v-model="selectedRoleId"
+            class="user-roles-dialog__select"
+            :options="roleCatalogOptions"
+            :placeholder="t('iam.users.selectRole')"
+            :popup-props="{ zIndex: 3100 }"
+            clearable
+          />
+          <input v-model="roleExpiresAt" type="datetime-local" class="user-roles-dialog__date" :aria-label="t('kbPermissions.expires')" />
+          <t-button
+            theme="primary"
+            size="small"
+            :loading="roleBusy"
+            :disabled="!selectedRoleId"
+            @click="handleGrantUserRole"
+          >
+            {{ t('iam.users.grantRole') }}
+          </t-button>
+        </div>
+        <t-loading :loading="roleLoading" size="small">
+          <div v-if="!roleLoading && userRoleList.length === 0" class="user-roles-dialog__empty">
+            {{ t('iam.users.noRoles') }}
+          </div>
+          <div v-else class="user-roles-dialog__list">
+            <div v-for="item in userRoleList" :key="item.id" class="user-roles-dialog__item">
+              <div class="user-roles-dialog__meta">
+                <div class="user-roles-dialog__name">
+                  <span>{{ item.role_name }}</span>
+                  <code class="user-roles-dialog__code">{{ item.role_code }}</code>
+                  <t-tag size="small" variant="light" :theme="isEffective(item) ? 'success' : 'default'">
+                    {{ item.revoked_at ? t('iam.users.revoked') : isEffective(item) ? t('iam.users.active') : t('kbPermissions.inactive') }}
+                  </t-tag>
+                </div>
+                <div v-if="item.expires_at" class="user-roles-dialog__sub">
+                  {{ t('kbPermissions.expires') }} {{ formatDate(item.expires_at) }}
+                </div>
+              </div>
+              <t-button
+                v-if="!item.revoked_at"
+                size="small"
+                variant="text"
+                theme="danger"
+                :disabled="roleBusy"
+                @click="handleRevokeUserRole(item)"
+              >
+                {{ t('iam.users.revokeRole') }}
+              </t-button>
+            </div>
+          </div>
+        </t-loading>
+      </div>
+    </t-dialog>
   </section>
 </template>
 
@@ -114,6 +183,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { listAllUsers, setUserStatus, promoteUserToSystemAdmin, revokeSystemAdmin, type SystemAdminUser } from '@/api/system'
+import { grantUserRole, listRoles, listUserRoles, revokeUserRole, type RoleDetail, type UserRoleView } from '@/api/iam'
 import { useAuthStore } from '@/stores/auth'
 import CreateUserDialog from './CreateUserDialog.vue'
 import ResetPasswordDialog from './ResetPasswordDialog.vue'
@@ -137,6 +207,13 @@ const statusVisibleId = ref<string | null>(null)
 const resetVisibleId = ref<string | null>(null)
 const resetBusy = ref(false)
 const createVisible = ref(false)
+const roleDialogUser = ref<SystemAdminUser | null>(null)
+const roleLoading = ref(false)
+const roleBusy = ref(false)
+const userRoleList = ref<UserRoleView[]>([])
+const availableRoles = ref<RoleDetail[]>([])
+const selectedRoleId = ref('')
+const roleExpiresAt = ref('')
 let requestSeq = 0
 let inFlightQuery: string | null = null
 let searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -154,8 +231,18 @@ const columns = computed(() => [
   { colKey: 'role', title: t('system.globalSettings.userList.colRole'), width: 160 },
   { colKey: 'status', title: t('system.globalSettings.userList.colStatus'), width: 100 },
   { colKey: 'created', title: t('system.globalSettings.userList.colCreated'), width: 130 },
-  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 170 },
+  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 220 },
 ])
+function isEffective(item: UserRoleView) {
+  const now = Date.now()
+  return item.role_status === 'active' && !item.revoked_at &&
+    (!item.starts_at || Date.parse(item.starts_at) <= now) && (!item.expires_at || Date.parse(item.expires_at) > now)
+}
+const roleCatalogOptions = computed(() =>
+  availableRoles.value
+    .filter((r) => r.status === 'active' && !userRoleList.value.some(u => u.role_id === r.id && !u.revoked_at))
+    .map((r) => ({ value: r.id, label: `${r.name} (${r.code})` })),
+)
 function clearSearchTimer() {
   if (searchTimer !== undefined) {
     clearTimeout(searchTimer)
@@ -170,6 +257,71 @@ function errorMessage(error: any, key: string): string {
   return error?.response?.data?.error || error?.message || t(key)
 }
 function announce(message: string) { emit('announced', message) }
+async function openUserRoles(row: SystemAdminUser) {
+  roleDialogUser.value = row
+  selectedRoleId.value = ''
+  roleExpiresAt.value = ''
+  roleLoading.value = true
+  try {
+    const [rolesRes, catalogRes] = await Promise.all([
+      listUserRoles(row.id, true),
+      listRoles({ status: 'active' }),
+    ])
+    if (roleDialogUser.value?.id !== row.id) return
+    userRoleList.value = rolesRes?.data || []
+    availableRoles.value = catalogRes?.data || []
+  } catch (error) {
+    MessagePlugin.error(errorMessage(error, 'iam.users.loadFailed'))
+  } finally {
+    roleLoading.value = false
+  }
+}
+function closeUserRoles() {
+  roleDialogUser.value = null
+  userRoleList.value = []
+  selectedRoleId.value = ''
+  roleExpiresAt.value = ''
+}
+async function handleGrantUserRole() {
+  const target = roleDialogUser.value
+  if (!target || !selectedRoleId.value || roleBusy.value) return
+  roleBusy.value = true
+  try {
+    const parsed = roleExpiresAt.value ? Date.parse(roleExpiresAt.value) : NaN
+    if (roleExpiresAt.value && !(parsed > Date.now())) {
+      MessagePlugin.warning(t('iam.credentials.invalidExpiry'))
+      return
+    }
+    await grantUserRole(target.id, {
+      role_id: selectedRoleId.value,
+      expires_at: Number.isNaN(parsed) ? null : new Date(parsed).toISOString(),
+    })
+    selectedRoleId.value = ''
+    roleExpiresAt.value = ''
+    MessagePlugin.success(t('iam.users.grantSuccess'))
+    const res = await listUserRoles(target.id, true)
+    if (roleDialogUser.value?.id === target.id) userRoleList.value = res?.data || []
+  } catch (error) {
+    MessagePlugin.error(errorMessage(error, 'iam.users.actionFailed'))
+  } finally {
+    roleBusy.value = false
+  }
+}
+async function handleRevokeUserRole(item: UserRoleView) {
+  const target = roleDialogUser.value
+  if (!target || roleBusy.value) return
+  roleBusy.value = true
+  try {
+    await revokeUserRole(target.id, item.id)
+    MessagePlugin.success(t('iam.users.revokeSuccess'))
+    const res = await listUserRoles(target.id, true)
+    if (roleDialogUser.value?.id === target.id) userRoleList.value = res?.data || []
+  } catch (error) {
+    MessagePlugin.error(errorMessage(error, 'iam.users.actionFailed'))
+  } finally {
+    roleBusy.value = false
+  }
+}
 async function fetchPage(nextOffset: number, query = search.value.trim()) {
   if (unmounted || rowActionBlocked.value) return
   clearSearchTimer()
@@ -285,4 +437,75 @@ onBeforeUnmount(() => {
 <style scoped lang="less" src="./userManagement.less"></style>
 <style lang="less">
 .user-management-role-popup, .user-management-confirm-popup { z-index: 3050 !important; }
+.user-roles-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.user-roles-dialog__grant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.user-roles-dialog__select {
+  flex: 1;
+  min-width: 200px;
+}
+.user-roles-dialog__date {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--td-component-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-container);
+  color: var(--td-text-color-primary);
+  font: inherit;
+  font-size: 13px;
+}
+.user-roles-dialog__empty {
+  padding: 20px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--td-text-color-placeholder);
+}
+.user-roles-dialog__list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--td-component-stroke);
+}
+.user-roles-dialog__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--td-component-stroke);
+}
+.user-roles-dialog__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.user-roles-dialog__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--td-text-color-primary);
+}
+.user-roles-dialog__code {
+  font-family: var(--td-font-family-mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
+}
+.user-roles-dialog__sub {
+  font-size: 12px;
+  color: var(--td-text-color-secondary);
+}
 </style>

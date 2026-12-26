@@ -46,15 +46,15 @@ func TestLiveQwenMessagesBatchParity(t *testing.T) {
 		Source: types.ModelSourceRemote, Provider: "generic", ModelName: "Qwen/Qwen3-VL-Embedding-8B",
 		BaseURL: base, APIKey: os.Getenv("WEKBGO_EMBEDDING_TEST_API_KEY"), Dimensions: 4096,
 	}
-	batched, err := NewEmbedder(config, NewBatchEmbedder(pool), nil)
+	batched, err := NewEmbedder(config, NewBatchEmbedder(pool))
 	require.NoError(t, err)
 	config.Spec = &types.ModelSpecOverride{Compat: map[string]any{"batch_messages": false}}
-	serial, err := NewEmbedder(config, NewBatchEmbedder(pool), nil)
+	serial, err := NewEmbedder(config, NewBatchEmbedder(pool))
 	require.NoError(t, err)
 	config.Spec = &types.ModelSpecOverride{Compat: map[string]any{
 		"batch_messages": true, "max_batch_size": 2, "max_image_batch_size": 2,
 	}}
-	smallBatch, err := NewEmbedder(config, NewBatchEmbedder(pool), nil)
+	smallBatch, err := NewEmbedder(config, NewBatchEmbedder(pool))
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()

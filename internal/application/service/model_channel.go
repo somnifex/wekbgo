@@ -8,7 +8,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/models/providers"
 	"github.com/somnifex/wekbgo/internal/models/rerank"
 	runtime "github.com/somnifex/wekbgo/internal/models/runtime"
-	"github.com/somnifex/wekbgo/internal/models/utils/ollama"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"github.com/somnifex/wekbgo/internal/utils"
@@ -22,12 +21,11 @@ import (
 )
 
 type ModelChannelService struct {
-	Repo  interfaces.ModelChannelRepository
-	local *ollama.OllamaService
+	Repo interfaces.ModelChannelRepository
 }
 
-func NewModelChannelService(repo interfaces.ModelChannelRepository, local *ollama.OllamaService) *ModelChannelService {
-	return &ModelChannelService{repo, local}
+func NewModelChannelService(repo interfaces.ModelChannelRepository) *ModelChannelService {
+	return &ModelChannelService{Repo: repo}
 }
 func ValidateChannel(c *types.ModelChannel) error {
 	c.Name = strings.TrimSpace(c.Name)
@@ -37,13 +35,6 @@ func ValidateChannel(c *types.ModelChannel) error {
 	}
 	if c.Name == "" || utf8.RuneCountInString(c.Name) > 255 || (c.Status != "active" && c.Status != "disabled") {
 		return errors.NewBadRequestError("invalid channel name or status")
-	}
-	if c.Source == types.ModelSourceLocal {
-		if c.Provider != "ollama" || c.BaseURL != "" || c.Secrets.APIKey != "" || c.Secrets.AppSecret != "" || len(c.Secrets.CustomHeaders)+len(c.ExtraConfig) > 0 {
-			return errors.NewBadRequestError("local channels use the configured Ollama service")
-		}
-		c.InterfaceType = "ollama"
-		return nil
 	}
 	v, ok := runtime.Get(c.Provider)
 	if !ok || c.Source != types.ModelSourceRemote || (c.InterfaceType != "" && c.InterfaceType != "openai") {
@@ -83,15 +74,8 @@ func BindModelChannel(c *types.ModelChannel, m *types.Model) error {
 		return fmt.Errorf("invalid model name")
 	}
 	m.BindChannel(c)
-	if c.Source == types.ModelSourceLocal {
-		switch m.Type {
-		case types.ModelTypeKnowledgeQA, types.ModelTypeEmbedding, types.ModelTypeVLLM:
-			return nil
-		}
-		return fmt.Errorf("unsupported Ollama model type")
-	}
 	v, ok := runtime.Get(c.Provider)
-	if !ok || !v.SupportsType(m.Type) {
+	if c.Source != types.ModelSourceRemote || !ok || !v.SupportsType(m.Type) {
 		return fmt.Errorf("channel does not support %s", m.Type)
 	}
 	if c.BaseURL == "" && v.GetDefaultURL(m.Type) == "" {
@@ -138,7 +122,6 @@ func (s *ModelChannelService) Change(ctx context.Context, id string, change func
 		if c.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
 			return errors.NewForbiddenError("only system administrators can update builtin channels")
 		}
-		oldSource := c.Source
 		if err := change(c); err != nil {
 			return err
 		}
@@ -155,9 +138,6 @@ func (s *ModelChannelService) Change(ctx context.Context, id string, change func
 		rows, err := models.ListByChannel(ctx, id)
 		if err != nil {
 			return err
-		}
-		if len(rows) > 0 && c.Source != oldSource {
-			return errors.NewConflictError("cannot switch between local and remote with models attached")
 		}
 		for _, m := range rows {
 			if err := BindModelChannel(c, m); err != nil {
@@ -195,14 +175,6 @@ func (s *ModelChannelService) Test(ctx context.Context, id string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if c.Source == types.ModelSourceLocal {
-		if s.local != nil && s.local.IsAvailable() {
-			if _, err := s.local.ListModels(ctx); err == nil {
-				return nil
-			}
-		}
-		return errors.NewBadRequestError("Ollama unavailable")
-	}
 	v, ok := runtime.Get(c.Provider)
 	if !ok || len(v.ModelTypes) == 0 {
 		return errors.NewBadRequestError("unknown provider")

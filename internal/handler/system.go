@@ -6,11 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"gorm.io/gorm"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +21,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/application/service/file"
 	"github.com/somnifex/wekbgo/internal/config"
-	"github.com/somnifex/wekbgo/internal/database"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/infrastructure/docparser"
 	"github.com/somnifex/wekbgo/internal/logger"
@@ -283,17 +281,10 @@ type GetSystemInfoResponse struct {
 	VectorStoreEngine   string `json:"vector_store_engine,omitempty" extensions:"x-agent"`
 	GraphDatabaseEngine string `json:"graph_database_engine,omitempty" extensions:"x-agent"`
 	MinioEnabled        bool   `json:"minio_enabled,omitempty" extensions:"x-agent"`
-	DBVersion           string `json:"db_version,omitempty" extensions:"x-agent"`
-	DBMigrationFailed   bool   `json:"db_migration_failed" extensions:"x-agent"`
-	// DBMigrationError carries the human-readable error message recorded when
-	// the most recent startup migration attempt failed. Empty when migrations
-	// succeeded; non-empty values let the frontend surface a troubleshooting
-	// banner instead of silently hiding the DB version row (see issue #1319).
-	DBMigrationError string `json:"db_migration_error,omitempty"`
 	// StartedAt is the server process boot time (RFC3339, UTC).
 	StartedAt string `json:"started_at,omitempty" extensions:"x-agent"`
 	// UptimeSeconds is seconds elapsed since process start.
-	UptimeSeconds int64 `json:"uptime_seconds,omitempty" extensions:"x-agent"`
+	UptimeSeconds int64 `json:"uptime_seconds" extensions:"x-agent"`
 }
 
 // 编译时注入的版本信息
@@ -302,18 +293,20 @@ var (
 	Edition   = "standard"
 	CommitID  = "unknown"
 	BuildTime = "unknown"
-	GoVersion = "unknown"
+	GoVersion = goruntime.Version()
 )
 
 // GetSystemInfo godoc
 // @Summary      获取系统信息
-// @Description  获取系统版本、构建信息和引擎配置
+// @Description  仅系统管理员可以获取系统版本、构建信息和引擎配置
+// @Security Bearer
+// @Failure 403 {object} map[string]interface{} "需要系统管理员权限"
 // @Tags         系统
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  DataResponse{data=GetSystemInfoResponse}  "系统信息"
 // @x-agent {"id":"system.get_info","risk":"read"}
-// @x-agent-hint "Reads the backend version, edition, build, runtime, database migration status and configured engines. Docreader build information is omitted when its service is unavailable or does not support GetInfo. Empty or unknown means unavailable information. Engine configuration does not prove connectivity. Raw migration errors are omitted. Frontend build/version is separate and is not reported by this API; do not infer frontend/backend version agreement or available upgrades."
+// @x-agent-hint "Reads the backend version, edition, build, runtime and configured engines. Docreader build information is omitted when its service is unavailable or does not support GetInfo. Empty or unknown means unavailable information. Engine configuration does not prove connectivity. Frontend build/version is separate and is not reported by this API; do not infer frontend/backend version agreement or available upgrades."
 // @Router       /system/info [get]
 func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -329,23 +322,6 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 
 	// Get MinIO enabled status
 	minioEnabled := h.activeBackendProviders(c)["minio"]
-
-	dbMigrationErr := database.CachedMigrationError()
-	var dbVersion string
-	if ver, dirty, ok := database.CachedMigrationVersion(); ok {
-		dbVersion = fmt.Sprintf("%d", ver)
-		if dirty {
-			dbVersion += " (dirty)"
-		}
-		if dbMigrationErr != "" {
-			dbVersion += " (failed)"
-		}
-	} else if dbMigrationErr != "" {
-		// Failure happened before m.Version() could be read (e.g. could not
-		// open the database). Still emit a placeholder so the frontend renders
-		// the row and shows the troubleshooting banner.
-		dbVersion = "unknown"
-	}
 
 	var startedAt string
 	var uptimeSec int64
@@ -379,9 +355,6 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 		VectorStoreEngine:   vectorStoreEngine,
 		GraphDatabaseEngine: graphDatabaseEngine,
 		MinioEnabled:        minioEnabled,
-		DBVersion:           dbVersion,
-		DBMigrationError:    dbMigrationErr,
-		DBMigrationFailed:   dbMigrationErr != "",
 		StartedAt:           startedAt,
 		UptimeSeconds:       uptimeSec,
 	}
@@ -529,7 +502,7 @@ func (h *SystemHandler) fetchRemoteEngines(ctx context.Context, reader interface
 func (h *SystemHandler) getKeywordIndexEngine() string {
 	retrieveDriver := os.Getenv("RETRIEVE_DRIVER")
 	if retrieveDriver == "" {
-		return "未配置"
+		return ""
 	}
 
 	drivers := strings.Split(retrieveDriver, ",")
@@ -543,7 +516,7 @@ func (h *SystemHandler) getKeywordIndexEngine() string {
 	}
 
 	if len(keywordEngines) == 0 {
-		return "未配置"
+		return ""
 	}
 	return strings.Join(keywordEngines, ", ")
 }
@@ -558,7 +531,7 @@ func (h *SystemHandler) getVectorStoreEngine() string {
 	// Fallback to RETRIEVE_DRIVER for vector support
 	retrieveDriver := os.Getenv("RETRIEVE_DRIVER")
 	if retrieveDriver == "" {
-		return "未配置"
+		return ""
 	}
 
 	drivers := strings.Split(retrieveDriver, ",")
@@ -572,7 +545,7 @@ func (h *SystemHandler) getVectorStoreEngine() string {
 	}
 
 	if len(vectorEngines) == 0 {
-		return "未配置"
+		return ""
 	}
 	return strings.Join(vectorEngines, ", ")
 }
@@ -580,7 +553,7 @@ func (h *SystemHandler) getVectorStoreEngine() string {
 // getGraphDatabaseEngine returns the graph database engine name
 func (h *SystemHandler) getGraphDatabaseEngine() string {
 	if h.neo4jDriver == nil {
-		return "Not Enabled"
+		return ""
 	}
 	return "Neo4j"
 }
@@ -684,27 +657,6 @@ var ossFieldPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
 // The concrete mapping lives in internal/utils so the service layer can share it.
 func sanitizeStorageCheckError(err error) string {
 	return secutils.SanitizeStorageConnectivityError(err)
-}
-
-// storageEndpointHost extracts the hostname from a storage endpoint string.
-// Endpoints may be bare host:port, hostnames, or full URLs with a scheme
-// (e.g. "http://127.0.0.1:9000" for S3-compatible stores).
-func storageEndpointHost(endpoint string) string {
-	endpoint = strings.TrimSpace(endpoint)
-	if endpoint == "" {
-		return ""
-	}
-	if strings.Contains(endpoint, "://") {
-		if u, err := url.Parse(endpoint); err == nil {
-			if h := u.Hostname(); h != "" {
-				return h
-			}
-		}
-	}
-	if host, _, err := net.SplitHostPort(endpoint); err == nil {
-		return host
-	}
-	return endpoint
 }
 
 // isBlockedStorageEndpoint keeps the legacy handler contract while delegating
@@ -1585,22 +1537,7 @@ func (h *SystemHandler) CreateSystemUser(c *gin.Context) {
 	})
 }
 
-// Settings reads and updates return rows directly for the frontend HTTP
-// interceptor. A reset returns a success flag.
-
-// ListSystemSettings godoc
-// @Summary      List all system settings
-// @Description  List registered system settings. SystemAdmin only.
-// @Tags         System Admin
-// @Produce      json
-// @Success      200 {array} types.SystemSetting "list of settings"
-// @Failure      403 {object} map[string]interface{} "Forbidden: not a system admin"
-// @Router       /system/admin/settings [get]
-// RuntimeQueuesResponse is the payload for the SystemAdmin runtime queue
-// dashboard. `available` is false in Lite mode (no Redis/asynq) so the
-// UI can render an "unavailable in this deployment" state instead of an
-// empty table. Each pool reports configured per-process concurrency plus live
-// cluster capacity/active workers aggregated from asynq server heartbeats.
+// RuntimeWorkerPool combines per-instance concurrency with live cluster capacity.
 type RuntimeWorkerPool struct {
 	Name            string  `json:"name" extensions:"x-agent"`
 	Concurrency     int     `json:"concurrency" extensions:"x-agent"` // configured per instance
@@ -1611,6 +1548,7 @@ type RuntimeWorkerPool struct {
 	Utilization     float64 `json:"utilization" extensions:"x-agent"`      // Active / ClusterCapacity
 }
 
+// RuntimeQueuesResponse reports queue and worker statistics when the queue service is available.
 type RuntimeQueuesResponse struct {
 	QueuesError           bool                       `json:"queues_error" extensions:"x-agent"`
 	WorkersError          bool                       `json:"workers_error" extensions:"x-agent"`
@@ -2065,6 +2003,15 @@ func (h *SystemHandler) PurgeArchivedRuntimeTasks(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "deleted": deleted})
 }
 
+// ListSystemSettings godoc
+// @Summary      List system settings
+// @Description  Returns saved settings and effective defaults. Requires a system administrator or a platform API key with system_settings_read or system_settings_manage.
+// @Tags         System Admin
+// @Produce      json
+// @Success      200 {array} types.SystemSetting "Settings"
+// @Failure      403 {object} map[string]interface{} "Forbidden"
+// @Failure      500 {object} map[string]interface{} "Failed to list settings"
+// @Router       /system/admin/settings [get]
 func (h *SystemHandler) ListSystemSettings(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
 	rows, err := h.systemSettingSvc.List(ctx)
@@ -2079,25 +2026,27 @@ func (h *SystemHandler) ListSystemSettings(c *gin.Context) {
 		// is safer.
 		rows = []*types.SystemSetting{}
 	}
-	h.enrichSettingsModifiedBy(ctx, rows)
+	h.enrichSystemSettings(ctx, rows)
 	c.JSON(http.StatusOK, rows)
 }
 
-// enrichSettingsModifiedBy resolves LastModifiedBy (UUID) → display name
-// in a single batch lookup. Failures degrade silently: the UI already
-// falls back to the UUID prefix when the name is empty, so a transient
-// userSvc error must not break the settings page entirely.
-func (h *SystemHandler) enrichSettingsModifiedBy(ctx context.Context, rows []*types.SystemSetting) {
-	if len(rows) == 0 || h.userSvc == nil {
-		return
-	}
-	idSet := make(map[string]struct{}, len(rows))
-	for _, r := range rows {
-		if r != nil && strings.TrimSpace(r.LastModifiedBy) != "" {
+// enrichSystemSettings adds display metadata to response copies only.
+func (h *SystemHandler) enrichSystemSettings(ctx context.Context, rows []*types.SystemSetting) {
+	idSet := make(map[string]struct{})
+	for i, r := range rows {
+		if r == nil {
+			continue
+		}
+		item := *r
+		if item.Key == "gallery.policy" {
+			item.GalleryDefaults = types.ResolveGalleryConfig("", nil, nil, nil)
+		}
+		rows[i] = &item
+		if strings.TrimSpace(r.LastModifiedBy) != "" {
 			idSet[r.LastModifiedBy] = struct{}{}
 		}
 	}
-	if len(idSet) == 0 {
+	if len(idSet) == 0 || h.userSvc == nil {
 		return
 	}
 	ids := make([]string, 0, len(idSet))
@@ -2106,7 +2055,7 @@ func (h *SystemHandler) enrichSettingsModifiedBy(ctx context.Context, rows []*ty
 	}
 	users, err := h.userSvc.GetUsersByIDs(ctx, ids)
 	if err != nil {
-		logger.Warnf(ctx, "enrichSettingsModifiedBy: GetUsersByIDs failed: %v", err)
+		logger.Warnf(ctx, "enrichSystemSettings: GetUsersByIDs failed: %v", err)
 		return
 	}
 	for _, r := range rows {
@@ -2132,14 +2081,13 @@ func (h *SystemHandler) enrichSettingsModifiedBy(ctx context.Context, rows []*ty
 
 // GetSystemSetting godoc
 // @Summary      Get a single system setting by key
-// @Description  Returns the row matching :key. 404 when the key is unknown
-// @Description  to the registry; 200 with the row when known.
+// @Description  Returns the saved value or the effective default for a registered key.
 // @Tags         System Admin
 // @Produce      json
 // @Param        key path string true "Setting key (e.g. file.max_size_mb)"
 // @Success      200 {object} types.SystemSetting "the setting row"
 // @Failure      400 {object} map[string]interface{} "Unknown key"
-// @Failure      404 {object} map[string]interface{} "Key registered but DB row absent"
+// @Failure      404 {object} map[string]interface{} "Setting unavailable"
 // @Router       /system/admin/settings/{key} [get]
 func (h *SystemHandler) GetSystemSetting(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -2156,26 +2104,20 @@ func (h *SystemHandler) GetSystemSetting(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "setting not yet persisted"})
 		return
 	}
-	c.JSON(http.StatusOK, row)
+	rows := []*types.SystemSetting{row}
+	h.enrichSystemSettings(ctx, rows)
+	c.JSON(http.StatusOK, rows[0])
 }
 
 // UpdateSystemSettingRequest is the body for PUT /system/admin/settings/:key.
-// `value` carries the new value as raw JSON — int / string / bool depending
-// on the registry-declared value_type. The service validates the type
-// strictly and rejects mismatches with 400.
 type UpdateSystemSettingRequest struct {
-	// Value is intentionally `any` (decoded as float64 / string / bool /
-	// etc. by the JSON unmarshaller). Service.encodeForType normalises
-	// these against the registry's declared type and rejects mismatches.
+	// Value must match the registered value_type: integer, string, boolean or array of strings.
 	Value any `json:"value"`
 }
 
 // UpdateSystemSetting godoc
 // @Summary      Update a system setting value
-// @Description  Persist a new value for :key. Service validates the
-// @Description  rawValue against the registry's declared value_type and
-// @Description  rejects mismatches with 400. SystemAdmin only. Emits an
-// @Description  audit row (action=system.setting_changed) on success.
+// @Description  Validates the value against value_type and records the change in the audit log.
 // @Tags         System Admin
 // @Accept       json
 // @Produce      json
@@ -2183,7 +2125,7 @@ type UpdateSystemSettingRequest struct {
 // @Param        request body UpdateSystemSettingRequest   true "New value"
 // @Success      200 {object} types.SystemSetting "the updated row"
 // @Failure      400 {object} map[string]interface{} "Bad request / unknown key / type mismatch"
-// @Failure      403 {object} map[string]interface{} "Forbidden: not a system admin"
+// @Failure      403 {object} map[string]interface{} "Forbidden"
 // @Router       /system/admin/settings/{key} [put]
 func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
@@ -2207,8 +2149,9 @@ func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	h.enrichSettingsModifiedBy(ctx, []*types.SystemSetting{row})
-	c.JSON(http.StatusOK, row)
+	rows := []*types.SystemSetting{row}
+	h.enrichSystemSettings(ctx, rows)
+	c.JSON(http.StatusOK, rows[0])
 }
 
 // ResetSystemSetting godoc

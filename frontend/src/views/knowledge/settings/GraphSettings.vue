@@ -21,7 +21,7 @@
         size="small"
         theme="primary"
         variant="outline"
-        @click="loadSystemInfo(true)"
+        @click="loadGraphAvailability(true)"
       >
         {{ t('common.retry') }}
       </t-button>
@@ -334,7 +334,7 @@ import { ref, watch, onMounted, computed } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { extractTextRelations, fabriText, fabriTag, type Node, type Relation } from '@/api/initialization'
-import { useEditorResourcesStore } from '@/stores/editorResources'
+import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { useAuthStore } from '@/stores/auth'
 import { docsUrl } from '@/utils/docsUrl'
 
@@ -584,22 +584,21 @@ const clearExtractExample = () => {
   MessagePlugin.success(t('graphSettings.exampleCleared'))
 }
 
-const editorResources = useEditorResourcesStore()
+const deployment = useDeploymentCapabilitiesStore()
 
-let systemInfoRequest = 0
-const loadSystemInfo = async (force = false) => {
-  const request = ++systemInfoRequest
+let graphRequest = 0
+const loadGraphAvailability = async (force = false) => {
+  const request = ++graphRequest
   graphAvailability.value = 'loading'
   try {
-    await editorResources.ensureSystemInfo(force)
-    if (request !== systemInfoRequest) return
-    const engine = editorResources.systemInfo?.graph_database_engine
-    const name = typeof engine === 'string' ? engine.trim() : ''
-    graphAvailability.value = !name ? 'error' : name === 'Not Enabled' ? 'disabled' : 'enabled'
+    await deployment.ensureLoaded(force)
+    if (request !== graphRequest) return
+    const supported = deployment.capabilities.graph?.supported
+    graphAvailability.value = typeof supported !== 'boolean' ? 'error' : supported ? 'enabled' : 'disabled'
   } catch (error: any) {
-    if (request !== systemInfoRequest) return
+    if (request !== graphRequest) return
     graphAvailability.value = 'error'
-    console.error('Failed to load system info:', error)
+    console.error('Failed to load graph availability:', error)
   }
 }
 
@@ -613,7 +612,7 @@ const handleOpenGraphGuide = () => {
 
 // 初始化
 onMounted(async () => {
-  await loadSystemInfo()
+  await loadGraphAvailability()
 })
 </script>
 

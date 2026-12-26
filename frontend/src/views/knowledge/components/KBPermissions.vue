@@ -1,199 +1,467 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { Folder } from 'lucide-vue-next'
+import { Folder, Plus, Trash2 } from 'lucide-vue-next'
 import { get, put } from '@/utils/request'
+import {
+  addKBOwner,
+  getPermissionCatalog,
+  listKBGrants,
+  listRoles,
+  removeKBOwner,
+  revokeKBRoleGrant,
+  revokeKBUserGrant,
+  upsertKBRoleGrant,
+  upsertKBUserGrant,
+  type ActionDefinition,
+  type GrantMode,
+  type KBGrantsOverview,
+  type KBRoleGrantView,
+  type KBUserGrantView,
+  type RoleDetail,
+} from '@/api/iam'
 
 type Candidate = {
   id: string
   name: string
   kind: 'user' | 'api_key' | 'application'
-  status?: 'active' | 'disabled' | 'expired' | 'revoked' | 'removed'
+  status?: string
 }
-type Member = { user_id: string; role: string; roles: string[]; expires_at?: string }
+
 type Settings = {
   revision: number
   visibility: string
   published: boolean
-  members: Member[]
-  roles: { name: string; actions: string[] }[]
-  integrations: { id: string; kind: string; level: string }[]
 }
-type Response = { data: { settings: Settings; allow_all_users: boolean; candidates: Candidate[] } }
+
+type BasicSettingsResponse = {
+  data: {
+    settings: Settings
+    allow_all_users: boolean
+    candidates?: Candidate[]
+  }
+}
+
+const FALLBACK_KB_ACTIONS = [
+  'kb.view',
+  'kb.describe',
+  'kb.rename',
+  'kb.configure',
+  'kb.copy',
+  'kb.publish',
+  'kb.datasource.manage',
+  'kb.audit.view',
+  'member.view',
+  'member.manage',
+  'asset.view',
+  'asset.preview',
+  'asset.download',
+  'asset.upload',
+  'asset.metadata',
+  'asset.enable',
+  'asset.convert',
+  'asset.export',
+  'asset.move',
+  'search.execute',
+  'search.citation.view',
+  'search.answer.use',
+  'content.view',
+  'content.edit',
+  'content.delete',
+  'content.tag.manage',
+  'index.rebuild',
+  'task.view',
+  'task.cancel',
+  'task.retry',
+]
+
 const props = defineProps<{ id: string; name: string }>()
 const emit = defineEmits(['close', 'saved'])
 const { t } = useI18n()
+
 const url = '/api/v1/knowledge-bases/' + encodeURIComponent(props.id) + '/permissions'
-const settings = ref<Settings>()
-const original = ref<Settings>()
-const allowAllUsers = ref(false)
-const choices = ref<Candidate[]>([])
-const tab = ref(0)
+const tab = ref<'basic' | 'owners' | 'roles' | 'users'>('basic')
+const loading = ref(false)
 const saving = ref(false)
+const busy = ref(false)
 const error = ref('')
 const conflict = ref(false)
+
+const settings = ref<Settings>()
+const original = ref<Settings>()
 const latest = ref<Settings>()
-const loading = ref(false)
-const newRole = ref('')
-const selected = ref('')
-const machine = ref('')
-const actions = [
-  ['asset.preview', 'kbPermissions.preview'],
-  ['asset.download', 'kbPermissions.download'],
-  ['search.citation.view', 'kbPermissions.citations'],
-  ['asset.upload', 'kbPermissions.upload'],
-  ['asset.metadata', 'kbPermissions.metadata'],
-  ['asset.convert', 'kbPermissions.convert'],
-  ['content.edit', 'kbPermissions.edit'],
-  ['content.delete', 'kbPermissions.delete'],
-  ['index.rebuild', 'kbPermissions.rebuild'],
-  ['task.view', 'kbPermissions.tasks'],
-  ['task.cancel', 'kbPermissions.cancelTasks'],
-]
-const key = (c: { kind: string; id: string }) => c.kind + ':' + c.id
-const query = ref('')
-const matches = ref<Candidate[]>([])
-watch(query, (value, _, cleanup) => {
-  matches.value = []
-  selected.value = ''
+const allowAllUsers = ref(false)
+
+const overview = ref<KBGrantsOverview | null>(null)
+const availableRoles = ref<RoleDetail[]>([])
+const kbActionCatalog = ref<string[]>([...FALLBACK_KB_ACTIONS])
+
+const ownerQuery = ref('')
+const ownerMatches = ref<Candidate[]>([])
+const selectedOwnerId = ref('')
+
+const roleForm = reactive({
+  role_id: '',
+  mode: 'inherit' as GrantMode,
+  permissions: [] as string[],
+  starts_at: '',
+  expires_at: '',
+})
+
+const userQuery = ref('')
+const userMatches = ref<Candidate[]>([])
+const userForm = reactive({
+  user_id: '',
+  permissions: ['kb.view', 'asset.view', 'search.execute'] as string[],
+  reason: '',
+  starts_at: '',
+  expires_at: '',
+})
+
+function extractError(e: any, fallbackKey: string): string {
+  return e?.response?.data?.error?.message || e?.response?.data?.error || e?.error || e?.message || t(fallbackKey)
+}
+
+function toISOOrNull(localDateTime: string): string | null {
+  const trimmed = localDateTime.trim()
+  if (!trimmed) return null
+  const parsed = Date.parse(trimmed)
+  if (Number.isNaN(parsed)) return null
+  return new Date(parsed).toISOString()
+}
+
+function toLocalInput(iso?: string | null): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
+function formatTime(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
+}
+
+watch(ownerQuery, (value, _, cleanup) => {
+  ownerMatches.value = []
+  selectedOwnerId.value = ''
   if (!value.trim()) return
   let active = true
   const timer = setTimeout(async () => {
     try {
-      const { data } = await get<{data: Candidate[]}>(url + '/users?q=' + encodeURIComponent(value.trim()))
-      if (active) matches.value = data || []
+      const { data } = await get<{ data: Candidate[] }>(url + '/users?q=' + encodeURIComponent(value.trim()))
+      if (active) ownerMatches.value = (data || []).filter((c) => c.kind === 'user')
     } catch {
       if (active) MessagePlugin.error(t('kbPermissions.loadFailed'))
     }
   }, 250)
-  cleanup(() => {active = false; clearTimeout(timer)})
+  cleanup(() => {
+    active = false
+    clearTimeout(timer)
+  })
 })
-const users = computed(() =>
-  matches.value.filter((c) => c.kind === 'user' && !settings.value?.members.some((m) => m.user_id === c.id)),
+
+watch(userQuery, (value, _, cleanup) => {
+  userMatches.value = []
+  userForm.user_id = ''
+  if (!value.trim()) return
+  let active = true
+  const timer = setTimeout(async () => {
+    try {
+      const { data } = await get<{ data: Candidate[] }>(url + '/users?q=' + encodeURIComponent(value.trim()))
+      if (active) userMatches.value = (data || []).filter((c) => c.kind === 'user')
+    } catch {
+      if (active) MessagePlugin.error(t('kbPermissions.loadFailed'))
+    }
+  }, 250)
+  cleanup(() => {
+    active = false
+    clearTimeout(timer)
+  })
+})
+
+const owners = computed(() => overview.value?.owners ?? [])
+const roleGrants = computed(() => overview.value?.role_grants ?? [])
+const userGrants = computed(() => overview.value?.user_grants ?? [])
+
+const ownerCandidates = computed(() =>
+  ownerMatches.value.filter((c) => !owners.value.some((o) => o.user_id === c.id)),
 )
-const isActive = (c: Candidate) => !c.status || c.status === 'active'
-const canChangeLevel = (m: Settings['integrations'][number]) =>
-  choices.value.some((c) => key(c) === key(m) && isActive(c))
-const integrations = computed(() =>
-  choices.value.filter(
-    (c) => c.kind !== 'user' && isActive(c) && !settings.value?.integrations.some((m) => key(m) === key(c)),
-  ),
+
+const assignableRoles = computed(() =>
+  availableRoles.value.filter((r) => r.status === 'active' && r.kind !== 'iam'),
 )
-const owners = computed(() => settings.value?.members.filter((m) => m.role === 'owner').length || 0)
-const statusLabels = {
-  disabled: 'knowledgeBase.credentialDisabled',
-  expired: 'knowledgeBase.credentialExpired',
-  revoked: 'knowledgeBase.credentialRevoked',
-  removed: 'knowledgeBase.credentialRemoved',
-}
-function label(id: string, kind = 'user') {
-  const c = choices.value.find((c) => c.id === id && c.kind === kind)
-  if (!c) return t('kbPermissions.inactive') + ' · ' + id.slice(0, 8)
-  const name = c.name || id.slice(0, 8)
-  if (!c.status || c.status === 'active') return name
-  return name + ' · ' + t(statusLabels[c.status] || 'kbPermissions.inactive')
-}
+
+const selectedRoleDetail = computed(() =>
+  assignableRoles.value.find((r) => r.id === roleForm.role_id) || null,
+)
+
+const roleRestrictableActions = computed(() => {
+  const detail = selectedRoleDetail.value
+  if (!detail) return kbActionCatalog.value
+  const kbSet = new Set(kbActionCatalog.value)
+  const actions = (detail.permissions || [])
+    .filter((p) => p.allowed && kbSet.has(p.action))
+    .map((p) => p.action)
+  return actions.length ? actions : kbActionCatalog.value
+})
+
 function changedSections(snapshot?: Settings) {
   const before = original.value
   if (!before || !snapshot) return ''
-  const fields = { visibility: 'scope', members: 'members', roles: 'roles', published: 'publish', integrations: 'external' } as const
+  const fields = { visibility: 'scope', published: 'publish' } as const
   return (Object.keys(fields) as (keyof typeof fields)[])
-    .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(snapshot[field] ?? []))
+    .filter((field) => before[field] !== snapshot[field])
     .map((field) => t('kbPermissions.' + fields[field]))
     .join(' · ')
 }
+
+async function loadGrants() {
+  try {
+    const res = await listKBGrants(props.id)
+    overview.value = res?.data ?? null
+    const next = overview.value
+    if (next && settings.value && original.value && next.visibility === original.value.visibility && next.published === original.value.published) {
+      settings.value.revision = next.revision
+      original.value.revision = next.revision
+    }
+  } catch {
+    error.value = t('kbPermissions.loadFailed')
+  }
+}
+
+async function loadSupportingData() {
+  try {
+    const [rolesRes, catalogRes] = await Promise.allSettled([
+      listRoles({ status: 'active' }),
+      getPermissionCatalog(),
+    ])
+    if (rolesRes.status === 'fulfilled') {
+      availableRoles.value = rolesRes.value?.data || []
+    }
+    if (catalogRes.status === 'fulfilled' && Array.isArray(catalogRes.value?.data)) {
+      const kbActions = (catalogRes.value.data as ActionDefinition[])
+        .filter((def) => def.resource === 'knowledge_base' && def.assignable)
+        .map((def) => def.action)
+      if (kbActions.length) kbActionCatalog.value = kbActions
+    }
+  } catch {
+    // keep fallbacks
+  }
+}
+
 async function load() {
   if (loading.value || saving.value) return
   loading.value = true
   error.value = ''
   try {
-    const { data } = await get<Response>(url)
+    const { data } = await get<BasicSettingsResponse>(url)
     conflict.value = false
     latest.value = undefined
     allowAllUsers.value = data.allow_all_users
-    const s = data.settings
-    s.members = (s.members || []).map((m) => ({ ...m, roles: m.roles || [] }))
-    s.roles ||= []
-    s.integrations ||= []
-    original.value = JSON.parse(JSON.stringify(s))
+    const s: Settings = {
+      revision: data.settings.revision,
+      visibility: data.settings.visibility,
+      published: data.settings.published,
+    }
+    original.value = { ...s }
     settings.value = s
-    choices.value = data.candidates || []
-    query.value = ''
-    selected.value = ''
-    machine.value = ''
+    await Promise.all([loadGrants(), loadSupportingData()])
   } catch (e: any) {
-    error.value = e.error || e.message || t('kbPermissions.loadFailed')
+    error.value = extractError(e, 'kbPermissions.loadFailed')
   } finally {
     loading.value = false
   }
 }
+
 onMounted(load)
-function addMember() {
-  if (!selected.value || !users.value.some((user) => user.id === selected.value)) return
-  const account = users.value.find(user => user.id === selected.value)!
-  if (!choices.value.some(c => key(c) === key(account))) choices.value.push(account)
-  query.value = ''
-  settings.value?.members.push({ user_id: selected.value, role: 'viewer', roles: [] })
-  selected.value = ''
-}
-function addRole() {
-  const name = newRole.value.trim(),
-    s = settings.value
-  if (!s || !name || s.roles.some((r) => r.name === name)) return
-  s.roles.push({ name, actions: [] })
-  newRole.value = ''
-}
-function removeRole(name: string) {
-  const s = settings.value!
-  s.roles = s.roles.filter((r) => r.name !== name)
-  s.members.forEach((m) => (m.roles = m.roles.filter((r) => r !== name)))
-}
-function addIntegration() {
-  const c = integrations.value.find((c) => key(c) === machine.value)
-  if (c) settings.value!.integrations.push({ id: c.id, kind: c.kind, level: 'retrieve' })
-  machine.value = ''
-}
+
 async function save() {
   const s = settings.value
   if (!s || saving.value || conflict.value || loading.value) return
-  if (s.roles.some((r) => !r.actions.length)) {
-    error.value = t('kbPermissions.chooseActions')
-    tab.value = 1
+  const before = original.value
+  if (
+    s.visibility === 'all_users' &&
+    before?.visibility !== 'all_users' &&
+    (!allowAllUsers.value || !window.confirm(t('knowledgeBase.confirmAllUsers')))
+  ) {
     return
   }
-  const before = original.value
-  if (s.visibility === 'all_users' && before?.visibility !== 'all_users' &&
-      (!allowAllUsers.value || !window.confirm(t('knowledgeBase.confirmAllUsers')))) return
-  if (
-    before?.members.some(
-      (m) => m.role === 'owner' && !s.members.some((n) => n.user_id === m.user_id && n.role === 'owner'),
-    ) &&
-    !window.confirm(
-      t('kbPermissions.confirmOwners'),
-    )
-  )
-    return
   error.value = ''
   saving.value = true
   try {
-    await put<Response>(url, s)
+    await put<BasicSettingsResponse>(url, {
+      revision: s.revision,
+      visibility: s.visibility,
+      published: s.published,
+    })
     MessagePlugin.success(t('kbPermissions.saved'))
     emit('saved')
   } catch (e: any) {
-    conflict.value = e.status === 409
+    conflict.value = e?.status === 409 || e?.response?.status === 409
     error.value = conflict.value
       ? t('kbPermissions.changed')
-      : e.error || e.message || t('kbPermissions.saveFailed')
+      : extractError(e, 'kbPermissions.saveFailed')
     if (conflict.value) {
       try {
-        latest.value = (await get<Response>(url)).data.settings
+        const { data } = await get<BasicSettingsResponse>(url)
+        latest.value = {
+          revision: data.settings.revision,
+          visibility: data.settings.visibility,
+          published: data.settings.published,
+        }
       } catch {
         MessagePlugin.error(t('kbPermissions.loadFailed'))
       }
     }
   } finally {
     saving.value = false
+  }
+}
+
+async function handleAddOwner() {
+  if (!selectedOwnerId.value || busy.value) return
+  busy.value = true
+  try {
+    await addKBOwner(props.id, selectedOwnerId.value)
+    ownerQuery.value = ''
+    selectedOwnerId.value = ''
+    ownerMatches.value = []
+    MessagePlugin.success(t('kbPermissions.saved'))
+    await loadGrants()
+  } catch (e: any) {
+    MessagePlugin.error(extractError(e, 'kbPermissions.saveFailed'))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function handleRemoveOwner(userId: string) {
+  if (busy.value || owners.value.length <= 1) return
+  busy.value = true
+  try {
+    await removeKBOwner(props.id, userId)
+    MessagePlugin.success(t('kbPermissions.saved'))
+    await loadGrants()
+  } catch (e: any) {
+    MessagePlugin.error(extractError(e, 'kbPermissions.saveFailed'))
+  } finally {
+    busy.value = false
+  }
+}
+
+function editRoleGrant(grant: KBRoleGrantView) {
+  roleForm.role_id = grant.role_id
+  roleForm.mode = grant.mode
+  roleForm.permissions = [...(grant.permissions || [])]
+  roleForm.starts_at = toLocalInput(grant.starts_at)
+  roleForm.expires_at = toLocalInput(grant.expires_at)
+}
+
+function resetRoleForm() {
+  roleForm.role_id = ''
+  roleForm.mode = 'inherit'
+  roleForm.permissions = []
+  roleForm.starts_at = ''
+  roleForm.expires_at = ''
+}
+
+async function handleSaveRoleGrant() {
+  if (!roleForm.role_id || busy.value) return
+  if (roleForm.mode === 'restricted' && roleForm.permissions.length === 0) {
+    MessagePlugin.warning(t('kbPermissions.chooseActions'))
+    return
+  }
+  busy.value = true
+  try {
+    await upsertKBRoleGrant(props.id, {
+      role_id: roleForm.role_id,
+      mode: roleForm.mode,
+      permissions: roleForm.mode === 'restricted' ? [...roleForm.permissions] : undefined,
+      starts_at: toISOOrNull(roleForm.starts_at),
+      expires_at: toISOOrNull(roleForm.expires_at),
+    })
+    resetRoleForm()
+    MessagePlugin.success(t('kbPermissions.saved'))
+    await loadGrants()
+  } catch (e: any) {
+    MessagePlugin.error(extractError(e, 'kbPermissions.saveFailed'))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function handleRevokeRoleGrant(roleId: string) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await revokeKBRoleGrant(props.id, roleId)
+    MessagePlugin.success(t('kbPermissions.saved'))
+    await loadGrants()
+  } catch (e: any) {
+    MessagePlugin.error(extractError(e, 'kbPermissions.saveFailed'))
+  } finally {
+    busy.value = false
+  }
+}
+
+function editUserGrant(grant: KBUserGrantView) {
+  userMatches.value = [{ id: grant.user_id, name: grant.username || grant.email, kind: 'user' }]
+  userForm.user_id = grant.user_id
+  userForm.permissions = [...(grant.permissions || [])]
+  userForm.reason = grant.reason || ''
+  userForm.starts_at = toLocalInput(grant.starts_at)
+  userForm.expires_at = toLocalInput(grant.expires_at)
+}
+
+function resetUserForm() {
+  userForm.user_id = ''
+  userForm.permissions = ['kb.view', 'asset.view', 'search.execute']
+  userForm.reason = ''
+  userForm.starts_at = ''
+  userForm.expires_at = ''
+  userQuery.value = ''
+  userMatches.value = []
+}
+
+async function handleSaveUserGrant() {
+  if (!userForm.user_id || busy.value) return
+  if (userForm.permissions.length === 0) {
+    MessagePlugin.warning(t('kbPermissions.chooseActions'))
+    return
+  }
+  busy.value = true
+  try {
+    await upsertKBUserGrant(props.id, {
+      user_id: userForm.user_id,
+      permissions: [...userForm.permissions],
+      reason: userForm.reason.trim() || undefined,
+      starts_at: toISOOrNull(userForm.starts_at),
+      expires_at: toISOOrNull(userForm.expires_at),
+    })
+    resetUserForm()
+    MessagePlugin.success(t('kbPermissions.saved'))
+    await loadGrants()
+  } catch (e: any) {
+    MessagePlugin.error(extractError(e, 'kbPermissions.saveFailed'))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function handleRevokeUserGrant(userId: string) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await revokeKBUserGrant(props.id, userId)
+    MessagePlugin.success(t('kbPermissions.saved'))
+    await loadGrants()
+  } catch (e: any) {
+    MessagePlugin.error(extractError(e, 'kbPermissions.saveFailed'))
+  } finally {
+    busy.value = false
   }
 }
 </script>
@@ -204,34 +472,55 @@ async function save() {
     attach="body"
     placement="center"
     :header="t('kbPermissions.title')"
-    width="min(700px, 96vw)"
+    width="min(760px, 96vw)"
     :close-on-overlay-click="false"
     :footer="false"
     @close="!saving && emit('close')"
   >
     <div class="permissions">
       <div class="subtitle">
-        <Folder :size="16" /> {{ name }}
+        <Folder :size="16" />
+        <span>{{ name }}</span>
         <small v-if="settings">{{ t('kbPermissions.revision') }} {{ settings.revision }}</small>
       </div>
-      <fieldset v-if="settings" :disabled="saving">
-        <p>{{ t('kbPermissions.intro') }}</p>
+
+      <fieldset v-if="settings" :disabled="saving || busy">
         <nav>
           <button
-            v-for="(title, i) in [
-              t('kbPermissions.members'),
-              t('kbPermissions.roles'),
-              t('kbPermissions.external'),
-            ]"
-            :key="i"
-            :aria-pressed="tab === i"
-            :class="{ current: tab === i }"
-            @click="tab = i"
+            type="button"
+            :aria-pressed="tab === 'basic'"
+            :class="{ current: tab === 'basic' }"
+            @click="tab = 'basic'"
           >
-            {{ title }}
+            {{ t('kbPermissions.tabBasic') }}
+          </button>
+          <button
+            type="button"
+            :aria-pressed="tab === 'owners'"
+            :class="{ current: tab === 'owners' }"
+            @click="tab = 'owners'"
+          >
+            {{ t('kbPermissions.tabOwners') }} ({{ owners.length }})
+          </button>
+          <button
+            type="button"
+            :aria-pressed="tab === 'roles'"
+            :class="{ current: tab === 'roles' }"
+            @click="tab = 'roles'"
+          >
+            {{ t('kbPermissions.tabRoleGrants') }} ({{ roleGrants.length }})
+          </button>
+          <button
+            type="button"
+            :aria-pressed="tab === 'users'"
+            :class="{ current: tab === 'users' }"
+            @click="tab = 'users'"
+          >
+            {{ t('kbPermissions.tabUserGrants') }} ({{ userGrants.length }})
           </button>
         </nav>
-        <div class="pane" v-if="tab === 0">
+
+        <div v-if="tab === 'basic'" class="pane">
           <div class="line">
             <strong>{{ t('kbPermissions.scope') }}</strong>
             <select v-model="settings.visibility" :aria-label="t('kbPermissions.visibility')">
@@ -239,139 +528,203 @@ async function save() {
               <option value="all_users" :disabled="!allowAllUsers">{{ t('kbPermissions.allUsers') }}</option>
             </select>
           </div>
-          <p v-if="settings.visibility === 'all_users' && !allowAllUsers" role="status">{{ t('knowledgeBase.allUsersPaused') }}</p>
-          <div class="line picker">
-            <input v-model="query" type="search" maxlength="50" :placeholder="t('menu.search') + ' · ' + t('userProfile.usernameLabel')" :aria-label="t('menu.search')" />
-            <select v-model="selected" :aria-label="t('kbPermissions.selectMember')">
-              <option value="">{{ t('kbPermissions.selectAccount') }}</option>
-              <option v-for="c in users" :key="c.id" :value="c.id">{{ c.name }}</option>
-            </select>
-            <t-button
-              :disabled="!selected"
-              @click="addMember"
-              >{{ t('kbPermissions.addMember') }}</t-button
-            >
-          </div>
-          <div v-for="(m, i) in settings.members" :key="m.user_id" class="row">
-            <div class="line">
-              <span class="avatar">{{ label(m.user_id).slice(0, 1).toUpperCase() }}</span
-              ><b>{{ label(m.user_id) }}</b>
-              <select
-                v-model="m.role"
-                :aria-label="label(m.user_id)"
-                :disabled="m.role === 'owner' && owners === 1"
-                @change="m.role === 'owner' && delete m.expires_at"
-              >
-                <option value="viewer">{{ t('kbPermissions.viewer') }}</option>
-                <option value="editor">{{ t('kbPermissions.editor') }}</option>
-                <option value="owner">{{ t('kbPermissions.owner') }}</option>
-              </select>
-              <button
-                class="remove"
-                :disabled="m.role === 'owner' && owners === 1"
-                @click="settings.members.splice(i, 1)"
-              >
-                {{ t('kbPermissions.remove') }}
-              </button>
-            </div>
-            <div class="checks" v-if="m.role !== 'owner'">
-              <label v-for="r in settings.roles" :key="r.name"
-                ><input type="checkbox" v-model="m.roles" :value="r.name" />{{ r.name }}</label
-              >
-              <label
-                >{{ t('kbPermissions.expires') }}
-                <input
-                  type="date"
-                  :value="m.expires_at?.slice(0, 10)"
-                  @change="
-                    m.expires_at = ($event.target as HTMLInputElement).value
-                      ? ($event.target as HTMLInputElement).value + 'T23:59:59Z'
-                      : undefined
-                  "
-                />
-                UTC</label
-              >
-            </div>
-          </div>
-          <p>
-            {{
-              t('kbPermissions.ownerRule')
-            }}
+          <p v-if="settings.visibility === 'all_users' && !allowAllUsers" role="status">
+            {{ t('knowledgeBase.allUsersPaused') }}
           </p>
+          <div class="line mt-16">
+            <strong>{{ t('kbPermissions.publish') }}</strong>
+            <t-switch v-model="settings.published" />
+          </div>
         </div>
-        <div class="pane" v-else-if="tab === 1">
-          <p>
-            {{
-              t('kbPermissions.roleHint')
-            }}
-          </p>
+
+        <div v-else-if="tab === 'owners'" class="pane">
           <div class="line picker">
             <input
-              v-model="newRole"
-              maxlength="48"
-              :placeholder="t('kbPermissions.roleName')"
-              @keyup.enter="addRole"
-            /><t-button
-              :disabled="!newRole.trim() || settings.roles.some((r) => r.name === newRole.trim())"
-              @click="addRole"
-              >{{ t('kbPermissions.createRole') }}</t-button
-            >
+              v-model="ownerQuery"
+              type="search"
+              maxlength="50"
+              :placeholder="t('menu.search') + ' · ' + t('userProfile.usernameLabel')"
+              :aria-label="t('menu.search')"
+            />
+            <select v-model="selectedOwnerId" :aria-label="t('kbPermissions.selectAccount')">
+              <option value="">{{ t('kbPermissions.selectAccount') }}</option>
+              <option v-for="c in ownerCandidates" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select>
+            <t-button size="small" :disabled="!selectedOwnerId" @click="handleAddOwner">
+              <template #icon><Plus :size="14" /></template>
+              {{ t('kbPermissions.addOwner') }}
+            </t-button>
           </div>
-          <div class="row" v-for="r in settings.roles" :key="r.name">
+          <div v-if="owners.length === 0" class="empty-text">{{ t('kbPermissions.emptyOwners') }}</div>
+          <div v-for="owner in owners" :key="owner.user_id" class="row">
             <div class="line">
-              <b>{{ r.name }}</b
-              ><button class="remove" @click="removeRole(r.name)">{{ t('kbPermissions.deleteRole') }}</button>
+              <div class="identity">
+                <span class="avatar">{{ (owner.username || owner.user_id).slice(0, 1).toUpperCase() }}</span>
+                <div>
+                  <b>{{ owner.username || owner.user_id }}</b>
+                  <div v-if="owner.email" class="meta">{{ owner.email }}</div>
+                </div>
+              </div>
+              <t-button
+                size="small"
+                variant="text"
+                theme="danger"
+                :disabled="owners.length <= 1"
+                @click="handleRemoveOwner(owner.user_id)"
+              >
+                <template #icon><Trash2 :size="14" /></template>
+                {{ t('kbPermissions.remove') }}
+              </t-button>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="tab === 'roles'" class="pane">
+          <div class="grant-editor">
+            <div class="line">
+              <select v-model="roleForm.role_id" @change="roleForm.permissions = []" :aria-label="t('kbPermissions.selectRole')">
+                <option value="">{{ t('kbPermissions.selectRole') }}</option>
+                <option v-for="r in assignableRoles" :key="r.id" :value="r.id">
+                  {{ r.name }} ({{ r.code }})
+                </option>
+              </select>
+              <select v-model="roleForm.mode" :aria-label="t('kbPermissions.grantMode')">
+                <option value="inherit">{{ t('kbPermissions.modeInherit') }}</option>
+                <option value="restricted">{{ t('kbPermissions.modeRestricted') }}</option>
+              </select>
+            </div>
+            <div class="time-row">
+              <label>
+                {{ t('kbPermissions.startsAt') }}
+                <input v-model="roleForm.starts_at" type="datetime-local" />
+              </label>
+              <label>
+                {{ t('kbPermissions.expires') }}
+                <input v-model="roleForm.expires_at" type="datetime-local" />
+              </label>
+            </div>
+            <div v-if="roleForm.mode === 'restricted'" class="checks grid">
+              <label v-for="act in roleRestrictableActions" :key="act">
+                <input v-model="roleForm.permissions" type="checkbox" :value="act" />
+                <span>{{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}</span>
+              </label>
+            </div>
+            <div class="editor-actions">
+              <t-button v-if="roleForm.role_id" size="small" variant="outline" @click="resetRoleForm">
+                {{ t('common.cancel') }}
+              </t-button>
+              <t-button size="small" theme="primary" :disabled="!roleForm.role_id" @click="handleSaveRoleGrant">
+                {{ t('kbPermissions.grant') }}
+              </t-button>
+            </div>
+          </div>
+
+          <div v-if="roleGrants.length === 0" class="empty-text">{{ t('kbPermissions.emptyRoleGrants') }}</div>
+          <div v-for="g in roleGrants" :key="g.id" class="row">
+            <div class="line">
+              <div class="identity">
+                <b>{{ g.role_name }}</b>
+                <code class="code-chip">{{ g.role_code }}</code>
+                <t-tag size="small" variant="light" :theme="g.mode === 'inherit' ? 'primary' : 'warning'">
+                  {{ g.mode === 'inherit' ? t('kbPermissions.modeInherit') : t('kbPermissions.modeRestricted') }}
+                </t-tag>
+              </div>
+              <div class="row-actions">
+                <t-button size="small" variant="text" @click="editRoleGrant(g)">{{ t('common.edit') }}</t-button>
+                <t-button size="small" variant="text" theme="danger" @click="handleRevokeRoleGrant(g.role_id)">
+                  {{ t('kbPermissions.remove') }}
+                </t-button>
+              </div>
+            </div>
+            <div v-if="g.starts_at || g.expires_at" class="meta mt-6">
+              <span v-if="g.starts_at">{{ t('kbPermissions.startsAt') }} {{ formatTime(g.starts_at) }}</span>
+              <span v-if="g.expires_at">{{ t('kbPermissions.expires') }} {{ formatTime(g.expires_at) }}</span>
+            </div>
+            <div v-if="g.mode === 'restricted' && g.permissions?.length" class="chip-list mt-6">
+              <code v-for="act in g.permissions" :key="act" class="code-chip">{{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}</code>
+            </div>
+          </div>
+        </div>
+
+        <div v-else class="pane">
+          <div class="grant-editor">
+            <div class="line">
+              <input
+                v-model="userQuery"
+                type="search"
+                maxlength="50"
+                :placeholder="t('menu.search') + ' · ' + t('userProfile.usernameLabel')"
+                :aria-label="t('menu.search')"
+              />
+              <select v-model="userForm.user_id" :aria-label="t('kbPermissions.selectAccount')">
+                <option value="">{{ t('kbPermissions.selectAccount') }}</option>
+                <option v-for="c in userMatches" :key="c.id" :value="c.id">{{ c.name }}</option>
+              </select>
+            </div>
+            <div class="time-row">
+              <input
+                v-model="userForm.reason"
+                type="text"
+                maxlength="200"
+                class="reason-input"
+                :placeholder="t('kbPermissions.reasonPlaceholder')"
+              />
+              <label>
+                {{ t('kbPermissions.startsAt') }}
+                <input v-model="userForm.starts_at" type="datetime-local" />
+              </label>
+              <label>
+                {{ t('kbPermissions.expires') }}
+                <input v-model="userForm.expires_at" type="datetime-local" />
+              </label>
             </div>
             <div class="checks grid">
-              <label v-for="a in actions" :key="a[0]"
-                ><input v-model="r.actions" type="checkbox" :value="a[0]" />{{ t(a[1]) }}</label
-              >
+              <label v-for="act in kbActionCatalog" :key="act">
+                <input v-model="userForm.permissions" type="checkbox" :value="act" />
+                <span>{{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}</span>
+              </label>
+            </div>
+            <div class="editor-actions">
+              <t-button v-if="userForm.user_id" size="small" variant="outline" @click="resetUserForm">
+                {{ t('common.cancel') }}
+              </t-button>
+              <t-button size="small" theme="primary" :disabled="!userForm.user_id" @click="handleSaveUserGrant">
+                {{ t('kbPermissions.grant') }}
+              </t-button>
+            </div>
+          </div>
+
+          <div v-if="userGrants.length === 0" class="empty-text">{{ t('kbPermissions.emptyUserGrants') }}</div>
+          <div v-for="g in userGrants" :key="g.id" class="row">
+            <div class="line">
+              <div class="identity">
+                <span class="avatar">{{ (g.username || g.user_id).slice(0, 1).toUpperCase() }}</span>
+                <div>
+                  <b>{{ g.username || g.user_id }}</b>
+                  <div v-if="g.email || g.reason" class="meta">
+                    {{ [g.email, g.reason].filter(Boolean).join(' · ') }}
+                  </div>
+                </div>
+              </div>
+              <div class="row-actions">
+                <t-button size="small" variant="text" @click="editUserGrant(g)">{{ t('common.edit') }}</t-button>
+                <t-button size="small" variant="text" theme="danger" @click="handleRevokeUserGrant(g.user_id)">
+                  {{ t('kbPermissions.remove') }}
+                </t-button>
+              </div>
+            </div>
+            <div v-if="g.expires_at" class="meta mt-6">
+              {{ t('kbPermissions.expires') }} {{ formatTime(g.expires_at) }}
+            </div>
+            <div class="chip-list mt-6">
+              <code v-for="act in g.permissions" :key="act" class="code-chip">{{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}</code>
             </div>
           </div>
         </div>
-        <div class="pane" v-else>
-          <div class="line">
-            <strong>{{ t('kbPermissions.publish') }}</strong
-            ><t-switch v-model="settings.published" />
-          </div>
-          <p>
-            {{
-              t('kbPermissions.publishHint')
-            }}
-          </p>
-          <p v-if="!integrations.length">
-            {{ t('kbPermissions.empty') }}
-          </p>
-          <div v-else class="line picker">
-            <select v-model="machine" :aria-label="t('kbPermissions.selectApp')">
-              <option value="">
-                {{ t('kbPermissions.credential') }}
-              </option>
-              <option v-for="c in integrations" :key="key(c)" :value="key(c)">
-                {{ c.name }} · {{ c.kind === 'application' ? 'MCP' : 'API Key' }}
-              </option></select
-            ><t-button :disabled="!machine" @click="addIntegration">{{
-              t('kbPermissions.grant')
-            }}</t-button>
-          </div>
-          <div class="line row" v-for="(m, i) in settings.integrations" :key="key(m)">
-            <b>{{ label(m.id, m.kind) }}</b
-            ><select :disabled="!canChangeLevel(m)" v-model="m.level" :aria-label="label(m.id, m.kind)">
-              <option value="retrieve">{{ t('kbPermissions.retrieve') }}</option>
-              <option value="read">{{ t('kbPermissions.read') }}</option>
-              <option value="maintain">{{ t('kbPermissions.maintain') }}</option></select
-            ><button class="remove" @click="settings.integrations.splice(i, 1)">
-              {{ t('kbPermissions.remove') }}
-            </button>
-          </div>
-          <p>
-            {{
-              t('kbPermissions.readHint')
-            }}
-          </p>
-        </div>
       </fieldset>
+
       <p v-else-if="!error">{{ t('kbPermissions.loading') }}</p>
+
       <div v-if="error" role="alert">
         <div>
           <span>{{ error }}</span>
@@ -380,17 +733,32 @@ async function save() {
             <p v-if="changedSections(latest)">{{ t('knowledgeBase.savedChanges') }} · {{ changedSections(latest) }}</p>
           </template>
         </div>
-        <t-button v-if="!settings || conflict" variant="outline" theme="default" size="small" :loading="loading" :disabled="saving" @click="load">
+        <t-button
+          v-if="!settings || conflict"
+          variant="outline"
+          theme="default"
+          size="small"
+          :loading="loading"
+          :disabled="saving"
+          @click="load"
+        >
           {{ t('kbPermissions.reload') }}
         </t-button>
       </div>
+
       <footer>
-        <t-button variant="outline" theme="default" :disabled="saving" @click="emit('close')">{{
-          t('kbPermissions.cancel')
-        }}</t-button
-        ><t-button :loading="saving" :disabled="!settings || conflict || loading" @click="save">{{
-          t('kbPermissions.save')
-        }}</t-button>
+        <t-button variant="outline" theme="default" :disabled="saving" @click="emit('close')">
+          {{ t('kbPermissions.cancel') }}
+        </t-button>
+        <t-button
+          v-if="tab === 'basic'"
+          theme="primary"
+          :loading="saving"
+          :disabled="!settings || conflict || loading"
+          @click="save"
+        >
+          {{ t('kbPermissions.save') }}
+        </t-button>
       </footer>
     </div>
   </t-dialog>
@@ -399,7 +767,7 @@ async function save() {
 <style scoped>
 .permissions {
   color: var(--td-text-color-primary);
-  font-size: 14px;
+  font-size: var(--app-text-base);
 }
 fieldset {
   min-width: 0;
@@ -412,6 +780,10 @@ fieldset {
 nav,
 footer,
 .checks,
+.identity,
+.row-actions,
+.time-row,
+.editor-actions,
 label {
   display: flex;
   align-items: center;
@@ -420,6 +792,7 @@ label {
 .subtitle {
   color: var(--td-text-color-secondary);
   overflow-wrap: anywhere;
+  margin-bottom: 6px;
 }
 small {
   margin-left: auto;
@@ -429,9 +802,15 @@ small {
   justify-content: space-between;
   flex-wrap: wrap;
 }
+.mt-16 {
+  margin-top: 16px;
+}
+.mt-6 {
+  margin-top: 6px;
+}
 p {
   color: var(--td-text-color-secondary);
-  font-size: 13px;
+  font-size: var(--app-text-md);
   line-height: 1.6;
   margin: 8px 0 0;
 }
@@ -448,7 +827,7 @@ nav,
   font: inherit;
 }
 nav {
-  gap: 22px;
+  gap: 20px;
   overflow: auto;
 }
 nav button {
@@ -462,9 +841,19 @@ nav button.current {
   font-weight: 600;
 }
 .pane {
-  max-height: min(44vh, 420px);
+  max-height: min(50vh, 460px);
   overflow: auto;
-  padding: 14px 3px 12px;
+  padding: 14px 2px 10px;
+}
+.grant-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--td-component-border);
+  border-radius: 6px;
+  margin-bottom: 12px;
+  background: var(--td-bg-color-secondarycontainer);
 }
 select,
 input:not([type='checkbox']) {
@@ -481,13 +870,23 @@ input[type='checkbox'] {
   margin: 0;
 }
 .picker {
-  margin: 16px 0 4px;
+  margin: 0 0 12px;
 }
 .picker select,
 .picker input,
-b {
+.grant-editor select,
+.grant-editor input[type='search'],
+.reason-input {
   flex: 1;
-  min-width: 0;
+  min-width: 160px;
+}
+.time-row {
+  flex-wrap: wrap;
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-secondary);
+}
+.editor-actions {
+  justify-content: flex-end;
 }
 b {
   overflow-wrap: anywhere;
@@ -502,12 +901,37 @@ b {
   border-radius: 50%;
   background: var(--td-brand-color-light);
   color: var(--td-brand-color);
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  font-size: var(--app-text-sm);
+  font-weight: 600;
+  flex-shrink: 0;
 }
-.remove,
-[role='alert'] {
-  color: var(--td-error-color);
+.meta {
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.empty-text {
+  padding: 16px 0;
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-placeholder);
+  text-align: center;
+}
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.code-chip {
+  font-family: var(--td-font-family-mono);
+  font-size: var(--app-text-sm);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
 }
 [role='alert'] {
   display: flex;
@@ -515,8 +939,10 @@ b {
   justify-content: space-between;
   gap: 12px;
   padding: 10px;
+  margin-top: 10px;
   border-radius: 6px;
   background: var(--td-error-color-1);
+  color: var(--td-error-color);
 }
 button:disabled,
 select:disabled {
@@ -525,15 +951,13 @@ select:disabled {
 }
 .checks {
   flex-wrap: wrap;
-  gap: 10px 20px;
-  margin: 10px 0 0 40px;
-  font-size: 13px;
+  gap: 8px 16px;
+  font-size: var(--app-text-sm);
   overflow-wrap: anywhere;
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  margin: 14px 0 4px;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
 }
 label {
   gap: 6px;
@@ -541,19 +965,5 @@ label {
 footer {
   justify-content: flex-end;
   margin-top: 14px;
-}
-@media (max-width: 520px) {
-  .checks {
-    margin-left: 0;
-  }
-  .pane {
-    max-height: 38vh;
-  }
-  .line {
-    gap: 7px;
-  }
-  nav {
-    gap: 13px;
-  }
 }
 </style>

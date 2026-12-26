@@ -1,22 +1,11 @@
 <template>
   <div class="system-audit-log">
     <header class="section-header audit-page-header">
-      <div class="audit-page-header__title">
-        <h2>{{ t('system.globalSettings.audit.tabLabel') }}</h2>
-        <p class="section-description">{{ t('system.globalSettings.audit.description') }}</p>
-      </div>
-      <button
-        type="button"
-        class="rq-refresh"
-        :disabled="auditLoading"
-        :title="t('system.globalSettings.audit.refresh')"
-        :aria-label="t('system.globalSettings.audit.refresh')"
-        @click="reloadAuditLog"
-      >
-        <RefreshCw :size="16"
-          :class="{ 'rq-refresh-spin': auditLoading }"
-        />
-      </button>
+      <h2>{{ t('system.globalSettings.audit.tabLabel') }}</h2>
+      <t-button size="small" variant="outline" :loading="auditLoading" @click="reloadAuditLog">
+        <template #icon><RefreshCw :size="14" /></template>
+        {{ t('common.refresh') }}
+      </t-button>
     </header>
 
     <div class="audit-page-body">
@@ -43,7 +32,7 @@
             row-key="id"
             :data="auditEntries"
             :columns="auditColumns"
-            size="medium"
+            size="small"
             hover
             @row-click="openAuditDetail"
           >
@@ -65,7 +54,7 @@
               </div>
             </template>
             <template #action="{ row }">
-              <t-tag :theme="auditActionTheme(row.action)" size="small" variant="light-outline">
+              <t-tag class="audit-event" :theme="auditActionTheme(row.action)" size="small" variant="light-outline">
                 {{ formatAuditAction(row.action) }}
               </t-tag>
             </template>
@@ -180,8 +169,8 @@ import {
   type AuditOutcome,
 } from '@/api/system'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import { AUDIT_ACTION_I18N_ROOTS } from '@/i18n/auditActionRegistry'
-import { auditActionLabel } from '@/i18n/auditActionLabel'
+import { auditActionLabel, auditObjectLabel, auditOutcomeLabel, auditOutcomeTheme } from '@/i18n/auditActionLabel'
+import { settingLabel, settingEnumLabel } from '@/i18n/systemSettingLabels'
 import { useAuthStore } from '@/stores/auth'
 
 interface AuditDetailField {
@@ -191,7 +180,7 @@ interface AuditDetailField {
 }
 
 const authStore = useAuthStore()
-const { t, tm, te, locale } = useI18n()
+const { t, te, tm, locale } = useI18n()
 
 const auditEntries = ref<AuditLog[]>([])
 const auditLoading = ref(false)
@@ -210,15 +199,15 @@ const auditDetailVisible = ref(false)
 const selectedAuditEntry = ref<AuditLog | null>(null)
 
 const auditColumns = computed(() => [
-  { colKey: 'created_at', title: t('system.globalSettings.audit.columns.time'), width: 120 },
-  { colKey: 'actor', title: t('system.globalSettings.audit.columns.actor'), width: 180 },
-  { colKey: 'action', title: t('system.globalSettings.audit.columns.action'), width: 150 },
+  { colKey: 'created_at', title: t('system.globalSettings.audit.columns.time'), width: 104 },
+  { colKey: 'actor', title: t('system.globalSettings.audit.columns.actor'), width: 105 },
+  { colKey: 'action', title: t('system.globalSettings.audit.columns.action'), width: 155 },
   {
     colKey: 'target',
     title: t('system.globalSettings.audit.columns.target'),
-    minWidth: 240,
+    minWidth: 128,
   },
-  { colKey: 'outcome', title: t('system.globalSettings.audit.columns.outcome'), width: 80, align: 'center' as const },
+  { colKey: 'outcome', title: t('system.globalSettings.audit.columns.outcome'), width: 76, align: 'center' as const },
 ])
 
 function formatAuditDatePart(s: string | undefined): string {
@@ -271,22 +260,12 @@ function auditActionTheme(
   }
 }
 
-function auditOutcomeTheme(o: AuditOutcome): 'success' | 'danger' | 'default' {
-  if (o === 'denied' || o === 'failed') return 'danger'
-  if (o === 'success') return 'success'
-  return 'default'
-}
-
 function formatAuditOutcome(outcome: AuditOutcome): string {
-  const path = 'system.globalSettings.audit.outcome.' + outcome
-  return te(path) ? t(path) : t('system.globalSettings.audit.unknown', { value: outcome })
+  return auditOutcomeLabel({ tm, t }, outcome)
 }
 
 function formatAuditAction(action: AuditAction): string {
-  const label = auditActionLabel({ tm }, AUDIT_ACTION_I18N_ROOTS.systemGlobal, action)
-  if (label !== action) return label
-  const kbLabel = auditActionLabel({ tm }, AUDIT_ACTION_I18N_ROOTS.kbActivity, action)
-  return kbLabel !== action ? kbLabel : t('system.globalSettings.audit.unknown', { value: action })
+  return auditActionLabel({ tm, t }, action)
 }
 
 function auditActorLabel(userId: string): string {
@@ -298,9 +277,7 @@ function auditActorLabel(userId: string): string {
 }
 
 function auditActorRoleLabel(role: string): string {
-  const key = `system.globalSettings.audit.actorRole.${role}`
-  if (te(key)) return t(key)
-  return role
+  return auditObjectLabel({ tm, t }, role)
 }
 
 function auditDetailsObject(row: AuditLog): Record<string, unknown> | null {
@@ -310,11 +287,18 @@ function auditDetailsObject(row: AuditLog): Record<string, unknown> | null {
   return null
 }
 
+function auditQueueLabel(name: unknown): string {
+  if (!name || typeof name !== 'string') return ''
+  const path = 'system.globalSettings.runtime.queueNames.' + name
+  return te(path) ? t(path) : t('system.globalSettings.audit.objects.other')
+}
+
 function auditTargetKey(row: AuditLog): string {
   const details = auditDetailsObject(row)
   if (row.action === 'system.setting_changed') {
-    if (details && typeof details.key === 'string' && details.key) return details.key
-    return row.target_id || row.target_type || ''
+    if (row.target_type === 'model_catalog') return auditObjectLabel({ tm, t }, row.target_type)
+    const key = typeof details?.key === 'string' ? details.key : row.target_id
+    return key ? settingLabel({ t, te }, key) : auditObjectLabel({ tm, t }, row.target_type)
   }
   if (
     row.action === 'system.admin_promoted'
@@ -333,17 +317,17 @@ function auditTargetKey(row: AuditLog): string {
     || row.action === 'system.queue_task_cancelled'
     || row.action === 'system.queue_task_deleted'
   ) {
-    const queue = details && typeof details.queue === 'string' ? details.queue : ''
+    const queue = auditQueueLabel(details?.queue)
     const taskID = details && typeof details.task_id === 'string' ? details.task_id : row.target_id
-    return queue && taskID ? `${queue}:${taskID}` : taskID || queue
+    return queue || taskID || ''
   }
   if (row.action === 'system.queue_archived_purged') {
-    const queue = details && typeof details.queue === 'string' ? details.queue : ''
-    return queue || row.target_id || ''
+    const queue = auditQueueLabel(details?.queue)
+    return queue || auditQueueLabel(row.target_id)
   }
   if (row.target_user_id) return row.target_user_id.slice(0, 8)
   if (row.target_id) {
-    return row.target_type ? `${row.target_type}:${row.target_id}` : row.target_id
+    return row.target_type ? `${auditObjectLabel({ tm, t }, row.target_type)} · ${row.target_id}` : row.target_id
   }
   return ''
 }
@@ -352,6 +336,7 @@ function auditTargetDiff(row: AuditLog): string {
   const details = auditDetailsObject(row)
   if (!details) return ''
   if (row.action === 'system.setting_changed') {
+    if (details.key === 'gallery.policy' || row.target_id === 'gallery.policy') return ''
     return formatSettingDiff(details)
   }
   if (row.action === 'system.admin_promoted' && typeof details.idempotent === 'boolean') {
@@ -367,7 +352,7 @@ function auditTargetDiff(row: AuditLog): string {
     return ''
   }
   if (row.action === 'rbac.access_denied' && typeof details.required_role === 'string') {
-    return t('system.globalSettings.audit.target.requiredRole', { role: details.required_role })
+    return t('system.globalSettings.audit.target.requiredRole', { role: auditObjectLabel({ tm, t }, details.required_role) })
   }
   return ''
 }
@@ -378,8 +363,9 @@ function formatSettingDiff(details: Record<string, unknown>): string {
     if (v === null || v === undefined) {
       return t('system.globalSettings.audit.target.valueNull')
     }
-    if (typeof v === 'string') return v
-    if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+    if (typeof v === 'boolean') return t(v ? 'common.on' : 'common.off')
+    if (typeof v === 'string' && details.key === 'auth.registration_mode') return settingEnumLabel({ t, te }, details.key, v)
+    if (typeof v === 'string' || typeof v === 'number') return String(v)
     try {
       return JSON.stringify(v)
     } catch {
@@ -474,7 +460,7 @@ function auditIdentifierFields(row: AuditLog): AuditDetailField[] {
     fields.push({
       key: 'targetType',
       label: t('system.globalSettings.audit.expanded.targetType'),
-      value: row.target_type,
+      value: auditObjectLabel({ tm, t }, row.target_type),
     })
   }
   if (row.target_id) {
@@ -637,6 +623,7 @@ onUnmounted(() => {
 }
 
 .audit-page-header {
+  padding-inline-end: 40px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -648,44 +635,6 @@ onUnmounted(() => {
   font-size: var(--app-text-3xl);
   font-weight: 600;
   color: var(--td-text-color-primary);
-}
-
-.rq-refresh {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: color var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1), background var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1);
-
-  :deep(.lucide) {
-    font-size: var(--app-text-sm);
-  }
-
-  &:hover:not(:disabled) {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &:active:not(:disabled) {
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
-}
-
-.rq-refresh-spin {
-  animation: wk-spin 0.8s linear infinite;
 }
 
 .audit-page-body {
@@ -742,6 +691,13 @@ onUnmounted(() => {
   color: var(--td-text-color-disabled);
   padding: 8px 0 14px;
   margin: 0;
+}
+
+.audit-event {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .audit-time {
@@ -878,8 +834,7 @@ onUnmounted(() => {
 
   &:deep(.t-table td),
   &:deep(.t-table th) {
-    padding-top: 14px;
-    padding-bottom: 14px;
+    padding: 12px 8px;
     vertical-align: middle;
   }
 }

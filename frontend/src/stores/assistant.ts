@@ -47,7 +47,7 @@ export interface AssistantPageContext {
 /** A new model's form, filled in by the assistant; never carries credentials. */
 export interface AssistantModelDraft {
   type: 'chat' | 'embedding' | 'rerank' | 'vllm' | 'asr'
-  source?: 'remote' | 'local'
+  source?: 'remote'
   provider?: string
   model_name?: string
   display_name?: string

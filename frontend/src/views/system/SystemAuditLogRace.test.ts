@@ -94,7 +94,7 @@ function mountAuditLog(t: TestContext, nextTick: () => Promise<void> = vue.nextT
       },
     },
     '@/components/settings/SettingDrawer.vue': { default: {} },
-    '@/i18n/auditActionRegistry': { AUDIT_ACTION_I18N_ROOTS: { systemGlobal: 'audit' } },
+    '@/i18n/systemSettingLabels': { settingLabel: () => 'Setting', settingEnumLabel: () => 'Option' },
     '@/i18n/auditActionLabel': { auditActionLabel: () => '' },
     '@/stores/auth': { useAuthStore: () => ({ user: null }) },
   }).default

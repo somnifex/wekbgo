@@ -14,6 +14,12 @@ type MCPEndpoint struct {
 	Name        string `json:"name"        gorm:"type:varchar(255);not null;default:''"`
 	Description string `json:"description" gorm:"type:text;not null;default:''"`
 	Enabled     bool   `json:"enabled"     gorm:"not null"`
+	HolderUserID        *string                       `json:"holder_user_id,omitempty" gorm:"type:varchar(36)"`
+	ActionMode          CredentialActionMode          `json:"action_mode" gorm:"type:varchar(16);not null;default:inherit"`
+	AllowedActions      StringArray                   `json:"allowed_actions,omitempty" gorm:"type:jsonb"`
+	ExpiresAt           *time.Time                    `json:"expires_at,omitempty"`
+	AuthorizationStatus CredentialAuthorizationStatus `json:"authorization_status" gorm:"type:varchar(24);not null;default:role_bound"`
+	UserRoleIDs         []string                      `json:"user_role_ids,omitempty" gorm:"-"`
 	// TokenHash is the SHA-256 hex digest of the bearer token. The plaintext
 	// is shown once on create/rotate and never stored, mirroring
 	// APIKey.KeyHash rather than the plaintext embed publish token.

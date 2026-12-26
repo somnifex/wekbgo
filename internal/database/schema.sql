@@ -3,9 +3,9 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 CREATE TABLE wekbgo_schema (
-    format text PRIMARY KEY CHECK (format = 'standalone-v1')
+    format text PRIMARY KEY CHECK (format = 'standalone-v2')
 );
-INSERT INTO wekbgo_schema VALUES ('standalone-v1');
+INSERT INTO wekbgo_schema VALUES ('standalone-v2');
 
 CREATE TABLE audit_logs (
     id bigint NOT NULL,
@@ -134,7 +134,8 @@ CREATE TABLE data_sources (
 CREATE TABLE kb_permissions (
     kb_id varchar(36) NOT NULL,
     revision bigint NOT NULL,
-    settings jsonb NOT NULL,
+    visibility varchar(16) NOT NULL DEFAULT 'restricted' CHECK (visibility IN ('restricted','all_users')),
+    published boolean NOT NULL DEFAULT false,
     updated_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT kb_permissions_revision_check CHECK ((revision > 0))
 );
@@ -262,7 +263,14 @@ CREATE TABLE mcp_endpoints (
     last_used_at timestamptz,
     created_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    deleted_at timestamptz
+    deleted_at timestamptz,
+    holder_user_id varchar(36),
+    action_mode varchar(16) NOT NULL DEFAULT 'inherit'
+        CHECK (action_mode IN ('inherit','restricted')),
+    allowed_actions jsonb,
+    expires_at timestamptz,
+    authorization_status varchar(24) NOT NULL DEFAULT 'pending_assignment'
+        CHECK (authorization_status IN ('role_bound','pending_assignment','revoked'))
 );
 
 CREATE TABLE model_catalog_configs (
@@ -275,7 +283,26 @@ CREATE TABLE model_catalog_configs (
     CONSTRAINT model_catalog_configs_id_check CHECK ((id = 1))
 );
 
+CREATE TABLE model_channels (
+    id varchar(64) PRIMARY KEY,
+    name varchar(255) NOT NULL,
+    provider varchar(100) NOT NULL,
+    source varchar(16) NOT NULL CHECK (source = 'remote'),
+    base_url text NOT NULL DEFAULT '',
+    interface_type text NOT NULL DEFAULT '',
+    extra_config jsonb,
+    secrets text NOT NULL DEFAULT '',
+    status varchar(16) NOT NULL CHECK (status IN ('active','disabled')),
+    is_builtin boolean NOT NULL DEFAULT false,
+    managed_by varchar(32) NOT NULL DEFAULT '',
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    deleted_at timestamptz
+);
+CREATE UNIQUE INDEX idx_model_channels_name ON model_channels (lower(name)) WHERE deleted_at IS NULL;
+
 CREATE TABLE models (
+    channel_id varchar(64) NOT NULL CONSTRAINT fk_models_channel_id REFERENCES model_channels(id) ON DELETE RESTRICT,
     id varchar(64) DEFAULT uuid_generate_v4() NOT NULL,
     name varchar(255) NOT NULL,
     display_name varchar(255) DEFAULT '' NOT NULL,
@@ -291,6 +318,9 @@ CREATE TABLE models (
     is_builtin boolean DEFAULT false NOT NULL,
     managed_by varchar(32) DEFAULT '' NOT NULL
 );
+
+CREATE INDEX idx_models_channel ON models (channel_id);
+CREATE UNIQUE INDEX idx_models_channel_type_name ON models (channel_id, type, name) WHERE deleted_at IS NULL;
 
 CREATE TABLE resource_access_grants (
     id varchar(36) NOT NULL,
@@ -427,7 +457,16 @@ CREATE TABLE api_keys (
     created_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
     scope_type varchar(16) DEFAULT 'application' NOT NULL CHECK (scope_type IN ('application', 'platform')),
-    owner_id varchar(36)
+    owner_id varchar(36),
+    holder_user_id varchar(36),
+    holder_type varchar(24) NOT NULL DEFAULT 'user'
+        CHECK (holder_type IN ('user','service_account','platform')),
+    holder_id varchar(36),
+    action_mode varchar(16) NOT NULL DEFAULT 'inherit'
+        CHECK (action_mode IN ('inherit','restricted')),
+    allowed_actions jsonb,
+    authorization_status varchar(24) NOT NULL DEFAULT 'pending_assignment'
+        CHECK (authorization_status IN ('role_bound','pending_assignment','revoked'))
 );
 
 CREATE SEQUENCE api_keys_id_seq;
@@ -918,42 +957,6 @@ EXCEPTION WHEN others THEN
     RETURN NULL;
 END $$;
 
-CREATE FUNCTION kb_revoke_membership() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-    uid text;
-    item kb_permissions%ROWTYPE;
-    remaining jsonb;
-BEGIN
-    uid := OLD.id;
-    FOR item IN SELECT p.* FROM kb_permissions p
-        JOIN knowledge_bases k ON k.id = p.kb_id AND k.deleted_at IS NULL
-        WHERE (p.settings->'members') @> jsonb_build_array(jsonb_build_object('user_id', uid))
-        ORDER BY p.kb_id FOR UPDATE OF p
-    LOOP
-        SELECT COALESCE(jsonb_agg(m ORDER BY pos), '[]'::jsonb) INTO remaining
-          FROM jsonb_array_elements(item.settings->'members') WITH ORDINALITY AS entries(m, pos)
-          WHERE m->>'user_id' <> uid;
-        IF NOT EXISTS (
-            SELECT 1 FROM jsonb_array_elements(remaining) m
-            JOIN users u ON u.id = m->>'user_id'
-            WHERE m->>'role' = 'owner' AND u.is_active AND u.deleted_at IS NULL
-        ) THEN
-            RAISE EXCEPTION 'transfer the last knowledge base ownership first' USING ERRCODE = 'KBP01';
-        END IF;
-        UPDATE kb_permissions SET revision = revision + 1, updated_at = CURRENT_TIMESTAMP,
-            settings = settings || jsonb_build_object('members', remaining, 'revision', revision + 1)
-            WHERE kb_id = item.kb_id;
-    END LOOP;
-    RETURN OLD;
-END;
-$$;
-
-CREATE TRIGGER kb_delete_user AFTER DELETE ON users FOR EACH ROW EXECUTE FUNCTION kb_revoke_membership();
-
-CREATE TRIGGER kb_revoke_user AFTER UPDATE OF is_active, deleted_at ON users FOR EACH ROW WHEN ((old.is_active AND (old.deleted_at IS NULL) AND ((NOT new.is_active) OR (new.deleted_at IS NOT NULL)))) EXECUTE FUNCTION kb_revoke_membership();
-
 CREATE TRIGGER trg_chunk_images_delete AFTER DELETE ON chunks FOR EACH ROW WHEN ((old.image_info ~~ '[%'::text)) EXECUTE FUNCTION chunk_images_sync();
 
 CREATE TRIGGER trg_chunk_images_insert AFTER INSERT ON chunks FOR EACH ROW WHEN ((new.image_info ~~ '[%'::text)) EXECUTE FUNCTION chunk_images_sync();
@@ -1094,22 +1097,214 @@ CREATE TRIGGER resource_bytes AFTER INSERT OR DELETE OR UPDATE OF size,deleted_a
 CREATE TRIGGER index_bytes AFTER INSERT OR DELETE OR UPDATE OF storage_size,deleted_at ON knowledges
     FOR EACH ROW EXECUTE FUNCTION account_storage_bytes();
 
--- 删除知识库只收回该库的访问范围。应用凭据失去最后一个目标时一并撤销。
+-- 全新部署的统一角色、知识库授权和凭证绑定。
+CREATE TABLE roles (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    code varchar(96) NOT NULL,
+    name varchar(128) NOT NULL,
+    description text NOT NULL DEFAULT '',
+    kind varchar(16) NOT NULL CHECK (kind IN ('business','iam','hybrid')),
+    status varchar(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')),
+    assignable_to_key boolean NOT NULL DEFAULT false,
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    created_by varchar(36),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted_at timestamptz
+);
+CREATE UNIQUE INDEX idx_roles_code_active ON roles (code) WHERE deleted_at IS NULL;
+
+CREATE TABLE role_permissions (
+    role_id varchar(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    action varchar(96) NOT NULL,
+    allowed boolean NOT NULL DEFAULT true,
+    delegable boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (role_id, action),
+    CHECK (allowed OR delegable)
+);
+
+CREATE TABLE user_roles (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    user_id varchar(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role_id varchar(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    starts_at timestamptz,
+    expires_at timestamptz,
+    granted_by varchar(36),
+    revoked_at timestamptz,
+    revoked_by varchar(36),
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (expires_at IS NULL OR starts_at IS NULL OR expires_at > starts_at)
+);
+CREATE UNIQUE INDEX idx_user_roles_active ON user_roles (user_id, role_id) WHERE revoked_at IS NULL;
+CREATE INDEX idx_user_roles_role_active ON user_roles (role_id, user_id) WHERE revoked_at IS NULL;
+
+CREATE TABLE role_management_scopes (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    role_id varchar(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    resource_type varchar(32) NOT NULL CHECK (resource_type IN ('user','role','knowledge_base','all')),
+    resource_id varchar(64) NOT NULL DEFAULT '',
+    created_by varchar(36),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (role_id, resource_type, resource_id)
+);
+
+CREATE TABLE service_accounts (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    name varchar(128) NOT NULL,
+    description text NOT NULL DEFAULT '',
+    status varchar(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')),
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    created_by varchar(36) REFERENCES users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted_at timestamptz
+);
+CREATE UNIQUE INDEX idx_service_accounts_name_active ON service_accounts (LOWER(name)) WHERE deleted_at IS NULL;
+
+CREATE TABLE service_account_roles (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    service_account_id varchar(36) NOT NULL REFERENCES service_accounts(id) ON DELETE CASCADE,
+    role_id varchar(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    granted_by varchar(36),
+    revoked_at timestamptz,
+    revoked_by varchar(36),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX idx_sa_roles_active ON service_account_roles (service_account_id, role_id) WHERE revoked_at IS NULL;
+CREATE INDEX idx_sa_roles_role_active ON service_account_roles (role_id, service_account_id) WHERE revoked_at IS NULL;
+
+CREATE TABLE kb_role_grants (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    kb_id varchar(36) NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+    role_id varchar(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    mode varchar(16) NOT NULL CHECK (mode IN ('inherit','restricted')),
+    permissions jsonb,
+    starts_at timestamptz,
+    expires_at timestamptz,
+    granted_by varchar(36),
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (expires_at IS NULL OR starts_at IS NULL OR expires_at > starts_at),
+    CHECK ((mode = 'inherit' AND permissions IS NULL) OR
+           (mode = 'restricted' AND permissions IS NOT NULL AND jsonb_typeof(permissions) = 'array')),
+    UNIQUE (kb_id, role_id)
+);
+CREATE INDEX idx_kb_role_grants_role ON kb_role_grants (role_id, kb_id);
+
+CREATE TABLE kb_user_grants (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    kb_id varchar(36) NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+    user_id varchar(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    permissions jsonb NOT NULL CHECK (jsonb_typeof(permissions) = 'array'),
+    reason text NOT NULL DEFAULT '',
+    starts_at timestamptz,
+    expires_at timestamptz,
+    granted_by varchar(36),
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (expires_at IS NULL OR starts_at IS NULL OR expires_at > starts_at),
+    UNIQUE (kb_id, user_id)
+);
+CREATE INDEX idx_kb_user_grants_user ON kb_user_grants (user_id, kb_id);
+
+CREATE TABLE kb_owners (
+    kb_id varchar(36) NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+    user_id varchar(36) NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    granted_by varchar(36),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (kb_id, user_id)
+);
+
+CREATE TABLE api_key_roles (
+    id varchar(36) PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+    api_key_id bigint NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
+    user_role_id varchar(36) REFERENCES user_roles(id) ON DELETE RESTRICT,
+    service_account_role_id varchar(36) REFERENCES service_account_roles(id) ON DELETE RESTRICT,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((user_role_id IS NOT NULL) <> (service_account_role_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX idx_api_key_roles_user ON api_key_roles (api_key_id, user_role_id) WHERE user_role_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_api_key_roles_sa ON api_key_roles (api_key_id, service_account_role_id) WHERE service_account_role_id IS NOT NULL;
+
+CREATE TABLE mcp_endpoint_roles (
+    endpoint_id varchar(36) NOT NULL REFERENCES mcp_endpoints(id) ON DELETE CASCADE,
+    user_role_id varchar(36) NOT NULL REFERENCES user_roles(id) ON DELETE RESTRICT,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (endpoint_id, user_role_id)
+);
+
+ALTER TABLE api_keys ADD FOREIGN KEY (holder_user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE mcp_endpoints ADD FOREIGN KEY (holder_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+CREATE FUNCTION kb_revoke_user() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE item record;
+BEGIN
+    IF TG_OP = 'DELETE' OR (OLD.is_active AND OLD.deleted_at IS NULL AND (NOT NEW.is_active OR NEW.deleted_at IS NOT NULL)) THEN
+        FOR item IN SELECT o.kb_id FROM kb_owners o
+            JOIN knowledge_bases k ON k.id = o.kb_id AND k.deleted_at IS NULL
+            WHERE o.user_id = OLD.id ORDER BY o.kb_id FOR UPDATE OF k
+        LOOP
+            IF NOT EXISTS (SELECT 1 FROM kb_owners other
+                           JOIN users u ON u.id = other.user_id AND u.is_active AND u.deleted_at IS NULL
+                           WHERE other.kb_id = item.kb_id AND other.user_id <> OLD.id) THEN
+                RAISE EXCEPTION 'transfer the last knowledge base ownership first' USING ERRCODE = 'KBP01';
+            END IF;
+        END LOOP;
+        UPDATE kb_permissions SET revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+            WHERE kb_id IN (
+                SELECT kb_id FROM kb_owners WHERE user_id = OLD.id
+                UNION
+                SELECT kb_id FROM kb_user_grants WHERE user_id = OLD.id
+            );
+        DELETE FROM api_key_roles WHERE user_role_id IN
+            (SELECT id FROM user_roles WHERE user_id = OLD.id);
+        DELETE FROM mcp_endpoint_roles WHERE user_role_id IN
+            (SELECT id FROM user_roles WHERE user_id = OLD.id);
+        UPDATE user_roles SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = OLD.id AND revoked_at IS NULL;
+        DELETE FROM kb_user_grants WHERE user_id = OLD.id;
+        DELETE FROM kb_owners WHERE user_id = OLD.id;
+        UPDATE api_keys SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP),
+            authorization_status = 'revoked', updated_at = CURRENT_TIMESTAMP
+            WHERE (holder_user_id = OLD.id OR (holder_type = 'user' AND holder_id = OLD.id)) AND scope_type = 'application';
+        UPDATE mcp_endpoints SET enabled = false, authorization_status = 'revoked',
+            updated_at = CURRENT_TIMESTAMP WHERE holder_user_id = OLD.id;
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER kb_revoke_user AFTER UPDATE OF is_active, deleted_at ON users
+    FOR EACH ROW EXECUTE FUNCTION kb_revoke_user();
+CREATE TRIGGER kb_delete_user BEFORE DELETE ON users
+    FOR EACH ROW EXECUTE FUNCTION kb_revoke_user();
+
+-- 仅撤销失去最后一个目标且没有独立 IAM 能力的应用密钥。
 CREATE FUNCTION remove_deleted_kb_from_scopes() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     WITH changed AS (
-        UPDATE api_keys SET knowledge_base_ids=knowledge_base_ids-OLD.id::text,
-            revoked_at=CASE WHEN jsonb_array_length(knowledge_base_ids-OLD.id::text)=0 THEN now() ELSE NULL END,
-            updated_at=now()
-        WHERE scope_type='application' AND revoked_at IS NULL AND knowledge_base_ids ? OLD.id::text
-        RETURNING id,revoked_at
+        UPDATE api_keys SET knowledge_base_ids = knowledge_base_ids - OLD.id::text,
+            revoked_at = CASE WHEN jsonb_array_length(knowledge_base_ids - OLD.id::text) = 0
+                AND NOT capabilities ? 'manage_iam' THEN now() ELSE revoked_at END,
+            authorization_status = CASE WHEN jsonb_array_length(knowledge_base_ids - OLD.id::text) = 0
+                AND NOT capabilities ? 'manage_iam' THEN 'revoked' ELSE authorization_status END,
+            updated_at = now()
+        WHERE scope_type = 'application' AND revoked_at IS NULL AND knowledge_base_ids ? OLD.id::text
+        RETURNING id, revoked_at
     ) DELETE FROM system_settings WHERE key IN (
         SELECT 'integrations.identity.' || id::text FROM changed WHERE revoked_at IS NOT NULL
     );
-    UPDATE mcp_endpoints SET knowledge_base_ids=knowledge_base_ids-OLD.id::text,
-        enabled=enabled AND jsonb_array_length(knowledge_base_ids-OLD.id::text)>0,
-        updated_at=now()
+    UPDATE mcp_endpoints SET knowledge_base_ids = knowledge_base_ids - OLD.id::text,
+        enabled = enabled AND jsonb_array_length(knowledge_base_ids - OLD.id::text) > 0,
+        updated_at = now()
     WHERE deleted_at IS NULL AND knowledge_base_ids ? OLD.id::text;
+    DELETE FROM kb_role_grants WHERE kb_id = OLD.id;
+    DELETE FROM kb_user_grants WHERE kb_id = OLD.id;
+    DELETE FROM kb_owners WHERE kb_id = OLD.id;
+    DELETE FROM role_management_scopes WHERE resource_type = 'knowledge_base' AND resource_id = OLD.id;
     RETURN NULL;
 END $$;
 CREATE TRIGGER kb_scope_cleanup AFTER UPDATE OF deleted_at ON knowledge_bases

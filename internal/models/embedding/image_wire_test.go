@@ -25,7 +25,7 @@ func imageEmbedder(t *testing.T, up *upstream, provider, model, base string, spe
 	e, err := NewEmbedder(Config{
 		Source: types.ModelSourceRemote, Provider: provider, ModelName: model,
 		BaseURL: up.url + base, APIKey: "k", Dimensions: 256, Spec: spec,
-	}, nil, nil)
+	}, nil)
 	require.NoError(t, err)
 	return e
 }

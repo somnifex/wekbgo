@@ -2380,6 +2380,1118 @@
                 ]
             }
         },
+        "/iam/audit-log": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "查询权限审计日志",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "after_id",
+                        "name": "after_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "limit",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "scope_type",
+                        "name": "scope_type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "scope_id",
+                        "name": "scope_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "action",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "outcome",
+                        "name": "outcome",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "actor",
+                        "name": "actor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.auditLogListResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/knowledge-bases/{id}/grants": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "查询知识库授权",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBGrantsOverview"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/knowledge-bases/{id}/owners": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "添加知识库所有者",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.addKBOwnerRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/knowledge-bases/{id}/owners/{user_id}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "移除知识库所有者",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "user_id",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/knowledge-bases/{id}/role-grants": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "设置知识库角色授权",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBRoleGrantRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBRoleGrantView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/knowledge-bases/{id}/role-grants/{role_id}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "撤销知识库角色授权",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/knowledge-bases/{id}/user-grants": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "设置知识库用户授权",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBUserGrantRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBUserGrantView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/knowledge-bases/{id}/user-grants/{user_id}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "撤销知识库用户授权",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "user_id",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/me/summary": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "当前账号的管理权限",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.IAMSummary"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/permissions": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "权限目录",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.ActionDefinition"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/roles": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "查询角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "kind",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "keyword",
+                        "name": "keyword",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "创建角色",
+                "parameters": [
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CreateRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/roles/{role_id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "获取角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "更新角色、权限和管理范围",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpdateRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "删除角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/roles/{role_id}/impact": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "查看角色影响范围",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleImpactPreview"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/roles/{role_id}/permissions": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "设置角色权限",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.setRolePermissionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/roles/{role_id}/scopes": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "设置角色管理范围",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.setRoleScopesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/roles/{role_id}/status": {
+            "patch": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "启用或停用角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "role_id",
+                        "name": "role_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.setRoleStatusRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/users/{user_id}/roles": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "查询用户角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "user_id",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "include_revoked",
+                        "name": "include_revoked",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "分配用户角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "user_id",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.GrantUserRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/iam/users/{user_id}/roles/{user_role_id}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "撤销用户角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "user_id",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "user_role_id",
+                        "name": "user_role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/image-attrs/schema": {
             "get": {
                 "description": "返回当前版本的图片属性注册表、提示词版本和默认动作。全局只读，不绑定知识库。",
@@ -2887,283 +3999,6 @@
                         "ApiKeyAuth": []
                     }
                 ]
-            }
-        },
-        "/initialization/ollama/download/progress/{taskId}": {
-            "get": {
-                "description": "获取Ollama模型下载任务的进度",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "获取下载进度",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "任务ID",
-                        "name": "taskId",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "下载进度",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/internal_handler.DataResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/internal_handler.DownloadTask"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "404": {
-                        "description": "任务不存在",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError"
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ]
-            }
-        },
-        "/initialization/ollama/download/tasks": {
-            "get": {
-                "description": "列出所有Ollama模型下载任务",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "列出下载任务",
-                "responses": {
-                    "200": {
-                        "description": "任务列表",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/internal_handler.DataResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/definitions/internal_handler.DownloadTask"
-                                            }
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ]
-            }
-        },
-        "/initialization/ollama/models": {
-            "get": {
-                "description": "列出已安装的Ollama模型",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "列出Ollama模型",
-                "responses": {
-                    "200": {
-                        "description": "模型列表",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "500": {
-                        "description": "服务器错误",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError"
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ]
-            }
-        },
-        "/initialization/ollama/models/check": {
-            "post": {
-                "description": "检查指定的Ollama模型是否已安装",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "检查Ollama模型状态",
-                "parameters": [
-                    {
-                        "description": "模型名称列表",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "models": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "string"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "模型状态",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "请求参数错误",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError"
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ]
-            }
-        },
-        "/initialization/ollama/models/download": {
-            "post": {
-                "description": "异步下载指定的Ollama模型",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "下载Ollama模型",
-                "parameters": [
-                    {
-                        "description": "模型名称",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "modelName": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "下载任务信息",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "请求参数错误",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError"
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ]
-            }
-        },
-        "/initialization/ollama/status": {
-            "get": {
-                "description": "检查Ollama服务是否可用",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "初始化"
-                ],
-                "summary": "检查Ollama服务状态",
-                "responses": {
-                    "200": {
-                        "description": "Ollama状态",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
             }
         },
         "/initialization/remote/check": {
@@ -9690,6 +10525,273 @@
                 ]
             }
         },
+        "/me/api-keys": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人密钥"
+                ],
+                "summary": "列出个人密钥",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/internal_handler.apiKeyResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人密钥"
+                ],
+                "summary": "创建个人密钥",
+                "parameters": [
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.apiKeyCreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_handler.apiKeyCreateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/me/api-keys/{key_id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人密钥"
+                ],
+                "summary": "更新个人密钥",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "key_id",
+                        "name": "key_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.apiKeyCreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_handler.apiKeyResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "个人密钥"
+                ],
+                "summary": "撤销个人密钥",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "key_id",
+                        "name": "key_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/me/credential-scope/preview": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "预览个人凭证权限",
+                "parameters": [
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreview"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/me/roles": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "IAM"
+                ],
+                "summary": "查询本人角色",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/model-channels": {
             "get": {
                 "produces": [
@@ -10941,7 +12043,7 @@
                     "role": "admin",
                     "target": "model.get"
                 },
-                "x-agent-hint": "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings. Active local models are reused without downloading again; copying an unfinished or failed local model starts a background download, so read the returned model_id with model.get until its status is active or download_failed."
+                "x-agent-hint": "Copies a system model configuration under a required new display_name. Choose model_id from model.list; builtin models cannot be copied. The new model shares the source channel; never request or resend credentials. The copy is not the default and does not change agent or knowledge base bindings."
             }
         },
         "/storage-backends": {
@@ -12600,6 +13702,567 @@
                 }
             }
         },
+        "/system/admin/service-accounts": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "列出服务账号",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "创建服务账号",
+                "parameters": [
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CreateServiceAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/service-accounts/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "获取服务账号",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "更新服务账号",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpdateServiceAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "删除服务账号",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/service-accounts/{id}/api-keys": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "列出服务账号密钥",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/internal_handler.apiKeyResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "签发服务账号密钥",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.IssueServiceAccountKeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_handler.apiKeyCreateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/service-accounts/{id}/api-keys/{key_id}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "撤销服务账号密钥",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "key_id",
+                        "name": "key_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/service-accounts/{id}/credential-scope/preview": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "预览服务账号密钥权限",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.IssueServiceAccountKeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreview"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/service-accounts/{id}/roles": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "分配服务账号角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.grantRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountRoleView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/service-accounts/{id}/roles/{sa_role_id}": {
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "服务账号"
+                ],
+                "summary": "撤销服务账号角色",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "sa_role_id",
+                        "name": "sa_role_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/settings": {
+            "get": {
+                "description": "Returns saved settings and effective defaults. Requires a system administrator or a platform API key with system_settings_read or system_settings_manage.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "System Admin"
+                ],
+                "summary": "List system settings",
+                "responses": {
+                    "200": {
+                        "description": "Settings",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.SystemSetting"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "Failed to list settings",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/system/admin/settings-summary": {
             "get": {
                 "description": "返回已注册的系统设置及脱敏值，可按完整设置键过滤",
@@ -12641,7 +14304,7 @@
         },
         "/system/admin/settings/{key}": {
             "get": {
-                "description": "Returns the row matching :key. 404 when the key is unknown\nto the registry; 200 with the row when known.",
+                "description": "Returns the saved value or the effective default for a registered key.",
                 "produces": [
                     "application/json"
                 ],
@@ -12673,7 +14336,7 @@
                         }
                     },
                     "404": {
-                        "description": "Key registered but DB row absent",
+                        "description": "Setting unavailable",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -12682,7 +14345,7 @@
                 }
             },
             "put": {
-                "description": "Persist a new value for :key. Service validates the\nrawValue against the registry's declared value_type and\nrejects mismatches with 400. SystemAdmin only. Emits an\naudit row (action=system.setting_changed) on success.",
+                "description": "Validates the value against value_type and records the change in the audit log.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12726,7 +14389,7 @@
                         }
                     },
                     "403": {
-                        "description": "Forbidden: not a system admin",
+                        "description": "Forbidden",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -13080,7 +14743,7 @@
         },
         "/system/info": {
             "get": {
-                "description": "获取系统版本、构建信息和引擎配置",
+                "description": "仅系统管理员可以获取系统版本、构建信息和引擎配置",
                 "consumes": [
                     "application/json"
                 ],
@@ -13109,13 +14772,25 @@
                                 }
                             ]
                         }
+                    },
+                    "403": {
+                        "description": "需要系统管理员权限",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
                     }
                 },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
                 "x-agent": {
                     "id": "system.get_info",
                     "risk": "read"
                 },
-                "x-agent-hint": "Reads the backend version, edition, build, runtime, database migration status and configured engines. Docreader build information is omitted when its service is unavailable or does not support GetInfo. Empty or unknown means unavailable information. Engine configuration does not prove connectivity. Raw migration errors are omitted. Frontend build/version is separate and is not reported by this API; do not infer frontend/backend version agreement or available upgrades."
+                "x-agent-hint": "Reads the backend version, edition, build, runtime and configured engines. Docreader build information is omitted when its service is unavailable or does not support GetInfo. Empty or unknown means unavailable information. Engine configuration does not prove connectivity. Frontend build/version is separate and is not reported by this API; do not infer frontend/backend version agreement or available upgrades."
             }
         },
         "/system/model-defaults": {
@@ -13906,80 +15581,14 @@
                 }
             }
         },
-        "github_com_somnifex_wekbgo_internal_application_access.KBIntegration": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                },
-                "kind": {
-                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.SubjectKind"
-                },
-                "level": {
-                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Preset"
-                }
-            }
-        },
-        "github_com_somnifex_wekbgo_internal_application_access.KBMember": {
-            "type": "object",
-            "properties": {
-                "expires_at": {
-                    "type": "string"
-                },
-                "role": {
-                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Preset"
-                },
-                "roles": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "user_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "github_com_somnifex_wekbgo_internal_application_access.KBRole": {
-            "type": "object",
-            "properties": {
-                "actions": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action"
-                    }
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
         "github_com_somnifex_wekbgo_internal_application_access.Settings": {
             "type": "object",
             "properties": {
-                "integrations": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access.KBIntegration"
-                    }
-                },
-                "members": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access.KBMember"
-                    }
-                },
                 "published": {
                     "type": "boolean"
                 },
                 "revision": {
                     "type": "integer"
-                },
-                "roles": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access.KBRole"
-                    }
                 },
                 "visibility": {
                     "type": "string"
@@ -13991,9 +15600,16 @@
             "enum": [
                 "kb.view",
                 "kb.describe",
+                "kb.create",
                 "kb.rename",
+                "kb.configure",
+                "kb.delete",
+                "kb.copy",
                 "kb.publish",
                 "kb.key.manage",
+                "kb.owner.transfer",
+                "kb.audit.view",
+                "kb.datasource.manage",
                 "member.view",
                 "member.manage",
                 "asset.view",
@@ -14003,22 +15619,57 @@
                 "asset.metadata",
                 "asset.enable",
                 "asset.convert",
+                "asset.export",
+                "asset.move",
                 "search.execute",
                 "search.citation.view",
                 "search.answer.use",
+                "content.view",
                 "content.edit",
                 "content.delete",
+                "content.tag.manage",
                 "index.rebuild",
                 "task.view",
                 "task.cancel",
-                "platform.audit.view"
+                "task.retry",
+                "platform.audit.view",
+                "iam.user.read",
+                "iam.user.create",
+                "iam.user.update",
+                "iam.user.disable",
+                "iam.user.enable",
+                "iam.role.read",
+                "iam.role.create",
+                "iam.role.update",
+                "iam.role.delete",
+                "iam.role.disable",
+                "iam.role.enable",
+                "iam.role.permission.read",
+                "iam.role.permission.manage",
+                "iam.role.assignment.read",
+                "iam.role.assignment.grant",
+                "iam.role.assignment.revoke",
+                "iam.kb.read",
+                "iam.kb.grant.read",
+                "iam.kb.grant.role",
+                "iam.kb.grant.user",
+                "iam.kb.grant.revoke",
+                "iam.permission.read",
+                "iam.audit.read"
             ],
             "x-enum-varnames": [
                 "KBView",
                 "KBDescribe",
+                "KBCreate",
                 "KBRename",
+                "KBConfigure",
+                "KBDelete",
+                "KBCopy",
                 "KBPublish",
                 "KBKeyManage",
+                "KBOwnerTransfer",
+                "KBAuditView",
+                "KBDataSourceManage",
                 "MemberView",
                 "MemberManage",
                 "AssetView",
@@ -14028,34 +15679,83 @@
                 "AssetMetadata",
                 "AssetEnable",
                 "AssetConvert",
+                "AssetExport",
+                "AssetMove",
                 "SearchExecute",
                 "SearchCitationView",
                 "SearchAnswerUse",
+                "ContentView",
                 "ContentEdit",
                 "ContentDelete",
+                "ContentTagManage",
                 "IndexRebuild",
                 "TaskView",
                 "TaskCancel",
-                "PlatformAuditView"
+                "TaskRetry",
+                "PlatformAuditView",
+                "IAMUserRead",
+                "IAMUserCreate",
+                "IAMUserUpdate",
+                "IAMUserDisable",
+                "IAMUserEnable",
+                "IAMRoleRead",
+                "IAMRoleCreate",
+                "IAMRoleUpdate",
+                "IAMRoleDelete",
+                "IAMRoleDisable",
+                "IAMRoleEnable",
+                "IAMRolePermissionRead",
+                "IAMRolePermissionManage",
+                "IAMRoleAssignmentRead",
+                "IAMRoleAssignmentGrant",
+                "IAMRoleAssignmentRevoke",
+                "IAMKBRead",
+                "IAMKBGrantRead",
+                "IAMKBGrantRole",
+                "IAMKBGrantUser",
+                "IAMKBGrantRevoke",
+                "IAMPermissionRead",
+                "IAMAuditRead"
             ]
         },
-        "github_com_somnifex_wekbgo_internal_application_access_policy.Preset": {
+        "github_com_somnifex_wekbgo_internal_application_access_policy.ActionDefinition": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action"
+                },
+                "api_key_allowed": {
+                    "type": "boolean"
+                },
+                "assignable": {
+                    "type": "boolean"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "delegable": {
+                    "type": "boolean"
+                },
+                "mcp_allowed": {
+                    "type": "boolean"
+                },
+                "read_only": {
+                    "type": "boolean"
+                },
+                "resource": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.ResourceKind"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_application_access_policy.ResourceKind": {
             "type": "string",
             "enum": [
-                "viewer",
-                "editor",
-                "owner",
-                "retrieve",
-                "read",
-                "maintain"
+                "knowledge_base",
+                "platform"
             ],
             "x-enum-varnames": [
-                "Viewer",
-                "Editor",
-                "Owner",
-                "Retrieve",
-                "Read",
-                "Maintain"
+                "KnowledgeBase",
+                "Platform"
             ]
         },
         "github_com_somnifex_wekbgo_internal_application_access_policy.SubjectKind": {
@@ -14063,12 +15763,14 @@
             "enum": [
                 "user",
                 "application",
-                "api_key"
+                "api_key",
+                "service_account"
             ],
             "x-enum-varnames": [
                 "User",
                 "Application",
-                "APIKey"
+                "APIKey",
+                "ServiceAccount"
             ]
         },
         "github_com_somnifex_wekbgo_internal_application_service.CatalogProviderView": {
@@ -15031,15 +16733,13 @@
                 "openai-completions",
                 "openai-responses",
                 "anthropic-messages",
-                "google-generative-ai",
-                "ollama"
+                "google-generative-ai"
             ],
             "x-enum-varnames": [
                 "APIOpenAICompletions",
                 "APIOpenAIResponses",
                 "APIAnthropicMessages",
-                "APIGoogleGenerativeAI",
-                "APIOllama"
+                "APIGoogleGenerativeAI"
             ]
         },
         "github_com_somnifex_wekbgo_internal_models_api.ReasoningEffort": {
@@ -15494,7 +17194,27 @@
                 "wiki.content_changed",
                 "faq.import_started",
                 "faq.import_completed",
-                "faq.import_failed"
+                "faq.import_failed",
+                "iam.role_created",
+                "iam.role_updated",
+                "iam.role_deleted",
+                "iam.role_status_changed",
+                "iam.role_permissions_updated",
+                "iam.role_scopes_updated",
+                "iam.user_role_granted",
+                "iam.user_role_revoked",
+                "iam.kb_owner_added",
+                "iam.kb_owner_removed",
+                "iam.kb_role_grant_upserted",
+                "iam.kb_role_grant_revoked",
+                "iam.kb_user_grant_upserted",
+                "iam.kb_user_grant_revoked",
+                "system.service_account_created",
+                "system.service_account_updated",
+                "system.service_account_deleted",
+                "system.service_account_role_updated",
+                "system.service_account_key_issued",
+                "system.service_account_key_revoked"
             ],
             "x-enum-varnames": [
                 "AuditActionMemorySubjectsListed",
@@ -15552,7 +17272,27 @@
                 "AuditActionWikiContentChanged",
                 "AuditActionFAQImportStarted",
                 "AuditActionFAQImportCompleted",
-                "AuditActionFAQImportFailed"
+                "AuditActionFAQImportFailed",
+                "AuditActionIAMRoleCreated",
+                "AuditActionIAMRoleUpdated",
+                "AuditActionIAMRoleDeleted",
+                "AuditActionIAMRoleStatusChanged",
+                "AuditActionIAMRolePermissionsSet",
+                "AuditActionIAMRoleScopesSet",
+                "AuditActionIAMUserRoleGranted",
+                "AuditActionIAMUserRoleRevoked",
+                "AuditActionIAMKBOwnerAdded",
+                "AuditActionIAMKBOwnerRemoved",
+                "AuditActionIAMKBRoleGrantUpserted",
+                "AuditActionIAMKBRoleGrantRevoked",
+                "AuditActionIAMKBUserGrantUpserted",
+                "AuditActionIAMKBUserGrantRevoked",
+                "AuditActionServiceAccountCreated",
+                "AuditActionServiceAccountUpdated",
+                "AuditActionServiceAccountDeleted",
+                "AuditActionServiceAccountRoleSet",
+                "AuditActionServiceAccountKeyIssued",
+                "AuditActionServiceAccountKeyRevoked"
             ]
         },
         "github_com_somnifex_wekbgo_internal_types.AuditLog": {
@@ -16201,6 +17941,43 @@
                     "type": "string"
                 }
             }
+        },
+        "github_com_somnifex_wekbgo_internal_types.CredentialActionMode": {
+            "type": "string",
+            "enum": [
+                "inherit",
+                "restricted"
+            ],
+            "x-enum-varnames": [
+                "ActionModeInherit",
+                "ActionModeRestricted"
+            ]
+        },
+        "github_com_somnifex_wekbgo_internal_types.CredentialAuthorizationStatus": {
+            "type": "string",
+            "enum": [
+                "role_bound",
+                "pending_assignment",
+                "revoked"
+            ],
+            "x-enum-varnames": [
+                "CredentialRoleBound",
+                "CredentialPendingAssignment",
+                "CredentialRevoked"
+            ]
+        },
+        "github_com_somnifex_wekbgo_internal_types.CredentialHolderType": {
+            "type": "string",
+            "enum": [
+                "user",
+                "service_account",
+                "platform"
+            ],
+            "x-enum-varnames": [
+                "HolderTypeUser",
+                "HolderTypeServiceAccount",
+                "HolderTypePlatform"
+            ]
         },
         "github_com_somnifex_wekbgo_internal_types.DataSource": {
             "type": "object",
@@ -16987,6 +18764,106 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types.GalleryAttrValue": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "description": "Description explains the value in a sentence; empty when the source\nhas nothing more to say.",
+                    "type": "string"
+                },
+                "label": {
+                    "description": "Label is the short, on-screen name for this value.",
+                    "type": "string"
+                },
+                "value": {
+                    "description": "Value is the raw string the attribute can hold.",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.GalleryResolvedAttr": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "usage": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryUsage"
+                },
+                "usage_from": {
+                    "description": "UsageFrom names the highest tier that touched this attribute's usage:\n\"source\" | \"system\" | \"kb\" | \"user\". Debugging aid for \"why does this\nattribute (not) show up\".",
+                    "type": "string"
+                },
+                "values": {
+                    "description": "Values keeps each allowed value's raw form plus the short label to\nshow and the sentence to explain it. A source that declares no\nvalues (a free-text or date attribute) simply omits the field.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryAttrValue"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.GalleryResolvedConfig": {
+            "type": "object",
+            "properties": {
+                "attribute_sources": {
+                    "description": "AttributeSources lists the live source ids in priority order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryResolvedAttr"
+                    }
+                },
+                "mode": {
+                    "description": "Mode is the user's search activation mode (\"all\" by default).",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status mirrors the user's per-field search toggles; nil means the\nuser has not recorded any yet.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.GalleryUsage": {
+            "type": "object",
+            "properties": {
+                "in_filter": {
+                    "description": "InFilter marks the attribute as renderable in the filter panel.",
+                    "type": "boolean"
+                },
+                "in_searchfield": {
+                    "description": "InSearchField marks the attribute as selectable in the search-field\ncheckboxes (the user still chooses per field whether to search it).",
+                    "type": "boolean"
+                },
+                "in_sortfield": {
+                    "description": "InSortField marks the attribute as an option in the sort dropdown.",
+                    "type": "boolean"
+                }
+            }
+        },
         "github_com_somnifex_wekbgo_internal_types.GalleryUserPrefs": {
             "type": "object",
             "properties": {
@@ -17002,6 +18879,17 @@
                     }
                 }
             }
+        },
+        "github_com_somnifex_wekbgo_internal_types.GrantMode": {
+            "type": "string",
+            "enum": [
+                "inherit",
+                "restricted"
+            ],
+            "x-enum-varnames": [
+                "GrantModeInherit",
+                "GrantModeRestricted"
+            ]
         },
         "github_com_somnifex_wekbgo_internal_types.GraphNode": {
             "type": "object",
@@ -18662,7 +20550,6 @@
         "github_com_somnifex_wekbgo_internal_types.ModelSource": {
             "type": "string",
             "enum": [
-                "local",
                 "remote",
                 "aliyun",
                 "zhipu",
@@ -18690,7 +20577,6 @@
                 "ModelSourceHunyuan": "Hunyuan model",
                 "ModelSourceJina": "Jina AI model",
                 "ModelSourceLiteLLM": "LiteLLM proxy model",
-                "ModelSourceLocal": "Local model",
                 "ModelSourceMimo": "Mimo model",
                 "ModelSourceMinimax": "Minimax mode",
                 "ModelSourceNovita": "Novita AI model",
@@ -18704,7 +20590,6 @@
                 "ModelSourceZhipu": "Zhipu model"
             },
             "x-enum-descriptions": [
-                "Local model",
                 "Remote model",
                 "Aliyun DashScope model",
                 "Zhipu model",
@@ -18725,7 +20610,6 @@
                 "Azure OpenAI model"
             ],
             "x-enum-varnames": [
-                "ModelSourceLocal",
                 "ModelSourceRemote",
                 "ModelSourceAliyun",
                 "ModelSourceZhipu",
@@ -18783,24 +20667,16 @@
         "github_com_somnifex_wekbgo_internal_types.ModelStatus": {
             "type": "string",
             "enum": [
-                "active",
-                "downloading",
-                "download_failed"
+                "active"
             ],
             "x-enum-comments": {
-                "ModelStatusActive": "Model is active",
-                "ModelStatusDownloadFailed": "Model download failed",
-                "ModelStatusDownloading": "Model is downloading"
+                "ModelStatusActive": "Model is active"
             },
             "x-enum-descriptions": [
-                "Model is active",
-                "Model is downloading",
-                "Model download failed"
+                "Model is active"
             ],
             "x-enum-varnames": [
-                "ModelStatusActive",
-                "ModelStatusDownloading",
-                "ModelStatusDownloadFailed"
+                "ModelStatusActive"
             ]
         },
         "github_com_somnifex_wekbgo_internal_types.ModelType": {
@@ -19451,6 +21327,73 @@
                 "OpenSearchRetrieverEngineType"
             ]
         },
+        "github_com_somnifex_wekbgo_internal_types.RoleKind": {
+            "type": "string",
+            "enum": [
+                "business",
+                "iam",
+                "hybrid"
+            ],
+            "x-enum-varnames": [
+                "RoleKindBusiness",
+                "RoleKindIAM",
+                "RoleKindHybrid"
+            ]
+        },
+        "github_com_somnifex_wekbgo_internal_types.RoleManagementScope": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "resource_id": {
+                    "type": "string"
+                },
+                "resource_type": {
+                    "type": "string"
+                },
+                "role_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.RolePermission": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "allowed": {
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "delegable": {
+                    "type": "boolean"
+                },
+                "role_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.RoleStatus": {
+            "type": "string",
+            "enum": [
+                "active",
+                "disabled"
+            ],
+            "x-enum-varnames": [
+                "RoleStatusActive",
+                "RoleStatusDisabled"
+            ]
+        },
         "github_com_somnifex_wekbgo_internal_types.RuntimeTaskAction": {
             "type": "string",
             "enum": [
@@ -19849,6 +21792,17 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types.ServiceAccountStatus": {
+            "type": "string",
+            "enum": [
+                "active",
+                "disabled"
+            ],
+            "x-enum-varnames": [
+                "ServiceAccountStatusActive",
+                "ServiceAccountStatusDisabled"
+            ]
+        },
         "github_com_somnifex_wekbgo_internal_types.SourceLocator": {
             "type": "object",
             "properties": {
@@ -20171,11 +22125,19 @@
                         "type": "string"
                     }
                 },
+                "gallery_defaults": {
+                    "description": "Unmodified source defaults let administrators re-enable disabled attributes.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryResolvedConfig"
+                        }
+                    ]
+                },
                 "id": {
                     "type": "integer"
                 },
                 "is_secret": {
-                    "description": "IsSecret reserves UI affordances for P3 (mask + reveal-with-confirm).\nIn P1 every row is is_secret=false; service Update accepts the\ncolumn but does not yet enforce special handling.",
+                    "description": "IsSecret excludes the saved row from settings lists and hides its value in summaries.",
                     "type": "boolean"
                 },
                 "key": {
@@ -20189,7 +22151,7 @@
                     "type": "string"
                 },
                 "requires_restart": {
-                    "description": "RequiresRestart reserves UI affordances for P3 (banner \"this\nchange won't take effect until the next restart\"). In P1 the\nonly seeded key is per-request, so always false.",
+                    "description": "RequiresRestart marks changes that take effect after the service restarts.",
                     "type": "boolean"
                 },
                 "updated_at": {
@@ -20199,8 +22161,14 @@
                     "type": "object"
                 },
                 "value_type": {
-                    "description": "ValueType is one of \"int\", \"string\", \"bool\". Service layer rejects\nupdates whose payload type does not match; UI uses it to pick\nInputNumber vs Input vs Switch.",
-                    "type": "string"
+                    "description": "ValueType determines whether value holds an integer, string, boolean or array of strings.",
+                    "type": "string",
+                    "enum": [
+                        "int",
+                        "string",
+                        "bool",
+                        "string_list"
+                    ]
                 }
             }
         },
@@ -20241,6 +22209,12 @@
                 },
                 "value_type": {
                     "type": "string",
+                    "enum": [
+                        "int",
+                        "string",
+                        "bool",
+                        "string_list"
+                    ],
                     "x-agent": true
                 }
             }
@@ -21464,6 +23438,710 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.CreateRoleRequest": {
+            "type": "object",
+            "properties": {
+                "assignable_to_key": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput"
+                    }
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.CreateServiceAccountRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.CredentialKBPreview": {
+            "type": "object",
+            "properties": {
+                "effective_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kb_id": {
+                    "type": "string"
+                },
+                "kb_name": {
+                    "type": "string"
+                },
+                "role_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreview": {
+            "type": "object",
+            "properties": {
+                "available_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "available_knowledge_bases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialKBPreview"
+                    }
+                },
+                "effective_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "effective_knowledge_bases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialKBPreview"
+                    }
+                },
+                "read_only_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreviewRequest": {
+            "type": "object",
+            "properties": {
+                "action_mode": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode"
+                },
+                "allowed_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "credential_type": {
+                    "description": "\"api_key\" or \"mcp\"",
+                    "type": "string"
+                },
+                "knowledge_base_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "user_role_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.GrantUserRoleRequest": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "role_id": {
+                    "type": "string"
+                },
+                "starts_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.IAMSummary": {
+            "type": "object",
+            "properties": {
+                "allowed_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "can_access_iam": {
+                    "type": "boolean"
+                },
+                "delegable_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "has_all_scope": {
+                    "type": "boolean"
+                },
+                "is_system_admin": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.IssueServiceAccountKeyRequest": {
+            "type": "object",
+            "properties": {
+                "action_mode": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode"
+                },
+                "allowed_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "capabilities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "knowledge_base_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "service_account_role_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.KBGrantsOverview": {
+            "type": "object",
+            "properties": {
+                "kb_id": {
+                    "type": "string"
+                },
+                "owners": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView"
+                    }
+                },
+                "published": {
+                    "type": "boolean"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "role_grants": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBRoleGrantView"
+                    }
+                },
+                "user_grants": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBUserGrantView"
+                    }
+                },
+                "visibility": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "granted_by": {
+                    "type": "string"
+                },
+                "kb_id": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.KBRoleGrantView": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "granted_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kb_id": {
+                    "type": "string"
+                },
+                "mode": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GrantMode"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "role_code": {
+                    "type": "string"
+                },
+                "role_id": {
+                    "type": "string"
+                },
+                "role_name": {
+                    "type": "string"
+                },
+                "role_permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role_status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.KBUserGrantView": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "granted_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kb_id": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail": {
+            "type": "object",
+            "properties": {
+                "assignable_to_key": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kb_grant_count": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RolePermission"
+                    }
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleManagementScope"
+                    }
+                },
+                "service_account_count": {
+                    "type": "integer"
+                },
+                "status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.RoleImpactPreview": {
+            "type": "object",
+            "properties": {
+                "affected_api_keys": {
+                    "type": "integer"
+                },
+                "affected_knowledge_bases": {
+                    "type": "integer"
+                },
+                "affected_mcp_endpoints": {
+                    "type": "integer"
+                },
+                "affected_service_accounts": {
+                    "type": "integer"
+                },
+                "affected_users": {
+                    "type": "integer"
+                },
+                "role_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "allowed": {
+                    "type": "boolean"
+                },
+                "delegable": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput": {
+            "type": "object",
+            "properties": {
+                "resource_id": {
+                    "type": "string"
+                },
+                "resource_type": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "key_count": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountRoleView"
+                    }
+                },
+                "status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.ServiceAccountStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountRoleView": {
+            "type": "object",
+            "properties": {
+                "assignable_to_key": {
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "granted_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "revoked_by": {
+                    "type": "string"
+                },
+                "role_code": {
+                    "type": "string"
+                },
+                "role_id": {
+                    "type": "string"
+                },
+                "role_kind": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind"
+                },
+                "role_name": {
+                    "type": "string"
+                },
+                "role_status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus"
+                },
+                "service_account_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.UpdateRoleRequest": {
+            "type": "object",
+            "properties": {
+                "assignable_to_key": {
+                    "type": "boolean"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput"
+                    }
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.UpdateServiceAccountRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.ServiceAccountStatus"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBRoleGrantRequest": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "mode": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GrantMode"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role_id": {
+                    "type": "string"
+                },
+                "starts_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBUserGrantRequest": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView": {
+            "type": "object",
+            "properties": {
+                "assignable_to_key": {
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "granted_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "revoked_by": {
+                    "type": "string"
+                },
+                "role_code": {
+                    "type": "string"
+                },
+                "role_id": {
+                    "type": "string"
+                },
+                "role_kind": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind"
+                },
+                "role_name": {
+                    "type": "string"
+                },
+                "role_status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "gorm.DeletedAt": {
             "type": "object",
             "properties": {
@@ -21934,33 +24612,6 @@
                 }
             }
         },
-        "internal_handler.DownloadTask": {
-            "type": "object",
-            "properties": {
-                "endTime": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "message": {
-                    "type": "string"
-                },
-                "modelName": {
-                    "type": "string"
-                },
-                "progress": {
-                    "type": "number"
-                },
-                "startTime": {
-                    "type": "string"
-                },
-                "status": {
-                    "description": "pending, downloading, completed, failed",
-                    "type": "string"
-                }
-            }
-        },
         "internal_handler.DuplicateKnowledgeBaseData": {
             "type": "object",
             "properties": {
@@ -22145,18 +24796,6 @@
                     "x-agent": true
                 },
                 "commit_id": {
-                    "type": "string",
-                    "x-agent": true
-                },
-                "db_migration_error": {
-                    "description": "DBMigrationError carries the human-readable error message recorded when\nthe most recent startup migration attempt failed. Empty when migrations\nsucceeded; non-empty values let the frontend surface a troubleshooting\nbanner instead of silently hiding the DB version row (see issue #1319).",
-                    "type": "string"
-                },
-                "db_migration_failed": {
-                    "type": "boolean",
-                    "x-agent": true
-                },
-                "db_version": {
                     "type": "string",
                     "x-agent": true
                 },
@@ -23995,7 +26634,6 @@
             }
         },
         "internal_handler.RuntimeWorkerPool": {
-            "description": "List registered system settings. SystemAdmin only.",
             "type": "object",
             "properties": {
                 "active": {
@@ -24463,7 +27101,7 @@
             "type": "object",
             "properties": {
                 "value": {
-                    "description": "Value is intentionally `any` (decoded as float64 / string / bool /\netc. by the JSON unmarshaller). Service.encodeForType normalises\nthese against the registry's declared type and rejects mismatches."
+                    "description": "Value must match the registered value_type: integer, string, boolean or array of strings."
                 }
             }
         },
@@ -24547,6 +27185,14 @@
                 }
             }
         },
+        "internal_handler.addKBOwnerRequest": {
+            "type": "object",
+            "properties": {
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_handler.addSimilarQuestionsRequest": {
             "type": "object",
             "required": [
@@ -24567,6 +27213,15 @@
         "internal_handler.apiKeyCreateRequest": {
             "type": "object",
             "properties": {
+                "action_mode": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode"
+                },
+                "allowed_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "capabilities": {
                     "type": "array",
                     "items": {
@@ -24587,14 +27242,32 @@
                 },
                 "owner_id": {
                     "type": "string"
+                },
+                "user_role_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
         "internal_handler.apiKeyCreateResponse": {
             "type": "object",
             "properties": {
+                "action_mode": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode"
+                },
+                "allowed_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "api_key": {
                     "type": "string"
+                },
+                "authorization_status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialAuthorizationStatus"
                 },
                 "capabilities": {
                     "type": "array",
@@ -24606,6 +27279,15 @@
                     "type": "string"
                 },
                 "expires_at": {
+                    "type": "string"
+                },
+                "holder_id": {
+                    "type": "string"
+                },
+                "holder_type": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialHolderType"
+                },
+                "holder_user_id": {
                     "type": "string"
                 },
                 "id": {
@@ -24631,14 +27313,32 @@
                 },
                 "token": {
                     "type": "string"
+                },
+                "user_role_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
         "internal_handler.apiKeyResponse": {
             "type": "object",
             "properties": {
+                "action_mode": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode"
+                },
+                "allowed_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "api_key": {
                     "type": "string"
+                },
+                "authorization_status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialAuthorizationStatus"
                 },
                 "capabilities": {
                     "type": "array",
@@ -24650,6 +27350,15 @@
                     "type": "string"
                 },
                 "expires_at": {
+                    "type": "string"
+                },
+                "holder_id": {
+                    "type": "string"
+                },
+                "holder_type": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialHolderType"
+                },
+                "holder_user_id": {
                     "type": "string"
                 },
                 "id": {
@@ -24672,6 +27381,12 @@
                 },
                 "scope_type": {
                     "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.APIKeyScopeType"
+                },
+                "user_role_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -24873,6 +27588,14 @@
                 }
             }
         },
+        "internal_handler.grantRoleRequest": {
+            "type": "object",
+            "properties": {
+                "role_id": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_handler.imageListRequestBody": {
             "type": "object",
             "properties": {
@@ -24956,6 +27679,36 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "internal_handler.setRolePermissionsRequest": {
+            "type": "object",
+            "properties": {
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput"
+                    }
+                }
+            }
+        },
+        "internal_handler.setRoleScopesRequest": {
+            "type": "object",
+            "properties": {
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput"
+                    }
+                }
+            }
+        },
+        "internal_handler.setRoleStatusRequest": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus"
                 }
             }
         },

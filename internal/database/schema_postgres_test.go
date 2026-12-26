@@ -10,33 +10,27 @@ import (
 )
 
 func TestStandaloneBaseline(t *testing.T) {
-	root := sqliteRepoRoot(t)
-	files, err := os.ReadDir(root + "/migrations/versioned")
-	require.NoError(t, err)
-	for _, file := range files {
-		body, err := os.ReadFile(root + "/migrations/versioned/" + file.Name())
-		require.NoError(t, err)
-		for _, legacy := range []string{"tenant", "workspace", "organizations", "kb_shares"} {
-			require.NotContains(t, strings.ToLower(string(body)), legacy, file.Name())
-		}
+	for _, legacy := range []string{"tenant", "workspace", "organizations", "kb_shares", "schema_migrations"} {
+		require.NotContains(t, strings.ToLower(schemaSQL), legacy)
 	}
 }
 
 func TestPostgresStandalone(t *testing.T) {
-	dsn := os.Getenv("WEKBGO_MIGRATION_TEST_POSTGRES_DSN")
+	dsn := os.Getenv("WEKBGO_SCHEMA_TEST_POSTGRES_DSN")
 	if dsn == "" {
-		t.Skip("set WEKBGO_MIGRATION_TEST_POSTGRES_DSN to a disposable database")
+		t.Skip("set WEKBGO_SCHEMA_TEST_POSTGRES_DSN to a disposable database")
 	}
-	chdirAndRestore(t, sqliteRepoRoot(t))
-	require.NoError(t, RunMigrations(dsn))
-	require.NoError(t, RunMigrations(dsn))
-	require.NoError(t, CheckSchema(dsn))
+	require.NoError(t, PrepareSchema(dsn, true))
+	require.NoError(t, PrepareSchema(dsn, true))
+	require.NoError(t, PrepareSchema(dsn, false))
 	db, err := sql.Open("postgres", dsn)
 	require.NoError(t, err)
 	defer db.Close()
 	var n int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM information_schema.columns
       WHERE table_schema='public' AND (column_name ~ '(tenant|workspace)' OR table_name ~ '(tenant|workspace|organization|kb_shares)')`).Scan(&n))
+	require.Zero(t, n)
+	require.NoError(t, db.QueryRow("SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='kb_permissions' AND column_name='settings'").Scan(&n))
 	require.Zero(t, n)
 	var embeddings bool
 	require.NoError(t, db.QueryRow("SELECT to_regclass('embeddings') IS NOT NULL").Scan(&embeddings))
@@ -50,22 +44,23 @@ func TestPostgresStandalone(t *testing.T) {
 	defer tx.Rollback()
 	_, err = tx.Exec(`INSERT INTO users(id,username,email,password_hash) VALUES ('alice','alice','a@test','x'), ('bob','bob','b@test','x');
       INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES ('lib','Library','','');
-      INSERT INTO kb_permissions(kb_id,revision,settings) VALUES ('lib',1,'{"members":[{"user_id":"alice","role":"owner"},{"user_id":"bob","role":"owner"}],"revision":1}');
+      INSERT INTO kb_permissions(kb_id,revision) VALUES ('lib',1);
+      INSERT INTO kb_owners(kb_id,user_id) VALUES ('lib','alice'),('lib','bob');
       UPDATE users SET is_active=false WHERE id='alice';
       UPDATE users SET is_active=true WHERE id='alice';`)
 	require.NoError(t, err)
 	var members string
-	require.NoError(t, tx.QueryRow(`SELECT revision, settings->'members' FROM kb_permissions WHERE kb_id='lib'`).Scan(&n, &members))
+	require.NoError(t, tx.QueryRow(`SELECT revision, (SELECT json_agg(user_id) FROM kb_owners WHERE kb_id='lib') FROM kb_permissions WHERE kb_id='lib'`).Scan(&n, &members))
 	require.Equal(t, 2, n)
-	require.JSONEq(t, `[{"user_id":"bob","role":"owner"}]`, members)
+	require.JSONEq(t, `["bob"]`, members)
 	_, err = tx.Exec("UPDATE users SET deleted_at=now() WHERE id='bob'")
 	require.ErrorContains(t, err, "last knowledge base ownership")
 }
 
 func TestRejectUnrecognizedSchema(t *testing.T) {
-	dsn := os.Getenv("WEKBGO_MIGRATION_TEST_POSTGRES_DSN")
+	dsn := os.Getenv("WEKBGO_SCHEMA_TEST_POSTGRES_DSN")
 	if dsn == "" {
-		t.Skip("set WEKBGO_MIGRATION_TEST_POSTGRES_DSN to a disposable database")
+		t.Skip("set WEKBGO_SCHEMA_TEST_POSTGRES_DSN to a disposable database")
 	}
 	db, err := sql.Open("postgres", dsn)
 	require.NoError(t, err)
@@ -73,10 +68,9 @@ func TestRejectUnrecognizedSchema(t *testing.T) {
 	for _, c := range []struct{ name, sql string }{
 		{"empty", ""},
 		{"unexpected", "create table existing_data(id int)"},
-		{"legacy", "create table tenants(id int); create table schema_migrations(version bigint, dirty boolean); insert into schema_migrations values(137,false)"},
-		{"wrong_format", "create table wekbgo_schema(format text); insert into wekbgo_schema values('unknown')"},
-		{"dirty", "create table wekbgo_schema(format text); insert into wekbgo_schema values('standalone-v1'); create table schema_migrations(version bigint,dirty boolean); insert into schema_migrations values(1,true)"},
-		{"future", "create table wekbgo_schema(format text); insert into wekbgo_schema values('standalone-v1'); create table schema_migrations(version bigint,dirty boolean); insert into schema_migrations values(99,false)"},
+		{"legacy", "create table wekbgo_schema(format text); insert into wekbgo_schema values('standalone-v1')"},
+		{"incomplete", "create table wekbgo_schema(format text); insert into wekbgo_schema values('standalone-v2')"},
+		{"future", "create table wekbgo_schema(format text); insert into wekbgo_schema values('standalone-v99')"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tx, err := db.Begin()
@@ -96,12 +90,11 @@ func TestRejectUnrecognizedSchema(t *testing.T) {
 }
 
 func TestPostgresStorageAndApplicationScopes(t *testing.T) {
-	dsn := os.Getenv("WEKBGO_MIGRATION_TEST_POSTGRES_DSN")
+	dsn := os.Getenv("WEKBGO_SCHEMA_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("requires a disposable PostgreSQL database")
 	}
-	chdirAndRestore(t, sqliteRepoRoot(t))
-	require.NoError(t, RunMigrations(dsn))
+	require.NoError(t, PrepareSchema(dsn, true))
 	db, err := sql.Open("postgres", dsn)
 	require.NoError(t, err)
 	defer db.Close()

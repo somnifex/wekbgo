@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -51,10 +50,19 @@ func (r *knowledgeBaseRepository) CreateKnowledgeBase(ctx context.Context, kb *t
 				return errors.New("missing creation capability")
 			}
 			var key types.APIKey
-			if err := tx.Select("owner_id").Where("id=?", scope.KeyID).Take(&key).Error; err != nil {
+			if err := tx.Select("owner_id, holder_user_id, holder_type, holder_id, authorization_status").Where("id=?", scope.KeyID).Take(&key).Error; err != nil {
 				return err
 			}
-			ownerID = key.OwnerID
+			if key.HolderType == types.HolderTypeServiceAccount {
+				return errors.New("service account key cannot own knowledge base")
+			}
+			if key.HolderID != nil && *key.HolderID != "" {
+				ownerID = *key.HolderID
+			} else if key.HolderUserID != nil && *key.HolderUserID != "" {
+				ownerID = *key.HolderUserID
+			} else {
+				ownerID = key.OwnerID
+			}
 		}
 		if ownerID == "" || types.IsSyntheticUserID(ownerID) {
 			return errors.New("missing knowledge base owner")
@@ -65,23 +73,21 @@ func (r *knowledgeBaseRepository) CreateKnowledgeBase(ctx context.Context, kb *t
 		kb.CreatorID = ownerID
 		if machine {
 			var key types.APIKey
-			if err := tx.Select("capabilities").Clauses(clause.Locking{Strength: "SHARE"}).Where("id=? AND scope_type=? AND owner_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", scope.KeyID, types.APIKeyScopeApplication, ownerID, time.Now()).Take(&key).Error; err != nil {
+			if err := tx.Select("capabilities, authorization_status").Clauses(clause.Locking{Strength: "SHARE"}).Where("id=? AND scope_type=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", scope.KeyID, types.APIKeyScopeApplication, time.Now()).Take(&key).Error; err != nil {
 				return err
 			}
-			if !(types.APIKeyScope{Capabilities: key.Capabilities}).HasCapability(types.APIKeyCapabilityManageKnowledgeBases) {
+			if key.AuthorizationStatus != types.CredentialRoleBound || !(types.APIKeyScope{Capabilities: key.Capabilities}).HasCapability(types.APIKeyCapabilityManageKnowledgeBases) {
 				return errors.New("creation permission withdrawn")
 			}
 			kb.CreatorID = ""
 		}
-		payload, err := json.Marshal(access.InitialSettings([]string{ownerID}))
-		if err != nil {
-			return err
-		}
 		if err := tx.Create(kb).Error; err != nil {
 			return err
 		}
-		return tx.Exec(`INSERT INTO kb_permissions(kb_id,revision,settings)
-    VALUES (?,1,?)`, kb.ID, string(payload)).Error
+		if err := tx.Exec(`INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES (?,1,'restricted',false)`, kb.ID).Error; err != nil {
+			return err
+		}
+		return tx.Exec(`INSERT INTO kb_owners(kb_id,user_id,granted_by) VALUES (?,?,?)`, kb.ID, ownerID, ownerID).Error
 	})
 }
 

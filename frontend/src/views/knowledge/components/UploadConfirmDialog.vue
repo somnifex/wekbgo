@@ -671,7 +671,7 @@ import ModelSelector from '@/components/ModelSelector.vue'
 import KBParserSettings from '../settings/KBParserSettings.vue'
 import GraphSettings from '../settings/GraphSettings.vue'
 import { useChatResourcesStore } from '@/stores/chatResources'
-import { useEditorResourcesStore } from '@/stores/editorResources'
+import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { useUIStore } from '@/stores/ui'
 import { formatFileSize, getFileIcon } from '@/utils/files'
 import { getUploadFileKey } from '../utils/uploadSources'
@@ -810,7 +810,7 @@ const imageAttrConditionDisplays = computed(() =>
   ),
 )
 const chatResources = useChatResourcesStore()
-const editorResources = useEditorResourcesStore()
+const deployment = useDeploymentCapabilitiesStore()
 const uiStore = useUIStore()
 
 const allModels = ref<any[]>([])
@@ -1023,8 +1023,7 @@ const hasAudio = computed(() => {
 })
 
 const isGraphDatabaseEnabled = computed(() => {
-  const engine = editorResources.systemInfo?.graph_database_engine
-  return !!engine && engine !== 'Not Enabled'
+  return deployment.capabilities.graph?.supported === true
 })
 
 const isGraphSectionAvailable = computed(() => {
@@ -1483,11 +1482,11 @@ async function loadModels() {
   }
 }
 
-async function loadSystemInfo() {
+async function loadGraphAvailability() {
   try {
-    await editorResources.ensureSystemInfo()
+    await deployment.ensureLoaded()
   } catch {
-    // Graph section falls back to hidden when system info is unavailable.
+    // Graph section falls back to hidden when capabilities are unavailable.
   }
 }
 
@@ -1529,7 +1528,7 @@ watch(
     activeSection.value = getDefaultSection()
     chunkingMoreOpen.value = false
     loadModels()
-    loadSystemInfo()
+    loadGraphAvailability()
     loadTags()
   },
 )
@@ -2167,22 +2166,6 @@ const handleConfirm = () => {
   min-height: 0;
 }
 
-.nav-group-title {
-  padding: 6px 14px 2px;
-  color: var(--td-text-color-placeholder);
-  font-size: var(--app-text-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-
-  .settings-nav > &:first-child {
-    padding-top: 2px;
-  }
-
-  .settings-nav > &:not(:first-child) {
-    padding-top: 8px;
-  }
-}
-
 .nav-item {
   display: flex;
   align-items: flex-start;
@@ -2541,10 +2524,6 @@ const handleConfirm = () => {
     flex: none;
     padding: 8px;
     overflow-x: auto;
-  }
-
-  .nav-group-title {
-    display: none;
   }
 
   .nav-item {

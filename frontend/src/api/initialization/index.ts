@@ -9,7 +9,7 @@ interface InitializationModel {
     modelId: string;
     modelName: string;
     channelId: string;
-    source: 'local' | 'remote';
+    source: 'remote';
     dimension?: number;
 }
 
@@ -46,18 +46,7 @@ export interface InitializationConfig {
     }
 }
 
-// 下载任务状态类型
-export interface DownloadTask {
-    id: string;
-    modelName: string;
-    status: 'pending' | 'downloading' | 'completed' | 'failed';
-    progress: number;
-    message: string;
-    startTime: string;
-    endTime?: string;
-}
-
-// 简化版知识库配置更新接口（只传模型ID）
+// 知识库配置通过模型 ID 引用已配置的模型。
 export interface KBModelConfigRequest {
     llmModelId: string
     embeddingModelId: string
@@ -150,99 +139,6 @@ export function initializeSystemByKB(kbId: string, config: InitializationConfig)
     });
 }
 
-// 检查Ollama服务状态
-export function checkOllamaStatus(): Promise<{ available: boolean; version?: string; error?: string; baseUrl?: string }> {
-    return new Promise((resolve, reject) => {
-        get('/api/v1/initialization/ollama/status')
-            .then((response: any) => {
-                resolve(response.data || { available: false });
-            })
-            .catch((error: any) => {
-                console.error('Failed to check Ollama status:', error);
-                resolve({ available: false, error: error.message || t('error.initialization.checkFailed') });
-            });
-    });
-}
-
-// Ollama 模型详细信息接口
-export interface OllamaModelInfo {
-    name: string;
-    size: number;
-    digest: string;
-    modified_at: string;
-}
-
-// 列出已安装的 Ollama 模型（详细信息）
-export function listOllamaModels(): Promise<OllamaModelInfo[]> {
-    return new Promise((resolve, reject) => {
-        get('/api/v1/initialization/ollama/models')
-            .then((response: any) => {
-                resolve((response.data && response.data.models) || []);
-            })
-            .catch((error: any) => {
-                console.error('Failed to list Ollama models:', error);
-                resolve([]);
-            });
-    });
-}
-
-// 检查Ollama模型状态
-export function checkOllamaModels(models: string[]): Promise<{ models: Record<string, boolean> }> {
-    return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/ollama/models/check', { models })
-            .then((response: any) => {
-                resolve(response.data || { models: {} });
-            })
-            .catch((error: any) => {
-                console.error('Failed to check Ollama models:', error);
-                reject(error);
-            });
-    });
-}
-
-// 启动Ollama模型下载（异步）
-export function downloadOllamaModel(modelName: string): Promise<{ taskId: string; modelName: string; status: string; progress: number }> {
-    return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/ollama/models/download', { modelName })
-            .then((response: any) => {
-                resolve(response.data || { taskId: '', modelName, status: 'failed', progress: 0 });
-            })
-            .catch((error: any) => {
-                console.error('Failed to start Ollama model download:', error);
-                reject(error);
-            });
-    });
-}
-
-// 查询下载进度
-export function getDownloadProgress(taskId: string): Promise<DownloadTask> {
-    return new Promise((resolve, reject) => {
-        get(`/api/v1/initialization/ollama/download/progress/${taskId}`)
-            .then((response: any) => {
-                resolve(response.data);
-            })
-            .catch((error: any) => {
-                console.error('Failed to get download progress:', error);
-                reject(error);
-            });
-    });
-}
-
-// 获取所有下载任务
-export function listDownloadTasks(): Promise<DownloadTask[]> {
-    return new Promise((resolve, reject) => {
-        get('/api/v1/initialization/ollama/download/tasks')
-            .then((response: any) => {
-                resolve(response.data || []);
-            })
-            .catch((error: any) => {
-                console.error('Failed to list download tasks:', error);
-                reject(error);
-            });
-    });
-}
-
-
 export function getCurrentConfigByKB(kbId: string): Promise<Omit<InitializationConfig, 'llmModelId' | 'embeddingModelId'> & { llm?: InitializationModel; embedding?: InitializationModel; hasFiles: boolean }> {
     return new Promise((resolve, reject) => {
         get(`/api/v1/initialization/config/${kbId}`)
@@ -277,7 +173,7 @@ export function checkRemoteModel(modelConfig: BaseModelTestPayload): Promise<{av
     });
 }
 
-// 测试 Embedding 模型（本地/远程）是否可用
+// 通过所选渠道测试嵌入模型并获取向量维度。
 export function testEmbeddingModel(modelConfig: BaseModelTestPayload & { dimension?: number; supportsDimensionOverride?: boolean }): Promise<{ available: boolean; message?: string; dimension?: number }> {
     return new Promise((resolve, reject) => {
         post('/api/v1/initialization/embedding/test', modelConfig)

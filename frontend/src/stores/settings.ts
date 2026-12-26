@@ -21,7 +21,6 @@ interface Settings {
   selectedSkills: string[];
   selectedTools?: string[];
   modelConfig: ModelConfig;  // 模型配置
-  ollamaConfig: OllamaConfig;  // Ollama配置
   localBrowserEnabled: boolean; // Explicit source preference; composer activates it only while the extension is online
   webSearchEnabled: boolean;  // 网络搜索是否启用
   conversationModels: ConversationModels;
@@ -47,12 +46,12 @@ interface ConversationModels {
 interface ModelItem {
   id: string;  // 唯一ID
   name: string;  // 显示名称
-  source: 'local' | 'remote';  // 模型来源
+  source: 'remote';  // 模型来源
   modelName: string;  // 模型标识
   baseUrl?: string;  // 远程API URL
   apiKey?: string;  // 远程API Key
   dimension?: number;  // Embedding专用：向量维度
-  interfaceType?: 'ollama' | 'openai';  // VLLM专用：接口类型
+  interfaceType?: 'openai';  // VLLM专用：接口类型
   isDefault?: boolean;  // 是否为默认模型
 }
 
@@ -62,12 +61,6 @@ interface ModelConfig {
   embeddingModels: ModelItem[];
   rerankModels: ModelItem[];
   vllmModels: ModelItem[];  // VLLM视觉模型
-}
-
-// Ollama 配置接口
-interface OllamaConfig {
-  baseUrl: string;  // Ollama 服务地址
-  enabled: boolean;  // 是否启用
 }
 
 // 默认设置
@@ -93,10 +86,6 @@ const defaultSettings: Settings = {
     embeddingModels: [],
     rerankModels: [],
     vllmModels: []
-  },
-  ollamaConfig: {
-    baseUrl: "http://localhost:11434",
-    enabled: true
   },
   localBrowserEnabled: false,
   webSearchEnabled: false,  // 默认关闭网络搜索
@@ -285,12 +274,6 @@ export const useSettingsStore = defineStore("settings", {
       const models = [...this.settings.modelConfig[key]] as ModelItem[];
       models.forEach(m => m.isDefault = (m.id === modelId));
       this.settings.modelConfig[key] = models as any;
-      localStorage.setItem("WeKBGo_settings", JSON.stringify(this.settings));
-    },
-    
-    // 更新 Ollama 配置
-    updateOllamaConfig(config: Partial<OllamaConfig>) {
-      this.settings.ollamaConfig = { ...this.settings.ollamaConfig, ...config };
       localStorage.setItem("WeKBGo_settings", JSON.stringify(this.settings));
     },
     
@@ -514,17 +497,8 @@ export const useSettingsStore = defineStore("settings", {
       return this.settings.selectedAgentId || BUILTIN_QUICK_ANSWER_ID;
     },
 
-    // —— 会话级输入态恢复 —— //
-    //
-    // 输入栏的 agent / 模型 / KB / 联网 / MCP 等选择由本 store 持有，跨会话共享。
-    // 但用户的诉求是：点开旧会话时，能看到当时发起请求的那一套状态。
-    // 实现策略：进入会话时把"当前的全局默认"暂存到一个非持久化的 `_defaultsSnapshot`
-    // 字段里，然后用 session.last_request_state 覆盖 store；离开会话时从快照还原。
-    // 快照不写 localStorage，因为它只在「正处于某个旧会话」这段路由期内有意义；
-    // 刷新页面相当于"重新进入会话" → 重新拍快照 + 覆盖，不会丢失用户的全局默认。
-
-    // 拍下当前 settings 作为"离开会话后要还原回去的默认"。
-    // 已存在快照时不覆盖，避免会话间切换（B→B'）把已恢复的 store 错当成默认。
+    // 应用 session.last_request_state 前仅保存一次全局默认值，避免切换会话时覆盖快照。
+    // 快照只在内存中保留，离开会话时恢复，刷新页面后从持久化的默认值重新建立。
     snapshotAsDefaultsIfNeeded() {
       if (this._defaultsSnapshot) return;
       this._defaultsSnapshot = JSON.parse(JSON.stringify(this.settings));
@@ -548,9 +522,7 @@ export const useSettingsStore = defineStore("settings", {
       this.applyLastRequestState(state);
     },
 
-    // 根据 session.last_request_state 覆盖输入栏相关字段。
-    // 只触碰本次记录的字段，**不**清空 store 中其它无关字段（如模型列表）。
-    // 按字段语义恢复，不将会话选择写入用户默认设置。
+    // 只恢复会话的输入栏状态，保留模型列表等共享设置，不改写用户默认值。
     applyLastRequestState(state: SessionLastRequestStatePayload | null | undefined) {
       if (!state) return;
       this._isApplyingSessionState = true;
@@ -562,8 +534,7 @@ export const useSettingsStore = defineStore("settings", {
         if (typeof state.agent_id === "string" && state.agent_id) {
           this.settings.selectedAgentId = state.agent_id;
 
-          // 与 selectAgent() 不同，这里**不**重置 KB/文件选择 —— 因为我们紧接着
-          // 就要用 state 里的 KB/文件覆盖，不需要先清空再写。
+          // 下方会恢复会话的知识库和文件选择，跳过 selectAgent 的重置逻辑。
         }
         if (state.model_id !== undefined) {
           const current = this.settings.conversationModels || defaultSettings.conversationModels;

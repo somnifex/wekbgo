@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/base64"
 	"errors"
 	"net/http"
 	"strings"
@@ -15,22 +14,6 @@ func ResolveImageURLForLLM(imageURL string) string {
 	}
 	// Private images must be authorized and converted to a data URI by the caller.
 	return ""
-}
-
-// ResolveImageURLForOllama converts stored image paths to raw bytes for the Ollama API.
-func ResolveImageURLForOllama(imageURL string) []byte {
-	if strings.HasPrefix(imageURL, "data:") {
-		idx := strings.Index(imageURL, ";base64,")
-		if idx < 0 {
-			return nil
-		}
-		decoded, err := base64.StdEncoding.DecodeString(imageURL[idx+8:])
-		if err != nil {
-			return nil
-		}
-		return decoded
-	}
-	return nil
 }
 
 // IsMultimodalNotSupportedError checks if an error indicates the model does not
@@ -63,7 +46,7 @@ func IsMultimodalNotSupportedError(err error) bool {
 
 // StripImagesFromMessages returns a copy of messages with all image data removed.
 //
-// Images travel in two shapes: the Images list (chat history, Ollama) and
+// Images travel in two shapes: the Images list (chat history) and
 // image_url parts inside MultiContent, which is what the remote VLM path and
 // every assembled multimodal turn actually send. Clearing only the first left
 // the retry sending the identical request, so the "retry without images"

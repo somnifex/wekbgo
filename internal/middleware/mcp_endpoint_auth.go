@@ -43,6 +43,10 @@ func MCPEndpointAuth(svc interfaces.MCPEndpointService) gin.HandlerFunc {
 			c.AbortWithStatus(403)
 			return
 		}
+		if ep.AuthorizationStatus != "" && ep.AuthorizationStatus != types.CredentialRoleBound {
+			c.AbortWithStatus(403)
+			return
+		}
 		scope := types.MCPEndpointScope(ep)
 		applyAuthSession(c, authSession{
 			Principal: types.MCPEndpointPrincipal(ep.ID),

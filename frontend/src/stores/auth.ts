@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { UserInfo, KnowledgeBaseInfo } from '@/api/auth'
 import { userInfoFromApi } from '@/api/auth'
+import type { IAMSummary } from '@/api/iam'
 import { reloadFontFromStorage } from '@/composables/useFont'
 import { reloadThemeFromStorage } from '@/composables/useTheme'
 import { resetMigrationLatch } from '@/composables/preferenceStorage'
@@ -35,6 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
   const knowledgeBases = ref<KnowledgeBaseInfo[]>([])
   const currentKnowledgeBase = ref<KnowledgeBaseInfo | null>(null)
   const isLiteMode = ref(false)
+  const iamSummary = ref<IAMSummary | null>(null)
   const isLoggedIn = computed(() => {
     return !!token.value && !!user.value
   })
@@ -44,12 +46,18 @@ export const useAuthStore = defineStore('auth', () => {
   const isSystemAdmin = computed(() => {
     return user.value?.is_system_admin === true
   })
+  const canAccessIAM = computed(() => {
+    return isSystemAdmin.value || iamSummary.value?.can_access_iam === true
+  })
+  let iamSummarySynced = false
   const setUser = (userData: UserInfo) => {
     const previousId = user.value?.id
     user.value = userData
     // 保存到localStorage
     localStorage.setItem('wekbgo_user', JSON.stringify(userData))
     if (previousId !== userData.id) {
+      iamSummary.value = null
+      iamSummarySynced = false
       reloadUserPreferences()
     }
   }
@@ -72,6 +80,27 @@ export const useAuthStore = defineStore('auth', () => {
     currentKnowledgeBase.value = kb
   }
   let authMeSynced = false
+
+  const iamSummaryRequest = createSequencedRefresh<IAMSummary | null>(async (isCurrent) => {
+    try {
+      const { getMyIAMSummary } = await import('@/api/iam')
+      const response = await getMyIAMSummary()
+      if (!isCurrent()) return null
+      if (response?.success && response.data) {
+        iamSummary.value = response.data
+        iamSummarySynced = true
+        return response.data
+      }
+      return null
+    } catch {
+      return null
+    }
+  })
+  const refreshIAMSummary = (): Promise<IAMSummary | null> => iamSummaryRequest.refresh()
+  const ensureIAMSummary = (): Promise<IAMSummary | null> => {
+    if (iamSummarySynced && iamSummary.value) return Promise.resolve(iamSummary.value)
+    return iamSummaryRequest.share()
+  }
 
   const authMeRequest = createSequencedRefresh<boolean>(async (isCurrent) => {
     try {
@@ -99,6 +128,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     setUser(userInfoFromApi(u))
     authMeSynced = true
+    void refreshIAMSummary()
     return true
   }
   const setLiteMode = (value: boolean) => {
@@ -114,12 +144,15 @@ export const useAuthStore = defineStore('auth', () => {
     consumeClosureCallback()
     invalidateAuthRefresh()
     authMeRequest.invalidate()
+    iamSummaryRequest.invalidate()
     authMeSynced = false
+    iamSummarySynced = false
     clearSessionResourceCaches()
     user.value = null
     token.value = refreshToken.value = ''
     knowledgeBases.value = []
     currentKnowledgeBase.value = null
+    iamSummary.value = null
     setLiteMode(false)
     for (const key of ['wekbgo_user', 'wekbgo_token', 'wekbgo_refresh_token']) localStorage.removeItem(key)
     sessionStorage.removeItem('wekbgo_lite_last_path')
@@ -133,9 +166,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
   initFromStorage()
   return {
-    user, token, refreshToken, knowledgeBases, currentKnowledgeBase, isLiteMode,
-    isLoggedIn, currentUserId, isSystemAdmin, setUser, setToken, setRefreshToken,
+    user, token, refreshToken, knowledgeBases, currentKnowledgeBase, isLiteMode, iamSummary,
+    isLoggedIn, currentUserId, isSystemAdmin, canAccessIAM, setUser, setToken, setRefreshToken,
     setKnowledgeBases, setCurrentKnowledgeBase, ensureAuthMe, refreshFromAuthMe,
+    ensureIAMSummary, refreshIAMSummary,
     applyAuthMeResponse, setLiteMode, logout, initFromStorage,
   }
 })

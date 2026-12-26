@@ -6,7 +6,7 @@
     :close-on-overlay-click="!saving" :close-on-esc-keydown="!saving"
     @update:visible="(v: boolean) => dialogVisible = v" @confirm="handleConfirm" @cancel="handleCancel">
 
-    <template v-if="formData.source === 'remote'" #footer-left>
+    <template #footer-left>
       <t-button variant="outline" @click="checkRemoteAPI" :loading="checking"
         :disabled="saving || !formData.modelName || channel?.status !== 'active'">
         <template #icon>
@@ -27,7 +27,7 @@
         <strong>{{ $t('modelSettings.toasts.saveFailed') }}</strong>
         <div class="connection-result__details" tabindex="0">{{ saveError }}</div>
       </div>
-      <div v-if="formData.source === 'remote'" class="connection-feedback" aria-live="polite">
+      <div class="connection-feedback" aria-live="polite">
         <p class="connection-hint">{{ t('modelChannels.testDraft') }}</p>
         <p v-if="remoteStale" class="connection-hint">{{ $t('model.editor.testStale') }}</p>
         <div v-if="remoteChecked && !remoteAvailable" class="connection-result error">
@@ -71,189 +71,133 @@
           <t-select :model-value="formData.channelId" filterable :loading="channelsStore.loading || loadingProviders"
             :placeholder="t('modelChannels.select')" @change="selectChannel(String($event))">
             <t-option v-for="ch in availableChannels" :key="ch.id" :value="ch.id"
-              :label="ch.name + ' · ' + (ch.status === 'disabled' ? t('modelChannels.disabled') : (ch.provider === 'ollama' ? 'Ollama' : providersStore.labelFor(ch.provider)))" />
+              :label="ch.name + ' · ' + (ch.status === 'disabled' ? t('modelChannels.disabled') : providersStore.labelFor(ch.provider))" />
           </t-select>
           <t-button variant="text" theme="primary" @click="manageChannels">{{ t('modelChannels.manage') }}</t-button>
-          <!-- Ollama不可用时的提示信息 -->
-          <div v-if="shouldShowOllamaUnavailableTip(formData.source, activeModelType, ollamaServiceStatus)"
-            class="ollama-unavailable-tip">
-            <AppIcon name="error-circle-filled" class="tip-icon" />
-            <span class="tip-text">{{ $t('model.editor.ollamaUnavailable') }}</span>
-            <t-button variant="text" size="small" @click="goToOllamaSettings" class="tip-link">
-              <template #icon><AppIcon name="jump" /></template>
-              {{ $t('model.editor.goToOllamaSettings') }}
-            </t-button>
-          </div>
-        </div>
-
-        <!-- Ollama 本地模型选择器 -->
-        <div v-if="formData.source === 'local'" class="form-item">
-          <label class="form-label required">{{ $t('model.modelName') }}</label>
-          <div class="model-select-row">
-            <t-select v-model="formData.modelName" :loading="loadingOllamaModels" :class="{ 'downloading': downloading }"
-              :style="downloading ? `--progress: ${downloadProgress}%` : ''" filterable :filter="handleModelFilter"
-              :placeholder="$t('model.searchPlaceholder')" @focus="loadOllamaModels"
-              @visible-change="handleDropdownVisibleChange">
-              <!-- 已下载的模型 -->
-              <t-option v-for="model in filteredOllamaModels" :key="model.name" :value="model.name" :label="model.name">
-                <div class="model-option">
-                  <AppIcon name="check-circle-filled" class="downloaded-icon" />
-                  <span class="model-name">{{ model.name }}</span>
-                  <span class="model-size">{{ formatModelSize(model.size) }}</span>
-                </div>
-              </t-option>
-
-              <!-- 下载新模型选项（仅当搜索词不在列表中时显示） -->
-              <t-option v-if="showDownloadOption" :value="`__download__${searchKeyword}`"
-                :label="$t('model.editor.downloadLabel', { keyword: searchKeyword })" class="download-option">
-                <div class="model-option download">
-                  <AppIcon name="download" class="download-icon" />
-                  <span class="model-name">{{ $t('model.editor.downloadLabel', { keyword: searchKeyword }) }}</span>
-                </div>
-              </t-option>
-
-              <!-- 下载进度后缀 -->
-              <template v-if="downloading" #suffix>
-                <div class="download-suffix">
-                  <AppIcon name="loading" class="spinning" />
-                  <span class="progress-text">{{ downloadProgress.toFixed(1) }}%</span>
-                </div>
-              </template>
-            </t-select>
-
-            <!-- 刷新按钮 -->
-            <t-button variant="text" size="small" :loading="loadingOllamaModels" @click="refreshOllamaModels"
-              class="refresh-btn">
-              <AppIcon name="refresh" />
-              {{ $t('model.editor.refreshList') }}
-            </t-button>
-          </div>
         </div>
       </section>
 
       <!-- Remote API 配置 -->
-      <template v-if="formData.source === 'remote'">
-        <section class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">{{ t('model.modelName') }}</h4>
+      <section class="setting-drawer__section">
+        <h4 class="setting-drawer__section-title">{{ t('model.modelName') }}</h4>
+        <!--
+          模型名称：厂商内置目录做候选，同时允许自由输入（filterable + creatable）。
+          选中目录内模型时自动带出上下文窗口 / 输出上限 / 视觉 / 维度（仅填空字段）。
+        -->
+        <div class="form-item">
+          <label class="form-label required">{{ $t('model.modelName') }}</label>
           <!--
-            模型名称：厂商内置目录做候选，同时允许自由输入（filterable + creatable）。
-            选中目录内模型时自动带出上下文窗口 / 输出上限 / 视觉 / 维度（仅填空字段）。
+            没有内置目录时用纯输入框：TDesign 的 select 在零选项时会隐藏整个
+            浮层（hideEmptyPopup），连 creatable 的"创建"行也一并藏掉，于是
+            用户能打字、但没有任何方式提交，失焦后输入直接丢失。自定义
+            (OpenAI 兼容接口) 正是这种情况，所以那里根本填不进模型名。
           -->
-          <div class="form-item">
-            <label class="form-label required">{{ $t('model.modelName') }}</label>
-            <!--
-              没有内置目录时用纯输入框：TDesign 的 select 在零选项时会隐藏整个
-              浮层（hideEmptyPopup），连 creatable 的"创建"行也一并藏掉，于是
-              用户能打字、但没有任何方式提交，失焦后输入直接丢失。自定义
-              (OpenAI 兼容接口) 正是这种情况，所以那里根本填不进模型名。
-            -->
-            <t-input
-              v-if="catalogModelOptions.length === 0"
-              v-model="formData.modelName"
-              :placeholder="getModelNamePlaceholder()"
-              clearable
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <t-select
-              v-else
-              v-model="formData.modelName"
-              filterable
-              creatable
-              clearable
-              :placeholder="getModelNamePlaceholder()"
-              :popup-props="{ overlayClassName: 'wk-popover catalog-model-select-popup', overlayInnerStyle: matchTriggerWidth }"
-              @create="handleCatalogModelCreate"
-              @change="handleCatalogModelChange"
-            >
-              <t-option v-for="opt in catalogModelOptions" :key="opt.value" :value="opt.value" :label="opt.label"
-                :show-overflow-tooltip="false">
-                <div class="catalog-model-option">
-                  <span class="catalog-model-option__name">{{ opt.label }}</span>
-                  <span v-if="opt.value !== opt.label" class="catalog-model-option__id">{{ opt.value }}</span>
-                  <span class="catalog-model-option__badges">
-                    <span v-if="opt.contextWindow" class="catalog-badge">{{ opt.contextWindow }}</span>
-                    <span v-if="opt.dimension" class="catalog-badge">{{ $t('model.editor.dimensionLabel') }} {{ opt.dimension }}</span>
-                    <span v-if="opt.reasoning" class="catalog-badge catalog-badge--accent">{{ $t('model.editor.catalog.reasoning') }}</span>
-                    <span v-if="opt.vision" class="catalog-badge catalog-badge--accent">{{ $t('model.editor.catalog.vision') }}</span>
-                  </span>
-                </div>
-              </t-option>
-            </t-select>
-            <p v-if="catalogModelOptions.length > 0" class="form-desc">{{ $t('model.editor.catalog.hint') }}</p>
-          </div>
-
-          <div class="form-item">
-            <label class="form-label">{{ $t('model.editor.displayNameLabel') }}</label>
-            <t-input v-model="formData.displayName" :placeholder="$t('model.editor.displayNamePlaceholder')" />
-            <p class="form-desc">{{ $t('model.editor.displayNameDesc') }}</p>
-          </div>
-
-
-          <!--
-            接入诊断：由后端目录实时解析出的有效协议 / 思考格式 / 支持等级 /
-            是否目录内 / 上下文窗口，只读。厂商、模型名、Base URL 变化后 400ms 防抖刷新。
-            仅对话 / VLM 有意义——Embedding、ReRank、ASR 既没有思考等级也没有
-            上下文窗口，展示出来只会让人以为这些值对它们生效。
-          -->
-          <div v-if="showResolvedPanel" class="form-item">
-            <div class="resolved-panel" aria-live="polite">
-              <div class="resolved-panel__header">
-                <AppIcon name="system-code" class="resolved-panel__icon" />
-                <span class="resolved-panel__title">{{ $t('model.editor.resolved.title') }}</span>
-                <AppIcon v-if="resolving" name="loading" class="spinning resolved-panel__loading" />
+          <t-input
+            v-if="catalogModelOptions.length === 0"
+            v-model="formData.modelName"
+            :placeholder="getModelNamePlaceholder()"
+            clearable
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <t-select
+            v-else
+            v-model="formData.modelName"
+            filterable
+            creatable
+            clearable
+            :placeholder="getModelNamePlaceholder()"
+            :popup-props="{ overlayClassName: 'wk-popover catalog-model-select-popup', overlayInnerStyle: matchTriggerWidth }"
+            @create="handleCatalogModelCreate"
+            @change="handleCatalogModelChange"
+          >
+            <t-option v-for="opt in catalogModelOptions" :key="opt.value" :value="opt.value" :label="opt.label"
+              :show-overflow-tooltip="false">
+              <div class="catalog-model-option">
+                <span class="catalog-model-option__name">{{ opt.label }}</span>
+                <span v-if="opt.value !== opt.label" class="catalog-model-option__id">{{ opt.value }}</span>
+                <span class="catalog-model-option__badges">
+                  <span v-if="opt.contextWindow" class="catalog-badge">{{ opt.contextWindow }}</span>
+                  <span v-if="opt.dimension" class="catalog-badge">{{ $t('model.editor.dimensionLabel') }} {{ opt.dimension }}</span>
+                  <span v-if="opt.reasoning" class="catalog-badge catalog-badge--accent">{{ $t('model.editor.catalog.reasoning') }}</span>
+                  <span v-if="opt.vision" class="catalog-badge catalog-badge--accent">{{ $t('model.editor.catalog.vision') }}</span>
+                </span>
               </div>
-              <p v-if="!resolved && !resolving && !resolveFailed" class="form-desc">{{ $t('model.editor.resolved.empty') }}</p>
-              <!-- 后端错误体形态不固定，取不到可读文案时只显示标题，不显示 [object Object] -->
-              <p v-else-if="resolveFailed" class="form-desc form-desc--warn">
-                {{ $t('model.editor.resolved.failed') }}<template v-if="resolveError">: {{ resolveError }}</template>
-              </p>
-              <dl v-else-if="resolved" class="resolved-panel__grid">
-                <dt>{{ $t('model.editor.resolved.protocol') }}</dt>
-                <dd><code>{{ resolved.api }}</code></dd>
-                <dt>{{ $t('model.editor.resolved.catalog') }}</dt>
-                <dd>
-                  <span class="catalog-badge" :class="{ 'catalog-badge--accent': resolved.cataloged }">
-                    {{ resolved.cataloged ? $t('model.editor.resolved.catalogedYes') : $t('model.editor.resolved.catalogedNo') }}
-                  </span>
-                </dd>
-                <template v-if="resolved.url">
-                  <dt>{{ $t('model.editor.resolved.endpoint') }}</dt>
-                  <dd><code class="resolved-endpoint">{{ resolved.url }}</code></dd>
-                </template>
-                <template v-if="resolved.remote_model && resolved.remote_model !== formData.modelName">
-                  <dt>{{ $t('model.editor.advanced.remoteModelName.label') }}</dt>
-                  <dd><code>{{ resolved.remote_model }}</code></dd>
-                </template>
-                <template v-if="isChatLike">
-                  <dt>{{ $t('model.editor.resolved.thinkingFormat') }}</dt>
-                  <dd><code>{{ resolved.capabilities?.thinking_format || '-' }}</code></dd>
-                  <dt>{{ $t('model.editor.resolved.thinkingLevels') }}</dt>
-                  <dd>
-                    <template v-if="resolvedThinkingLevels.length > 0">
-                      <span v-for="level in resolvedThinkingLevels" :key="level" class="catalog-badge">
-                        {{ $t(levelLabelKey(level)) }}
-                      </span>
-                    </template>
-                    <span v-else class="form-desc form-desc--inline">{{ $t('model.editor.resolved.noThinking') }}</span>
-                  </dd>
-                  <template v-if="resolved.capabilities?.context_window">
-                    <dt>{{ $t('model.editor.contextWindowLabel') }}</dt>
-                    <dd>{{ formatTokenCount(resolved.capabilities.context_window) }}</dd>
-                  </template>
-                  <template v-if="resolved.capabilities?.max_output_tokens">
-                    <dt>{{ $t('model.editor.maxOutputTokensLabel') }}</dt>
-                    <dd>{{ formatTokenCount(resolved.capabilities.max_output_tokens) }}</dd>
-                  </template>
-                </template>
-              </dl>
+            </t-option>
+          </t-select>
+          <p v-if="catalogModelOptions.length > 0" class="form-desc">{{ $t('model.editor.catalog.hint') }}</p>
+        </div>
+
+        <div class="form-item">
+          <label class="form-label">{{ $t('model.editor.displayNameLabel') }}</label>
+          <t-input v-model="formData.displayName" :placeholder="$t('model.editor.displayNamePlaceholder')" />
+          <p class="form-desc">{{ $t('model.editor.displayNameDesc') }}</p>
+        </div>
+
+
+        <!--
+          接入诊断：由后端目录实时解析出的有效协议 / 思考格式 / 支持等级 /
+          是否目录内 / 上下文窗口，只读。厂商、模型名、Base URL 变化后 400ms 防抖刷新。
+          仅对话 / VLM 有意义——Embedding、ReRank、ASR 既没有思考等级也没有
+          上下文窗口，展示出来只会让人以为这些值对它们生效。
+        -->
+        <div v-if="showResolvedPanel" class="form-item">
+          <div class="resolved-panel" aria-live="polite">
+            <div class="resolved-panel__header">
+              <AppIcon name="system-code" class="resolved-panel__icon" />
+              <span class="resolved-panel__title">{{ $t('model.editor.resolved.title') }}</span>
+              <AppIcon v-if="resolving" name="loading" class="spinning resolved-panel__loading" />
             </div>
+            <p v-if="!resolved && !resolving && !resolveFailed" class="form-desc">{{ $t('model.editor.resolved.empty') }}</p>
+            <!-- 后端错误体形态不固定，取不到可读文案时只显示标题，不显示 [object Object] -->
+            <p v-else-if="resolveFailed" class="form-desc form-desc--warn">
+              {{ $t('model.editor.resolved.failed') }}<template v-if="resolveError">: {{ resolveError }}</template>
+            </p>
+            <dl v-else-if="resolved" class="resolved-panel__grid">
+              <dt>{{ $t('model.editor.resolved.protocol') }}</dt>
+              <dd><code>{{ resolved.api }}</code></dd>
+              <dt>{{ $t('model.editor.resolved.catalog') }}</dt>
+              <dd>
+                <span class="catalog-badge" :class="{ 'catalog-badge--accent': resolved.cataloged }">
+                  {{ resolved.cataloged ? $t('model.editor.resolved.catalogedYes') : $t('model.editor.resolved.catalogedNo') }}
+                </span>
+              </dd>
+              <template v-if="resolved.url">
+                <dt>{{ $t('model.editor.resolved.endpoint') }}</dt>
+                <dd><code class="resolved-endpoint">{{ resolved.url }}</code></dd>
+              </template>
+              <template v-if="resolved.remote_model && resolved.remote_model !== formData.modelName">
+                <dt>{{ $t('model.editor.advanced.remoteModelName.label') }}</dt>
+                <dd><code>{{ resolved.remote_model }}</code></dd>
+              </template>
+              <template v-if="isChatLike">
+                <dt>{{ $t('model.editor.resolved.thinkingFormat') }}</dt>
+                <dd><code>{{ resolved.capabilities?.thinking_format || '-' }}</code></dd>
+                <dt>{{ $t('model.editor.resolved.thinkingLevels') }}</dt>
+                <dd>
+                  <template v-if="resolvedThinkingLevels.length > 0">
+                    <span v-for="level in resolvedThinkingLevels" :key="level" class="catalog-badge">
+                      {{ $t(levelLabelKey(level)) }}
+                    </span>
+                  </template>
+                  <span v-else class="form-desc form-desc--inline">{{ $t('model.editor.resolved.noThinking') }}</span>
+                </dd>
+                <template v-if="resolved.capabilities?.context_window">
+                  <dt>{{ $t('model.editor.contextWindowLabel') }}</dt>
+                  <dd>{{ formatTokenCount(resolved.capabilities.context_window) }}</dd>
+                </template>
+                <template v-if="resolved.capabilities?.max_output_tokens">
+                  <dt>{{ $t('model.editor.maxOutputTokensLabel') }}</dt>
+                  <dd>{{ formatTokenCount(resolved.capabilities.max_output_tokens) }}</dd>
+                </template>
+              </template>
+            </dl>
           </div>
-        </section>
-      </template>
+        </div>
+      </section>
 
       <!-- 高级选项（仅在有内容时渲染，避免空 section 出现底部分隔线） -->
-      <section v-if="['embedding', 'chat', 'vllm'].includes(activeModelType) || formData.source === 'remote'" class="setting-drawer__section">
+      <section class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionAdvanced') }}</h4>
 
         <!-- Embedding 专用：维度 -->
@@ -262,17 +206,8 @@
           <div class="dimension-control">
             <t-input v-model.number="formData.dimension" type="number" :min="128" :max="4096"
               :placeholder="$t('model.editor.dimensionPlaceholder')"
-              :disabled="!formData.supportsDimensionOverride || (formData.source === 'local' && checking)" />
-            <!-- Ollama 本地模型：自动检测维度按钮 -->
-            <t-button v-if="formData.source === 'local' && formData.modelName" variant="text" size="small"
-              :loading="checking" :disabled="saving || channel?.status !== 'active'" @click="checkOllamaDimension" class="dimension-check-btn">
-              <AppIcon name="refresh" />
-              {{ $t('model.editor.checkDimension') }}
-            </t-button>
+              :disabled="!formData.supportsDimensionOverride" />
           </div>
-          <p v-if="dimensionChecked && dimensionMessage" class="dimension-hint" :class="{ success: dimensionSuccess }">
-            {{ dimensionMessage }}
-          </p>
         </div>
 
         <div v-if="activeModelType === 'embedding'" class="form-item">
@@ -333,78 +268,76 @@
           高级：协议覆盖 / 远端模型名 / 目录 compat 覆盖，以及仅旧数据才显示的
           thinking_control 兼容选择。默认折叠，绝大多数用户无需触碰。
         -->
-        <template v-if="formData.source === 'remote'">
-          <div v-for="field in plainExtraFields" :key="field.key" class="form-item">
-            <label class="form-label" :class="{ required: field.required }">{{ extraFieldLabel(field, locale) }}</label>
-            <t-switch v-if="field.type === 'boolean'"
-              :model-value="formData.extraConfig[field.key] === 'true'"
-              @change="(value: boolean) => setExtraConfig(field.key, value ? 'true' : 'false')" />
-            <t-select v-else-if="field.options?.length" :model-value="formData.extraConfig[field.key]" clearable
-              :placeholder="extraFieldDisplayPlaceholder(field)" @change="(value: string) => setExtraConfig(field.key, value)">
-              <t-option v-for="opt in (field.options || [])" :key="opt.value" :value="opt.value" :label="extraFieldDisplayOptionLabel(opt)" />
+        <div v-for="field in plainExtraFields" :key="field.key" class="form-item">
+          <label class="form-label" :class="{ required: field.required }">{{ extraFieldLabel(field, locale) }}</label>
+          <t-switch v-if="field.type === 'boolean'"
+            :model-value="formData.extraConfig[field.key] === 'true'"
+            @change="(value: boolean) => setExtraConfig(field.key, value ? 'true' : 'false')" />
+          <t-select v-else-if="field.options?.length" :model-value="formData.extraConfig[field.key]" clearable
+            :placeholder="extraFieldDisplayPlaceholder(field)" @change="(value: string) => setExtraConfig(field.key, value)">
+            <t-option v-for="opt in (field.options || [])" :key="opt.value" :value="opt.value" :label="extraFieldDisplayOptionLabel(opt)" />
+          </t-select>
+          <t-input-number v-else-if="field.type === 'number'"
+            :model-value="formData.extraConfig[field.key] ? Number(formData.extraConfig[field.key]) : undefined"
+            :placeholder="extraFieldDisplayPlaceholder(field)"
+            @change="(value: number | undefined) => setExtraConfig(field.key, value == null ? '' : String(value))" />
+          <t-input v-else :model-value="formData.extraConfig[field.key]" :placeholder="extraFieldDisplayPlaceholder(field)"
+            @update:model-value="(value: string) => setExtraConfig(field.key, value)" />
+        </div>
+        <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
+          <AppIcon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
+          <span>{{ $t('model.editor.advanced.toggle') }}</span>
+        </button>
+
+        <template v-if="advancedOpen">
+          <!--
+            extra_config.api 只选对话协议。embedding / rerank 行不读它：
+            embedding 的协议覆盖写在下面的 compat JSON 里（"api"），取值是向量协议。
+          -->
+          <div v-if="isChatLike" class="form-item">
+            <label class="form-label">{{ $t('model.editor.advanced.api.label') }}</label>
+            <t-select :model-value="formData.extraConfig.api || ''" clearable
+              @update:model-value="(v: string) => setExtraConfig('api', v)">
+              <t-option value="" :label="$t('model.editor.advanced.api.auto')" />
+              <t-option v-for="api in PROTOCOL_OPTIONS" :key="api" :value="api" :label="api" />
             </t-select>
-            <t-input-number v-else-if="field.type === 'number'"
-              :model-value="formData.extraConfig[field.key] ? Number(formData.extraConfig[field.key]) : undefined"
-              :placeholder="extraFieldDisplayPlaceholder(field)"
-              @change="(value: number | undefined) => setExtraConfig(field.key, value == null ? '' : String(value))" />
-            <t-input v-else :model-value="formData.extraConfig[field.key]" :placeholder="extraFieldDisplayPlaceholder(field)"
-              @update:model-value="(value: string) => setExtraConfig(field.key, value)" />
+            <p class="form-desc">{{ $t('model.editor.advanced.api.desc') }}</p>
           </div>
-          <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
-            <AppIcon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
-            <span>{{ $t('model.editor.advanced.toggle') }}</span>
-          </button>
 
-          <template v-if="advancedOpen">
-            <!--
-              extra_config.api 只选对话协议。embedding / rerank 行不读它：
-              embedding 的协议覆盖写在下面的 compat JSON 里（"api"），取值是向量协议。
-            -->
-            <div v-if="isChatLike" class="form-item">
-              <label class="form-label">{{ $t('model.editor.advanced.api.label') }}</label>
-              <t-select :model-value="formData.extraConfig.api || ''" clearable
-                @update:model-value="(v: string) => setExtraConfig('api', v)">
-                <t-option value="" :label="$t('model.editor.advanced.api.auto')" />
-                <t-option v-for="api in PROTOCOL_OPTIONS" :key="api" :value="api" :label="api" />
-              </t-select>
-              <p class="form-desc">{{ $t('model.editor.advanced.api.desc') }}</p>
-            </div>
+          <div class="form-item">
+            <label class="form-label">{{ $t('model.editor.advanced.remoteModelName.label') }}</label>
+            <t-input :model-value="formData.extraConfig.remote_model_name || ''"
+              :placeholder="$t('model.editor.advanced.remoteModelName.placeholder')"
+              @update:model-value="(v: string) => setExtraConfig('remote_model_name', v)" />
+            <p class="form-desc">{{ $t('model.editor.advanced.remoteModelName.desc') }}</p>
+          </div>
 
-            <div class="form-item">
-              <label class="form-label">{{ $t('model.editor.advanced.remoteModelName.label') }}</label>
-              <t-input :model-value="formData.extraConfig.remote_model_name || ''"
-                :placeholder="$t('model.editor.advanced.remoteModelName.placeholder')"
-                @update:model-value="(v: string) => setExtraConfig('remote_model_name', v)" />
-              <p class="form-desc">{{ $t('model.editor.advanced.remoteModelName.desc') }}</p>
-            </div>
+          <!-- 仅旧数据：extra_config.thinking_control 存在时才显示，可清空改走目录默认 -->
+          <div v-if="showLegacyThinkingControl" class="form-item">
+            <label class="form-label">{{ $t('model.editor.advanced.legacyThinking.label') }}</label>
+            <t-select :model-value="formData.thinkingControl || ''"
+              @update:model-value="(v: string) => formData.thinkingControl = v">
+              <t-option value="" :label="$t('model.editor.advanced.legacyThinking.catalog')" />
+              <t-option v-for="opt in LEGACY_THINKING_CONTROL_VALUES" :key="opt" :value="opt"
+                :label="opt === 'none' ? $t('model.editor.advanced.legacyThinking.none') : opt" />
+            </t-select>
+            <p class="form-desc form-desc--warn">{{ $t('model.editor.advanced.legacyThinking.desc') }}</p>
+          </div>
 
-            <!-- 仅旧数据：extra_config.thinking_control 存在时才显示，可清空改走目录默认 -->
-            <div v-if="showLegacyThinkingControl" class="form-item">
-              <label class="form-label">{{ $t('model.editor.advanced.legacyThinking.label') }}</label>
-              <t-select :model-value="formData.thinkingControl || ''"
-                @update:model-value="(v: string) => formData.thinkingControl = v">
-                <t-option value="" :label="$t('model.editor.advanced.legacyThinking.catalog')" />
-                <t-option v-for="opt in LEGACY_THINKING_CONTROL_VALUES" :key="opt" :value="opt"
-                  :label="opt === 'none' ? $t('model.editor.advanced.legacyThinking.none') : opt" />
-              </t-select>
-              <p class="form-desc form-desc--warn">{{ $t('model.editor.advanced.legacyThinking.desc') }}</p>
-            </div>
-
-            <div class="form-item">
-              <label class="form-label">{{ $t('model.editor.advanced.compat.label') }}</label>
-              <t-textarea v-model="formData.specCompat" :autosize="{ minRows: 3, maxRows: 10 }"
-                :placeholder="$t('model.editor.advanced.compat.placeholder')" class="compat-textarea"
-                :status="specCompatError ? 'error' : undefined" />
-              <p v-if="specCompatError" class="form-desc form-desc--error">{{ $t('model.editor.advanced.compat.invalid') }}: {{ specCompatError }}</p>
-              <p v-else class="form-desc">
-                {{ $t('model.editor.advanced.compat.desc') }}
-                <a :href="COMPAT_DOC_URL" target="_blank" rel="noopener noreferrer" class="compat-doc-link">
-                  {{ $t('model.editor.advanced.compat.docLink') }}
-                  <AppIcon name="jump" size="12px" />
-                </a>
-              </p>
-            </div>
-          </template>
+          <div class="form-item">
+            <label class="form-label">{{ $t('model.editor.advanced.compat.label') }}</label>
+            <t-textarea v-model="formData.specCompat" :autosize="{ minRows: 3, maxRows: 10 }"
+              :placeholder="$t('model.editor.advanced.compat.placeholder')" class="compat-textarea"
+              :status="specCompatError ? 'error' : undefined" />
+            <p v-if="specCompatError" class="form-desc form-desc--error">{{ $t('model.editor.advanced.compat.invalid') }}: {{ specCompatError }}</p>
+            <p v-else class="form-desc">
+              {{ $t('model.editor.advanced.compat.desc') }}
+              <a :href="COMPAT_DOC_URL" target="_blank" rel="noopener noreferrer" class="compat-doc-link">
+                {{ $t('model.editor.advanced.compat.docLink') }}
+                <AppIcon name="jump" size="12px" />
+              </a>
+            </p>
+          </div>
         </template>
       </section>
 
@@ -414,11 +347,11 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next'
 import {
-  checkOllamaModels, checkRemoteModel, testEmbeddingModel, checkRerankModel, checkASRModel, listOllamaModels,
-  downloadOllamaModel, getDownloadProgress, checkOllamaStatus, resolveModelCatalog,
-  type OllamaModelInfo, type ModelProviderOption, type ModelCatalogEntry,
+  checkRemoteModel, testEmbeddingModel, checkRerankModel, checkASRModel,
+  resolveModelCatalog,
+  type ModelProviderOption, type ModelCatalogEntry,
   type ModelProviderExtraField,
   type ResolvedModelCatalog,
 } from '@/api/initialization'
@@ -426,7 +359,6 @@ import {
   type ModelSpecOverride,
 } from '@/api/model'
 import { useI18n } from 'vue-i18n'
-import { useUIStore } from '@/stores/ui'
 import { useModelProvidersStore } from '@/stores/modelProviders'
 import { useModelChannelsStore } from '@/stores/modelChannels'
 import { extraFieldAppliesTo, extraFieldLabel, extraFieldOptionLabel, extraFieldPlaceholder } from '@/stores/modelProvidersState'
@@ -434,13 +366,12 @@ import { levelLabelKey, supportedLevels } from '@/utils/reasoningEffort'
 import { DEFAULT_MODEL_CONTEXT_WINDOW, formatTokenCount } from '@/utils/contextWindow'
 import { copyWithToast } from '@/utils/clipboard'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import { shouldShowOllamaUnavailableTip } from '@/components/modelEditorSourceState'
 import { docsUrl } from '@/utils/docsUrl'
 
 interface ModelFormData {
   id: string
   name: string
-  source: 'local' | 'remote'
+  source: 'remote'
   provider?: string // resolved from selected channel
   channelId?: string
   modelName: string
@@ -502,7 +433,6 @@ interface Props {
 }
 
 const { t, locale } = useI18n()
-const uiStore = useUIStore()
 const providersStore = useModelProvidersStore()
 const channelsStore = useModelChannelsStore()
 
@@ -561,9 +491,8 @@ const extraFieldDisplayOptionLabel = (option: NonNullable<ModelProviderExtraFiel
 const channel = computed(() => channelsStore.channels.find(ch => ch.id === formData.value.channelId))
 const availableChannels = computed(() => channelsStore.channels.filter(ch => {
   if (isEdit.value && ch.id === props.modelData?.channelId) return true
-  if (ch.status !== 'active' || (isEdit.value && ch.source !== props.modelData?.source)) return false
-  return ch.source === 'local' ? ['chat', 'embedding', 'vllm'].includes(activeModelType.value)
-    : providerOptions.value.some(v => v.value === ch.provider)
+  if (ch.status !== 'active') return false
+  return providerOptions.value.some(v => v.value === ch.provider)
 }))
 function selectChannel(id: string) {
   const ch = availableChannels.value.find(item => item.id === id)
@@ -730,7 +659,6 @@ const isChatLike = computed(() => activeModelType.value === 'chat' || activeMode
 
 const showResolvedPanel = computed(() =>
   isChatLike.value
-  && formData.value.source === 'remote'
   && !!formData.value.provider
 )
 
@@ -858,8 +786,6 @@ watch(() => props.visible && saving.value, (locked) => {
   if (locked) window.addEventListener('keydown', handleSaveEscape, true)
   else window.removeEventListener('keydown', handleSaveEscape, true)
 }, { flush: 'sync' })
-const modelChecked = ref(false)
-const modelAvailable = ref(false)
 const checking = ref(false)
 const remoteChecked = ref(false)
 const remoteAvailable = ref(false)
@@ -876,9 +802,6 @@ const invalidateConnectionTest = (showStale = true) => {
   remoteChecked.value = false
   remoteAvailable.value = false
   remoteMessage.value = ''
-  dimensionChecked.value = false
-  dimensionSuccess.value = false
-  dimensionMessage.value = ''
 }
 
 const applyDetectedDimension = (dimension: number) => {
@@ -889,23 +812,6 @@ const applyDetectedDimension = (dimension: number) => {
     applyingDetectedDimension = false
   }
 }
-const dimensionChecked = ref(false)
-const dimensionSuccess = ref(false)
-const dimensionMessage = ref('')
-
-// Ollama 模型状态
-const ollamaModelList = ref<OllamaModelInfo[]>([])
-const loadingOllamaModels = ref(false)
-const searchKeyword = ref('')
-const downloading = ref(false)
-const downloadProgress = ref(0)
-const currentDownloadModel = ref('')
-let downloadInterval: any = null
-
-// Ollama 服务状态
-const ollamaServiceStatus = ref<boolean | null>(null)
-const checkingOllamaStatus = ref(false)
-
 const formData = ref<ModelFormData>({
   id: '',
   name: '',
@@ -968,48 +874,14 @@ const getModalDescription = () => {
 // 获取模型名称占位符
 const getModelNamePlaceholder = () => {
   const catalogModel = catalogEntries.value[0]
-  if (formData.value.source === 'remote' && catalogModel) return catalogModel.id
+  if (catalogModel) return catalogModel.id
   if (activeModelType.value === 'vllm') {
-    return formData.value.source === 'local'
-      ? t('model.editor.modelNamePlaceholder.localVllm')
-      : t('model.editor.modelNamePlaceholder.remoteVllm')
+    return t('model.editor.modelNamePlaceholder.remoteVllm')
   }
   if (activeModelType.value === 'asr') {
     return t('model.editor.modelNamePlaceholder.remoteAsr')
   }
-  return formData.value.source === 'local'
-    ? t('model.editor.modelNamePlaceholder.local')
-    : t('model.editor.modelNamePlaceholder.remote')
-}
-
-const checkOllamaServiceStatus = async () => {
-  checkingOllamaStatus.value = true
-  try {
-    const result = await checkOllamaStatus()
-    ollamaServiceStatus.value = result.available
-  } catch (error) {
-    console.error('检查Ollama服务状态失败:', error)
-    ollamaServiceStatus.value = false
-  } finally {
-    checkingOllamaStatus.value = false
-  }
-
-}
-
-// 打开Ollama设置窗口
-const goToOllamaSettings = async () => {
-  // 关闭当前弹窗
-  emit('update:visible', false)
-
-  // 先关闭设置弹窗（如果已打开）
-  if (uiStore.showSettingsModal) {
-    uiStore.closeSettings()
-    // 等待 DOM 更新
-    await nextTick()
-  }
-
-  // 打开设置窗口并直接跳转到Ollama设置
-  uiStore.openSettings('ollama')
+  return t('model.editor.modelNamePlaceholder.remote')
 }
 
 // 上一次打开时的 modelData id：用来判断切换模型/新增 vs. 同一次新增的连续打开
@@ -1035,21 +907,14 @@ const initializeVisibleForm = (val: boolean) => {
     // belong to another settings tab (including the initial chat default).
     draftModelType.value = props.modelType
 
-    // 检查Ollama服务状态
-    checkOllamaServiceStatus()
 
     advancedOpen.value = false
 
     // 每次打开都清理上一次遗留的校验/检测结果，避免编辑别的模型时
     // 直接显示上一次的“连接成功”
-    modelChecked.value = false
-    modelAvailable.value = false
     remoteChecked.value = false
     remoteAvailable.value = false
     remoteMessage.value = ''
-    dimensionChecked.value = false
-    dimensionSuccess.value = false
-    dimensionMessage.value = ''
 
     const currentId = props.modelData?.id ?? null
 
@@ -1082,12 +947,6 @@ const initializeVisibleForm = (val: boolean) => {
       // 同一类型连续两次"新增"打开（中间是点遮罩/ESC 关闭的）→ 保留上次填写
 
       lastOpenedModelId.value = currentId
-
-      // ReRank 模型强制使用 remote 来源（Ollama 不支持 ReRank）
-      if (activeModelType.value === 'rerank') {
-        formData.value.source = 'remote'
-      }
-
     } finally {
       nextTick(() => {
         hydratingForm.value = false
@@ -1157,7 +1016,6 @@ const resetForm = () => {
   catalogFilled.value = {}
   advancedOpen.value = false
   saveError.value = ''
-  searchKeyword.value = ''
   invalidateConnectionTest(false)
   resolveRevision++
   if (resolveTimer) {
@@ -1168,14 +1026,9 @@ const resetForm = () => {
   resolved.value = null
   resolveFailed.value = false
   resolveError.value = ''
-  modelChecked.value = false
-  modelAvailable.value = false
   remoteChecked.value = false
   remoteAvailable.value = false
   remoteMessage.value = ''
-  dimensionChecked.value = false
-  dimensionSuccess.value = false
-  dimensionMessage.value = ''
   nextTick(() => formRef.value?.clearValidate?.())
 }
 
@@ -1212,143 +1065,11 @@ const resetModelSelectionForVendor = () => {
   }
   if (activeModelType.value === 'embedding') dropEmbeddingInputOverride()
   catalogFilled.value = {}
-  modelChecked.value = false
-  modelAvailable.value = false
-  dimensionChecked.value = false
-  dimensionSuccess.value = false
-  dimensionMessage.value = ''
 }
 
 // 生成唯一ID
 const generateId = () => {
   return `model_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-}
-
-const filteredOllamaModels = computed(() => {
-  if (!searchKeyword.value) return ollamaModelList.value
-  return ollamaModelList.value.filter(model =>
-    model.name.toLowerCase().includes(searchKeyword.value.toLowerCase())
-  )
-})
-
-// 是否显示"下载模型"选项
-const showDownloadOption = computed(() => {
-  if (!searchKeyword.value.trim()) return false
-  // 检查搜索词是否已存在于模型列表中
-  const exists = ollamaModelList.value.some(model =>
-    model.name.toLowerCase() === searchKeyword.value.toLowerCase()
-  )
-  return !exists
-})
-
-// 自定义过滤逻辑（捕获搜索关键词）
-const handleModelFilter = (filterWords: string) => {
-  searchKeyword.value = filterWords
-  return true // 让 TDesign 使用我们的 filteredOllamaModels
-}
-
-// 加载 Ollama 模型列表
-const loadOllamaModels = async () => {
-  // 只在选择 local 来源时加载
-  if (formData.value.source !== 'local') return
-
-  loadingOllamaModels.value = true
-  try {
-    const models = await listOllamaModels()
-    ollamaModelList.value = models
-  } catch (error) {
-    console.error(t('model.editor.loadModelListFailed'), error)
-    MessagePlugin.error(t('model.editor.loadModelListFailed'))
-  } finally {
-    loadingOllamaModels.value = false
-  }
-}
-
-// 刷新模型列表
-const refreshOllamaModels = async () => {
-  ollamaModelList.value = [] // 清空以强制重新加载
-  await loadOllamaModels()
-  MessagePlugin.success(t('model.editor.listRefreshed'))
-}
-
-// 监听下拉框可见性变化
-const handleDropdownVisibleChange = (visible: boolean) => {
-  if (!visible) {
-    searchKeyword.value = ''
-  }
-}
-
-// 格式化模型大小
-const formatModelSize = (bytes: number): string => {
-  if (!bytes || bytes === 0) return ''
-  const gb = bytes / (1024 * 1024 * 1024)
-  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${(bytes / (1024 * 1024)).toFixed(0)} MB`
-}
-
-// 检查模型状态（Ollama本地模型）
-const checkModelStatus = async () => {
-  if (!formData.value.modelName || formData.value.source !== 'local') {
-    return
-  }
-
-  try {
-    // 调用真实 Ollama API 检查模型是否存在
-    const result = await checkOllamaModels([formData.value.modelName])
-    modelChecked.value = true
-    modelAvailable.value = result.models[formData.value.modelName] || false
-  } catch (error) {
-    console.error('检查模型状态失败:', error)
-    modelChecked.value = false
-    modelAvailable.value = false
-  }
-}
-
-// 检查 Ollama 本地 Embedding 模型维度
-const checkOllamaDimension = async () => {
-  if (checking.value || saving.value) return
-  if (channel.value?.status === 'disabled') {
-    MessagePlugin.warning(t('modelChannels.channelDisabled'))
-    return
-  }
-  if (!formData.value.modelName || channel.value?.status !== 'active' || formData.value.source !== 'local' || activeModelType.value !== 'embedding') {
-    return
-  }
-
-  const revision = ++connectionRevision
-  checking.value = true
-  dimensionChecked.value = false
-  dimensionMessage.value = ''
-
-  try {
-    const result = await testEmbeddingModel({
-      channelId: formData.value.channelId!,
-      modelName: formData.value.modelName,
-      dimension: formData.value.dimension,
-      supportsDimensionOverride: formData.value.supportsDimensionOverride ?? false,
-    })
-
-    if (revision !== connectionRevision) return
-    dimensionChecked.value = true
-    dimensionSuccess.value = result.available || false
-
-    if (result.available && result.dimension) {
-      applyDetectedDimension(result.dimension)
-      dimensionMessage.value = t('model.editor.dimensionDetected', { value: result.dimension })
-      MessagePlugin.success(dimensionMessage.value)
-    } else {
-      dimensionMessage.value = t('model.editor.dimensionFailed')
-      MessagePlugin.warning(dimensionMessage.value)
-    }
-  } catch (error: any) {
-    if (revision !== connectionRevision) return
-    console.error('Ollama dimension check failed:', error)
-    dimensionChecked.value = true
-    dimensionSuccess.value = false
-    dimensionMessage.value = t('model.editor.dimensionFailed')
-    MessagePlugin.error(dimensionMessage.value)
-  } finally {
-    if (revision === connectionRevision) checking.value = false
-  }
 }
 
 /** extra_config exactly as it will be persisted: trimmed, empty values dropped. */
@@ -1479,93 +1200,6 @@ const handleConfirm = async () => {
   }
 }
 
-// 监听模型选择变化（处理下载逻辑和自动维度检测提示）
-watch(() => formData.value.modelName, async (newValue, oldValue) => {
-  if (!newValue) return
-
-  // 处理下载逻辑
-  if (newValue.startsWith('__download__')) {
-    // 提取模型名称
-    const modelName = newValue.replace('__download__', '')
-
-    // 重置选择（避免显示 __download__ 前缀）
-    formData.value.modelName = ''
-
-    // 开始下载
-    await startDownload(modelName)
-    return
-  }
-
-  // 如果是 embedding 模型且选择的是 Ollama 本地模型，且模型名称发生了实际变化
-  if (activeModelType.value === 'embedding' &&
-    formData.value.source === 'local' &&
-    newValue !== oldValue &&
-    oldValue !== '') {
-    // 提示用户可以检测维度
-    MessagePlugin.info(t('model.editor.dimensionHint'))
-  }
-})
-
-// 开始下载模型
-const startDownload = async (modelName: string) => {
-  downloading.value = true
-  downloadProgress.value = 0
-  currentDownloadModel.value = modelName
-
-  try {
-    // 启动下载
-    const result = await downloadOllamaModel(modelName)
-    const taskId = result.taskId
-
-    MessagePlugin.success(t('model.editor.downloadStarted', { name: modelName }))
-
-    // 轮询下载进度
-    downloadInterval = setInterval(async () => {
-      try {
-        const progress = await getDownloadProgress(taskId)
-        downloadProgress.value = progress.progress
-
-        if (progress.status === 'completed') {
-          // 下载完成
-          clearInterval(downloadInterval)
-          downloadInterval = null
-          downloading.value = false
-
-          MessagePlugin.success(t('model.editor.downloadCompleted', { name: modelName }))
-
-          // 刷新模型列表
-          await loadOllamaModels()
-
-          // 自动选中新下载的模型
-          formData.value.modelName = modelName
-
-          // 重置状态
-          downloadProgress.value = 0
-          currentDownloadModel.value = ''
-
-        } else if (progress.status === 'failed') {
-          // 下载失败
-          clearInterval(downloadInterval)
-          downloadInterval = null
-          downloading.value = false
-          MessagePlugin.error(progress.message || t('model.editor.downloadFailed', { name: modelName }))
-          downloadProgress.value = 0
-          currentDownloadModel.value = ''
-        }
-      } catch (error) {
-        console.error('获取下载进度失败:', error)
-      }
-    }, 1000) // 每秒查询一次
-
-  } catch (error: any) {
-    downloading.value = false
-    downloadProgress.value = 0
-    currentDownloadModel.value = ''
-    console.error('Download start failed:', error)
-    MessagePlugin.error(t('model.editor.downloadStartFailed'))
-  }
-}
-
 // 组件卸载时清理定时器
 onUnmounted(() => {
   window.removeEventListener('keydown', handleSaveEscape, true)
@@ -1575,39 +1209,6 @@ onUnmounted(() => {
     resolveTimer = null
   }
   resolveRevision++
-  if (downloadInterval) {
-    clearInterval(downloadInterval)
-  }
-})
-
-// 监听来源变化，清理所有状态
-watch(() => formData.value.source, () => {
-  // 重置校验状态
-  modelChecked.value = false
-  modelAvailable.value = false
-  remoteChecked.value = false
-  remoteAvailable.value = false
-  remoteMessage.value = ''
-  dimensionChecked.value = false
-  dimensionSuccess.value = false
-  dimensionMessage.value = ''
-
-  // 清理下载状态
-  searchKeyword.value = ''
-  if (downloadInterval) {
-    clearInterval(downloadInterval)
-    downloadInterval = null
-  }
-  downloading.value = false
-  downloadProgress.value = 0
-  currentDownloadModel.value = ''
-})
-
-// 监听模型名称变化，清理维度检测状态
-watch(() => formData.value.modelName, () => {
-  dimensionChecked.value = false
-  dimensionSuccess.value = false
-  dimensionMessage.value = ''
 })
 
 // 取消（点击底部"取消"按钮触发；点遮罩/ESC 不触发，从而保留草稿）
@@ -1620,11 +1221,6 @@ const handleCancel = () => {
 </script>
 
 <style lang="less" scoped>
-.provider-doc-link {
-  margin-top: 6px;
-}
-
-.provider-doc-link a,
 .compat-doc-link {
   display: inline-flex;
   align-items: center;
@@ -1671,18 +1267,13 @@ const handleCancel = () => {
   }
 }
 
-.model-type-options,
-.source-options {
+.model-type-options {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-// 「模型类型」和「模型来源」都是单选，就用同一种按钮。模型来源原本是灰底轨道
-// 的 segmented：#e7e7e7 的轨道在浅色表单里是一整块深灰，白色药丸又浮不起来，
-// 而且紧挨着的模型类型是另一套长相。取消轨道后两组自然成为一族。
-.model-type-option,
-.source-option {
+.model-type-option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1727,17 +1318,6 @@ const handleCancel = () => {
     outline-offset: 2px;
   }
 }
-
-
-
-.source-option {
-  // 外观来自上面那条共用规则；这里只补禁用态（Ollama 未就绪 / rerank 不支持）。
-  &.is-disabled {
-    cursor: not-allowed;
-    opacity: 0.45;
-  }
-}
-
 // 输入框样式：只在最外层 .t-input 上调字号，避免在内部 wrap/inner 上重复加边
 // 与 border-radius，造成视觉上"嵌套圆角容器"的错觉
 :deep(.t-input),
@@ -1818,108 +1398,6 @@ const handleCancel = () => {
   }
 }
 
-// Ollama 模型选择器样式
-.model-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 4px 0;
-
-  .downloaded-icon {
-    font-size: var(--app-text-base);
-    color: var(--td-brand-color);
-    flex-shrink: 0;
-  }
-
-  .download-icon {
-    font-size: var(--app-text-base);
-    color: var(--td-brand-color);
-    flex-shrink: 0;
-  }
-
-  .model-name {
-    flex: 1;
-    font-size: var(--app-text-md);
-    color: var(--td-text-color-primary);
-  }
-
-  .model-size {
-    font-size: var(--app-text-sm);
-    color: var(--td-text-color-placeholder);
-    margin-left: auto;
-  }
-
-  &.download {
-    .model-name {
-      color: var(--td-brand-color);
-      font-weight: 500;
-    }
-  }
-}
-
-// 下载进度后缀样式
-.download-suffix {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px;
-
-  .spinning {
-    animation: wk-spin 1s linear infinite;
-    font-size: var(--app-text-base);
-    color: var(--td-brand-color);
-  }
-
-  .progress-text {
-    font-size: var(--app-text-sm);
-    font-weight: 500;
-    color: var(--td-brand-color);
-  }
-}
-
-// 下载中的选择框进度条效果
-:deep(.t-select.downloading) {
-  .t-input {
-    position: relative;
-    overflow: hidden;
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: var(--progress, 0%);
-      background: linear-gradient(90deg, color-mix(in srgb, var(--td-brand-color) 8%, transparent), color-mix(in srgb, var(--td-brand-color) 15%, transparent));
-      transition: width var(--app-motion-slow) ease;
-      z-index: 0;
-      border-radius: 5px 0 0 5px;
-    }
-
-    .t-input__inner,
-    input {
-      position: relative;
-      z-index: 1;
-      background: transparent !important;
-    }
-  }
-}
-
-.model-select-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  .t-select {
-    flex: 1;
-  }
-}
-
-.refresh-btn {
-  flex-shrink: 0;
-}
-
 // 维度控制样式
 .dimension-control {
   display: flex;
@@ -1928,21 +1406,6 @@ const handleCancel = () => {
 
   :deep(.t-input) {
     flex: 1;
-  }
-}
-
-.dimension-check-btn {
-  flex-shrink: 0;
-}
-
-.dimension-hint {
-  margin: 8px 0 0 0;
-  font-size: var(--app-text-md);
-  line-height: 1.5;
-  color: var(--td-error-color);
-
-  &.success {
-    color: var(--td-brand-color);
   }
 }
 
@@ -1968,39 +1431,6 @@ const handleCancel = () => {
 
   &--error {
     color: var(--td-error-color);
-  }
-}
-
-// 已选厂商：图标 + 名称，嵌在 t-select 的 valueDisplay 里
-.provider-value {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-
-  &__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
-.provider-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border-radius: 4px;
-  object-fit: contain;
-
-  &--placeholder {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--app-text-xs);
-    font-weight: 600;
-    color: var(--td-text-color-secondary);
-    background: var(--td-bg-color-secondarycontainer);
   }
 }
 
@@ -2136,69 +1566,6 @@ const handleCancel = () => {
   gap: 8px;
 }
 
-// Ollama不可用提示样式
-.ollama-unavailable-tip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: var(--td-error-color-light);
-  border: 1px solid var(--td-error-color-focus);
-  border-radius: var(--app-radius-md);
-  font-size: var(--app-text-md);
-
-  .tip-icon {
-    color: var(--td-error-color);
-    font-size: var(--app-text-xl);
-    flex-shrink: 0;
-    margin-right: 2px;
-
-    &.info {
-      color: var(--td-brand-color);
-    }
-  }
-
-  .tip-text {
-    color: var(--td-error-color);
-    flex: 1;
-    line-height: 1.5;
-  }
-
-  :deep(.tip-link) {
-    color: var(--td-brand-color);
-    font-size: var(--app-text-md);
-    font-weight: 500;
-    padding: 4px 6px 4px 10px !important;
-    min-height: auto !important;
-    height: auto !important;
-    line-height: 1.4 !important;
-    text-decoration: none;
-    white-space: nowrap;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 1px;
-    border-radius: var(--app-radius-xs);
-    transition: all var(--app-motion-base) ease;
-
-    &:hover {
-      background: color-mix(in srgb, var(--td-brand-color) 8%, transparent) !important;
-      color: var(--td-brand-color-active) !important;
-    }
-
-    &:active {
-      background: color-mix(in srgb, var(--td-brand-color) 12%, transparent) !important;
-    }
-
-    .t-icon {
-      font-size: var(--app-text-base) !important;
-      margin: 0 !important;
-      line-height: 1 !important;
-      display: inline-flex !important;
-      align-items: center !important;
-    }
-  }
-}
 </style>
 
 <!-- 非 scoped 样式：t-select popup 渲染到 body 下，scoped 样式无法覆盖 -->

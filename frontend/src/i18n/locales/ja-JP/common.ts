@@ -132,7 +132,7 @@ export default {
         },
         addModel: {
           title: 'モデルを追加',
-          desc: '「モデルを追加」をクリックし、KnowledgeQA（チャット）とEmbeddingの両タイプを設定してください。LiteユーザはOllama経由でローカルモデルを取得できます。'
+          desc: '「モデルを追加」をクリックし、KnowledgeQA（チャット）とEmbeddingの両タイプを設定してください。'
         },
         done: {
           title: '設定後に続行',

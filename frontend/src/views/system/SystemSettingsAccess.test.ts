@@ -8,11 +8,12 @@ async function setup(t: TestContext, mode: string, permission: boolean, fail = f
   const writes: unknown[][] = []
   const errors: string[] = []
   const { vm } = fixture(t).component(new URL('./SystemSettings.vue', import.meta.url), {
+    './GalleryPolicyEditor.vue': { default: {} },
+    '@/i18n/systemSettingLabels': { settingLabel: () => 'Setting', settingEnumLabel: () => 'Option' },
     'lucide-vue-next': {},
     'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({}) },
     'vue-i18n': { useI18n: () => ({ te: () => false, t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { error: (message: string) => errors.push(message), success() {} } },
-    '@/stores/deploymentCapabilities': { useDeploymentCapabilitiesStore: () => ({}) },
     '@/utils/passwordPolicy': { PASSWORD_SPECIAL_CHARS: '' },
     '@/api/system': {
       listSystemSettings: async () => [{ key: modeKey, value: mode }, { key: allowKey, value: permission }],

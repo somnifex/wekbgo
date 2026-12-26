@@ -90,19 +90,13 @@ export default {
     uptimeHours: '{n} ч',
     uptimeMinutes: '{n} мин',
     uptimeSeconds: '{n} с',
-    dbVersionLabel: 'Версия базы данных',
-    dbVersionDescription: 'Текущая версия миграции базы данных',
-    dbMigrationFailedTag: 'Миграция не удалась',
-    dbMigrationFailedTitle: 'Сбой миграции базы данных',
-    dbMigrationFailedDesc: 'Миграция базы данных при запуске не завершилась успешно. Часть таблиц или индексов могла не создаться, из-за чего Wiki, граф знаний и другие функции могут не работать. Сначала ознакомьтесь с руководством по диагностике ниже; если проблема сохраняется, сообщите о ней по ссылке.',
-    dbMigrationViewDocs: 'Открыть руководство по диагностике',
-    dbMigrationReportIssue: 'Не удаётся починить? Создать issue',
     keywordIndexEngineLabel: 'Движок индексации ключевых слов',
     keywordIndexEngineDescription: 'Используемый в настоящее время движок индексации ключевых слов',
     vectorStoreEngineLabel: 'Движок векторного хранилища',
     vectorStoreEngineDescription: 'Используемый в настоящее время движок векторного хранилища',
     graphDatabaseEngineLabel: 'Движок графовой базы данных',
     graphDatabaseEngineDescription: 'Используемый в настоящее время движок графовой базы данных',
+    engineDisabled: 'Отключено',
     unknown: 'Неизвестно',
     globalSettings: {
       storageUsage: "Файлы {files} МиБ · Индексы {index} МиБ",
@@ -175,6 +169,38 @@ export default {
           'system.queue_task_deleted': 'Удалена запись о сбойной задаче',
           'system.queue_task_run_now': 'Задача очереди запущена сейчас',
           'system.queue_task_cancelled': 'Задача очереди отменена',
+          'iam.role_created': 'Роль создана',
+          'iam.role_updated': 'Роль изменена',
+          'iam.role_deleted': 'Роль удалена',
+          'iam.role_status_changed': 'Статус роли изменён',
+          'iam.role_permissions_updated': 'Права роли изменены',
+          'iam.role_scopes_updated': 'Область управления изменена',
+          'iam.user_role_granted': 'Роль назначена',
+          'iam.user_role_revoked': 'Роль отозвана',
+          'iam.kb_owner_added': 'Добавлен владелец базы знаний',
+          'iam.kb_owner_removed': 'Удалён владелец базы знаний',
+          'iam.kb_role_grant_upserted': 'Назначен доступ роли к базе знаний',
+          'iam.kb_role_grant_revoked': 'Отозван доступ роли к базе знаний',
+          'iam.kb_user_grant_upserted': 'Назначен доступ пользователя к базе знаний',
+          'iam.kb_user_grant_revoked': 'Отозван доступ пользователя к базе знаний',
+          'system.service_account_created': 'Сервисная учётная запись создана',
+          'system.service_account_updated': 'Сервисная учётная запись изменена',
+          'system.service_account_deleted': 'Сервисная учётная запись удалена',
+          'system.service_account_role_updated': 'Роли сервисной учётной записи изменены',
+          'system.service_account_key_issued': 'Ключ сервисной учётной записи создан',
+          'system.service_account_key_revoked': 'Ключ сервисной учётной записи отозван',
+          'memory.subjects_listed': 'Просмотр списка памяти',
+          'memory.subject_inspected': 'Просмотр сведений о памяти',
+          'memory.item_confirmed': 'Запись памяти подтверждена',
+          'memory.item_rejected': 'Запись памяти отклонена',
+          'memory.subject_cleared': 'Память очищена',
+          'memory.subject_settings_updated': 'Настройки памяти изменены',
+          'vector_store.created': 'Векторное хранилище создано',
+          'vector_store.updated': 'Векторное хранилище изменено',
+          'vector_store.deleted': 'Векторное хранилище удалено',
+          'opensearch.index_created': 'Индекс OpenSearch создан',
+          'opensearch.index_deleted': 'Индекс OpenSearch удалён',
+          'opensearch.reindex_executed': 'Индекс OpenSearch перестроен',
           'system.queue_archived_purged': 'Очищены все сбойные задачи'
         },
         columns: {
@@ -184,6 +210,29 @@ export default {
           target: 'Цель',
           path: 'Запрос',
           outcome: 'Результат'
+        },
+        objects: {
+          role: 'Роль',
+          user_role: 'Роль пользователя',
+          kb_owner: 'Владелец базы знаний',
+          kb_user_grant: 'Права пользователя',
+          kb_role_grant: 'Права роли',
+          user: 'Пользователь',
+          owner: 'Владелец',
+          platform_api_key: 'Ключ API платформы',
+          service_account: 'Сервисная учётная запись',
+          setting: 'Настройки системы',
+          model_catalog: 'Каталог моделей',
+          vector_store: 'Векторное хранилище',
+          opensearch_index: 'Индекс OpenSearch',
+          queue: 'Очередь задач',
+          task: 'Задача',
+          other: 'Другое',
+          api_key: 'API Key',
+          web_user: 'Пользователь',
+          system_setting: 'Настройки системы',
+          queue_task: 'Задача',
+          task_queue: 'Очередь задач',
         },
         actorRole: {
           system_admin: 'Системный администратор'
@@ -312,13 +361,11 @@ export default {
         accessSuspended: "После сохранения общий доступ сразу прекратится. Индивидуальные разрешения сохранятся.",
         available: "Общий доступ разрешён",
         paused: "Общий доступ приостановлен",
-        stopDocker: "Отключить локальный Docker?",
         resetAccess: "Сброс может сразу восстановить доступ к общим базам знаний для всех нынешних и будущих пользователей.",
         confirmBtn: 'Подтвердить сохранение',
         cancelBtn: 'Отмена',
         emptyValue: '(пусто)',
         bodyAuthRegistrationMode: "Изменить режим регистрации на «{value}».",
-        bodySandboxDockerEnabled: 'После включения администраторы пространства смогут направить песочницу на локальный демон Docker. Локальный docker.sock равносилен root на хосте. Только для частной одноузловой установки с примонтированным демоном или удалённым tcp:// с TLS.'
       },
       enumLabels: {
         auth: {
@@ -344,16 +391,15 @@ export default {
         ssrf: {
           whitelist: 'Белый список SSRF-защиты. Можно указать example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1. Вступает в силу сразу после сохранения. Переменная окружения SSRF_WHITELIST_EXTRA по-прежнему задаётся при развёртывании и здесь не переопределяется.'
         },
-        sandbox: {
-          docker_enabled: 'Разрешить бэкенд песочницы Docker. Локальный docker.sock равносилен root на хосте, поэтому по умолчанию выключено. Включить может только системный администратор; изменение действует сразу. Включайте только на частной одноузловой установке с примонтированным сокетом демона или удалённым tcp:// с TLS.'
-        },
         auth: {
           registration_mode: "Разрешить пользователям самостоятельно создавать учётные записи.",
           allow_all_users: "При закрытой регистрации владельцы всегда могут открыть просмотр для всех.",
           complex_password_enabled: 'Определяет, требуется ли сложный пароль. При включении пароль должен содержать прописные и строчные буквы, цифры и специальные символы. Изменение вступает в силу немедленно и применяется только к новым пользователям при регистрации, а также при изменении или сбросе пароля. Специальные символы включают: {specialChars}'
         }
       },
+      gallerySources: { builtin: 'Основные сведения', system: 'Анализ изображений' },
       keyLabels: {
+        gallery: { policy: 'Политика атрибутов галереи' },
         storage: { quota_mb: "Лимит хранилища (МиБ)" },
         model: {
           max_concurrency: 'Лимит параллелизма модели по умолчанию'
@@ -368,9 +414,6 @@ export default {
         },
         ssrf: {
           whitelist: 'Белый список SSRF-защиты'
-        },
-        sandbox: {
-          docker_enabled: 'Включить песочницу Docker'
         },
         auth: {
           registration_mode: 'Режим регистрации',
@@ -500,6 +543,10 @@ export default {
             graph: 'Извлечение графа знаний',
             sync: 'Синхронизация источника',
             faqImport: 'Импорт FAQ',
+            batchReembed: 'Повторная векторизация',
+            autoTag: 'Автоматическая разметка тегами',
+            kbProfile: 'Создание описания базы знаний',
+            memoryExtract: 'Извлечение воспоминаний',
             batchReparse: 'Пакетный повторный разбор',
             batchDelete: 'Пакетное удаление',
             move: 'Перемещение документа',
@@ -557,6 +604,7 @@ export default {
           wiki: 'Создание содержимого Wiki и финальная обработка'
         },
         queueNames: {
+          memory: 'Извлечение воспоминаний',
           default: 'Разбор документов',
           chat_attachment: 'Временные документы',
           postprocess: 'Постобработка',
@@ -569,6 +617,7 @@ export default {
           wiki: 'Wiki-конвейер'
         },
         queueDescriptions: {
+          memory: 'Извлечение данных из диалогов для долговременной памяти',
           default: 'Разбор документов, ручной повторный разбор',
           chat_attachment: 'Обработка временно загруженных документов',
           postprocess: 'Завершение разбора, запуск обогащения',
@@ -591,7 +640,7 @@ export default {
         },
         security: {
           title: 'Сетевая безопасность',
-          description: 'Белый список SSRF и разрешение песочницы Docker (локальный docker.sock равносилен root на хосте).'
+          description: 'Управление списком разрешённых адресов SSRF.'
         },
         runtime: {
           title: 'Среда и параллелизм',

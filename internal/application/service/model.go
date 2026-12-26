@@ -14,7 +14,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/models/chat"
 	"github.com/somnifex/wekbgo/internal/models/embedding"
 	"github.com/somnifex/wekbgo/internal/models/rerank"
-	"github.com/somnifex/wekbgo/internal/models/utils/ollama"
 	"github.com/somnifex/wekbgo/internal/models/vlm"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
@@ -28,28 +27,24 @@ var errModelInactive = errors.New("model is not active")
 
 // modelService implements the model service interface
 type modelService struct {
-	settings      interfaces.SystemSettingRepository
-	repo          interfaces.ModelRepository
-	channels      interfaces.ModelChannelRepository
-	kbRepo        interfaces.KnowledgeBaseRepository
-	ollamaService *ollama.OllamaService
-	pooler        embedding.EmbedderPooler
+	settings interfaces.SystemSettingRepository
+	repo     interfaces.ModelRepository
+	channels interfaces.ModelChannelRepository
+	kbRepo   interfaces.KnowledgeBaseRepository
+	pooler   embedding.EmbedderPooler
 }
 
 // NewModelService creates a new model service instance
 func NewModelService(settings interfaces.SystemSettingRepository,
 	repo interfaces.ModelRepository, channels interfaces.ModelChannelRepository,
 	kbRepo interfaces.KnowledgeBaseRepository,
-	ollamaService *ollama.OllamaService,
 	pooler embedding.EmbedderPooler,
-
 ) interfaces.ModelService {
 	return &modelService{
 		settings: settings,
 		repo:     repo, channels: channels,
-		kbRepo:        kbRepo,
-		ollamaService: ollamaService,
-		pooler:        pooler,
+		kbRepo: kbRepo,
+		pooler: pooler,
 	}
 }
 
@@ -103,9 +98,6 @@ func (s *modelService) AddChannelModels(ctx context.Context, id string, rows []*
 			seen[k] = true
 			existing = append(existing, m)
 			m.Status = types.ModelStatusActive
-			if c.Source == types.ModelSourceLocal {
-				m.Status = types.ModelStatusDownloading
-			}
 			if err := repo.Create(ctx, m); err != nil {
 				return err
 			}
@@ -114,11 +106,6 @@ func (s *modelService) AddChannelModels(ctx context.Context, id string, rows []*
 	})
 	if err != nil {
 		return nil, err
-	}
-	for i, m := range rows {
-		if results[i] == "" && m.Status == types.ModelStatusDownloading {
-			s.downloadModelAsync(ctx, m)
-		}
 	}
 	return results, nil
 }
@@ -173,40 +160,12 @@ func (s *modelService) CopyModel(ctx context.Context, sourceID, displayName stri
 			return apperrors.NewBadRequestError(err.Error())
 		}
 		model.Status = types.ModelStatusActive
-		if model.Source == types.ModelSourceLocal && source.Status != types.ModelStatusActive {
-			model.Status = types.ModelStatusDownloading
-		}
 		return repo.Create(ctx, model)
 	})
 	if err != nil {
 		return nil, err
 	}
-	if model.Status == types.ModelStatusDownloading {
-		s.downloadModelAsync(ctx, model)
-	}
 	return model, nil
-}
-
-func (s *modelService) downloadModelAsync(ctx context.Context, model *types.Model) {
-	logger.Infof(ctx, "Starting background download for model: %s", model.Name)
-	snapshot := *model
-	model = &snapshot
-	newCtx := logger.CloneContext(ctx)
-	go func() {
-		logger.Info(newCtx, "Background download started")
-		err := s.ollamaService.PullModel(newCtx, model.Name)
-		if err != nil {
-			logger.ErrorWithFields(newCtx, err, map[string]interface{}{
-				"model_name": model.Name,
-			})
-			model.Status = types.ModelStatusDownloadFailed
-		} else {
-			logger.Infof(newCtx, "Model download completed successfully: %s", model.Name)
-			model.Status = types.ModelStatusActive
-		}
-		logger.Infof(newCtx, "Updating model status to: %s", model.Status)
-		s.repo.UpdateStatus(newCtx, model.ID, model.Status)
-	}()
 }
 
 func cloneModelParameters(params types.ModelParameters) (types.ModelParameters, error) {
@@ -245,7 +204,6 @@ func (s *modelService) GetModelByID(ctx context.Context, id string) (*types.Mode
 func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 	logger.Info(ctx, "Start listing models")
 
-	// List models from repository with no additional filters
 	models, err := s.repo.List(ctx, "", "")
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{})
@@ -406,7 +364,6 @@ func (s *modelService) DeleteModel(ctx context.Context, id string) error {
 		)
 	}
 
-	// Delete model from repository
 	err = s.repo.Delete(ctx, id)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -449,7 +406,6 @@ func (s *modelService) getModelUsageDetails(
 // GetEmbeddingModel retrieves and initializes an embedding model instance
 // Takes a model ID and returns an Embedder interface implementation
 func (s *modelService) GetEmbeddingModel(ctx context.Context, modelId string) (embedding.Embedder, error) {
-	// Get the model details
 	model, err := s.GetModelByID(ctx, modelId)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -460,7 +416,7 @@ func (s *modelService) GetEmbeddingModel(ctx context.Context, modelId string) (e
 
 	logger.Infof(ctx, "Getting embedding model: %s, source: %s", model.Name, model.Source)
 
-	embedder, err := embedding.NewEmbedder(embedding.ConfigFromModel(model), s.pooler, s.ollamaService)
+	embedder, err := embedding.NewEmbedder(embedding.ConfigFromModel(model), s.pooler)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id":   model.ID,
@@ -476,7 +432,6 @@ func (s *modelService) GetEmbeddingModel(ctx context.Context, modelId string) (e
 // GetRerankModel retrieves and initializes a reranking model instance
 // Takes a model ID and returns a Reranker interface implementation
 func (s *modelService) GetRerankModel(ctx context.Context, modelId string) (rerank.Reranker, error) {
-	// Get the model details
 	model, err := s.GetModelByID(ctx, modelId)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -507,7 +462,7 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 	if err != nil {
 		return nil, err
 	}
-	chatModel, err := chat.NewChat(chat.ConfigFromModel(model), s.ollamaService)
+	chatModel, err := chat.NewChat(chat.ConfigFromModel(model))
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id":   model.ID,
@@ -525,7 +480,7 @@ func (s *modelService) GetVLMModel(ctx context.Context, modelId string) (vlm.VLM
 	if err != nil {
 		return nil, err
 	}
-	vlmModel, err := vlm.NewVLM(vlm.ConfigFromModel(model), s.ollamaService)
+	vlmModel, err := vlm.NewVLM(vlm.ConfigFromModel(model))
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"model_id":   model.ID,

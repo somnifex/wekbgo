@@ -581,6 +581,7 @@ export default {
     versionInfo: 'バージョン情報',
     taskQueue: 'タスクキュー',
     navGroups: {
+      iam: "権限管理",
       account: 'アカウント',
       modelsRuntime: 'モデル',
       dataExtensions: 'データ・拡張',

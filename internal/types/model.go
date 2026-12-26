@@ -27,9 +27,7 @@ const (
 type ModelStatus string
 
 const (
-	ModelStatusActive         ModelStatus = "active"          // Model is active
-	ModelStatusDownloading    ModelStatus = "downloading"     // Model is downloading
-	ModelStatusDownloadFailed ModelStatus = "download_failed" // Model download failed
+	ModelStatusActive ModelStatus = "active" // Model is active
 )
 
 // ModelUsageBinding is a stable API identifier for one configuration field
@@ -90,7 +88,6 @@ func (d ModelUsageDetails) InUse() bool {
 type ModelSource string
 
 const (
-	ModelSourceLocal       ModelSource = "local"        // Local model
 	ModelSourceRemote      ModelSource = "remote"       // Remote model
 	ModelSourceAliyun      ModelSource = "aliyun"       // Aliyun DashScope model
 	ModelSourceZhipu       ModelSource = "zhipu"        // Zhipu model
@@ -123,7 +120,7 @@ type ModelParameters struct {
 	APIKey              string              `yaml:"api_key"              json:"api_key,omitempty"`
 	InterfaceType       string              `yaml:"interface_type"       json:"interface_type,omitempty"`
 	EmbeddingParameters EmbeddingParameters `yaml:"embedding_parameters" json:"embedding_parameters"`
-	ParameterSize       string              `yaml:"parameter_size"       json:"parameter_size"`         // Ollama model parameter size (e.g., "7B", "13B", "70B")
+	ParameterSize       string              `yaml:"parameter_size"       json:"parameter_size"`         // Model parameter size (e.g., "7B", "13B", "70B")
 	Provider            string              `yaml:"provider"             json:"provider,omitempty"`     // Provider identifier: openai, aliyun, zhipu, generic
 	ExtraConfig         map[string]string   `yaml:"extra_config"         json:"extra_config,omitempty"` // Provider-specific configuration
 	// CustomHeaders 允许在调用远程模型 API 时附加自定义 HTTP 请求头，
@@ -181,16 +178,10 @@ func (o *ModelSpecOverride) CompatJSON() json.RawMessage {
 	return data
 }
 
-// Per-response redaction for Model now lives in dto.NewModelResponse. The
-// previous RedactSensitiveData method has been removed because handlers must
-// always serialize through the DTO, where the secret fields don't even
-// exist; a runtime mutator on the entity is both redundant and a footgun
-// (mutates an entity that other code may still be using).
+// Serialize models through dto.NewModelResponse instead of clearing credentials on shared entities.
 
 // ModelIDMaxLen is the upper bound on `models.id`. Matches the actual
-// schema width on both PostgreSQL (varchar(64) in migrations/versioned/
-// 000000_init.up.sql) and SQLite (varchar(64) in migrations/sqlite/
-// 000000_init.up.sql). Loaders that accept user-provided ids (e.g. the
+// varchar(64) column in schema.sql. Loaders that accept user-provided ids (e.g. the
 // built-in models YAML loader) must reject anything longer to avoid a
 // "value too long for type" failure at INSERT time.
 const ModelIDMaxLen = 64
@@ -232,7 +223,7 @@ type Model struct {
 	// id is no longer present in the file. Future origins (e.g. "helm",
 	// "operator") can claim their own slice without interfering.
 	ManagedBy string `yaml:"managed_by"  json:"managed_by,omitempty"  gorm:"type:varchar(32);default:''"`
-	// Model status, default: active, possible: downloading, download_failed
+	// Model status, default: active
 	Status ModelStatus `yaml:"status"      json:"status"`
 	// Creation time of the model
 	CreatedAt time.Time `yaml:"created_at"  json:"created_at"`

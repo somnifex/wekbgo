@@ -50,8 +50,8 @@ func TestChannelHTTPWorkflow(t *testing.T) {
 	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(&types.ModelChannel{}, &types.Model{}))
 	repo := repository.NewModelChannelRepository(db)
-	models := service.NewModelService(nil, repository.NewModelRepository(db), repo, nil, nil, nil)
-	h := NewModelChannelHandler(service.NewModelChannelService(repo, nil), models)
+	models := service.NewModelService(nil, repository.NewModelRepository(db), repo, nil, nil)
+	h := NewModelChannelHandler(service.NewModelChannelService(repo), models)
 	r := gin.New()
 	r.Use(middleware.ErrorHandler())
 	r.POST("/model-channels", h.Create)
@@ -166,8 +166,8 @@ func TestLoadTestModelAppliesDraftOverrides(t *testing.T) {
 
 	chRepo := repository.NewModelChannelRepository(db)
 	mRepo := repository.NewModelRepository(db)
-	chSvc := service.NewModelChannelService(chRepo, nil)
-	mSvc := service.NewModelService(nil, mRepo, chRepo, nil, nil, nil)
+	chSvc := service.NewModelChannelService(chRepo)
+	mSvc := service.NewModelService(nil, mRepo, chRepo, nil, nil)
 	ctx := context.WithValue(context.Background(), types.SystemAdminContextKey, true)
 
 	ch := &types.ModelChannel{Name: "OpenAI", Source: types.ModelSourceRemote, Provider: "openai", Secrets: types.ChannelSecrets{APIKey: "sk-live"}}

@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama Settings',
-    description: 'Manage local Ollama service and view/download models',
-    status: {
-      label: 'Ollama Service Status',
-      desc: 'Automatically detect local Ollama service availability. If the service is down or the URL is incorrect, status will be "Unavailable".',
-      testing: 'Testing',
-      available: 'Available',
-      unavailable: 'Unavailable',
-      untested: 'Not Tested',
-      retest: 'Retest'
-    },
-    address: {
-      label: 'Service URL',
-      desc: 'The API address of the local Ollama service, auto-detected by the system. To modify, set it in the .env file.',
-      placeholder: 'http://localhost:11434',
-      failed: 'Connection failed. Please check whether Ollama is running or the URL is correct'
-    },
-    download: {
-      title: 'Download Models',
-      descPrefix: 'Enter a model name to download,',
-      browse: 'Browse Ollama model library',
-      placeholder: 'e.g. qwen2.5:0.5b',
-      download: 'Download',
-      downloading: 'Downloading: {name}'
-    },
-    installed: {
-      title: 'Installed Models',
-      desc: 'Models installed in Ollama',
-      empty: 'No installed models'
-    },
-    toasts: {
-      connected: 'Connected successfully',
-      connectFailed: 'Connection failed. Please check whether Ollama is running',
-      listFailed: 'Failed to get model list',
-      downloadFailed: 'Download failed. Please try again later',
-      downloadStarted: 'Started downloading model {name}',
-      downloadCompleted: 'Model {name} downloaded successfully',
-      progressFailed: 'Failed to query download progress'
-    }
-  },
   modelCatalog: {
     title: 'Model catalog',
     description: 'The model catalog defines which models are offered when adding a model, along with defaults such as context window and reasoning support. Changes here apply to all users immediately.',
@@ -251,7 +210,6 @@ export default {
       sectionProvider: 'Provider Settings',
       sectionAdvanced: 'Advanced Options',
       sourceLabel: 'Model Source',
-      sourceLocal: 'Ollama',
       sourceRemote: 'API',
       description: {
         chat: 'Configure language models',
@@ -262,9 +220,7 @@ export default {
         default: 'Configure model information'
       },
       modelNamePlaceholder: {
-        local: 'e.g. llama2:latest',
         remote: 'e.g. gpt-4, claude-3-opus',
-        localVllm: 'e.g. llava:latest',
         remoteVllm: 'e.g. gpt-4-vision-preview',
         remoteAsr: 'e.g. whisper-1'
       },
@@ -273,7 +229,7 @@ export default {
       displayNamePlaceholder: 'e.g. Support QA model',
       displayNameDesc: 'Used only in the UI. Runtime calls still use the model name above.',
       baseUrlPlaceholder: 'e.g. https://api.openai.com/v1',
-      baseUrlPlaceholderVllm: 'e.g. http://localhost:11434/v1',
+      baseUrlPlaceholderVllm: 'e.g. http://localhost:8000/v1',
       baseUrlPlaceholderAsr: 'e.g. https://api.openai.com/v1',
       apiKeyOptional: 'API Key (optional)',
       apiKey: 'API Key',
@@ -285,11 +241,9 @@ export default {
       customHeadersValuePlaceholder: 'Header value',
       testing: 'Testing...',
       testConnection: 'Test Connection',
-      downloadLabel: 'Download: {keyword}',
       refreshList: 'Refresh List',
       dimensionLabel: 'Vector Dimension',
       dimensionPlaceholder: 'e.g. 1536',
-      checkDimension: 'Detect Dimension',
       dimensionDetected: 'Detection succeeded. Vector dimension: {value}',
       dimensionFailed: 'Detection failed, please enter the dimension manually',
       remoteDimensionDetected: 'Detected vector dimension: {value}',
@@ -307,9 +261,7 @@ export default {
       maxConcurrencyLabel: 'Background concurrency limit',
       maxConcurrencyPlaceholder: '0 = use global default',
       maxConcurrencyDesc: 'Limit concurrent background calls to this model across replicas. Leave blank or enter 0 to use the global default.',
-      dimensionHint: 'Model selected. Click "Detect Dimension" to fetch the vector dimension automatically.',
       loadModelListFailed: 'Failed to load model list',
-      listRefreshed: 'List refreshed',
       fillModelAndUrl: 'Please fill in the model identifier and Base URL first',
       remoteBaseUrlRequired: 'Remote API type requires a Base URL',
       unsupportedModelType: 'Unsupported model type',
@@ -320,13 +272,6 @@ export default {
       connectionSuccess: 'Connection succeeded',
       connectionFailed: 'Connection failed',
       connectionConfigError: 'Connection failed, please check the configuration',
-      downloadStarted: 'Started downloading {name}',
-      downloadCompleted: '{name} downloaded successfully',
-      downloadFailed: 'Failed to download {name}',
-      downloadStartFailed: 'Failed to start download',
-      ollamaUnavailable: 'Ollama service is unavailable, local models cannot be selected',
-      ollamaNotSupportRerank: 'Ollama does not support ReRank models, please use a remote API instead',
-      goToOllamaSettings: 'Open Settings',
       validation: {
         extraFieldRequired: 'Please fill in {name}',
         modelNameRequired: 'Please enter the model name',
@@ -381,7 +326,7 @@ export default {
   },
   modelSettings: {
     title: 'Model Settings',
-    description: 'Manage different types of AI models, including local Ollama and remote APIs',
+    description: 'Manage channel models',
     typeShort: {
       chat: 'Chat',
       embedding: 'Embedding',
@@ -539,10 +484,4 @@ export default {
     unknownStore: 'Unknown store',
     unavailable: 'Unavailable'
   },
-  ollama: {
-    unknown: 'Unknown',
-    today: 'Today',
-    yesterday: 'Yesterday',
-    daysAgo: '{days} days ago'
-  }
 }

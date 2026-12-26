@@ -44,7 +44,7 @@ func TestUnreachableUpstreamIsAnErrorForEveryProtocol(t *testing.T) {
 			embedder, err := newEmbedder(Config{
 				Source: types.ModelSourceRemote, Provider: tc.provider,
 				BaseURL: url, ModelName: tc.model, APIKey: "k",
-			}, nil, nil)
+			}, nil)
 			require.NoError(t, err)
 			_, err = embedder.BatchEmbed(context.Background(), []string{"a"})
 			assert.Error(t, err)
@@ -53,7 +53,7 @@ func TestUnreachableUpstreamIsAnErrorForEveryProtocol(t *testing.T) {
 }
 
 func TestModelNameIsRequired(t *testing.T) {
-	_, err := newEmbedder(Config{Source: types.ModelSourceRemote, Provider: "openai"}, nil, nil)
+	_, err := newEmbedder(Config{Source: types.ModelSourceRemote, Provider: "openai"}, nil)
 	assert.Error(t, err)
 }
 
@@ -70,7 +70,7 @@ func newPooledEmbedder(t *testing.T, handler http.HandlerFunc) Embedder {
 	raw, err := newEmbedder(Config{
 		Source: types.ModelSourceRemote, Provider: "generic",
 		BaseURL: server.URL + "/v1", ModelName: "m", ModelID: "pooled",
-	}, NewBatchEmbedder(pool), nil)
+	}, NewBatchEmbedder(pool))
 	require.NoError(t, err)
 	return wrapEmbeddingConcurrency(raw, 1)
 }
@@ -177,7 +177,7 @@ func TestEmbedCarriesTheQueryMark(t *testing.T) {
 	embedder, err := newEmbedder(Config{
 		Source: types.ModelSourceRemote, Provider: "nvidia",
 		BaseURL: up.url + "/v1", ModelName: "nvidia/nemotron-3-embed-1b", APIKey: "k",
-	}, nil, nil)
+	}, nil)
 	require.NoError(t, err)
 
 	_, err = embedder.Embed(types.WithEmbedQuery(context.Background()), "what is it")

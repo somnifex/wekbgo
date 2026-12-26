@@ -41,7 +41,6 @@
             :value="uiStore.sidebarDisplayWidth" :min="SIDEBAR_COLLAPSED_WIDTH" :max="SIDEBAR_MAX_WIDTH"
             @start="startSidebarResize" @resize="resizeSidebar" @end="uiStore.sidebarResizing = false" />
 
-        <!-- 上半部分：新对话吸顶 + 知识库/智能体/历史会话随滚动一起滚走 -->
         <div class="menu_top" ref="scrollContainer" @scroll="handleScroll">
             <!-- 全局搜索入口：点击打开命令面板（⌘K）。展开态移至顶部 logo_row 的图标按钮；
                  折叠态在此处保留为图标项 + 深色 tooltip。 -->
@@ -104,18 +103,16 @@
 import { PanelLeftClose, PanelLeftOpen, Search, LibraryBig, Bot, Files, Workflow, Wrench, MessageSquarePlus } from 'lucide-vue-next'
 import AppIcon from '@/components/AppIcon.vue'
 import { storeToRefs } from 'pinia';
-import { onMounted, onUnmounted, watch, computed, ref, h, nextTick } from 'vue';
+import { onMounted, onUnmounted, watch, computed, ref, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getSessionsList, batchDelSessions, deleteAllSessions, getSession } from "@/api/chat/index";
 import { useChatResourcesStore } from '@/stores/chatResources';
-import { listAllIMChannels } from '@/api/agent/index';
 import SessionSidebarRow from './SessionSidebarRow.vue';
 import PanelResizeHandle from './PanelResizeHandle.vue';
 import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from '@/utils/sidebarWidth';
 import {
     clearSession,
     removeSession,
-    renameSession,
     SESSION_MUTATION_EVENT,
     setSessionPinned,
     type SessionMutationDetail,
@@ -137,10 +134,8 @@ import {
     type SidebarSessionBucket,
 } from './sessionSidebarBuckets';
 import type { SessionForGrouping } from './sessionGrouping';
-import { listAllEmbedChannels } from '@/api/embed/index';
 import {
     classifyDateBucket,
-    configuredPlatforms,
     groupSessionsByDate,
     originGroupKey,
     resolveSessionOrigin,
@@ -166,10 +161,8 @@ import { useCommandPaletteStore } from '@/stores/commandPalette';
 import { MessagePlugin, DialogPlugin } from "tdesign-vue-next";
 import UserMenu from '@/components/UserMenu.vue';
 import { useI18n } from 'vue-i18n';
-import { useEditorResourcesStore } from '@/stores/editorResources';
 
 const chatResources = useChatResourcesStore();
-const editorResources = useEditorResourcesStore();
 // Platform logos reused from IMChannelsOverviewPanel — keeps the session list
 // visually consistent with the channels admin view.
 import wecomLogo from '@/assets/img/im/wecom.svg';
@@ -258,9 +251,6 @@ const sessionSourceOptions = computed(() =>
     ),
 );
 const activeBucket = computed(() => sessionBuckets.value[activeSessionBucketKey.value]);
-const hasAnySession = computed(() =>
-    Object.values(sessionBuckets.value).some((bucket) => bucket.items.length > 0),
-);
 type MenuItem = { title: string; icon: string; path: string; childrenPath?: string; children?: any[] };
 const { menuArr, visibleMenuArr } = storeToRefs(usemenuStore);
 const isLiteEdition = ref(false);
@@ -280,10 +270,6 @@ const isAllBatchSelected = computed(() =>
     allSessionIds.value.length > 0 && batchSelectedIds.value.length === allSessionIds.value.length
 )
 
-const isBatchIndeterminate = computed(() =>
-    batchSelectedIds.value.length > 0 && batchSelectedIds.value.length < allSessionIds.value.length
-)
-
 const batchDisplayCount = computed(() =>
     isAllBatchSelected.value ? total.value : batchSelectedIds.value.length
 )
@@ -296,21 +282,10 @@ const isInKnowledgeBase = computed<boolean>(() => {
         route.name === 'knowledgeBaseSettings';
 });
 
-// 是否在知识库列表页面
-const isInKnowledgeBaseList = computed<boolean>(() => {
-    return route.name === 'knowledgeBaseList';
-});
-
 // 是否在创建聊天页面
 const isInCreatChat = computed<boolean>(() => {
     return route.name === 'globalCreatChat' || route.name === 'kbCreatChat';
 });
-
-// 是否在对话详情页
-const isInChatDetail = computed<boolean>(() => route.name === 'chat');
-
-// 是否在智能体列表页面
-const isInAgentList = computed<boolean>(() => route.name === 'agentList');
 
 // 统一的菜单项激活状态判断
 const isMenuItemActive = (itemPath: string): boolean => {
@@ -546,32 +521,6 @@ const handleSessionMenuClick = (data: { value: string }, item: any) => {
     }
 };
 
-// 基于会话来源推导展示用的短标签已经被 platformLogo(<img>) 取代，Web 会话没有图标。
-
-const buildSessionMenuOptions = (item: any) => {
-    const options: any[] = [];
-    if (item.is_pinned) {
-        options.push({
-            content: t('menu.unpin'),
-            value: 'unpin',
-            prefixIcon: () => h(AppIcon, { name: 'pin-filled' }),
-        });
-    } else {
-        options.push({
-            content: t('menu.pin'),
-            value: 'pin',
-            prefixIcon: () => h(AppIcon, { name: 'pin' }),
-        });
-    }
-    options.push(
-        { content: t('menu.renameSession'), value: 'rename', prefixIcon: () => h(AppIcon, { name: 'edit-1' }) },
-        { content: t('menu.clearMessages'), value: 'clearMessages', prefixIcon: () => h(AppIcon, { name: 'clear' }) },
-        { content: t('menu.batchManage'), value: 'batchManage', prefixIcon: () => h(AppIcon, { name: 'queue' }) },
-        { content: t('upload.deleteRecord'), value: 'delete', theme: 'error', prefixIcon: () => h(AppIcon, { name: 'delete' }) },
-    );
-    return options;
-};
-
 const updateSessionInBuckets = (
     sessionId: string,
     patch: Partial<{ is_pinned: boolean; pinned_at: string | null; title: string; isNoTitle?: boolean }>,
@@ -585,15 +534,6 @@ const updateSessionInBuckets = (
     }
     sessionBuckets.value = next;
     syncMenuStoreFromBuckets();
-};
-
-const renameSessionTitle = async (item: any, title: string) => {
-    try {
-        await renameSession(item.id, title, item.description || '');
-        MessagePlugin.success(t('menu.renameSessionSuccess'));
-    } catch {
-        MessagePlugin.error(t('menu.renameSessionFailed'));
-    }
 };
 
 const togglePin = (item: any, pin: boolean) => {
@@ -757,17 +697,6 @@ const loadBucketPage = async (key: string, page?: number, token?: number) => {
     }
 };
 
-const switchSessionBucket = async (key: string) => {
-    if (key === activeSessionBucketKey.value) return;
-    activeSessionBucketKey.value = key;
-    const bucket = sessionBuckets.value[key];
-    if (bucket && !bucket.loaded && !bucket.loading) {
-        await loadBucketPage(key, 1);
-    }
-    await ensureBucketFillsViewport(key);
-    await refreshSessionListScrollability();
-};
-
 const syncActiveBucketFromChat = async (sessionId: string | undefined) => {
     if (!sessionId) return;
 
@@ -878,25 +807,6 @@ async function loadCurrentKbInfo(kbId: string) {
     }
 }
 
-const loadSessionOriginMeta = async () => {
-    try {
-        const res: any = await listAllIMChannels();
-        imPlatforms.value = configuredPlatforms(res?.data || []);
-    } catch {
-        imPlatforms.value = [];
-    }
-    try {
-        const res: any = await listAllEmbedChannels();
-        const names: Record<string, string> = {};
-        for (const ch of res?.data || []) {
-            if (ch?.id && ch?.name) names[ch.id] = ch.name;
-        }
-        embedChannelNames.value = names;
-    } catch {
-        embedChannelNames.value = {};
-    }
-};
-
 const handleSessionMutation = (event: Event) => {
     const detail = (event as CustomEvent<SessionMutationDetail>).detail;
     if (!detail?.sessionId) return;
@@ -921,8 +831,8 @@ onMounted(async () => {
     currentpath.value = routeName;
 
     isLiteEdition.value = authStore.isLiteMode
-    editorResources.ensureSystemInfo().then(() => {
-        if (editorResources.systemInfo?.edition === 'lite') {
+    deploymentCapabilities.ensureLoaded().then(() => {
+        if (deploymentCapabilities.edition === 'lite') {
             isLiteEdition.value = true
             authStore.setLiteMode(true)
         }

@@ -3,67 +3,92 @@ package access
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/types"
+	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
-func TestPermissionValidation(t *testing.T) {
-	choices := []Candidate{{ID: "u", Kind: policy.User}, {ID: "v", Kind: policy.User}, {ID: "1", Kind: policy.APIKey}}
-	s := InitialSettings(nil)
-	if s.validate(choices) == nil {
-		t.Fatal("missing owner")
+func TestRelationalRoleAndCredentialActionRestriction(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	initAccessTestSchema(t, db)
+	for _, sql := range []string{
+		`INSERT INTO users(id,username,is_active,is_system_admin) VALUES ('u','User',1,0),('admin','Admin',1,1)`,
+		`INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES ('kb',1,'restricted',true)`,
+		`INSERT INTO kb_owners(kb_id,user_id) VALUES ('kb','admin')`,
+		`INSERT INTO roles(id,code,name,kind,status,assignable_to_key) VALUES ('r1','editor','Editor','business','active',1)`,
+		`INSERT INTO role_permissions(role_id,action,allowed,delegable) VALUES ('r1','kb.view',1,0),('r1','search.execute',1,0),('r1','asset.view',1,0),('r1','content.edit',1,0)`,
+		`INSERT INTO user_roles(id,user_id,role_id) VALUES ('ur1','u','r1')`,
+		`INSERT INTO kb_role_grants(id,kb_id,role_id,mode,permissions) VALUES ('g1','kb','r1','restricted','["kb.view","search.execute","content.edit"]')`,
+		`INSERT INTO api_key_roles(id,api_key_id,user_role_id) VALUES ('akr1',13,'ur1')`,
+		`INSERT INTO mcp_endpoint_roles(endpoint_id,user_role_id) VALUES ('app','ur1')`,
+	} {
+		require.NoError(t, db.Exec(sql).Error)
 	}
-	s.Members = []KBMember{{UserID: "u", Role: policy.Owner}, {UserID: "v", Role: policy.Viewer, Roles: []string{"review"}}}
-	s.Roles = []KBRole{{Name: "review", Actions: []policy.Action{policy.AssetPreview}}}
-	if err := s.validate(choices); err != nil {
-		t.Fatal(err)
-	}
-	for _, action := range []policy.Action{policy.MemberManage, policy.KBKeyManage, policy.PlatformAuditView, policy.KBPublish, "unknown"} {
-		s.Roles[0].Actions[0] = action
-		if s.validate(choices) == nil {
-			t.Fatal(action)
-		}
-	}
-	s.Roles[0].Actions[0] = policy.AssetDownload
-	now := time.Now()
-	s.Members[0].ExpiresAt = &now
-	if s.validate(choices) == nil {
-		t.Fatal("expiring owner")
-	}
-	s.Members[0].ExpiresAt = nil
-	s.Members[1].UserID = "other"
-	if s.validate(choices) == nil {
-		t.Fatal("non-member")
-	}
-}
 
-func TestPermissionMachineLevels(t *testing.T) {
-	s := Settings{Integrations: []KBIntegration{{Kind: policy.APIKey, ID: "13", Level: policy.Retrieve}, {Kind: policy.Application, ID: "app", Level: policy.Read}}}
-	ctx := types.WithCaller(context.Background(), types.Caller{UserID: "synthetic"})
-	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalApplication, ID: "9"})
-	ctx = types.WithAPIKeyScope(ctx, types.APIKeyScope{KeyID: 13, KnowledgeBaseIDs: types.StringArray{"kb"}})
-	check := func(ctx context.Context, id string, action policy.Action, want bool) {
-		t.Helper()
-		d, err := s.evaluate(ctx, id, action)
-		if err != nil || d.Allowed != want {
-			t.Fatalf("%s/%s: %+v %v", id, action, d, err)
-		}
-	}
-	check(ctx, "kb", policy.SearchExecute, false)
-	s.Published = true
-	check(ctx, "kb", policy.SearchExecute, true)
-	check(ctx, "other", policy.SearchExecute, false)
-	check(ctx, "kb", policy.AssetView, false)
-	check(types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalAPIExternalUser, ID: "u"}), "kb", policy.SearchExecute, false)
-	ctx = types.WithPrincipal(ctx, types.MCPEndpointPrincipal("app"))
-	ctx = context.WithValue(ctx, types.MCPEndpointContextKey, &types.MCPEndpoint{ID: "app", Enabled: true})
-	check(ctx, "kb", policy.AssetView, true)
-	check(ctx, "kb", policy.AssetUpload, false)
-	check(ctx, "kb", policy.ContentDelete, false)
+	// Restricted role grant must not allow asset.view even though role has it.
+	uCtx := types.WithCaller(context.Background(), types.Caller{UserID: "u"})
+	uCtx = types.WithPrincipal(uCtx, types.Principal{Type: types.PrincipalWebUser, ID: "u"})
+	uCtx = WithPolicy(uCtx, PermissionStore{DB: db}, policy.KBView)
+	ok, err := CheckPolicy(uCtx, "kb", policy.SearchExecute)
+	require.NoError(t, err)
+	require.True(t, ok)
+	ok, err = CheckPolicy(uCtx, "kb", policy.ContentEdit)
+	require.NoError(t, err)
+	require.True(t, ok)
+	ok, err = CheckPolicy(uCtx, "kb", policy.AssetView)
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	// Personal API key with restricted action_mode narrows to read-only subset.
+	kCtx := types.WithCaller(context.Background(), types.Caller{KeyID: 13})
+	kCtx = types.WithPrincipal(kCtx, types.Principal{Type: types.PrincipalApplication, ID: "13"})
+	kCtx = types.WithAPIKeyScope(kCtx, types.APIKeyScope{
+		KeyID:            13,
+		ScopeType:        types.APIKeyScopeApplication,
+		HolderType:       types.HolderTypeUser,
+		HolderID:         "u",
+		ActionMode:       types.ActionModeRestricted,
+		AllowedActions:   types.StringArray{"search.execute"},
+		KnowledgeBaseIDs: types.StringArray{"kb"},
+	})
+	kCtx = WithPolicy(kCtx, PermissionStore{DB: db}, policy.SearchExecute)
+	ok, err = CheckPolicy(kCtx, "kb", policy.SearchExecute)
+	require.NoError(t, err)
+	require.True(t, ok)
+	ok, err = CheckPolicy(kCtx, "kb", policy.ContentEdit)
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	// MCP endpoint bound to ur1 with inherit mode gets intersection of role + kb_grant + MCPAllowed.
+	mCtx := types.WithCaller(context.Background(), types.Caller{KeyID: 0})
+	mCtx = types.WithPrincipal(mCtx, types.MCPEndpointPrincipal("app"))
+	mCtx = types.WithAPIKeyScope(mCtx, types.APIKeyScope{KeyID: 0, KnowledgeBaseIDs: types.StringArray{"kb"}})
+	mCtx = context.WithValue(mCtx, types.MCPEndpointContextKey, &types.MCPEndpoint{
+		ID:               "app",
+		Enabled:          true,
+		ActionMode:       types.ActionModeRestricted,
+		AllowedActions:   types.StringArray{"search.execute"},
+		KnowledgeBaseIDs: types.StringArray{"kb"},
+	})
+	mCtx = WithPolicy(mCtx, PermissionStore{DB: db}, policy.SearchExecute)
+	ok, err = CheckPolicy(mCtx, "kb", policy.SearchExecute)
+	require.NoError(t, err)
+	require.True(t, ok)
+	ok, err = CheckPolicy(mCtx, "kb", policy.ContentEdit)
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	// Revoking user_role immediately revokes key & MCP; re-granting with new id does not revive old key.
+	require.NoError(t, db.Exec(`UPDATE user_roles SET revoked_at=CURRENT_TIMESTAMP WHERE id='ur1'`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO user_roles(id,user_id,role_id) VALUES ('ur2','u','r1')`).Error)
+	kCtx2 := WithPolicy(kCtx, PermissionStore{DB: db}, policy.SearchExecute)
+	ok, err = CheckPolicy(kCtx2, "kb", policy.SearchExecute)
+	require.NoError(t, err)
+	require.False(t, ok)
 }
 
 func TestRequestPolicyRevocationAndScope(t *testing.T) {
@@ -80,8 +105,10 @@ func TestRequestPolicyRevocationAndScope(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run(`CREATE TABLE kb_permissions(kb_id text,revision int,settings text)`)
-	run(`INSERT INTO kb_permissions VALUES ('a',1,'{"revision":1,"visibility":"restricted","members":[{"user_id":"admin","role":"owner"},{"user_id":"u","role":"viewer","roles":["review"]}],"roles":[{"name":"review","actions":["asset.preview"]}]}')`)
+	initAccessTestSchema(t, db)
+	run(`INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES ('a',1,'restricted',false)`)
+	run(`INSERT INTO kb_owners(kb_id,user_id) VALUES ('a','admin')`)
+	run(`INSERT INTO kb_user_grants(id,kb_id,user_id,permissions) VALUES ('ug1','a','u','["kb.view","search.execute","asset.preview"]')`)
 	base := types.WithCaller(context.Background(), types.Caller{UserID: "u"})
 	base = types.WithPrincipal(base, types.Principal{Type: types.PrincipalWebUser, ID: "u"})
 	request := func() context.Context {
@@ -119,7 +146,6 @@ func TestRequestPolicyRevocationAndScope(t *testing.T) {
 	run("ALTER TABLE resources ADD COLUMN state text DEFAULT 'active'")
 	run("ALTER TABLE resources ADD COLUMN expires_at datetime")
 	run("ALTER TABLE knowledges ADD COLUMN deleted_at datetime")
-	run("CREATE TABLE knowledge_bases(id text,deleted_at datetime)")
 	run("INSERT INTO knowledge_bases VALUES('a',null)")
 	if !HasActiveFileBinding(ctx, "storage://backend-a/local://files/image") {
 		t.Fatal("未能识别有效的文档附件")
@@ -139,7 +165,7 @@ func TestRequestPolicyRevocationAndScope(t *testing.T) {
 	if AllowStoredFile(ctx, "storage://backend-a/local://files/unrelated") {
 		t.Fatal("unbound storage path must not be accessible")
 	}
-	run(`UPDATE kb_permissions SET revision=2,settings='{"revision":2,"visibility":"restricted","members":[{"role":"owner","user_id":"u"}]}'`)
+	run(`INSERT INTO kb_owners(kb_id,user_id) VALUES ('a','u')`)
 	if !AllowStoredFile(request(), k.FilePath) || !HasActiveFileBinding(request(), k.FilePath) {
 		t.Fatal("owner must use an authenticated request")
 	}
@@ -148,11 +174,14 @@ func TestRequestPolicyRevocationAndScope(t *testing.T) {
 	}
 	check(WithPolicyAction(ctx, policy.AssetDownload), "a", "", false)
 	check(ctx, "a", "", true)
-	run(`UPDATE kb_permissions SET revision=3,settings='{"revision":3,"visibility":"restricted","members":[{"role":"owner","user_id":"admin"}]}'`)
+	run(`DELETE FROM kb_owners WHERE kb_id='a' AND user_id='u'`)
+	run(`DELETE FROM kb_user_grants WHERE kb_id='a' AND user_id='u'`)
 	check(request(), "a", policy.AssetPreview, false)
 	check(request(), "a", policy.TaskView, false)
-	run(`UPDATE kb_permissions SET settings='{"revision":3,"visibility":"all_users"}'`)
-	if ok, err := CheckPolicy(request(), "a", policy.KBView); ok || err == nil {
+	run(`DELETE FROM kb_owners WHERE kb_id='a'`)
+	run(`UPDATE kb_permissions SET visibility='all_users' WHERE kb_id='a'`)
+	allowAllCtx := WithPolicy(base, PermissionStore{DB: db, AllowAllUsers: func(context.Context) bool { return true }}, policy.KBView)
+	if ok, err := CheckPolicy(allowAllCtx, "a", policy.KBView); err != nil || ok {
 		t.Fatal("缺少所有者时禁止通过全员可见范围放行")
 	}
 	if ok, err := CheckPolicy(request(), "", policy.AssetView); ok || err == nil {

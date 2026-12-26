@@ -20,7 +20,7 @@ test('creation picks independent vision, chat and ASR defaults', () => {
 test('vision fallback prefers a native default and skips unavailable models', () => {
   const models = [
     { id: 'chat', type: 'KnowledgeQA', is_default: true, parameters: { supports_vision: true } },
-    { id: 'inactive', type: 'VLLM', default_for: ['VLLM'], status: 'downloading' },
+    { id: 'inactive', type: 'VLLM', default_for: ['VLLM'], status: 'inactive' },
     { id: 'native', type: 'VLLM', is_default: true },
   ]
   assert.equal(selectInitialModelId(models, 'VLLM'), 'native')

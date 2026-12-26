@@ -90,7 +90,7 @@ export function supportedLevels(capabilities?: ThinkingCapabilities | null): Rea
  * null in the catalog, so offering "关闭" there would promise something the
  * backend cannot deliver: no switch is sent and the model thinks anyway.
  *
- * With no capabilities at all (model list not loaded, local/Ollama model, ...)
+ * With no capabilities at all (model list not loaded, ...)
  * the generic off/auto/low/medium/high ladder is offered so the user can still
  * express a preference; the backend clamps it later.
  */

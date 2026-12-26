@@ -45,16 +45,13 @@ func (r *userRepository) CloseAccount(ctx context.Context, proof types.AccountCl
 			return types.ErrReauthentication
 		}
 		blockers := &types.ClosureBlockers{LastAdmin: user.IsSystemAdmin && activeSystemAdminCount(admins) <= 1, KnowledgeBases: []string{}, APIKeys: []uint64{}}
-		if err := tx.Raw(`SELECT id FROM api_keys WHERE owner_id=? AND scope_type='application' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND capabilities @> '["manage_kbs"]'::jsonb ORDER BY id FOR UPDATE`, uid).Scan(&blockers.APIKeys).Error; err != nil {
-			return err
-		}
 		// Lock every affected policy in the same order as the revocation trigger.
-		if err := tx.Exec(`SELECT p.kb_id FROM kb_permissions p WHERE p.settings->'members' @> jsonb_build_array(jsonb_build_object('user_id', ?::text)) ORDER BY p.kb_id FOR UPDATE OF p`, uid).Error; err != nil {
+		if err := tx.Exec(`SELECT p.kb_id FROM kb_permissions p WHERE p.kb_id IN (SELECT kb_id FROM kb_owners WHERE user_id=? UNION SELECT kb_id FROM kb_user_grants WHERE user_id=?) ORDER BY p.kb_id FOR UPDATE OF p`, uid, uid).Error; err != nil {
 			return err
 		}
-		if err := tx.Raw(`SELECT p.kb_id FROM kb_permissions p JOIN knowledge_bases k ON k.id=p.kb_id AND k.deleted_at IS NULL
- WHERE p.settings->'members' @> jsonb_build_array(jsonb_build_object('user_id',?::text,'role','owner'))
- AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p.settings->'members') m JOIN users u ON u.id=m->>'user_id' AND u.is_active AND u.deleted_at IS NULL WHERE m->>'role'='owner' AND u.id<>?) ORDER BY p.kb_id`, uid, uid).Scan(&blockers.KnowledgeBases).Error; err != nil {
+		if err := tx.Raw(`SELECT o.kb_id FROM kb_owners o JOIN knowledge_bases k ON k.id=o.kb_id AND k.deleted_at IS NULL
+ WHERE o.user_id=?
+ AND NOT EXISTS (SELECT 1 FROM kb_owners other JOIN users u ON u.id=other.user_id AND u.is_active AND u.deleted_at IS NULL WHERE other.kb_id=o.kb_id AND other.user_id<>?) ORDER BY o.kb_id`, uid, uid).Scan(&blockers.KnowledgeBases).Error; err != nil {
 			return err
 		}
 		if blockers.LastAdmin || len(blockers.KnowledgeBases) > 0 || len(blockers.APIKeys) > 0 {

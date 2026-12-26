@@ -21,7 +21,6 @@ const (
 	WebSearchProviderTypeGoogle     WebSearchProviderType = "google"
 	WebSearchProviderTypeDuckDuckGo WebSearchProviderType = "duckduckgo"
 	WebSearchProviderTypeTavily     WebSearchProviderType = "tavily"
-	WebSearchProviderTypeOllama     WebSearchProviderType = "ollama"
 	WebSearchProviderTypeBaidu      WebSearchProviderType = "baidu"
 	WebSearchProviderTypeSearxng    WebSearchProviderType = "searxng"
 	WebSearchProviderTypeKeenable   WebSearchProviderType = "keenable"
@@ -221,13 +220,6 @@ func GetWebSearchProviderTypes() []WebSearchProviderTypeInfo {
 			SupportsProxy:  true,
 			Description:    "Tavily Search API (requires API key)",
 			DocsURL:        "https://tavily.com/",
-		},
-		{
-			ID:             "ollama",
-			Name:           "Ollama Web Search",
-			RequiresAPIKey: true,
-			Description:    "Ollama Cloud web search (requires Ollama API key)",
-			DocsURL:        "https://docs.ollama.com/capabilities/web-search",
 		},
 		{
 			ID:              "searxng",

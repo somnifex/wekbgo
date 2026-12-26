@@ -552,7 +552,7 @@ export default {
         },
         addModel: {
           title: 'Добавить модели',
-          desc: 'Нажмите «Добавить модель» и настройте типы KnowledgeQA (чат) и Embedding. В Lite можно загрузить локальные модели через Ollama.'
+          desc: 'Нажмите «Добавить модель» и настройте типы KnowledgeQA (чат) и Embedding.'
         },
         intro: {
           title: 'Сначала настройте модели',

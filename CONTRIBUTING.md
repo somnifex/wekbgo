@@ -1,12 +1,12 @@
 # 参与 WeKBGo 开发
 
-[项目首页](README.md) · [文档中心](docs/README.md) · [架构决策](docs/design/decisions.md) · [回归指南](docs/design/testing.md)
+[项目首页](README.md) · [文档中心](docs/README.md) · [权限架构](docs/design/permission-architecture.md) · [发布前检查](#发布前检查)
 
 ## 提交问题或改进建议
 
 说明使用场景、预期行为和最小复现步骤。附上版本、部署方式、数据库类型、浏览器及必要的脱敏日志。涉及权限时，请给出主体类型、目标知识库、库内角色和动作，不要提交真实文档、用户邮箱、访问令牌或完整环境文件。
 
-涉及权限、存储、迁移和接口契约的改动，应先说明现有约束、设计选择、受影响的数据与回滚方案，讨论确认后再拆分实现。一般修复建议先用失败用例复现，提交时说明修复后如何验证。
+涉及权限、存储、数据库结构和接口契约的改动，应先说明现有约束、设计选择、受影响的数据与回滚方案，讨论确认后再拆分实现。一般修复建议先用失败用例复现，提交时说明修复后如何验证。
 
 ## 本地开发
 
@@ -20,7 +20,7 @@
 | [internal/application/service](internal/application/service) · [repository](internal/application/repository) | 业务、异步任务、持久化与事务 |
 | [internal/datasource](internal/datasource/README.md) · [docreader](docreader/README.md) | 数据源连接器、解析与图像预处理 |
 | [frontend](frontend) | Vue 管理界面、集成示例和静态帮助 |
-| [migrations/versioned](migrations/versioned) · [docs](docs/README.md) | 版本化迁移、接口契约与开发文档 |
+| [schema.sql](internal/database/schema.sql) · [docs](docs/README.md) | 空库初始化、接口契约与开发文档 |
 
 ### 后端
 
@@ -29,7 +29,7 @@
 ```bash
 go mod tidy -diff
 go build -mod=readonly -o bin/wekbgo ./cmd/server
-go test -mod=readonly -count=1 -p 2 ./...
+go test -mod=readonly -count=1 -p 1 ./...
 go vet -mod=readonly -p 2 ./...
 ```
 
@@ -49,6 +49,7 @@ VITE_DEV_PROXY_TARGET=http://localhost:18081 npm run dev
 cd frontend
 export NODE_OPTIONS=--max-old-space-size=8192
 npm run type-check
+npm run check-i18n
 npm test -- --test-concurrency=3
 npm run build
 ```
@@ -62,10 +63,39 @@ make docs
 go test -mod=readonly -count=1 ./docs
 ```
 
+## 回归测试
+
+PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库或生产库。通过环境变量传入连接字符串，未设置时部分测试会跳过。若多个测试包共用一套临时数据库，使用上面的 `-p 1` 串行执行，避免并发初始化互相干扰。
+
+| 环境变量 | 验证范围 |
+| --- | --- |
+| `WEKBGO_SCHEMA_TEST_POSTGRES_DSN` | 空库初始化、重复启动、不兼容结构与审计 |
+| `WEKBGO_CLOSURE_TEST_POSTGRES_DSN` | 注销账号、所有者和管理员保护 |
+| `WEKBGO_REPAIR_TEST_POSTGRES_DSN` | 独立部署的数据修复测试 |
+| `WEKBGO_RETRIEVER_TEST_POSTGRES_DSN` | PostgreSQL 关键词检索，依赖对应扩展 |
+
+涉及权限和并发时，补跑 `go test -race -shuffle=on -count=1 ./internal/application/access/...`。解析与文件预览分别参照 [DocReader 测试](docreader/README.md#本地测试)和[来源定位测试](frontend/tests/source-locate/README.md)。
+
+| 变更范围 | 在隔离环境中验证 |
+| --- | --- |
+| [角色和知识库授权](docs/design/permission-architecture.md#实现与测试) | 用所有者、授权用户、无权用户核对列表、检索、引用、预览和下载。验证到期、撤权、注销交接、最后一位管理员保护、版本冲突和审计回滚 |
+| [知识库配置](internal/application/service/kb_update_test.go) | 覆盖新建、初始化、PUT 和 PATCH。检查非法模型、零值、并发删除、写入失败和重启回读。图库属性修改后刷新并重置 |
+| [模型与文档](internal/handler/kb_model_bindings_test.go) | 一条渠道添加多个模型，测试停用与恢复。用含唯一短语的文件、图片和音频核对解析、索引和来源，重试后检查重复分块 |
+| 存储与任务 | 核对不同存储实例的同名文件、已有文件换绑限制、队列中断恢复、任务执行前撤权、跨库移动和删除后的资源清理 |
+| [外部接入](docs/integrations.md) | 验证未发布、角色撤销、只读和写入。对照 API Key 能力与 MCP 工具范围。启用受托身份或 OIDC 的环境另测真实映射、登录回调和登出 |
+
 ## 提交前检查
 
 - 一个改动说明一个目的。列出测试命令及未验证场景，区分单测、模拟接口和真实服务验证。
 - 新增资源入口时补齐授权动作、调用主体、父库解析、失败处理和拒绝测试。权限改动对照[知识库权限架构](docs/design/permission-architecture.md)。
-- 配置更新覆盖零值、未传字段、非法配置不写入、并发删除和存储故障。需要迁移时同时验证新库与升级路径。
+- 配置更新覆盖零值、未传字段、非法配置不写入、并发删除和存储故障。修改表结构后验证空库初始化、重复启动及拒绝不兼容的数据库。
 - 用户可见变更同步更新 [文档中心](docs/README.md) 和[应用帮助](frontend/public/help.html)。架构变更记录原因和取舍。临时环境路径、截图、请求转储与一次性执行日志保存在仓库外。
 - 保留原项目来源、第三方声明和 [WeKBGo 许可证](LICENSE)。再分发时同时检查 [WeKnora 许可](LICENSE-WeKnora)。
+
+## 发布前检查
+
+- [ ] 在[更新日志](CHANGELOG.md)说明影响、部署要求和回退方式。发布版本确定后，同步 [VERSION](VERSION)、[前端版本](frontend/package.json)和[锁文件](frontend/package-lock.json)的根包版本。产品版本和 API 契约版本分别维护。
+- [ ] 运行上面的构建、静态检查和测试。确认 `make docs` 生成结果与本次接口变更一致，记录跳过的测试和未验证的外部服务。
+- [ ] 对照[配置模板](.env.example)准备隔离部署，运行 `docker compose config --quiet` 和 `docker compose build frontend app docreader`。用空库启动并重启，确认引导完成后已移除临时管理员配置。
+- [ ] 按[上手教程](docs/getting-started.md)完成一次真实检索。核对普通用户和管理员的权限差异、版本信息、审计名称和帮助链接。子路径部署另测刷新、文件预览和 MCP 请求。
+- [ ] 验证备份与恢复，清理专用账号、临时凭据和测试资源。检查 `git status --short` 与 `git diff --check`，确认发布内容不含本地配置、访问令牌或测试日志。

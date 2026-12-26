@@ -12,22 +12,16 @@ type SystemSetting struct {
 	ID    uint64 `gorm:"primaryKey"      json:"id"`
 	Key   string `gorm:"type:varchar(128);uniqueIndex;not null" json:"key"`
 	Value JSON   `gorm:"type:jsonb;not null"                    json:"value"`
-	// ValueType is one of "int", "string", "bool". Service layer rejects
-	// updates whose payload type does not match; UI uses it to pick
-	// InputNumber vs Input vs Switch.
-	ValueType string `gorm:"type:varchar(16);not null"  json:"value_type"`
+	// ValueType determines whether value holds an integer, string, boolean or array of strings.
+	ValueType string `gorm:"type:varchar(16);not null"  json:"value_type" enums:"int,string,bool,string_list"`
 	// Category groups settings in the management UI ("limits", "agent",
 	// "auth", ...). Free-form string so adding a new category is a
 	// data-only change.
 	Category    string `gorm:"type:varchar(32);not null"  json:"category"`
 	Description string `gorm:"type:text;not null;default:''" json:"description"`
-	// IsSecret reserves UI affordances for P3 (mask + reveal-with-confirm).
-	// In P1 every row is is_secret=false; service Update accepts the
-	// column but does not yet enforce special handling.
+	// IsSecret excludes the saved row from settings lists and hides its value in summaries.
 	IsSecret bool `gorm:"not null;default:false"  json:"is_secret"`
-	// RequiresRestart reserves UI affordances for P3 (banner "this
-	// change won't take effect until the next restart"). In P1 the
-	// only seeded key is per-request, so always false.
+	// RequiresRestart marks changes that take effect after the service restarts.
 	RequiresRestart bool      `gorm:"not null;default:false"  json:"requires_restart"`
 	LastModifiedBy  string    `gorm:"type:varchar(36);not null;default:''" json:"last_modified_by"`
 	CreatedAt       time.Time `json:"created_at"`
@@ -39,6 +33,9 @@ type SystemSetting struct {
 	// `gorm:"-"` so GORM never tries to read/write the column.
 	Enum []string `gorm:"-" json:"enum,omitempty"`
 
+	// Unmodified source defaults let administrators re-enable disabled attributes.
+	GalleryDefaults *GalleryResolvedConfig `gorm:"-" json:"gallery_defaults,omitempty"`
+
 	// LastModifiedByName is a display label resolved from LastModifiedBy
 	// (the user's UUID) at handler time — username when available,
 	// otherwise email. Empty for virtual rows that were never persisted
@@ -47,9 +44,7 @@ type SystemSetting struct {
 	LastModifiedByName string `gorm:"-" json:"last_modified_by_name,omitempty"`
 }
 
-// TableName pins the schema to migration 000053 — GORM's default
-// pluralisation would yield "system_settings" anyway, but spelling it
-// out shields against future renames.
+// TableName keeps the system_settings mapping independent of GORM naming conventions.
 func (SystemSetting) TableName() string {
 	return "system_settings"
 }

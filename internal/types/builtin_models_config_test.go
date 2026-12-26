@@ -2,6 +2,7 @@ package types
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,8 +18,9 @@ import (
 // `managed_by` and soft-delete columns are present, matching what the real
 // migrations produce.
 func setupBuiltinModelsDB(t *testing.T) *gorm.DB {
-	t.Setenv("SYSTEM_AES_KEY", "0123456789abcdef0123456789abcdef")
 	t.Helper()
+	t.Setenv("BUILTIN_MODELS_CONFIG", "")
+	t.Setenv("SYSTEM_AES_KEY", "0123456789abcdef0123456789abcdef")
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&ModelChannel{}, &Model{}))
@@ -399,12 +401,72 @@ func TestLoadBuiltinModelsConfig_RejectsInvalidEntries(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			db := setupBuiltinModelsDB(t)
 			dir := writeYAML(t, c.yaml)
-			require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
+			require.Error(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
 
 			var count int64
 			require.NoError(t, db.Model(&Model{}).Count(&count).Error)
 			assert.Equal(t, int64(0), count,
 				"invalid entry must be rejected, table must stay empty")
+		})
+	}
+}
+
+func TestBuiltinModelsRejectPartialReconciliation(t *testing.T) {
+	const original = `model_channels:
+  - {id: shared, name: original, provider: openai}
+builtin_models:
+  - {id: current, name: original, channel_id: shared, type: KnowledgeQA, is_default: true}
+`
+	const changed = `model_channels:
+  - {id: shared, name: changed, provider: openai}
+builtin_models:
+  - {id: new, name: new, channel_id: shared, type: KnowledgeQA, is_default: true}
+`
+	for name, body := range map[string]string{
+		"empty file":             "",
+		"missing list":           "model_channels: []",
+		"null list":              "builtin_models: null",
+		"invalid existing model": changed + "  - {id: current, name: invalid, channel_id: shared, type: typo}\n",
+		"missing id":             changed + "  - {name: invalid, channel_id: shared, type: Embedding}\n",
+		"missing name":           changed + "  - {id: current, channel_id: shared, type: KnowledgeQA}\n",
+		"duplicate id":           changed + "  - {id: new, name: duplicate, channel_id: shared, type: Embedding}\n",
+		"invalid parameters":     changed + "  - {id: current, name: invalid, channel_id: shared, type: KnowledgeQA}\n",
+		"prune failure":          changed,
+		"write failure":          changed,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := setupBuiltinModelsDB(t)
+			ctx := context.Background()
+			require.NoError(t, LoadBuiltinModelsConfig(ctx, db, writeYAML(t, original)))
+			switch name {
+			case "invalid parameters":
+				previous := BindBuiltinModel
+				t.Cleanup(func() { BindBuiltinModel = previous })
+				BindBuiltinModel = func(channel *ModelChannel, m *Model) error {
+					m.BindChannel(channel)
+					if m.Name == "invalid" {
+						return errors.New("invalid model parameters")
+					}
+					return nil
+				}
+			case "prune failure":
+				require.NoError(t, db.Exec(`CREATE TRIGGER reject_prune BEFORE UPDATE OF deleted_at ON models
+					BEGIN SELECT RAISE(ABORT, 'prune failed'); END`).Error)
+			case "write failure":
+				require.NoError(t, db.Exec(`CREATE TRIGGER reject_insert BEFORE INSERT ON models
+					BEGIN SELECT RAISE(ABORT, 'write failed'); END`).Error)
+			}
+			err := LoadBuiltinModelsConfig(ctx, db, writeYAML(t, body))
+			assert.Error(t, err)
+			var rows []Model
+			require.NoError(t, db.Unscoped().Find(&rows).Error)
+			require.Len(t, rows, 1)
+			assert.Equal(t, "current", rows[0].ID)
+			assert.True(t, rows[0].IsDefault)
+			assert.False(t, rows[0].DeletedAt.Valid)
+			var channel ModelChannel
+			require.NoError(t, db.First(&channel, "id = ?", "shared").Error)
+			assert.Equal(t, "original", channel.Name)
 		})
 	}
 }

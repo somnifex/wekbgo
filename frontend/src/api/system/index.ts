@@ -36,11 +36,6 @@ export interface SystemInfo {
   vector_store_engine?: string
   graph_database_engine?: string
   minio_enabled?: boolean
-  db_version?: string
-  /** Human-readable error message when the startup migration failed.
-   *  When non-empty, the system info view should surface a troubleshooting
-   *  banner (see docs/deployment.md#故障排查). */
-  db_migration_error?: string
   /** Server process boot time (RFC3339, UTC). */
   started_at?: string
   /** Seconds since process start. */
@@ -337,6 +332,7 @@ export async function createSystemUser(req: CreateSystemUserRequest): Promise<Cr
  * value 对应 JSONB 列，渲染前按 value_type 确定它是整数、字符串、布尔值还是字符串列表。
  */
 export interface SystemSettingItem {
+  gallery_defaults?: import('@/api/image-gallery').GalleryConfig
   id: number
   key: string
   /** Raw JSON value — narrow via value_type before rendering. */

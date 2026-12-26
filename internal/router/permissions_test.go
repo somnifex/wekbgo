@@ -15,7 +15,9 @@ func TestPermissionRoutes(t *testing.T) {
 		{"GET", "/knowledge/:id/preview", policy.AssetPreview}, {"GET", "/knowledge/:id/download", policy.AssetDownload},
 		{"GET", "/knowledge/batch", policy.SearchCitationView}, {"GET", "/knowledge/search", policy.AssetView},
 		{"POST", "/knowledge-search", policy.SearchExecute}, {"POST", "/knowledge-bases/:id/knowledge/manual", policy.AssetUpload},
-		{"DELETE", "/knowledge-bases/:id/knowledge", policy.KBKeyManage}, {"GET", "/knowledge-bases/:id/permissions", policy.MemberManage},
+		{"DELETE", "/knowledge-bases/:id/knowledge", policy.ContentDelete}, {"GET", "/knowledge-bases/:id/permissions", policy.MemberView},
+		{"PUT", "/knowledge-bases/:id/permissions", policy.MemberManage}, {"DELETE", "/knowledge-bases/:id", policy.KBDelete},
+		{"PUT", "/knowledge-bases/:id", policy.KBConfigure}, {"GET", "/knowledge-bases/:id/activity", policy.KBAuditView},
 		{"POST", "/knowledge-bases/:id/rebuild-index", policy.IndexRebuild}, {"POST", "/knowledge/:id/cancel-parse", policy.TaskCancel},
 		{"GET", "/knowledge/:id/stages", policy.TaskView}, {"POST", "/knowledge/batch-delete", policy.ContentDelete},
 	} {

@@ -10,7 +10,7 @@ func defaultSettingsModels() []*Model {
 	return []*Model{
 		{ID: "chat-a", Type: ModelTypeKnowledgeQA, Status: ModelStatusActive},
 		{ID: "chat-yaml", Type: ModelTypeKnowledgeQA, Status: ModelStatusActive, IsDefault: true},
-		{ID: "chat-down", Type: ModelTypeKnowledgeQA, Status: ModelStatusDownloading},
+		{ID: "chat-down", Type: ModelTypeKnowledgeQA, Status: ModelStatus("inactive")},
 		{ID: "rerank-a", Type: ModelTypeRerank, Status: ModelStatusActive},
 	}
 }
@@ -61,7 +61,7 @@ func TestPickChatModel(t *testing.T) {
 
 func TestPickDefaultModelSkipsInactive(t *testing.T) {
 	models := []*Model{
-		{ID: "r1", Type: ModelTypeRerank, Status: ModelStatusDownloading, IsDefault: true},
+		{ID: "r1", Type: ModelTypeRerank, Status: ModelStatus("inactive"), IsDefault: true},
 		{ID: "r2", Type: ModelTypeRerank, Status: ModelStatusActive},
 	}
 	assert.Equal(t, "r2", PickDefaultModel(models, ModelTypeRerank).ID)

@@ -99,13 +99,24 @@ func knowledgeRequest(t *testing.T, ids ...string) context.Context {
 	require.NoError(t, err)
 	conn.SetMaxOpenConns(1)
 	t.Cleanup(func() { conn.Close() })
-	require.NoError(t, db.Exec("CREATE TABLE kb_permissions(kb_id text primary key, revision int, settings text)").Error)
+	for _, ddl := range []string{
+		"CREATE TABLE kb_permissions(kb_id text primary key, revision int, visibility text, published boolean)",
+		"CREATE TABLE kb_owners(kb_id text, user_id text, granted_by text, primary key(kb_id, user_id))",
+		"CREATE TABLE kb_user_grants(id text primary key, kb_id text, user_id text, permissions text, starts_at datetime, expires_at datetime)",
+		"CREATE TABLE roles(id text primary key, status text, assignable_to_key boolean, deleted_at datetime)",
+		"CREATE TABLE role_permissions(role_id text, action text, allowed boolean, delegable boolean)",
+		"CREATE TABLE user_roles(id text primary key, user_id text, role_id text, starts_at datetime, expires_at datetime, revoked_at datetime)",
+		"CREATE TABLE kb_role_grants(id text primary key, kb_id text, role_id text, mode text, permissions text, starts_at datetime, expires_at datetime)",
+	} {
+		require.NoError(t, db.Exec(ddl).Error)
+	}
 	for _, id := range append(ids, "foreign") {
 		uid := "user"
 		if id == "foreign" {
 			uid = "other"
 		}
-		require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES(?,1,?)", id, `{"revision":1,"visibility":"restricted","members":[{"role":"owner","user_id":"`+uid+`"}]}`).Error)
+		require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES(?,1,'restricted',0)", id).Error)
+		require.NoError(t, db.Exec("INSERT INTO kb_owners VALUES(?,?,?)", id, uid, uid).Error)
 	}
 	ctx := types.WithCaller(t.Context(), types.Caller{UserID: "user"})
 	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "user"})

@@ -61,10 +61,10 @@ function fixture(t: TestContext, embedded: boolean) {
   }
   const snapshot = structuredClone(graphExtract)
   const store = {
-    systemInfo: null as unknown,
-    ensureSystemInfo(force = false) {
+    capabilities: { graph: null as unknown },
+    ensureLoaded(force = false) {
       return new Promise<unknown>((resolve, reject) => requests.push({ force, resolve, reject }))
-        .then(info => { store.systemInfo = info })
+        .then(info => { store.capabilities.graph = info })
     },
   }
   const exports: { default?: vue.Component } = {}
@@ -75,7 +75,7 @@ function fixture(t: TestContext, embedded: boolean) {
     require(name: string) {
       if (name === 'vue') return vue
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
-      if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => store }
+      if (name === '@/stores/deploymentCapabilities') return { useDeploymentCapabilitiesStore: () => store }
       if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => true }) }
       if (name === '@/utils/docsUrl') return { docsUrl: () => 'https://example.com/knowledge-graph' }
       if (name === 'tdesign-vue-next') return { MessagePlugin: {} }
@@ -151,24 +151,22 @@ function fixture(t: TestContext, embedded: boolean) {
 for (const embedded of [false, true]) {
   const mode = embedded ? 'embedded' : 'standalone'
 
-  test(`${mode}: pending system information does not show a disabled database warning`, async t => {
+  test(`${mode}: pending graph capability does not show a disabled database warning`, async t => {
     const f = fixture(t, embedded)
     await vue.nextTick()
     f.expectState('loading')
   })
 
-  for (const engine of ['Neo4j', 'Memgraph', ' FutureEngine ']) {
-    test(`${mode}: ${engine.trim()} enables graph settings`, async t => {
-      const f = fixture(t, embedded)
-      f.requests[0]!.resolve({ graph_database_engine: engine })
-      await flush()
-      f.expectState('enabled')
-    })
-  }
+  test(`${mode}: graph capability enables graph settings`, async t => {
+    const f = fixture(t, embedded)
+    f.requests[0]!.resolve({ supported: true })
+    await flush()
+    f.expectState('enabled')
+  })
 
   test(`${mode}: only an explicit disabled engine shows the setup warning`, async t => {
     const f = fixture(t, embedded)
-    f.requests[0]!.resolve({ graph_database_engine: 'Not Enabled' })
+    f.requests[0]!.resolve({ supported: false })
     await flush()
     f.expectState('disabled')
     if (!embedded) {
@@ -190,11 +188,11 @@ for (const embedded of [false, true]) {
     ['null response', null],
     ['undefined response', undefined],
     ['missing engine', {}],
-    ['null engine', { graph_database_engine: null }],
-    ['empty engine', { graph_database_engine: '' }],
-    ['whitespace engine', { graph_database_engine: '  ' }],
-    ['boolean engine', { graph_database_engine: true }],
-    ['numeric engine', { graph_database_engine: 42 }],
+    ['null engine', { supported: null }],
+    ['empty engine', { supported: '' }],
+    ['whitespace engine', { supported: '  ' }],
+    ['string flag', { supported: 'true' }],
+    ['numeric engine', { supported: 42 }],
   ]
   for (const [label, info] of invalidResponses) {
     test(`${mode}: ${label} is a retryable failure`, async t => {
@@ -214,7 +212,7 @@ for (const embedded of [false, true]) {
     await vue.nextTick()
     f.expectState('loading')
     assert.deepEqual(f.requests.map(request => request.force), [false, true])
-    f.requests[1]!.resolve({ graph_database_engine: 'Neo4j' })
+    f.requests[1]!.resolve({ supported: true })
     await flush()
     f.expectState('enabled')
   })
@@ -228,11 +226,11 @@ for (const embedded of [false, true]) {
       retry()
       retry()
       assert.deepEqual(f.requests.map(request => request.force), [false, true, true])
-      f.requests[2]!.resolve({ graph_database_engine: 'Neo4j' })
+      f.requests[2]!.resolve({ supported: true })
       await flush()
       f.expectState('enabled')
       if (staleOutcome === 'failure') f.requests[1]!.reject(new Error('Late HTTP 500'))
-      else f.requests[1]!.resolve({ graph_database_engine: 'Not Enabled' })
+      else f.requests[1]!.resolve({ supported: false })
       await flush()
       f.expectState('enabled')
     })

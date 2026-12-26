@@ -127,6 +127,10 @@ func BuildDeploymentCapabilities(
 
 // BindDeploymentCapabilities stores the startup snapshot used by GetDeploymentCapabilities.
 func (h *SystemHandler) BindDeploymentCapabilities(data DeploymentCapabilitiesData) {
+	if data.Capabilities == nil {
+		data.Capabilities = make(map[string]DeploymentCapability)
+	}
+	data.Capabilities["graph"] = supportedDeploymentCapability(h.neo4jDriver != nil)
 	h.deploymentCapabilities = data
 }
 

@@ -332,9 +332,6 @@ func (r *Resolved) Capabilities() Capabilities {
 			caps.ThinkingLevels = []api.ReasoningEffort{}
 			return caps
 		}
-	case api.APIOllama:
-		caps.ThinkingFormat = "think"
-		caps.MaxTokensField = "num_predict"
 	}
 	caps.ThinkingLevels = r.ThinkingLevels.SupportedLevels()
 	// A chat-template switch carries only the enable_thinking boolean: every

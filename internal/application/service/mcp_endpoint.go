@@ -9,13 +9,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
-	"github.com/somnifex/wekbgo/internal/application/access"
-	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
+	"gorm.io/gorm"
 )
 
 var (
@@ -38,16 +38,18 @@ const (
 type mcpEndpointService struct {
 	repo      interfaces.MCPEndpointRepository
 	kbService interfaces.KnowledgeBaseService
+	db        *gorm.DB
 }
 
 func NewMCPEndpointService(
 	repo interfaces.MCPEndpointRepository,
 	kbService interfaces.KnowledgeBaseService,
-
+	db *gorm.DB,
 ) interfaces.MCPEndpointService {
 	return &mcpEndpointService{
 		repo:      repo,
 		kbService: kbService,
+		db:        db,
 	}
 }
 
@@ -65,10 +67,6 @@ func HashMCPEndpointToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// mcpEndpointNameTooLong reports whether the name is longer than the column
-// that stores it. The limit is counted in characters, not bytes, because
-// mcpEndpointMaxNameLen mirrors a varchar(255) column: counting bytes rejected
-// a Chinese name at 86 characters, which the column would have accepted.
 func mcpEndpointNameTooLong(name string) bool {
 	return utf8.RuneCountInString(name) > mcpEndpointMaxNameLen
 }
@@ -83,8 +81,9 @@ func mcpEndpointTokenHint(token string) string {
 func (s *mcpEndpointService) Create(
 	ctx context.Context, ep *types.MCPEndpoint,
 ) (*types.MCPEndpoint, string, error) {
-	if !isEndpointAdmin(ctx) {
-		return nil, "", access.ErrForbidden
+	userID, err := requireWebUserID(ctx)
+	if err != nil {
+		return nil, "", err
 	}
 	if ep == nil {
 		return nil, "", apperrors.NewBadRequestError("endpoint is required")
@@ -100,9 +99,29 @@ func (s *mcpEndpointService) Create(
 	if len(tools) == 0 {
 		return nil, "", apperrors.NewBadRequestError("at least one tool must be enabled")
 	}
-	kbIDs, err := s.validateKnowledgeBases(ctx, ep.KnowledgeBaseIDs)
+	cleanURIDs := normalizeStringList(ep.UserRoleIDs)
+	if len(cleanURIDs) == 0 {
+		return nil, "", apperrors.NewBadRequestError("at least one role assignment is required")
+	}
+	roleIDs, err := resolveActiveBindableUserRoles(ctx, s.db, userID, cleanURIDs)
 	if err != nil {
 		return nil, "", err
+	}
+	kbIDs, err := s.validateRoleGrantedKnowledgeBases(ctx, roleIDs, ep.KnowledgeBaseIDs)
+	if err != nil {
+		return nil, "", err
+	}
+	actionMode, allowedActions, err := normalizeCredentialActionFilter(ep.ActionMode, ep.AllowedActions, false)
+	if err != nil {
+		return nil, "", err
+	}
+	var expiresAt *time.Time
+	if ep.ExpiresAt != nil {
+		if !ep.ExpiresAt.After(time.Now()) {
+			return nil, "", apperrors.NewBadRequestError("expiry must be in the future")
+		}
+		utc := ep.ExpiresAt.UTC()
+		expiresAt = &utc
 	}
 	agentID, err := s.validateAgent(ctx, ep.DefaultAgentID)
 	if err != nil {
@@ -116,17 +135,23 @@ func (s *mcpEndpointService) Create(
 	if err != nil {
 		return nil, "", err
 	}
+	holderID := userID
 	row := &types.MCPEndpoint{
-
-		Name:               name,
-		Description:        strings.TrimSpace(ep.Description),
-		Enabled:            ep.Enabled,
-		TokenHash:          HashMCPEndpointToken(token),
-		TokenHint:          mcpEndpointTokenHint(token),
-		KnowledgeBaseIDs:   types.StringArray(kbIDs),
-		Tools:              types.StringArray(tools),
-		DefaultAgentID:     agentID,
-		RateLimitPerMinute: rate,
+		Name:                name,
+		Description:         strings.TrimSpace(ep.Description),
+		Enabled:             ep.Enabled,
+		HolderUserID:        &holderID,
+		UserRoleIDs:         cleanURIDs,
+		ActionMode:          actionMode,
+		AllowedActions:      allowedActions,
+		ExpiresAt:           expiresAt,
+		AuthorizationStatus: types.CredentialRoleBound,
+		TokenHash:           HashMCPEndpointToken(token),
+		TokenHint:           mcpEndpointTokenHint(token),
+		KnowledgeBaseIDs:    types.StringArray(kbIDs),
+		Tools:               types.StringArray(tools),
+		DefaultAgentID:      agentID,
+		RateLimitPerMinute:  rate,
 	}
 	if err := s.repo.Create(ctx, row); err != nil {
 		return nil, "", err
@@ -139,34 +164,25 @@ func (s *mcpEndpointService) Get(ctx context.Context, id string) (*types.MCPEndp
 }
 
 func (s *mcpEndpointService) List(ctx context.Context) ([]*types.MCPEndpoint, error) {
-	if !isEndpointAdmin(ctx) {
-		return nil, access.ErrForbidden
-	}
-	rows, err := s.repo.ListAll(ctx)
+	userID, err := requireWebUserID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	visible := make([]*types.MCPEndpoint, 0, len(rows))
-	for _, ep := range rows {
-		allowed, err := canManageEndpoint(ctx, ep)
-		if err != nil {
-			return nil, err
-		}
-		if allowed {
-			visible = append(visible, ep)
-		}
-	}
-	return visible, nil
+	return s.repo.ListByHolder(ctx, userID)
 }
 
 func (s *mcpEndpointService) Update(
 	ctx context.Context, id string, upd interfaces.MCPEndpointUpdate,
 ) (*types.MCPEndpoint, error) {
+	userID, err := requireWebUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
 	ep, err := s.getOwned(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if len(ep.KnowledgeBaseIDs) == 0 {
+	if len(ep.KnowledgeBaseIDs) == 0 && upd.KnowledgeBaseIDs == nil {
 		return nil, apperrors.NewBadRequestError("remove the inactive endpoint and create a new one")
 	}
 	if upd.Name != nil {
@@ -192,12 +208,55 @@ func (s *mcpEndpointService) Update(
 		}
 		ep.Tools = types.StringArray(tools)
 	}
-	if upd.KnowledgeBaseIDs != nil {
-		kbIDs, err := s.validateKnowledgeBases(ctx, *upd.KnowledgeBaseIDs)
+	effectiveURIDs := ep.UserRoleIDs
+	if upd.UserRoleIDs != nil {
+		cleanURIDs := normalizeStringList(*upd.UserRoleIDs)
+		if len(cleanURIDs) == 0 {
+			return nil, apperrors.NewBadRequestError("at least one role assignment is required")
+		}
+		effectiveURIDs = cleanURIDs
+		ep.UserRoleIDs = cleanURIDs
+		ep.AuthorizationStatus = types.CredentialRoleBound
+	}
+	if upd.UserRoleIDs != nil || upd.KnowledgeBaseIDs != nil {
+		roleIDs, err := resolveActiveBindableUserRoles(ctx, s.db, userID, effectiveURIDs)
+		if err != nil {
+			return nil, err
+		}
+		targetKBs := []string(ep.KnowledgeBaseIDs)
+		if upd.KnowledgeBaseIDs != nil {
+			targetKBs = *upd.KnowledgeBaseIDs
+		}
+		kbIDs, err := s.validateRoleGrantedKnowledgeBases(ctx, roleIDs, targetKBs)
 		if err != nil {
 			return nil, err
 		}
 		ep.KnowledgeBaseIDs = types.StringArray(kbIDs)
+	}
+	if upd.ActionMode != nil || upd.AllowedActions != nil {
+		mode := ep.ActionMode
+		if upd.ActionMode != nil {
+			mode = *upd.ActionMode
+		}
+		actions := []string(ep.AllowedActions)
+		if upd.AllowedActions != nil {
+			actions = *upd.AllowedActions
+		}
+		actionMode, allowedActions, err := normalizeCredentialActionFilter(mode, actions, false)
+		if err != nil {
+			return nil, err
+		}
+		ep.ActionMode = actionMode
+		ep.AllowedActions = allowedActions
+	}
+	if upd.ClearExpiresAt {
+		ep.ExpiresAt = nil
+	} else if upd.ExpiresAt != nil {
+		if !upd.ExpiresAt.After(time.Now()) {
+			return nil, apperrors.NewBadRequestError("expiry must be in the future")
+		}
+		utc := upd.ExpiresAt.UTC()
+		ep.ExpiresAt = &utc
 	}
 	if upd.DefaultAgentID != nil {
 		agentID, err := s.validateAgent(ctx, *upd.DefaultAgentID)
@@ -216,8 +275,14 @@ func (s *mcpEndpointService) Update(
 	if ep.Enabled && len(types.NormalizeMCPEndpointTools(ep.Tools)) == 0 {
 		return nil, apperrors.NewBadRequestError("at least one tool must be enabled")
 	}
+	if upd.UserRoleIDs == nil {
+		ep.UserRoleIDs = nil
+	}
 	if err := s.repo.Update(ctx, ep); err != nil {
 		return nil, err
+	}
+	if ep.UserRoleIDs == nil {
+		ep.UserRoleIDs = effectiveURIDs
 	}
 	return ep, nil
 }
@@ -246,28 +311,21 @@ func (s *mcpEndpointService) RotateToken(
 	}
 	ep.TokenHash = HashMCPEndpointToken(token)
 	ep.TokenHint = mcpEndpointTokenHint(token)
+	origRoles := ep.UserRoleIDs
+	ep.UserRoleIDs = nil
 	if err := s.repo.Update(ctx, ep); err != nil {
 		return nil, "", err
 	}
+	ep.UserRoleIDs = origRoles
 	return ep, token, nil
 }
 
-func isEndpointAdmin(ctx context.Context) bool {
-	_, machine := types.APIKeyScopeFromContext(ctx)
-	return !machine && types.IsSystemAdminFromContext(ctx) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
-}
-
-// An empty scope can only be inspected and removed after its last target disappears.
 func canManageEndpoint(ctx context.Context, ep *types.MCPEndpoint) (bool, error) {
-	if ep == nil || !isEndpointAdmin(ctx) {
+	userID, err := requireWebUserID(ctx)
+	if err != nil || ep == nil || ep.HolderUserID == nil {
 		return false, nil
 	}
-	for _, id := range ep.KnowledgeBaseIDs {
-		if ok, err := access.CheckPolicy(ctx, id, policy.KBKeyManage); err != nil || !ok {
-			return false, err
-		}
-	}
-	return len(ep.KnowledgeBaseIDs) > 0 || !ep.Enabled, nil
+	return *ep.HolderUserID == userID, nil
 }
 
 func (s *mcpEndpointService) Authenticate(
@@ -282,12 +340,13 @@ func (s *mcpEndpointService) Authenticate(
 	if err != nil {
 		return nil, err
 	}
-	// Compare the addressed endpoint id in constant time so a token for one
-	// endpoint cannot be probed against another by timing.
 	if ep == nil || subtle.ConstantTimeCompare([]byte(ep.ID), []byte(endpointID)) != 1 {
 		return nil, ErrMCPEndpointTokenInvalid
 	}
-	if !ep.Enabled || len(ep.KnowledgeBaseIDs) == 0 {
+	if !ep.Enabled || len(ep.KnowledgeBaseIDs) == 0 || ep.AuthorizationStatus != types.CredentialRoleBound {
+		return nil, ErrMCPEndpointDisabled
+	}
+	if ep.ExpiresAt != nil && time.Now().UTC().After(ep.ExpiresAt.UTC()) {
 		return nil, ErrMCPEndpointDisabled
 	}
 	return ep, nil
@@ -308,8 +367,8 @@ func (s *mcpEndpointService) getOwned(ctx context.Context, id string) (*types.MC
 	return ep, nil
 }
 
-func (s *mcpEndpointService) validateKnowledgeBases(
-	ctx context.Context, ids []string,
+func (s *mcpEndpointService) validateRoleGrantedKnowledgeBases(
+	ctx context.Context, roleIDs []string, ids []string,
 ) ([]string, error) {
 	out := make([]string, 0, len(ids))
 	seen := map[string]struct{}{}
@@ -321,18 +380,14 @@ func (s *mcpEndpointService) validateKnowledgeBases(
 		if _, dup := seen[id]; dup {
 			continue
 		}
-		kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, id)
-		if err != nil || kb == nil {
-			return nil, apperrors.NewNotFoundError("knowledge base not found: " + id)
-		}
-		if ok, err := access.CheckPolicy(ctx, kb.ID, policy.KBKeyManage); err != nil || !ok {
-			return nil, apperrors.NewNotFoundError("knowledge base not found: " + id)
-		}
 		seen[id] = struct{}{}
 		out = append(out, id)
 	}
 	if len(out) == 0 {
 		return nil, apperrors.NewBadRequestError("select at least one knowledge base")
+	}
+	if err := verifyKBsGrantedToRoles(ctx, s.db, roleIDs, types.StringArray(out)); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

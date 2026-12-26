@@ -6,7 +6,7 @@ import "github.com/somnifex/wekbgo/internal/types"
 // streaming Chat implementation shares: thinking chunks are forwarded as they
 // arrive, and exactly one thinking-done marker is emitted before the first
 // answer token (or when the stream ends without one). Centralizing the
-// bookkeeping keeps the OpenAI-compatible and Ollama stream loops in sync.
+// bookkeeping keeps stream loops in sync.
 type ThinkingEmitter struct {
 	active bool
 }

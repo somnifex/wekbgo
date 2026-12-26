@@ -49,17 +49,6 @@ func apiKeyRetrieve(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePol
 	return base.WithCapability(types.APIKeyCapabilityRetrieve)
 }
 
-func apiKeyChat(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityChat)
-}
-
-// apiKeyReadAgents layers the "read_agents" capability on top of a base
-// policy so scoped integrations can inspect available agents without chat or
-// authoring permissions.
-func apiKeyReadAgents(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityReadAgents)
-}
-
 // apiKeyIngest layers the "ingest" capability on top of a base policy so a
 // scoped key can write content into its allowed knowledge bases (documents,
 // chunks, FAQ, tags, wiki).
@@ -75,45 +64,12 @@ func apiKeyManageKnowledgeBases(base middleware.APIKeyRoutePolicy) middleware.AP
 	return base.WithCapability(types.APIKeyCapabilityManageKnowledgeBases)
 }
 
-// apiKeyManageAgents layers the "manage_agents" capability on top of a base policy.
-func apiKeyManageAgents(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageAgents)
-}
-
-func apiKeyMessageHistory(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityMessageHistory)
-}
-
-func apiKeyManageModels(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageModels)
-}
-
-func apiKeyManageMCPServices(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageMCPServices)
-}
-
 func apiKeyManageDataSources(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
 	return base.WithCapability(types.APIKeyCapabilityManageDataSources)
 }
 
-func apiKeyManageChannels(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageChannels)
-}
-
-func apiKeyManageVectorStores(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageVectorStores)
-}
-
-func apiKeyManageStorageBackends(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageStorageBackends)
-}
-
-func apiKeyManageWebSearch(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageWebSearch)
-}
-
-func apiKeyRunEvaluations(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityRunEvaluations)
+func apiKeyManageIAM(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
+	return base.WithCapability(types.APIKeyCapabilityManageIAM)
 }
 
 type apiKeyRouteGroup struct {
@@ -244,8 +200,8 @@ func (g *rbacGuards) KBAccessReadFromKnowledgeIDParam(param string) gin.HandlerF
 	)
 }
 
-// KBAccessWriteFromKnowledgeIDParam mirrors KBAccessReadFromKnowledgeIDParam
-// for mutating routes (Editor minimum).
+// KBAccessWriteFromKnowledgeIDParam checks write access to the knowledge base
+// that owns the document identified by param.
 func (g *rbacGuards) KBAccessWriteFromKnowledgeIDParam(param string) gin.HandlerFunc {
 	return middleware.RequireKBAccess(
 		middleware.KBIDFromKnowledgeIDParam(param, g.knowledgeService),
@@ -265,9 +221,8 @@ func (g *rbacGuards) KBAccessReadFromChunkIDParam(param string) gin.HandlerFunc 
 	)
 }
 
-// KBAccessWriteFromChunkIDParam — same as KBAccessReadFromChunkIDParam
-// but requires Editor minimum. Used by chunk write routes that
-// address the chunk via /chunks/by-id/:id.
+// KBAccessWriteFromChunkIDParam checks write access to the knowledge base
+// that owns the chunk identified by param.
 func (g *rbacGuards) KBAccessWriteFromChunkIDParam(param string) gin.HandlerFunc {
 	return middleware.RequireKBAccess(
 		middleware.KBIDFromChunkIDParam(param, g.chunkService),

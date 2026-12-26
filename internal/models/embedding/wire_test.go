@@ -469,7 +469,7 @@ func TestEmbeddingWireFormatPerVendor(t *testing.T) {
 				TruncatePromptTokens:      tc.truncate,
 				ExtraConfig:               tc.extra,
 			}
-			embedder, err := newEmbedder(config, nil, nil)
+			embedder, err := newEmbedder(config, nil)
 			require.NoError(t, err)
 
 			ctx := context.Background()

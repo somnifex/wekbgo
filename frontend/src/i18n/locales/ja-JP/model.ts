@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama設定',
-    description: 'ローカルのOllamaサービスを管理し、モデルの確認やダウンロードを行います',
-    status: {
-      label: 'Ollamaサービスのステータス',
-      desc: 'ローカルのOllamaサービスが利用可能かを自動検出します。サービスが停止しているかURLが誤っている場合は「利用不可」と表示されます。',
-      testing: 'テスト中',
-      available: '利用可能',
-      unavailable: '利用不可',
-      untested: '未テスト',
-      retest: '再テスト'
-    },
-    address: {
-      label: 'サービスURL',
-      desc: 'ローカルのOllamaサービスのAPIアドレスです。システムが自動検出します。変更するには.envファイルで設定してください。',
-      placeholder: 'http://localhost:11434',
-      failed: '接続に失敗しました。Ollamaが起動しているか、URLが正しいか確認してください'
-    },
-    download: {
-      title: 'モデルをダウンロード',
-      descPrefix: 'ダウンロードするモデル名を入力するか、',
-      browse: 'Ollamaモデルライブラリを見る',
-      placeholder: '例: qwen2.5:0.5b',
-      download: 'ダウンロード',
-      downloading: 'ダウンロード中: {name}'
-    },
-    installed: {
-      title: 'インストール済みモデル',
-      desc: 'Ollamaにインストールされているモデル',
-      empty: 'インストール済みモデルがありません'
-    },
-    toasts: {
-      connected: '接続しました',
-      connectFailed: '接続に失敗しました。Ollamaが起動しているか確認してください',
-      listFailed: 'モデル一覧の取得に失敗しました',
-      downloadFailed: 'ダウンロードに失敗しました。しばらくしてから再試行してください',
-      downloadStarted: 'モデル{name}のダウンロードを開始しました',
-      downloadCompleted: 'モデル{name}のダウンロードが完了しました',
-      progressFailed: 'ダウンロード進捗の取得に失敗しました'
-    }
-  },
   modelCatalog: {
     title: 'モデルカタログ',
     description: 'モデルカタログは、モデル追加時に選べるモデル一覧と、コンテキスト長や思考対応などの既定値を定義します。ここでの変更はすべてのユーザーに即時反映されます。',
@@ -251,7 +210,6 @@ export default {
       sectionProvider: 'プロバイダ設定',
       sectionAdvanced: '詳細オプション',
       sourceLabel: 'モデルのソース',
-      sourceLocal: 'Ollama',
       sourceRemote: 'API',
       description: {
         chat: '大規模言語モデルを設定',
@@ -262,9 +220,7 @@ export default {
         default: 'モデル情報を設定します'
       },
       modelNamePlaceholder: {
-        local: '例: llama2:latest',
         remote: '例: gpt-4, claude-3-opus',
-        localVllm: '例: llava:latest',
         remoteVllm: '例: gpt-4-vision-preview',
         remoteAsr: '例: whisper-1'
       },
@@ -273,7 +229,7 @@ export default {
       displayNamePlaceholder: '例: サポートQA用モデル',
       displayNameDesc: 'UIでの表示にのみ使用されます。実行時の呼び出しには上のモデル名が使われます。',
       baseUrlPlaceholder: '例: https://api.openai.com/v1',
-      baseUrlPlaceholderVllm: '例: http://localhost:11434/v1',
+      baseUrlPlaceholderVllm: '例: http://localhost:8000/v1',
       baseUrlPlaceholderAsr: '例: https://api.openai.com/v1',
       apiKey: 'APIキー',
       apiKeyOptional: 'APIキー（任意）',
@@ -285,11 +241,9 @@ export default {
       customHeadersValuePlaceholder: 'ヘッダーの値',
       testing: 'テスト中...',
       testConnection: '接続をテスト',
-      downloadLabel: 'ダウンロード: {keyword}',
       refreshList: '一覧を更新',
       dimensionLabel: 'ベクトル次元数',
       dimensionPlaceholder: '例: 1536',
-      checkDimension: '次元数を検出',
       dimensionDetected: '検出に成功しました。ベクトル次元数: {value}',
       dimensionFailed: '検出に失敗しました。次元数を手動で入力してください',
       remoteDimensionDetected: '検出したベクトル次元数: {value}',
@@ -307,9 +261,7 @@ export default {
       maxConcurrencyLabel: 'バックグラウンドの並列実行上限',
       maxConcurrencyPlaceholder: '0 = グローバルのデフォルト値を使用',
       maxConcurrencyDesc: '全レプリカで共有するバックグラウンド処理の同時実行数です。0 または空欄で既定値を使用します。',
-      dimensionHint: 'モデルを選択しました。「次元数を検出」をクリックするとベクトル次元数を自動取得できます。',
       loadModelListFailed: 'モデル一覧の読み込みに失敗しました',
-      listRefreshed: '一覧を更新しました',
       fillModelAndUrl: '先にモデル識別子とベースURLを入力してください',
       remoteBaseUrlRequired: 'リモートAPIタイプではベースURLが必要です',
       unsupportedModelType: '未対応のモデルタイプです',
@@ -320,13 +272,6 @@ export default {
       connectionSuccess: '接続に成功しました',
       connectionFailed: '接続に失敗しました',
       connectionConfigError: '接続に失敗しました。設定を確認してください',
-      downloadStarted: '{name}のダウンロードを開始しました',
-      downloadCompleted: '{name}のダウンロードが完了しました',
-      downloadFailed: '{name}のダウンロードに失敗しました',
-      downloadStartFailed: 'ダウンロードの開始に失敗しました',
-      ollamaUnavailable: 'Ollamaサービスを利用できないため、ローカルモデルを選択できません',
-      ollamaNotSupportRerank: 'Ollamaはリランクモデルに対応していません。リモートAPIを使用してください',
-      goToOllamaSettings: '設定を開く',
       validation: {
         extraFieldRequired: '{name} を入力してください',
         modelNameRequired: 'モデル名を入力してください',
@@ -381,7 +326,7 @@ export default {
   },
   modelSettings: {
     title: 'モデル設定',
-    description: 'ローカルのOllamaやリモートAPIなど、さまざまな種類のAIモデルを管理します',
+    description: 'チャネルのモデルを管理',
     typeShort: {
       chat: 'チャット',
       embedding: '埋め込み',
@@ -539,10 +484,4 @@ export default {
     unknownStore: '不明なストア',
     unavailable: '利用不可'
   },
-  ollama: {
-    unknown: '不明',
-    today: '今日',
-    yesterday: '昨日',
-    daysAgo: '{days}日前'
-  }
 }

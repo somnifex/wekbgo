@@ -3,10 +3,8 @@ package vlm
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/somnifex/wekbgo/internal/logger"
-	"github.com/somnifex/wekbgo/internal/models/utils/ollama"
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
@@ -49,7 +47,7 @@ type Config struct {
 	ModelName     string
 	APIKey        string
 	ModelID       string
-	InterfaceType string // "ollama" or "openai" (default)
+	InterfaceType string
 	Provider      string
 	// MaxConcurrency caps concurrent background calls to this model; 0 falls
 	// back to the process-wide default (see limiter.GateN).
@@ -64,20 +62,15 @@ type Config struct {
 	CustomHeaders map[string]string
 }
 
-// ConfigFromModel 根据 types.Model 构造 vlm.Config。
-// 生产路径（从 DB 拉起）和测试连接路径（临时表单）共享这份映射。
-// InterfaceType 会根据 source / 模型参数自动回退到合理默认值。
+// ConfigFromModel 为模型调用和连接测试构造相同的视觉模型配置。
+// 未指定 InterfaceType 时使用 openai。
 func ConfigFromModel(m *types.Model) *Config {
 	if m == nil {
 		return nil
 	}
 	ifType := m.Parameters.InterfaceType
 	if ifType == "" {
-		if m.Source == types.ModelSourceLocal {
-			ifType = "ollama"
-		} else {
-			ifType = "openai"
-		}
+		ifType = "openai"
 	}
 	return &Config{
 		ModelID:        m.ID,
@@ -106,8 +99,9 @@ func stringMapToAnyMap(in map[string]string) map[string]any {
 }
 
 // NewVLM creates a VLM instance based on the provided configuration.
-func NewVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
-	v, err := newVLM(config, ollamaService)
+func NewVLM(config *Config) (VLM, error) {
+	var v VLM
+	v, err := NewRemoteAPIVLM(config)
 	if err != nil {
 		return v, err
 	}
@@ -118,14 +112,4 @@ func NewVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
 	// Outermost: hold the per-model concurrency slot only around the real
 	// provider round-trip, so the wait is excluded from debug/langfuse timing.
 	return wrapVLMConcurrency(v, config.MaxConcurrency, err)
-}
-
-func newVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
-	ifType := strings.ToLower(config.InterfaceType)
-
-	if ifType == "ollama" || config.Source == types.ModelSourceLocal {
-		return NewOllamaVLM(config, ollamaService)
-	}
-
-	return NewRemoteAPIVLM(config)
 }

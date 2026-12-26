@@ -31,26 +31,15 @@ func TestConfigFromModel_RemoteDefaultsToOpenAI(t *testing.T) {
 	}
 }
 
-func TestConfigFromModel_LocalDefaultsToOllama(t *testing.T) {
-	m := &types.Model{
-		Name:   "qwen2-vl",
-		Source: types.ModelSourceLocal,
-	}
-	cfg := ConfigFromModel(m)
-	if cfg.InterfaceType != "ollama" {
-		t.Errorf("expected ollama default for local, got %q", cfg.InterfaceType)
-	}
-}
-
 func TestConfigFromModel_RespectsExplicitInterface(t *testing.T) {
 	m := &types.Model{
 		Name:   "qwen2-vl",
 		Source: types.ModelSourceRemote,
 		Parameters: types.ModelParameters{
-			InterfaceType: "ollama",
+			InterfaceType: "custom",
 		},
 	}
-	if got := ConfigFromModel(m).InterfaceType; got != "ollama" {
+	if got := ConfigFromModel(m).InterfaceType; got != "custom" {
 		t.Errorf("expected explicit interface to win, got %q", got)
 	}
 }

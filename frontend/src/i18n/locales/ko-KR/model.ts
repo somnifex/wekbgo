@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama 설정',
-    description: '로컬 Ollama 서비스를 관리하고 모델을 보고 다운로드합니다',
-    toasts: {
-      connected: '연결 성공',
-      connectFailed: '연결 실패, Ollama가 실행 중인지 확인해주세요',
-      listFailed: '모델 목록 가져오기 실패',
-      downloadFailed: '다운로드 실패, 나중에 다시 시도해주세요',
-      downloadStarted: '모델 {name} 다운로드가 시작되었습니다',
-      downloadCompleted: '모델 {name} 다운로드가 완료되었습니다',
-      progressFailed: '다운로드 진행 상황 조회 실패'
-    },
-    installed: {
-      title: '다운로드된 모델',
-      desc: 'Ollama에 설치된 모델 목록',
-      empty: '다운로드된 모델 없음'
-    },
-    download: {
-      title: '새 모델 다운로드',
-      descPrefix: '모델 이름을 입력하여 다운로드, ',
-      browse: 'Ollama 모델 라이브러리 탐색',
-      placeholder: '예: qwen2.5:0.5b',
-      download: '다운로드',
-      downloading: '다운로드 중: {name}'
-    },
-    address: {
-      label: '서비스 주소',
-      desc: '로컬 Ollama 서비스의 API 주소, 시스템에서 자동으로 감지됩니다. 수정이 필요하면 .env 설정 파일에서 설정해주세요',
-      placeholder: 'http://localhost:11434',
-      failed: '연결 실패, Ollama가 실행 중인지 또는 서비스 주소가 올바른지 확인해주세요'
-    },
-    status: {
-      label: 'Ollama 서비스 상태',
-      desc: '로컬 Ollama 서비스의 사용 가능 여부를 자동으로 감지합니다. 서비스가 실행되지 않거나 주소 설정이 잘못되면 "사용 불가" 상태가 표시됩니다',
-      testing: '감지 중',
-      available: '사용 가능',
-      unavailable: '사용 불가',
-      untested: '미감지',
-      retest: '다시 감지'
-    }
-  },
   modelCatalog: {
     title: '모델 카탈로그',
     description: '모델 카탈로그는 모델 추가 시 선택할 수 있는 모델 목록과 컨텍스트 창, 추론 지원 여부 같은 기본값을 정의합니다. 여기서 변경하면 모든 사용자에 즉시 적용됩니다.',
@@ -165,12 +124,6 @@ export default {
     historyModels: '모델 {count}개 변경',
     historyNoOverrides: '관리자 변경 없음'
   },
-  ollama: {
-    unknown: '알 수 없음',
-    today: '오늘',
-    yesterday: '어제',
-    daysAgo: '{days}일 전'
-  },
   vectorStoreBadge: {
     systemDefault: '시스템 기본값',
     unknownStore: '알 수 없는 스토어',
@@ -215,7 +168,7 @@ export default {
   },
   modelSettings: {
     title: '모델 설정',
-    description: '다양한 유형의 AI 모델을 관리합니다. Ollama 로컬 모델과 원격 API를 지원합니다',
+    description: '채널 모델 관리',
     copySuffix: ' 사본',
     builtinTag: '기본제공',
     confirmDelete: '모델 "{name}"을(를) 삭제하시겠습니까?',
@@ -455,14 +408,13 @@ export default {
       sectionProvider: '연결 설정',
       sectionAdvanced: '고급 옵션',
       sourceLabel: '모델 소스',
-      sourceLocal: 'Ollama',
       sourceRemote: 'API',
       baseUrlLabel: 'Base URL',
       displayNameLabel: '표시 이름 (선택)',
       displayNamePlaceholder: '예: 고객지원 QA 모델',
       displayNameDesc: 'UI 표시용으로만 사용되며 실제 호출은 위의 모델 이름을 사용합니다.',
       baseUrlPlaceholder: '예: https://api.openai.com/v1',
-      baseUrlPlaceholderVllm: '예: http://localhost:11434/v1',
+      baseUrlPlaceholderVllm: '예: http://localhost:8000/v1',
       baseUrlPlaceholderAsr: '예: https://api.openai.com/v1',
       apiKey: 'API 키',
       apiKeyOptional: 'API 키 (선택)',
@@ -474,11 +426,9 @@ export default {
       customHeadersValuePlaceholder: '헤더 값',
       testing: '테스트 중...',
       testConnection: '연결 테스트',
-      downloadLabel: '다운로드: {keyword}',
       refreshList: '목록 새로고침',
       dimensionLabel: '벡터 차원',
       dimensionPlaceholder: '예: 1536',
-      checkDimension: '차원 감지',
       dimensionDetected: '감지 성공, 벡터 차원: {value}',
       dimensionFailed: '감지 실패, 차원을 수동으로 입력해주세요',
       remoteDimensionDetected: '감지된 벡터 차원: {value}',
@@ -496,9 +446,7 @@ export default {
       maxConcurrencyLabel: '백그라운드 동시 실행 상한',
       maxConcurrencyPlaceholder: '0이면 전역 기본값 사용',
       maxConcurrencyDesc: '모든 복제본이 이 모델의 백그라운드 동시 호출 한도를 공유합니다. 0 또는 빈 값은 기본값을 사용합니다.',
-      dimensionHint: '모델이 선택되었습니다. "차원 감지" 버튼을 클릭하여 벡터 차원을 자동으로 가져옵니다',
       loadModelListFailed: '모델 목록 로드 실패',
-      listRefreshed: '목록이 새로고침되었습니다',
       fillModelAndUrl: '먼저 모델 식별자와 Base URL을 입력해주세요',
       remoteBaseUrlRequired: 'Remote API 유형은 Base URL이 필수입니다',
       unsupportedModelType: '지원되지 않는 모델 유형',
@@ -509,13 +457,6 @@ export default {
       connectionSuccess: '연결 성공',
       connectionFailed: '연결 실패',
       connectionConfigError: '연결 실패, 설정을 확인해주세요',
-      downloadStarted: '{name} 다운로드 시작',
-      downloadCompleted: '{name} 다운로드 완료',
-      downloadFailed: '{name} 다운로드 실패',
-      downloadStartFailed: '다운로드 시작 실패',
-      ollamaUnavailable: 'Ollama 서비스를 사용할 수 없어 로컬 모델을 선택할 수 없습니다',
-      ollamaNotSupportRerank: 'Ollama는 ReRank 모델을 지원하지 않습니다. 원격 인터페이스를 사용하여 설정해주세요',
-      goToOllamaSettings: '설정 보기',
       providerLabel: '프로바이더',
       providerPlaceholder: '모델 프로바이더 선택',
       providerDocs: '{provider} 모델 문서 보기',
@@ -529,9 +470,7 @@ export default {
         baseUrlInvalid: 'Base URL 형식이 올바르지 않습니다. 유효한 URL을 입력해주세요'
       },
       modelNamePlaceholder: {
-        local: '예: llama2:latest',
         remote: '예: gpt-4, claude-3-opus',
-        localVllm: '예: llava:latest',
         remoteVllm: '예: gpt-4-vision-preview',
         remoteAsr: '예: whisper-1'
       },

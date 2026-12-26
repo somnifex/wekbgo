@@ -38,7 +38,6 @@ export type LocaleName = keyof typeof LOCALE_BUNDLES
 const SOURCE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE_EXTENSIONS = /\.(vue|ts|js|mjs)$/
 const TEST_FILE_PATTERN = /\.test\.(ts|mjs|js)$/
-const I18N_SOURCE_HINTS = ['$t(', 'i18n.global.t(', "t('", 't("', ".t('", '.t("'] as const
 const STATIC_KEY_PATTERNS = [
   /\$t\(\s*['"]([^'"]+)['"]/g,
   /i18n\.global\.t\(\s*['"]([^'"]+)['"]/g,
@@ -70,13 +69,21 @@ const TM_KEY_PATTERNS = [
 
 const EXTRA_PREFIXES = [
   // Operation labels use IDs supplied by the backend catalog at runtime.
+  'iam.actions.',
+  'iam.roles.kinds.',
+  'iam.roles.statuses.',
+  'iam.credentials.status.',
+  'serviceAccounts.statuses.',
   'agentStream.operations.names.',
   'system.globalSettings.listConfirm.',
+  'system.globalSettings.gallerySources.',
   'system.globalSettings.keyLabels.',
   'system.globalSettings.keyDescriptions.',
   'system.globalSettings.enumLabels.',
   'system.globalSettings.audit.action.',
+  'system.globalSettings.audit.outcome.',
   'system.globalSettings.audit.actorRole.',
+  'system.globalSettings.audit.objects.',
   'knowledgeEditor.activity.detailFields.',
   'knowledgeEditor.activity.detailValues.',
   'knowledgeEditor.activity.outcomes.',

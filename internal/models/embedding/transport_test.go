@@ -64,7 +64,7 @@ func TestNewEmbedder_RejectsPrivateBaseURL(t *testing.T) {
 		BaseURL:   "http://169.254.169.254/latest/meta-data",
 		ModelName: "text-embedding-3-small",
 		APIKey:    "test-key",
-	}, nil, nil)
+	}, nil)
 	if err == nil {
 		t.Fatal("expected SSRF rejection for link-local metadata URL")
 	}

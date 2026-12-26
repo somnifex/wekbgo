@@ -50,7 +50,6 @@ async function fixture(options: {
     ...vendors.map(v => ({ id: v.value, provider: v.value, name: v.value, source: 'remote', status: 'active',
       base_url: v.defaultUrls?.[options.type || 'chat'] ?? v.defaultUrls?.chat ?? 'https://example.com/v1' })),
     { id: 'alternate', provider: 'generic', name: 'Alternate', source: 'remote', status: 'active', base_url: 'https://alternate.example.com/v1' },
-    { id: 'local', provider: 'ollama', name: 'Ollama', source: 'local', status: 'active' },
   ])
   const channelsStore = { channels, loading: false, load: async () => channels }
   const catalogEvents: string[] = []
@@ -101,8 +100,7 @@ async function fixture(options: {
       }
       if (name === '@/api/initialization') return {
         checkRemoteModel: check, testEmbeddingModel: check, checkRerankModel: check, checkASRModel: check,
-        listOllamaModels: async () => [], checkOllamaModels: async () => ({ available: true }),
-        listModelProviders: async () => [], checkOllamaStatus: async () => ({ available: false }),
+        listModelProviders: async () => [],
         resolveModelCatalog: async (params: any) => { resolves.push(params); return options.resolve ? options.resolve(params) : {
           provider: params.provider, api: 'openai-completions', base_url: params.base_url, remote_model: params.model,
           cataloged: false, model: {}, capabilities: { provider: params.provider, api: 'openai-completions', cataloged: false, reasoning: false, thinking_levels: [], thinking_format: 'none' },
@@ -115,7 +113,6 @@ async function fixture(options: {
       if (name === '@/stores/modelProvidersState') return require('../stores/modelProvidersState.ts')
       if (name === '@/utils/reasoningEffort') return require('../utils/reasoningEffort.ts')
       if (name === '@/utils/contextWindow') return require('../utils/contextWindow.ts')
-      if (name === '@/components/modelEditorSourceState') return require('./modelEditorSourceState.ts')
       return { default: {} }
     },
   })
@@ -218,10 +215,10 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
     }] })
     try {
       Object.assign(f.vm.formData, {
-        source: 'local', provider: 'vendor', modelName: 'old-model', displayName: 'Old display',
+        source: 'remote', provider: 'vendor', modelName: 'old-model', displayName: 'Old display',
         baseUrl: 'https://example.com/rerank', apiKey: 'old-key', appSecret: 'old-secret',
         customHeaders: [{ key: 'X-Old', value: 'old' }], extraConfig: { api: 'old-api', remote_model_name: 'old-name' },
-        dimension: 1024, supportsDimensionOverride: true, supportsVision: true, interfaceType: 'ollama',
+        dimension: 1024, supportsDimensionOverride: true, supportsVision: true, interfaceType: 'openai',
         contextWindow: 64000, maxOutputTokens: 4096, maxConcurrency: 8, isDefault: true,
         thinkingControl: 'old-thinking', spec: { context_window: 64000 }, specCompat: '{"old":true}',
       })
@@ -229,11 +226,6 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
       f.vm.remoteChecked = true
       f.vm.remoteAvailable = true
       f.vm.remoteMessage = 'old result'
-      f.vm.dimensionChecked = true
-      f.vm.dimensionSuccess = true
-      f.vm.dimensionMessage = 'old dimension'
-      f.vm.modelChecked = true
-      f.vm.modelAvailable = true
       f.vm.catalogFilled = { contextWindow: 64000 }
       f.vm.advancedOpen = true
       f.vm.saveError = 'old error'
@@ -258,10 +250,10 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
       assert.equal(f.vm.formData.customHeaders, undefined)
       assert.equal(Object.keys(f.vm.formData.extraConfig).length, 0)
       assert.equal(Object.keys(f.vm.catalogFilled).length, 0)
-      for (const field of ['remoteChecked', 'remoteAvailable', 'remoteStale', 'dimensionChecked', 'dimensionSuccess', 'modelChecked', 'modelAvailable', 'advancedOpen']) {
+      for (const field of ['remoteChecked', 'remoteAvailable', 'remoteStale', 'advancedOpen']) {
         assert.equal(f.vm[field], false, field)
       }
-      for (const field of ['remoteMessage', 'dimensionMessage', 'saveError']) assert.equal(f.vm[field], '', field)
+      for (const field of ['remoteMessage', 'saveError']) assert.equal(f.vm[field], '', field)
       assert.ok(cleared > 0)
     } finally { f.close() }
   })
@@ -471,15 +463,13 @@ test('closing and reopening the editor discards pending test responses', async (
   } finally { f.close() }
 })
 
-for (const source of ['remote', 'local']) {
-  test(`${source} embedding: detect dimensions without invalidating success or overwriting newer input`, async () => {
+  test(`remote embedding: detect dimensions without invalidating success or overwriting newer input`, async () => {
     const response = deferred<Result>()
     const f = await fixture({ type: 'embedding', check: () => response.promise })
     try {
-      if (source === 'local') f.vm.selectChannel('local')
       f.vm.formData.modelName = 'draft-model'
       await nextTick()
-      const run = () => source === 'remote' ? f.vm.checkRemoteAPI() : f.vm.checkOllamaDimension()
+      const run = () => f.vm.checkRemoteAPI()
       const pending = run()
       f.vm.formData.dimension = 2048
       response.resolve({ available: true, dimension: 1024 })
@@ -487,11 +477,10 @@ for (const source of ['remote', 'local']) {
       assert.equal(f.vm.formData.dimension, 2048)
       await run()
       assert.equal(f.vm.formData.dimension, 1024)
-      assert.equal(source === 'remote' ? f.vm.remoteAvailable : f.vm.dimensionSuccess, true)
+      assert.equal(f.vm.remoteAvailable, true)
       assert.equal(f.vm.checking, false)
     } finally { f.close() }
   })
-}
 
 test('save waits for success, blocks duplicate saves and cancellation, then closes and clears the draft', async () => {
   const response = deferred<void>()
@@ -879,9 +868,6 @@ test('parent save sends an empty extra_config so cleared vendor fields really cl
     extraConfig: {}, thinkingControl: '',
   })
   assert.deepEqual(plain(updates[0].parameters.extra_config), {})
-  // Local rows never edit extra_config here, so they keep the omit-and-preserve path.
-  await save({ modelName: 'llama3', source: 'local', channelId: 'generic', extraConfig: {}, thinkingControl: '' })
-  assert.equal('extra_config' in updates[1].parameters, false)
   assert.equal(creates.length, 0)
 })
 
@@ -1170,20 +1156,11 @@ test('switching to another provider channel prunes stale vendor extraConfig whil
   } finally { f.close() }
 })
 
-test('disabled channel shows channelDisabled warning on remote check and local dimension check', async () => {
+test('disabled channel shows channelDisabled warning on remote check', async () => {
   const f = await fixture({ type: 'embedding', edit: true })
   try {
     f.channels.find(ch => ch.id === 'generic').status = 'disabled'
     await f.vm.checkRemoteAPI()
-    assert.equal(f.requests.length, 0)
-    assert.ok(f.toasts.includes('modelChannels.channelDisabled'))
-
-    f.toasts.length = 0
-    f.channels.find(ch => ch.id === 'local').status = 'disabled'
-    f.vm.formData.source = 'local'
-    f.vm.formData.channelId = 'local'
-    f.vm.formData.modelName = 'nomic-embed-text'
-    await f.vm.checkOllamaDimension()
     assert.equal(f.requests.length, 0)
     assert.ok(f.toasts.includes('modelChannels.channelDisabled'))
   } finally { f.close() }

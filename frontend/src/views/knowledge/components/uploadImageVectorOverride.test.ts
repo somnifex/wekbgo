@@ -27,7 +27,7 @@ function fixture(kbInfo: any) {
       if (name === 'vue') return require('vue')
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key, te: () => false }) }
       if (name === '@/stores/chatResources') return { useChatResourcesStore: () => ({}) }
-      if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => ({}) }
+      if (name === '@/stores/deploymentCapabilities') return { useDeploymentCapabilitiesStore: () => ({ capabilities: {}, async ensureLoaded() {} }) }
       if (name === '@/stores/ui') return { useUIStore: () => ({}) }
       if (name === '@/api/knowledge-base') return { mergeImageActions: () => ({ ocr: { on: [] } }) }
       if (name === '@/utils/imageProcessingConfig') return imageProcessingConfig

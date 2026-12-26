@@ -64,6 +64,12 @@ function mountUserManagement(
           MessagePlugin: { success() {}, error() {} },
         },
         '@/api/system': systemApi,
+        '@/api/iam': {
+          listUserRoles: async () => ({ data: [] }),
+          listRoles: async () => ({ data: [] }),
+          grantUserRole: async () => ({ data: {} }),
+          revokeUserRole: async () => ({ data: {} }),
+        },
         '@/stores/auth': {
           useAuthStore: () => ({ currentUserId: 'u-01' }),
         },

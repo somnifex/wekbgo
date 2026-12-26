@@ -172,7 +172,7 @@
                 </div>
               </template>
               <template #outcome="{ row }">
-                <t-tag :theme="outcomeTheme(row.outcome)" size="small" variant="light">
+                <t-tag :theme="auditOutcomeTheme(row.outcome)" size="small" variant="light">
                   {{ outcomeLabel(row.outcome) }}
                 </t-tag>
               </template>
@@ -267,8 +267,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import { AUDIT_ACTION_I18N_ROOTS } from '@/i18n/auditActionRegistry'
-import { auditActionLabel } from '@/i18n/auditActionLabel'
+import { auditActionLabel, auditObjectLabel, auditOutcomeLabel, auditOutcomeTheme } from '@/i18n/auditActionLabel'
 import { listKnowledgeBaseActivity, type KnowledgeBaseActivity } from '@/api/knowledge-base'
 import type { AuditOutcome } from '@/api/system/audit-log'
 import { useAuthStore } from '@/stores/auth'
@@ -323,7 +322,7 @@ const actionFilterList = computed(() => {
   const list =
     bag !== null && typeof bag === 'object'
       ? Object.keys(bag as Record<string, string>).map(key => ({
-          label: (bag as Record<string, string>)[key],
+          label: actionLabel(key),
           value: key,
         }))
       : []
@@ -409,20 +408,11 @@ function details(entry: KnowledgeBaseActivity): Record<string, unknown> {
 }
 
 function actionLabel(action: string): string {
-  return auditActionLabel({ tm }, AUDIT_ACTION_I18N_ROOTS.kbActivity, action)
+  return auditActionLabel({ tm, t }, action)
 }
 
 function outcomeLabel(value: AuditOutcome): string {
-  const key = `knowledgeEditor.activity.outcomes.${value}`
-  return te(key) ? t(key) : value
-}
-
-function outcomeTheme(value: AuditOutcome): 'success' | 'danger' | 'warning' | 'primary' | 'default' {
-  if (value === 'accepted') return 'primary'
-  if (value === 'success') return 'success'
-  if (value === 'failed' || value === 'denied') return 'danger'
-  if (value === 'partial' || value === 'canceled') return 'warning'
-  return 'default'
+  return auditOutcomeLabel({ tm, t }, value)
 }
 
 const taskDetailKeys = [
@@ -454,12 +444,7 @@ function actionTheme(action: string): 'success' | 'warning' | 'danger' | 'primar
 }
 
 function targetLabel(value: string): string {
-  const bag = tm('knowledgeEditor.activity.targets') as unknown
-  const key = value || 'knowledge_base'
-  if (bag !== null && typeof bag === 'object' && typeof (bag as Record<string, string>)[key] === 'string') {
-    return (bag as Record<string, string>)[key]
-  }
-  return value || t('knowledgeEditor.activity.knowledgeBase')
+  return auditObjectLabel({ tm, t }, value || 'knowledge_base')
 }
 
 function targetSubject(entry: KnowledgeBaseActivity): string {

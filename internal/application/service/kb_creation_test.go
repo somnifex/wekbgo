@@ -2,11 +2,8 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
-	"github.com/somnifex/wekbgo/internal/application/access"
-	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
@@ -24,7 +21,8 @@ func TestKBCreateInitializesPrivatePolicyAtomically(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
 	for _, sql := range []string{
 		"CREATE TABLE users(id text primary key, is_active boolean, deleted_at datetime)",
-		"CREATE TABLE kb_permissions(kb_id text primary key,revision int,settings text)",
+		"CREATE TABLE kb_permissions(kb_id text primary key, revision int, visibility text, published boolean)",
+		"CREATE TABLE kb_owners(kb_id text, user_id text, granted_by text, primary key(kb_id, user_id))",
 		"INSERT INTO users VALUES ('alice',1,NULL),('bob',1,NULL),('carol',1,NULL),('disabled',0,NULL),('foreign',1,NULL)",
 	} {
 		require.NoError(t, db.Exec(sql).Error)
@@ -37,22 +35,17 @@ func TestKBCreateInitializesPrivatePolicyAtomically(t *testing.T) {
 	check := func(id string, owners ...string) {
 		t.Helper()
 		var row struct {
-			Revision int64
-			Settings string
+			Revision   int64
+			Visibility string
+			Published  bool
 		}
-		require.NoError(t, db.Table("kb_permissions").Where("kb_id=?", id).Take(&row).Error)
+		require.NoError(t, db.Table("kb_permissions").Select("revision, visibility, published").Where("kb_id=?", id).Take(&row).Error)
 		require.Equal(t, int64(1), row.Revision)
-		var settings access.Settings
-		require.NoError(t, json.Unmarshal([]byte(row.Settings), &settings))
-		require.Equal(t, int64(1), settings.Revision)
-		require.Equal(t, "restricted", settings.Visibility)
-		require.False(t, settings.Published)
-		require.Empty(t, settings.Integrations)
-		require.Empty(t, settings.Roles)
-		require.Len(t, settings.Members, len(owners))
-		for i, uid := range owners {
-			require.Equal(t, access.KBMember{UserID: uid, Role: policy.Owner, Roles: []string{}}, settings.Members[i])
-		}
+		require.Equal(t, "restricted", row.Visibility)
+		require.False(t, row.Published)
+		var actualOwners []string
+		require.NoError(t, db.Table("kb_owners").Where("kb_id=?", id).Order("user_id").Pluck("user_id", &actualOwners).Error)
+		require.Equal(t, owners, actualOwners)
 	}
 	kb, err := svc.CreateKnowledgeBase(context.WithValue(ctx, types.UserIDContextKey, "alice"), &types.KnowledgeBase{ID: "source", Name: "文档", CreatorID: "foreign"})
 	require.NoError(t, err)
@@ -62,13 +55,13 @@ func TestKBCreateInitializesPrivatePolicyAtomically(t *testing.T) {
 	check("source", "alice")
 	_, err = svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{ID: "no-identity", CreatorID: "alice"})
 	require.Error(t, err)
-	require.NoError(t, db.Exec("CREATE TABLE api_keys(id INTEGER PRIMARY KEY, owner_id TEXT, scope_type TEXT, capabilities TEXT, revoked_at datetime,expires_at datetime,deleted_at datetime)").Error)
-	require.NoError(t, db.Exec(`INSERT INTO api_keys VALUES(25,'bob','application','["manage_kbs"]',NULL,NULL,NULL)`).Error)
+	require.NoError(t, db.Exec("CREATE TABLE api_keys(id INTEGER PRIMARY KEY, owner_id TEXT, holder_user_id TEXT, holder_type TEXT, holder_id TEXT, authorization_status TEXT, scope_type TEXT, capabilities TEXT, revoked_at datetime, expires_at datetime, deleted_at datetime)").Error)
+	require.NoError(t, db.Exec(`INSERT INTO api_keys VALUES(25,'bob','bob','user','bob','role_bound','application','["manage_kbs"]',NULL,NULL,NULL)`).Error)
 	machine := types.WithAPIKeyScope(ctx, types.APIKeyScope{KeyID: 25, ScopeType: types.APIKeyScopeApplication, Capabilities: types.StringArray{"manage_kbs"}, KnowledgeBaseIDs: types.StringArray{"source"}})
 	_, err = svc.CreateKnowledgeBase(machine, &types.KnowledgeBase{ID: "machine", Name: "任务", CreatorID: "alice"})
 	require.NoError(t, err)
 	check("machine", "bob")
-	require.NoError(t, db.Exec("UPDATE kb_permissions SET settings=? WHERE kb_id='source'", `{"revision":1,"visibility":"all_users","published":true,"members":[{"user_id":"alice","role":"owner"}],"integrations":[{"kind":"api_key","id":"25","level":"read"}]}`).Error)
+	require.NoError(t, db.Exec("UPDATE kb_permissions SET visibility='all_users', published=1 WHERE kb_id='source'").Error)
 	copyCtx := repository.WithCopySource(context.WithValue(ctx, types.UserIDContextKey, "bob"), "source")
 	require.NoError(t, repo.CreateKnowledgeBase(copyCtx, &types.KnowledgeBase{ID: "copy", CreatorID: "bob"}))
 	check("copy", "bob")

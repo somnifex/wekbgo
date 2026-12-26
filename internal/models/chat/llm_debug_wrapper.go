@@ -11,7 +11,6 @@ import (
 )
 
 // debugChat wraps a Chat implementation and logs all calls to the LLM debug log.
-// It works with both RemoteAPIChat and OllamaChat (or any future Chat impl).
 type debugChat struct {
 	inner Chat
 }

@@ -3,10 +3,8 @@ import { ref } from 'vue'
 import {
   getPromptTemplates,
   getParserEngines,
-  getSystemInfo,
   type PromptTemplatesConfig,
   type ParserEngineInfo,
-  type SystemInfo,
 } from '@/api/system'
 import { listMCPServices, type MCPService } from '@/api/mcp-service'
 import {
@@ -30,7 +28,6 @@ type EditorResourceKey =
   | 'placeholders'
   | 'retrievalConfig'
   | 'parserEngines'
-  | 'systemInfo'
 
 /**
  * 智能体编辑器 / 知识库页面共用的配置类资源快照。
@@ -50,7 +47,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   const placeholders = ref<PlaceholdersResponse | null>(null)
   const retrievalConfig = ref<Record<string, unknown> | null>(null)
   const parserEngines = ref<ParserEngineInfo[]>([])
-  const systemInfo = ref<SystemInfo | null>(null)
 
   // 缓存键包含智能体 ID，防止切换智能体后仍显示上一个智能体的候选项。
   function scopeKey(configId: string, agent?: AgentScope): string {
@@ -166,16 +162,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     },
   )
 
-  const systemInfoResource = createCachedResource(
-    async () => {
-      const response = await getSystemInfo()
-      return response?.data ?? null
-    },
-    (info) => {
-      systemInfo.value = info
-    },
-  )
-
   const resources: Record<EditorResourceKey, ReturnType<typeof createCachedResource>> = {
     mcpServices: mcpServicesResource,
     skills: skillsResource,
@@ -186,7 +172,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     placeholders: placeholdersResource,
     retrievalConfig: retrievalConfigResource,
     parserEngines: parserEnginesResource,
-    systemInfo: systemInfoResource,
   }
 
   async function ensureMcpServices(agent?: AgentScope, force = false): Promise<void> {
@@ -243,10 +228,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     return parserEnginesResource.ensure(force)
   }
 
-  async function ensureSystemInfo(force = false): Promise<void> {
-    return systemInfoResource.ensure(force)
-  }
-
   /** 智能体编辑器打开时预取的依赖（不含 IM channels / 单 KB shares） */
   async function prefetchAgentEditorDeps(force = false): Promise<void> {
     await Promise.all([
@@ -278,7 +259,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
       placeholders.value = null
       retrievalConfig.value = null
       parserEngines.value = []
-      systemInfo.value = null
       return
     }
     keys.forEach((k) => resources[k].invalidate())
@@ -295,7 +275,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     placeholders,
     retrievalConfig,
     parserEngines,
-    systemInfo,
     ensureMcpServices,
     ensureSkills,
     ensureSkillCatalog,
@@ -305,7 +284,6 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     ensurePlaceholders,
     ensureRetrievalConfig,
     ensureParserEngines,
-    ensureSystemInfo,
     prefetchAgentEditorDeps,
     invalidate,
   }

@@ -27,7 +27,7 @@ WeKBGo 是一个基于 Go 的独立知识库服务，支持文档解析、混合
 
 ### 多模型支持
 
-兼容 20+ 主流 LLM：OpenAI、Anthropic、DeepSeek、Qwen、智谱、混元、Gemini，以及本地 Ollama。模型层抽象 \`Provider\` 接口，新增厂商只需实现 \`Chat()\` 方法并注册即可。
+兼容 20+ 主流 LLM：OpenAI、Anthropic、DeepSeek、Qwen、智谱、混元、Gemini。模型层抽象 \`Provider\` 接口，新增厂商只需实现 \`Chat()\` 方法并注册即可。
 
 ### 多向量库支持
 
@@ -169,7 +169,7 @@ docker compose build
 ## 模型与 Token
 
 ### Q13: 调用 OpenAI 超时
-检查代理网络与 \`OPENAI_BASE_URL\` 配置；本地无外网时切换到 Ollama 或国内大模型。
+检查代理网络与 \`OPENAI_BASE_URL\` 配置；本地无外网时切换到内网模型服务。
 
 ### Q14: token 用量在哪里看？
 开启 Langfuse 后，每个会话、每次推理、每个工具调用的 token 消耗都有完整 trace，可按时间、知识库、模型聚合。
@@ -183,7 +183,7 @@ docker compose build
 docreader 是 CPU 密集型，建议横向扩容：在 docker-compose 中调高 docreader 服务的 \`deploy.replicas\`，或独立部署到更强的机器。
 
 ### Q17: 嵌入吞吐瓶颈
-切换到本地 Ollama + GPU 加速，或用商用 API 的批量端点（如 OpenAI 的 batch API）。设置 \`EMBED_BATCH_SIZE=64\` 显著提升吞吐。
+切换到内网模型服务，或用商用 API 的批量端点（如 OpenAI 的 batch API）。设置 \`EMBED_BATCH_SIZE=64\` 显著提升吞吐。
 
 ### Q18: 数据库慢查询
 启用 \`pg_stat_statements\`，定位慢 SQL；常见瓶颈是 chunks 表的元数据 JSONB 查询，可针对热点字段加索引。`

@@ -1,5 +1,6 @@
 export const DEPLOYMENT_CAPABILITY_KEYS = [
   'agents',
+  'graph',
   'integrations.im',
   'integrations.embed',
   'integrations.api',

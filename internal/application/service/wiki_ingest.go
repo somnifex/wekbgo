@@ -2065,21 +2065,10 @@ func formatExistingTaxonomyForPrompt(paths [][]string) string {
 	return strings.TrimSpace(buf.String())
 }
 
-// getExistingPageSlugsForKnowledge returns all page slugs that currently
-// reference a given knowledge ID in their source_refs. Used to snapshot
-// state before re-ingest so the reduce phase can reconcile additions vs
-// retractions.
-//
-// Backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops, migration
-// 000041) and the legacy text-index fallback for "kid|title" entries.
-// We project to slugs only — no need to load full row content for a
-// per-doc snapshot.
-//
-// Index/log slugs (wiki-intrinsic system pages) never carry real
-// source_refs in practice, but we filter them out explicitly here as
-// a defense-in-depth measure: an old buggy ingest that mistakenly
-// stamped a system page with a knowledge ref would otherwise show up
-// in the reparse "old set" and confuse the reduce stage.
+// getExistingPageSlugsForKnowledge snapshots slugs before re-ingest so reduce
+// can reconcile additions and retractions without loading full pages.
+// ListSlugsBySourceRef handles both bare IDs and ID|title references.
+// Exclude the system index even if a previous ingest gave it a source reference.
 func (s *wikiIngestService) getExistingPageSlugsForKnowledge(ctx context.Context, kbID, knowledgeID string) map[string]bool {
 	slugs, err := s.wikiService.ListSlugsBySourceRef(ctx, kbID, knowledgeID)
 	if err != nil {
@@ -2379,9 +2368,7 @@ func xmlEscape(s string) string {
 // the candidate set. This replaces the legacy "ListAllPages + Go-side
 // surface-form Jaccard" path that scaled O(P × N) on large KBs.
 //
-// The KB-id-keyed query relies on idx_wiki_pages_title_trgm (added in
-// migration 000041); pg_search environments load pg_trgm in the same
-// init step (see migrations/paradedb/00-init-db.sql).
+// The KB-id-keyed query relies on idx_wiki_pages_title_trgm in schema.sql.
 func (s *wikiIngestService) deduplicateExtractedBatch(
 	ctx context.Context,
 	chatModel chat.Chat,
@@ -3362,14 +3349,8 @@ func maskTemplateDataImageURLs(data map[string]string) (map[string]string, map[s
 	return masked, tokenToURL
 }
 
-// maskImageURLs replaces image URLs with low-entropy placeholders. It only
-// freezes URLs; alt/caption text remains in place for the LLM to edit.
-func maskImageURLs(s string) (string, map[string]string) {
-	urlToToken := make(map[string]string)
-	tokenToURL := make(map[string]string)
-	return maskImageURLsWithState(s, urlToToken, tokenToURL), tokenToURL
-}
-
+// maskImageURLsWithState replaces image URLs with shared placeholders so the
+// model can edit captions and alt text without rewriting the URLs.
 func maskImageURLsWithState(s string, urlToToken, tokenToURL map[string]string) string {
 	urls := collectMaskableImageURLs(s)
 	if len(urls) == 0 {

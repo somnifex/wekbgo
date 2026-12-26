@@ -6,6 +6,7 @@ import sys
 import traceback
 import uuid
 from concurrent import futures
+from pathlib import Path
 from typing import Optional
 
 import grpc
@@ -187,8 +188,14 @@ class DocReaderServicer(docreader_pb2_grpc.DocReaderServicer):
 
     def GetInfo(self, request, context):
         """Return metadata embedded in the image that runs this instance."""
+        version = os.getenv("DOCREADER_VERSION")
+        if not version or version == "unknown":
+            try:
+                version = (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()
+            except OSError:
+                version = "unknown"
         return GetInfoResponse(
-            version=os.getenv("DOCREADER_VERSION", "unknown"),
+            version=version,
             commit_id=os.getenv("DOCREADER_COMMIT_ID", "unknown"),
         )
 

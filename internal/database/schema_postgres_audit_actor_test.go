@@ -16,13 +16,11 @@ import (
 // cannot catch this — it does not enforce VARCHAR lengths — so the guard is
 // PostgreSQL-only.
 func TestPostgresAuditLogActorUserIDFitsSyntheticPrincipals(t *testing.T) {
-	dsn := os.Getenv("WEKBGO_MIGRATION_TEST_POSTGRES_DSN")
+	dsn := os.Getenv("WEKBGO_SCHEMA_TEST_POSTGRES_DSN")
 	if dsn == "" {
-		t.Skip("set WEKBGO_MIGRATION_TEST_POSTGRES_DSN to run PostgreSQL migration tests")
+		t.Skip("set WEKBGO_SCHEMA_TEST_POSTGRES_DSN to run PostgreSQL schema tests")
 	}
-	root := sqliteRepoRoot(t)
-	chdirAndRestore(t, root)
-	require.NoError(t, RunMigrations(dsn))
+	require.NoError(t, PrepareSchema(dsn, true))
 
 	db, err := sql.Open("postgres", dsn)
 	require.NoError(t, err)

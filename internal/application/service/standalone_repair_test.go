@@ -90,13 +90,13 @@ func TestDocumentProgressPostgresScope(t *testing.T) {
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
 	for _, stmt := range []string{
-		"CREATE TEMP TABLE kb_permissions(kb_id text,revision int,settings jsonb)",
+		"CREATE TEMP TABLE kb_permissions(kb_id text,revision int,visibility text,published boolean)",
 		"CREATE TEMP TABLE knowledge_bases(id text,name text,deleted_at timestamptz,indexing_strategy jsonb,wiki_config jsonb)",
 		"CREATE TEMP TABLE knowledges(id text,knowledge_base_id text,type text,parse_status text,title text,file_name text,created_at timestamptz,updated_at timestamptz,deleted_at timestamptz)",
 		"CREATE TEMP TABLE task_pending_ops(id bigint,task_type text,scope text,scope_id text,dedup_key text,op text,payload jsonb,claimed_at timestamptz,fail_count int)",
 		"CREATE TEMP TABLE task_dead_letters(id bigint,task_type text,scope text,scope_id text,related_id text,failed_at timestamptz,payload jsonb,last_error text,fail_count int)",
 		"CREATE TEMP TABLE knowledge_processing_spans(id bigint,knowledge_id text,attempt int,kind text,name text,status text,error_code text,started_at timestamptz,finished_at timestamptz,updated_at timestamptz)",
-		`INSERT INTO kb_permissions VALUES ('a',1,'{"revision":1,"visibility":"restricted","members":[{"user_id":"u","role":"owner"}]}'),('b',1,'{"revision":1,"visibility":"restricted","members":[{"user_id":"other","role":"owner"}]}')`,
+		`INSERT INTO kb_permissions VALUES ('a',1,'restricted',true),('b',1,'restricted',true)`,
 		`INSERT INTO knowledge_bases SELECT kb_id,kb_id,NULL,'{"wiki_enabled":true}',NULL FROM kb_permissions`,
 	} {
 		require.NoError(t, db.Exec(stmt).Error)
@@ -104,7 +104,7 @@ func TestDocumentProgressPostgresScope(t *testing.T) {
 	q := &wikiRepairQueue{}
 	svc := NewDocumentProgressService(db, q)
 	ctx := access.WithPolicy(adminRepairContext(), access.PermissionStore{DB: db}, policy.TaskView)
-	filter := DocumentProgressFilter{Page: 1, PageSize: 1, Status: "unfinished"}
+	filter := DocumentProgressFilter{KnowledgeBaseID: "a", Page: 1, PageSize: 1, Status: "unfinished"}
 	page, err := svc.List(ctx, filter)
 	require.NoError(t, err)
 	require.Zero(t, page.Total)
@@ -122,6 +122,8 @@ func TestDocumentProgressPostgresScope(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, page.Total)
 	_, err = svc.Detail(ctx, "hidden")
+	require.NoError(t, err, "system administrators can view all task details")
+	_, err = svc.Detail(ctx, "removed")
 	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 	detail, err := svc.Detail(ctx, "visible")
 	require.NoError(t, err)
@@ -133,13 +135,11 @@ func TestDocumentProgressPostgresScope(t *testing.T) {
 		require.Equal(t, 1-i, res.Started)
 		require.Equal(t, i, res.AlreadyQueued)
 	}
-	require.NoError(t, db.Exec(`UPDATE kb_permissions SET settings='{"revision":1,"visibility":"restricted","members":[{"user_id":"u","role":"editor"},{"user_id":"other","role":"owner"}]}' WHERE kb_id='a'`).Error)
-	detail, err = svc.Detail(ctx, "visible")
-	require.NoError(t, err)
-	require.False(t, detail.Document.CanStart)
-	res, err := svc.StartWiki(ctx, DocumentWikiStartRequest{KnowledgeID: "visible", Count: 1})
-	require.NoError(t, err)
-	require.Zero(t, res.Started)
+	regular := context.WithValue(ctx, types.SystemAdminContextKey, false)
+	_, err = svc.Detail(regular, "visible")
+	require.ErrorIs(t, err, access.ErrForbidden)
+	_, err = svc.StartWiki(regular, DocumentWikiStartRequest{KnowledgeID: "visible", Count: 1})
+	require.ErrorIs(t, err, access.ErrForbidden)
 	require.Equal(t, 2, q.calls)
 }
 
@@ -154,7 +154,7 @@ func TestStandaloneAtomicWritesPostgres(t *testing.T) {
 	require.NoError(t, err)
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
-	schema, err := os.ReadFile("../../../migrations/versioned/000001_standalone.up.sql")
+	schema, err := os.ReadFile("../../database/schema.sql")
 	require.NoError(t, err)
 	require.NoError(t, db.Exec("CREATE TEMP SEQUENCE chunks_seq_id_seq").Error)
 	for _, name := range []string{"mcp_endpoints", "chunks"} {
@@ -164,6 +164,7 @@ func TestStandaloneAtomicWritesPostgres(t *testing.T) {
 		require.True(t, ok)
 		require.NoError(t, db.Exec("CREATE TEMP TABLE "+name+" ("+strings.ReplaceAll(columns, "DEFAULT uuid_generate_v4()", "")+", PRIMARY KEY(id))").Error)
 	}
+	require.NoError(t, db.Exec("CREATE TEMP TABLE mcp_endpoint_roles(endpoint_id text, user_role_id text, created_at timestamptz)").Error)
 	ctx := context.Background()
 	t.Run("endpoint writes check current version and preserve last use", func(t *testing.T) {
 		r := repository.NewMCPEndpointRepository(db)

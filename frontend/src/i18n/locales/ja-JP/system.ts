@@ -90,19 +90,13 @@ export default {
     uptimeHours: '{n}時間',
     uptimeMinutes: '{n}分',
     uptimeSeconds: '{n}秒',
-    dbVersionLabel: 'データベースバージョン',
-    dbVersionDescription: '現在のデータベースマイグレーションのバージョン',
-    dbMigrationFailedTag: 'マイグレーション失敗',
-    dbMigrationFailedTitle: 'データベースのマイグレーションに失敗しました',
-    dbMigrationFailedDesc: '起動時のデータベースマイグレーションが正常に完了しませんでした。一部のテーブルやインデックスが欠落し、Wikiの取り込みやナレッジグラフなどの機能が動作しない可能性があります。まず下記のトラブルシューティングガイドを確認し、解決しない場合はリンクから問題を報告してください。',
-    dbMigrationViewDocs: 'トラブルシューティングガイドを表示',
-    dbMigrationReportIssue: '解決しない場合は問題を報告',
     keywordIndexEngineLabel: 'キーワードインデックスエンジン',
     keywordIndexEngineDescription: '現在使用中のキーワードインデックスエンジン',
     vectorStoreEngineLabel: 'ベクトルストアエンジン',
     vectorStoreEngineDescription: '現在使用中のベクトルストアエンジン',
     graphDatabaseEngineLabel: 'グラフデータベースエンジン',
     graphDatabaseEngineDescription: '現在使用中のグラフデータベースエンジン',
+    engineDisabled: '無効',
     unknown: '不明',
     messages: {
       fetchFailed: 'システム情報の取得に失敗しました',
@@ -142,7 +136,7 @@ export default {
         },
         security: {
           title: 'ネットワークセキュリティ',
-          description: 'SSRF許可リストと、Dockerサンドボックスの利用可否を管理します（ローカルのdocker.sockはホストのroot権限に相当します）。'
+          description: 'SSRF の許可リストを管理します。'
         },
         other: {
           title: 'その他の設定',
@@ -286,6 +280,10 @@ export default {
             graph: 'ナレッジグラフの抽出',
             sync: 'データソースの同期',
             faqImport: 'FAQのインポート',
+            batchReembed: 'ベクトルの一括再生成',
+            autoTag: '自動タグ付け',
+            kbProfile: 'ナレッジベースの説明生成',
+            memoryExtract: 'メモリの抽出',
             batchReparse: '一括再解析',
             batchDelete: '一括削除',
             move: 'ドキュメントの移動',
@@ -331,6 +329,7 @@ export default {
           wiki: 'Wikiコンテンツの生成と全体の最終処理'
         },
         queueNames: {
+          memory: 'メモリ抽出',
           default: 'ドキュメント解析',
           chat_attachment: '一時文書の解析',
           postprocess: '後処理',
@@ -343,6 +342,7 @@ export default {
           wiki: 'Wikiパイプライン'
         },
         queueDescriptions: {
+          memory: '会話から長期メモリを抽出',
           default: 'ドキュメント解析、手動での再解析',
           chat_attachment: '一時的にアップロードされた文書を解析',
           postprocess: '解析の最終処理、エンリッチメントの振り分け',
@@ -355,7 +355,9 @@ export default {
           wiki: 'コンテンツ生成、インデックスの最終処理'
         }
       },
+      gallerySources: { builtin: '基本情報', system: '画像分析' },
       keyLabels: {
+        gallery: { policy: 'ギャラリーの属性ポリシー' },
         storage: { quota_mb: "ストレージ上限（MiB）" },
         auth: {
           registration_mode: '登録モード',
@@ -364,9 +366,6 @@ export default {
         },
         ssrf: {
           whitelist: 'SSRF保護の許可リスト'
-        },
-        sandbox: {
-          docker_enabled: 'Dockerサンドボックスを有効化'
         },
         asynq: {
           core_concurrency: 'コア解析の保証並列実行数',
@@ -389,9 +388,6 @@ export default {
         },
         ssrf: {
           whitelist: 'SSRF保護の許可リストです。example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1のような項目を指定できます。保存後すぐに反映されます。SSRF_WHITELIST_EXTRA環境変数は引き続きデプロイ担当者が管理し、ここでは上書きされません。'
-        },
-        sandbox: {
-          docker_enabled: 'Dockerサンドボックスのバックエンドを許可します。ローカルのdocker.sockはホストのroot権限に相当するため、デフォルトでは無効です。有効化できるのはシステム管理者のみで、変更はすぐに反映されます。デーモンのソケットをマウントするプライベートな単一ノード環境、またはTLSで保護されたリモートのtcp://エンドポイントを使用する場合にのみ有効にしてください。'
         },
         asynq: {
           core_concurrency: 'ドキュメント解析と手動での再解析のプロセスごとの保証並列実行数です。コア解析は共有弾性プールも借用できます。最小値は1で、サービスの再起動が必要です。',
@@ -420,13 +416,11 @@ export default {
         accessSuspended: "保存後、全員への共有が直ちに停止し、個別の権限のみが有効になります。",
         available: "全員の閲覧が有効です",
         paused: "全員の閲覧が停止中です",
-        stopDocker: "ローカル Docker を無効にしますか？",
         resetAccess: "リセットすると全員に共有されたナレッジベースが既存および今後の全アカウントに再公開される場合があります。",
         confirmBtn: '保存を確認',
         cancelBtn: 'キャンセル',
         emptyValue: '（空）',
         bodyAuthRegistrationMode: "登録方法を「{value}」に変更します。",
-        bodySandboxDockerEnabled: '有効にすると、システム管理者がサンドボックスをローカルのDockerデーモンに接続できるようになります。ローカルのdocker.sockはホストのroot権限に相当します。デーモンをマウントするプライベートな単一ノード環境、またはTLSで保護されたリモートのtcp://エンドポイントを使用する場合にのみ利用してください。'
       },
       listConfirm: {
         ssrf: {
@@ -555,6 +549,29 @@ export default {
         errors: {
           generic: '監査ログの読み込みに失敗しました'
         },
+        objects: {
+          role: 'ロール',
+          user_role: 'ユーザーロール',
+          kb_owner: 'ナレッジベース所有者',
+          kb_user_grant: 'ユーザー権限',
+          kb_role_grant: 'ロール権限',
+          user: 'ユーザー',
+          owner: '所有者',
+          platform_api_key: 'プラットフォーム API キー',
+          service_account: 'サービスアカウント',
+          setting: 'システム設定',
+          model_catalog: 'モデルカタログ',
+          vector_store: 'ベクトルストア',
+          opensearch_index: 'OpenSearch インデックス',
+          queue: 'タスクキュー',
+          task: 'タスク',
+          other: 'その他',
+          api_key: 'API Key',
+          web_user: 'ユーザー',
+          system_setting: 'システム設定',
+          queue_task: 'タスク',
+          task_queue: 'タスクキュー',
+        },
         actorRole: {
           system_admin: 'システム管理者'
         },
@@ -582,6 +599,38 @@ export default {
           'system.queue_task_deleted': '失敗タスクのレコード削除',
           'system.queue_task_run_now': 'キュータスクの即時実行',
           'system.queue_task_cancelled': 'キュータスクの中止',
+          'iam.role_created': 'ロールを作成',
+          'iam.role_updated': 'ロールを更新',
+          'iam.role_deleted': 'ロールを削除',
+          'iam.role_status_changed': 'ロールの状態を変更',
+          'iam.role_permissions_updated': 'ロールの権限を更新',
+          'iam.role_scopes_updated': '管理範囲を更新',
+          'iam.user_role_granted': 'ロールを割り当て',
+          'iam.user_role_revoked': 'ロールを解除',
+          'iam.kb_owner_added': 'ナレッジベースの所有者を追加',
+          'iam.kb_owner_removed': 'ナレッジベースの所有者を解除',
+          'iam.kb_role_grant_upserted': 'ロールのアクセス権を設定',
+          'iam.kb_role_grant_revoked': 'ロールのアクセス権を解除',
+          'iam.kb_user_grant_upserted': 'ユーザーのアクセス権を設定',
+          'iam.kb_user_grant_revoked': 'ユーザーのアクセス権を解除',
+          'system.service_account_created': 'サービスアカウントを作成',
+          'system.service_account_updated': 'サービスアカウントを更新',
+          'system.service_account_deleted': 'サービスアカウントを削除',
+          'system.service_account_role_updated': 'サービスアカウントのロールを更新',
+          'system.service_account_key_issued': 'サービスアカウントのキーを発行',
+          'system.service_account_key_revoked': 'サービスアカウントのキーを失効',
+          'memory.subjects_listed': 'メモリ一覧を表示',
+          'memory.subject_inspected': 'メモリの詳細を表示',
+          'memory.item_confirmed': 'メモリを承認',
+          'memory.item_rejected': 'メモリを却下',
+          'memory.subject_cleared': 'メモリを消去',
+          'memory.subject_settings_updated': 'メモリ設定を更新',
+          'vector_store.created': 'ベクトルストアを作成',
+          'vector_store.updated': 'ベクトルストアを更新',
+          'vector_store.deleted': 'ベクトルストアを削除',
+          'opensearch.index_created': 'OpenSearch インデックスを作成',
+          'opensearch.index_deleted': 'OpenSearch インデックスを削除',
+          'opensearch.reindex_executed': 'OpenSearch インデックスを再構築',
           'system.queue_archived_purged': '失敗タスクの一括削除'
         },
         outcome: {

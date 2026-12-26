@@ -1,6 +1,8 @@
 # Copy to config/builtin_models.yaml and set SYSTEM_AES_KEY (32 bytes).
 # IDs stay stable across restarts. Editing a builtin in the console releases YAML ownership.
-# Removing a YAML-managed model from the list retires it on the next startup.
+# A valid snapshot retires YAML-managed models omitted from builtin_models.
+# An explicit [] retires all of them. Missing or invalid lists leave the last snapshot intact.
+# Validation or database errors roll back the entire update, including channel and default changes.
 model_channels: []
 builtin_models: []
 

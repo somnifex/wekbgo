@@ -357,7 +357,6 @@ const modelLabel = (model: ModelConfig) => model.display_name?.trim() || model.n
 
 const vendorLabel = (model: ModelConfig) => {
   const provider = model.parameters.provider || ''
-  if (model.source === 'local') return 'Ollama'
   if (provider === 'generic') return t('modelSettings.source.custom')
   if (!provider) return model.source
   return providersStore.labelFor(provider, String(locale.value || '')) || provider

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"fmt"
 	"testing"
 )
@@ -52,30 +51,20 @@ func TestStripImagesFromMessages_DropsEmptiedMultiContent(t *testing.T) {
 	}
 }
 
-// A stored image is referenced by the scheme of the backend holding it: an
-// object-storage FileService returns "minio://bucket/key", "s3://bucket/key"
-// and so on, optionally wrapped as "storage://<backendID>/<provider>://...".
-// The predicate has to recognize the storage layer's scheme table, otherwise
-// the handle travels to the vendor verbatim: remote APIs got "minio://..." as
-// the image URL and the Ollama path dropped the picture without a word.
 func TestResolveImageURLForNonStoredURLs(t *testing.T) {
 
 	const dataURI = "data:image/png;base64,cGF5bG9hZA=="
 	const remoteURL = "https://example.com/1/img.png"
 	for _, tc := range []struct {
-		name       string
-		url        string
-		wantOllama []byte
+		name string
+		url  string
 	}{
-		{name: "data URI", url: dataURI, wantOllama: []byte("payload")},
+		{name: "data URI", url: dataURI},
 		{name: "http URL", url: remoteURL},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := ResolveImageURLForLLM(tc.url); got != tc.url {
 				t.Errorf("ResolveImageURLForLLM(%q) = %q, want it unchanged", tc.url, got)
-			}
-			if data := ResolveImageURLForOllama(tc.url); !bytes.Equal(data, tc.wantOllama) {
-				t.Errorf("ResolveImageURLForOllama(%q) = %q, want %q", tc.url, data, tc.wantOllama)
 			}
 		})
 	}
@@ -135,7 +124,7 @@ func TestIsMultimodalNotSupportedError(t *testing.T) {
 
 func TestStoredImagesRequireAuthorizationBeforeLLM(t *testing.T) {
 	for _, u := range []string{"storage://a/local://kb/image.png", "resource://abcdefghijklmnopqrstuv", "local://kb/image.png"} {
-		if ResolveImageURLForLLM(u) != "" || ResolveImageURLForOllama(u) != nil {
+		if ResolveImageURLForLLM(u) != "" {
 			t.Fatal(u)
 		}
 	}

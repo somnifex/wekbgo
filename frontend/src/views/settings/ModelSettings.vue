@@ -491,13 +491,12 @@ const providerLabel = (model: any): string => {
 }
 
 const vendorIcon = (model: any): string => {
-  if (model.source === 'local' || !model.provider) return ''
+  if (!model.provider) return ''
   return providersStore.iconFor(model.provider)
 }
 
 // What the vendor chip on a card shows. Keeps the chip text uniformly
 // short so cards line up:
-//   local  → "Ollama"
 //   remote → provider's localized short name (e.g. "腾讯云 LKEAP",
 //            "阿里云 DashScope"). For the catch-all "generic" provider
 //            we render a single short word ("自定义" / "Custom") — the
@@ -506,7 +505,6 @@ const vendorIcon = (model: any): string => {
 //            isn't meaningful to most end users (they didn't pick "I
 //            want OpenAI compatibility", they just pasted a base URL).
 const vendorLabel = (model: any): string => {
-  if (model.source === 'local') return 'Ollama'
   if (model.provider === 'generic') {
     return t('modelSettings.source.custom')
   }
@@ -630,21 +628,16 @@ const handleModelSave = async (modelData: any) => {
     }
 
     const extraConfig: Record<string, string> = {}
-    if (modelData.source === 'remote') {
-      for (const [key, value] of Object.entries(modelData.extraConfig || {})) {
-        const trimmed = String(value ?? '').trim()
-        if (key && trimmed) extraConfig[key] = trimmed
-      }
-      const legacyThinking = String(modelData.thinkingControl || '').trim()
-      if (saveType === 'chat' && legacyThinking) {
-        extraConfig.thinking_control = legacyThinking
-      } else {
-        delete extraConfig.thinking_control
-      }
+    for (const [key, value] of Object.entries(modelData.extraConfig || {})) {
+      const trimmed = String(value ?? '').trim()
+      if (key && trimmed) extraConfig[key] = trimmed
     }
-    const extraConfigFields = modelData.source === 'remote'
-      ? { extra_config: extraConfig }
-      : {}
+    const legacyThinking = String(modelData.thinkingControl || '').trim()
+    if (saveType === 'chat' && legacyThinking) {
+      extraConfig.thinking_control = legacyThinking
+    } else {
+      delete extraConfig.thinking_control
+    }
 
     // parameters.spec: keep whatever the row already had, replace compat with
     // the (validated) JSON from the advanced textarea; drop spec when empty.
@@ -669,7 +662,7 @@ const handleModelSave = async (modelData: any) => {
       channel_id: modelData.channelId,
       ...(isEditing ? {} : { description: '' }),
       parameters: {
-        ...extraConfigFields,
+        extra_config: extraConfig,
 
         ...(saveType === 'embedding' && modelData.dimension ? {
           embedding_parameters: {

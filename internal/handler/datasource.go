@@ -50,7 +50,7 @@ func (h *DataSourceHandler) getOwnedKnowledgeBase(
 		return nil, http.StatusForbidden, err.Error()
 	}
 
-	if ok, err := access.CheckPolicy(ctx, kb.ID, policy.KBKeyManage); err != nil || !ok {
+	if ok, err := access.CheckPolicy(ctx, kb.ID, policy.KBDataSourceManage); err != nil || !ok {
 		return nil, http.StatusNotFound, "knowledge base not found"
 	}
 	return kb, http.StatusOK, ""

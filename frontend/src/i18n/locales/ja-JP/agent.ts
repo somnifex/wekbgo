@@ -110,12 +110,6 @@ export default {
         q2: 'Which memory rules are enabled now?',
         q3: 'How do I make agents remember my team’s conventions?'
       },
-      ollama: {
-        description: 'I can walk you through connecting local Ollama and adding its models to this deployment.',
-        q1: 'How do I connect a local Ollama instance?',
-        q2: 'How do I add its models to this deployment after connecting?',
-        q3: 'What should I check if Ollama will not connect?'
-      },
       vectorstore: {
         description: 'I can explain the current vector engine, what changing it does, and how to check it.',
         q1: 'Which vector search engine is in use now?',

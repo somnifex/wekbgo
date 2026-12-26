@@ -6,23 +6,64 @@ async function mount(t: TestContext, visibility = 'restricted', allow = false) {
   const f = fixture(t)
   const confirm = t.mock.fn((_key: string) => false)
   Object.assign(f.window, { confirm })
-  const candidates = ['active', 'disabled', 'expired', 'revoked', 'removed'].map(status => ({
-    status, id: status, kind: 'api_key', name: 'key',
-  }))
   const snapshot = {
-    revision: 1, visibility, published: false, roles: [], members: [{ user_id: 'owner', role: 'owner', roles: [] }],
-    integrations: candidates.slice(1).map(({ id, kind }) => ({ id, kind, level: 'read' })),
+    revision: 1,
+    visibility,
+    published: false,
   }
-  const get = t.mock.fn(async () => ({ data: { allow_all_users: allow, settings: structuredClone(snapshot), candidates } }))
+  const overview = {
+    kb_id: 'kb',
+    visibility,
+    published: false,
+    revision: 1,
+    owners: [{ kb_id: 'kb', user_id: 'owner-1', username: 'alice', email: 'alice@example.com', created_at: '2026-01-01T00:00:00Z' }],
+    role_grants: [],
+    user_grants: [],
+  }
+  const get = t.mock.fn(async () => ({ data: { allow_all_users: allow, settings: structuredClone(snapshot), candidates: [] } }))
   const put = t.mock.fn(async () => {})
+  const addKBOwner = t.mock.fn(async () => ({ data: overview.owners }))
+  const removeKBOwner = t.mock.fn(async () => ({ data: overview.owners }))
+  const upsertKBRoleGrant = t.mock.fn(async () => ({ data: {} }))
+  const revokeKBRoleGrant = t.mock.fn(async () => ({ data: {} }))
+  const upsertKBUserGrant = t.mock.fn(async () => ({ data: {} }))
+  const revokeKBUserGrant = t.mock.fn(async () => ({ data: {} }))
+  const listKBGrants = t.mock.fn(async () => ({ data: structuredClone(overview) }))
+  const listRoles = t.mock.fn(async () => ({
+    data: [
+      { id: 'role-biz', code: 'kb_reader', name: 'KB Reader', kind: 'business', status: 'active', permissions: [{ action: 'kb.view', allowed: true, delegable: false }] },
+      { id: 'role-iam', code: 'iam_admin', name: 'IAM Admin', kind: 'iam', status: 'active', permissions: [] },
+    ],
+  }))
+  const getPermissionCatalog = t.mock.fn(async () => ({
+    data: [
+      { action: 'kb.view', resource: 'knowledge_base', category: 'kb', assignable: true },
+      { action: 'asset.view', resource: 'knowledge_base', category: 'asset', assignable: true },
+      { action: 'iam.role.read', resource: 'platform', category: 'iam', assignable: true },
+    ],
+  }))
   const { vm } = f.component(new URL('./KBPermissions.vue', import.meta.url), {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'lucide-vue-next': {},
-    'tdesign-vue-next': { MessagePlugin: { success() {}, error() {} } },
+    'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, warning() {} } },
     '@/utils/request': { get, put },
+    '@/api/iam': {
+      addKBOwner,
+      removeKBOwner,
+      upsertKBRoleGrant,
+      revokeKBRoleGrant,
+      upsertKBUserGrant,
+      revokeKBUserGrant,
+      listKBGrants,
+      listRoles,
+      getPermissionCatalog,
+    },
   }, { id: 'kb', name: 'name' })
   await flush()
-  return { vm, put, confirm, get, snapshot }
+  return {
+    vm, put, confirm, get, snapshot,
+    addKBOwner, removeKBOwner, upsertKBRoleGrant, revokeKBRoleGrant, upsertKBUserGrant, revokeKBUserGrant,
+  }
 }
 
 test('暂停全员查看可保留原值或改受限', async t => {
@@ -54,22 +95,21 @@ test('启用全员查看只在确认后提交', async t => {
   assert.equal(put.mock.callCount(), 1)
 })
 
-test('停用、过期、撤销、移除的授权可保留或移除，不能改级别或重新添加', async t => {
-  const { vm, put } = await mount(t)
-  for (const binding of vm.settings.integrations) {
-    assert.equal(vm.canChangeLevel(binding), false)
-    assert.equal(vm.label(binding.id, binding.kind).toLowerCase(), 'key · knowledgebase.credential' + binding.id)
-  }
-  vm.settings.integrations.splice(1, 1)
-  vm.machine = 'api_key:expired'
-  vm.addIntegration()
-  assert.equal(vm.settings.integrations.length, 3)
-  assert.equal(vm.integrations.length, 1)
-  vm.machine = 'api_key:active'
-  vm.addIntegration()
-  assert.equal(vm.canChangeLevel(vm.settings.integrations.at(-1)), true)
-  await vm.save()
-  assert.equal(put.mock.callCount(), 1)
+test('角色授权过滤纯 IAM 角色并调用 IAM 授权接口', async t => {
+  const { vm, upsertKBRoleGrant, upsertKBUserGrant, removeKBOwner } = await mount(t)
+  assert.deepEqual(vm.assignableRoles.map((r: any) => r.id), ['role-biz'])
+  await vm.handleRemoveOwner('owner-1')
+  assert.equal(removeKBOwner.mock.callCount(), 0, '最后一位所有者不可移除')
+
+  vm.roleForm.role_id = 'role-biz'
+  vm.roleForm.mode = 'inherit'
+  await vm.handleSaveRoleGrant()
+  assert.equal(upsertKBRoleGrant.mock.callCount(), 1)
+
+  vm.userForm.user_id = 'u-2'
+  vm.userForm.permissions = ['kb.view']
+  await vm.handleSaveUserGrant()
+  assert.equal(upsertKBUserGrant.mock.callCount(), 1)
 })
 
 test('冲突保留本地修改与最新变更摘要，刷新失败禁止覆盖', async t => {

@@ -11,55 +11,12 @@ definitions:
       status:
         type: string
     type: object
-  github_com_somnifex_wekbgo_internal_application_access.KBIntegration:
-    properties:
-      id:
-        type: string
-      kind:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.SubjectKind'
-      level:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Preset'
-    type: object
-  github_com_somnifex_wekbgo_internal_application_access.KBMember:
-    properties:
-      expires_at:
-        type: string
-      role:
-        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Preset'
-      roles:
-        items:
-          type: string
-        type: array
-      user_id:
-        type: string
-    type: object
-  github_com_somnifex_wekbgo_internal_application_access.KBRole:
-    properties:
-      actions:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action'
-        type: array
-      name:
-        type: string
-    type: object
   github_com_somnifex_wekbgo_internal_application_access.Settings:
     properties:
-      integrations:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access.KBIntegration'
-        type: array
-      members:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access.KBMember'
-        type: array
       published:
         type: boolean
       revision:
         type: integer
-      roles:
-        items:
-          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access.KBRole'
-        type: array
       visibility:
         type: string
     type: object
@@ -67,9 +24,16 @@ definitions:
     enum:
     - kb.view
     - kb.describe
+    - kb.create
     - kb.rename
+    - kb.configure
+    - kb.delete
+    - kb.copy
     - kb.publish
     - kb.key.manage
+    - kb.owner.transfer
+    - kb.audit.view
+    - kb.datasource.manage
     - member.view
     - member.manage
     - asset.view
@@ -79,22 +43,57 @@ definitions:
     - asset.metadata
     - asset.enable
     - asset.convert
+    - asset.export
+    - asset.move
     - search.execute
     - search.citation.view
     - search.answer.use
+    - content.view
     - content.edit
     - content.delete
+    - content.tag.manage
     - index.rebuild
     - task.view
     - task.cancel
+    - task.retry
     - platform.audit.view
+    - iam.user.read
+    - iam.user.create
+    - iam.user.update
+    - iam.user.disable
+    - iam.user.enable
+    - iam.role.read
+    - iam.role.create
+    - iam.role.update
+    - iam.role.delete
+    - iam.role.disable
+    - iam.role.enable
+    - iam.role.permission.read
+    - iam.role.permission.manage
+    - iam.role.assignment.read
+    - iam.role.assignment.grant
+    - iam.role.assignment.revoke
+    - iam.kb.read
+    - iam.kb.grant.read
+    - iam.kb.grant.role
+    - iam.kb.grant.user
+    - iam.kb.grant.revoke
+    - iam.permission.read
+    - iam.audit.read
     type: string
     x-enum-varnames:
     - KBView
     - KBDescribe
+    - KBCreate
     - KBRename
+    - KBConfigure
+    - KBDelete
+    - KBCopy
     - KBPublish
     - KBKeyManage
+    - KBOwnerTransfer
+    - KBAuditView
+    - KBDataSourceManage
     - MemberView
     - MemberManage
     - AssetView
@@ -104,41 +103,82 @@ definitions:
     - AssetMetadata
     - AssetEnable
     - AssetConvert
+    - AssetExport
+    - AssetMove
     - SearchExecute
     - SearchCitationView
     - SearchAnswerUse
+    - ContentView
     - ContentEdit
     - ContentDelete
+    - ContentTagManage
     - IndexRebuild
     - TaskView
     - TaskCancel
+    - TaskRetry
     - PlatformAuditView
-  github_com_somnifex_wekbgo_internal_application_access_policy.Preset:
+    - IAMUserRead
+    - IAMUserCreate
+    - IAMUserUpdate
+    - IAMUserDisable
+    - IAMUserEnable
+    - IAMRoleRead
+    - IAMRoleCreate
+    - IAMRoleUpdate
+    - IAMRoleDelete
+    - IAMRoleDisable
+    - IAMRoleEnable
+    - IAMRolePermissionRead
+    - IAMRolePermissionManage
+    - IAMRoleAssignmentRead
+    - IAMRoleAssignmentGrant
+    - IAMRoleAssignmentRevoke
+    - IAMKBRead
+    - IAMKBGrantRead
+    - IAMKBGrantRole
+    - IAMKBGrantUser
+    - IAMKBGrantRevoke
+    - IAMPermissionRead
+    - IAMAuditRead
+  github_com_somnifex_wekbgo_internal_application_access_policy.ActionDefinition:
+    properties:
+      action:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action'
+      api_key_allowed:
+        type: boolean
+      assignable:
+        type: boolean
+      category:
+        type: string
+      delegable:
+        type: boolean
+      mcp_allowed:
+        type: boolean
+      read_only:
+        type: boolean
+      resource:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.ResourceKind'
+    type: object
+  github_com_somnifex_wekbgo_internal_application_access_policy.ResourceKind:
     enum:
-    - viewer
-    - editor
-    - owner
-    - retrieve
-    - read
-    - maintain
+    - knowledge_base
+    - platform
     type: string
     x-enum-varnames:
-    - Viewer
-    - Editor
-    - Owner
-    - Retrieve
-    - Read
-    - Maintain
+    - KnowledgeBase
+    - Platform
   github_com_somnifex_wekbgo_internal_application_access_policy.SubjectKind:
     enum:
     - user
     - application
     - api_key
+    - service_account
     type: string
     x-enum-varnames:
     - User
     - Application
     - APIKey
+    - ServiceAccount
   github_com_somnifex_wekbgo_internal_application_service.CatalogProviderView:
     properties:
       api:
@@ -825,14 +865,12 @@ definitions:
     - openai-responses
     - anthropic-messages
     - google-generative-ai
-    - ollama
     type: string
     x-enum-varnames:
     - APIOpenAICompletions
     - APIOpenAIResponses
     - APIAnthropicMessages
     - APIGoogleGenerativeAI
-    - APIOllama
   github_com_somnifex_wekbgo_internal_models_api.ReasoningEffort:
     enum:
     - "off"
@@ -1184,6 +1222,26 @@ definitions:
     - faq.import_started
     - faq.import_completed
     - faq.import_failed
+    - iam.role_created
+    - iam.role_updated
+    - iam.role_deleted
+    - iam.role_status_changed
+    - iam.role_permissions_updated
+    - iam.role_scopes_updated
+    - iam.user_role_granted
+    - iam.user_role_revoked
+    - iam.kb_owner_added
+    - iam.kb_owner_removed
+    - iam.kb_role_grant_upserted
+    - iam.kb_role_grant_revoked
+    - iam.kb_user_grant_upserted
+    - iam.kb_user_grant_revoked
+    - system.service_account_created
+    - system.service_account_updated
+    - system.service_account_deleted
+    - system.service_account_role_updated
+    - system.service_account_key_issued
+    - system.service_account_key_revoked
     type: string
     x-enum-varnames:
     - AuditActionMemorySubjectsListed
@@ -1242,6 +1300,26 @@ definitions:
     - AuditActionFAQImportStarted
     - AuditActionFAQImportCompleted
     - AuditActionFAQImportFailed
+    - AuditActionIAMRoleCreated
+    - AuditActionIAMRoleUpdated
+    - AuditActionIAMRoleDeleted
+    - AuditActionIAMRoleStatusChanged
+    - AuditActionIAMRolePermissionsSet
+    - AuditActionIAMRoleScopesSet
+    - AuditActionIAMUserRoleGranted
+    - AuditActionIAMUserRoleRevoked
+    - AuditActionIAMKBOwnerAdded
+    - AuditActionIAMKBOwnerRemoved
+    - AuditActionIAMKBRoleGrantUpserted
+    - AuditActionIAMKBRoleGrantRevoked
+    - AuditActionIAMKBUserGrantUpserted
+    - AuditActionIAMKBUserGrantRevoked
+    - AuditActionServiceAccountCreated
+    - AuditActionServiceAccountUpdated
+    - AuditActionServiceAccountDeleted
+    - AuditActionServiceAccountRoleSet
+    - AuditActionServiceAccountKeyIssued
+    - AuditActionServiceAccountKeyRevoked
   github_com_somnifex_wekbgo_internal_types.AuditLog:
     properties:
       action:
@@ -1785,6 +1863,34 @@ definitions:
           Auto-populated by TestConnection on successful connectivity check.
         type: string
     type: object
+  github_com_somnifex_wekbgo_internal_types.CredentialActionMode:
+    enum:
+    - inherit
+    - restricted
+    type: string
+    x-enum-varnames:
+    - ActionModeInherit
+    - ActionModeRestricted
+  github_com_somnifex_wekbgo_internal_types.CredentialAuthorizationStatus:
+    enum:
+    - role_bound
+    - pending_assignment
+    - revoked
+    type: string
+    x-enum-varnames:
+    - CredentialRoleBound
+    - CredentialPendingAssignment
+    - CredentialRevoked
+  github_com_somnifex_wekbgo_internal_types.CredentialHolderType:
+    enum:
+    - user
+    - service_account
+    - platform
+    type: string
+    x-enum-varnames:
+    - HolderTypeUser
+    - HolderTypeServiceAccount
+    - HolderTypePlatform
   github_com_somnifex_wekbgo_internal_types.DataSource:
     properties:
       config:
@@ -2358,6 +2464,87 @@ definitions:
         description: 分类名称
         type: string
     type: object
+  github_com_somnifex_wekbgo_internal_types.GalleryAttrValue:
+    properties:
+      description:
+        description: |-
+          Description explains the value in a sentence; empty when the source
+          has nothing more to say.
+        type: string
+      label:
+        description: Label is the short, on-screen name for this value.
+        type: string
+      value:
+        description: Value is the raw string the attribute can hold.
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types.GalleryResolvedAttr:
+    properties:
+      description:
+        type: string
+      id:
+        type: string
+      label:
+        type: string
+      name:
+        type: string
+      source:
+        type: string
+      type:
+        type: string
+      usage:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryUsage'
+      usage_from:
+        description: |-
+          UsageFrom names the highest tier that touched this attribute's usage:
+          "source" | "system" | "kb" | "user". Debugging aid for "why does this
+          attribute (not) show up".
+        type: string
+      values:
+        description: |-
+          Values keeps each allowed value's raw form plus the short label to
+          show and the sentence to explain it. A source that declares no
+          values (a free-text or date attribute) simply omits the field.
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryAttrValue'
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types.GalleryResolvedConfig:
+    properties:
+      attribute_sources:
+        description: AttributeSources lists the live source ids in priority order.
+        items:
+          type: string
+        type: array
+      attributes:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryResolvedAttr'
+        type: array
+      mode:
+        description: Mode is the user's search activation mode ("all" by default).
+        type: string
+      status:
+        additionalProperties:
+          type: string
+        description: |-
+          Status mirrors the user's per-field search toggles; nil means the
+          user has not recorded any yet.
+        type: object
+    type: object
+  github_com_somnifex_wekbgo_internal_types.GalleryUsage:
+    properties:
+      in_filter:
+        description: InFilter marks the attribute as renderable in the filter panel.
+        type: boolean
+      in_searchfield:
+        description: |-
+          InSearchField marks the attribute as selectable in the search-field
+          checkboxes (the user still chooses per field whether to search it).
+        type: boolean
+      in_sortfield:
+        description: InSortField marks the attribute as an option in the sort dropdown.
+        type: boolean
+    type: object
   github_com_somnifex_wekbgo_internal_types.GalleryUserPrefs:
     properties:
       mode:
@@ -2375,6 +2562,14 @@ definitions:
           the user's own record.
         type: object
     type: object
+  github_com_somnifex_wekbgo_internal_types.GrantMode:
+    enum:
+    - inherit
+    - restricted
+    type: string
+    x-enum-varnames:
+    - GrantModeInherit
+    - GrantModeRestricted
   github_com_somnifex_wekbgo_internal_types.GraphNode:
     properties:
       attributes:
@@ -3677,7 +3872,6 @@ definitions:
     type: object
   github_com_somnifex_wekbgo_internal_types.ModelSource:
     enum:
-    - local
     - remote
     - aliyun
     - zhipu
@@ -3705,7 +3899,6 @@ definitions:
       ModelSourceHunyuan: Hunyuan model
       ModelSourceJina: Jina AI model
       ModelSourceLiteLLM: LiteLLM proxy model
-      ModelSourceLocal: Local model
       ModelSourceMimo: Mimo model
       ModelSourceMinimax: Minimax mode
       ModelSourceNovita: Novita AI model
@@ -3718,7 +3911,6 @@ definitions:
       ModelSourceVolcengine: Volcengine model
       ModelSourceZhipu: Zhipu model
     x-enum-descriptions:
-    - Local model
     - Remote model
     - Aliyun DashScope model
     - Zhipu model
@@ -3738,7 +3930,6 @@ definitions:
     - Novita AI model
     - Azure OpenAI model
     x-enum-varnames:
-    - ModelSourceLocal
     - ModelSourceRemote
     - ModelSourceAliyun
     - ModelSourceZhipu
@@ -3785,21 +3976,13 @@ definitions:
   github_com_somnifex_wekbgo_internal_types.ModelStatus:
     enum:
     - active
-    - downloading
-    - download_failed
     type: string
     x-enum-comments:
       ModelStatusActive: Model is active
-      ModelStatusDownloadFailed: Model download failed
-      ModelStatusDownloading: Model is downloading
     x-enum-descriptions:
     - Model is active
-    - Model is downloading
-    - Model download failed
     x-enum-varnames:
     - ModelStatusActive
-    - ModelStatusDownloading
-    - ModelStatusDownloadFailed
   github_com_somnifex_wekbgo_internal_types.ModelType:
     enum:
     - Embedding
@@ -4309,6 +4492,52 @@ definitions:
     - SQLiteRetrieverEngineType
     - TencentVectorDBRetrieverEngineType
     - OpenSearchRetrieverEngineType
+  github_com_somnifex_wekbgo_internal_types.RoleKind:
+    enum:
+    - business
+    - iam
+    - hybrid
+    type: string
+    x-enum-varnames:
+    - RoleKindBusiness
+    - RoleKindIAM
+    - RoleKindHybrid
+  github_com_somnifex_wekbgo_internal_types.RoleManagementScope:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      resource_id:
+        type: string
+      resource_type:
+        type: string
+      role_id:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types.RolePermission:
+    properties:
+      action:
+        type: string
+      allowed:
+        type: boolean
+      created_at:
+        type: string
+      delegable:
+        type: boolean
+      role_id:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types.RoleStatus:
+    enum:
+    - active
+    - disabled
+    type: string
+    x-enum-varnames:
+    - RoleStatusActive
+    - RoleStatusDisabled
   github_com_somnifex_wekbgo_internal_types.RuntimeTaskAction:
     enum:
     - cancel
@@ -4627,6 +4856,14 @@ definitions:
           type: string
         type: array
     type: object
+  github_com_somnifex_wekbgo_internal_types.ServiceAccountStatus:
+    enum:
+    - active
+    - disabled
+    type: string
+    x-enum-varnames:
+    - ServiceAccountStatusActive
+    - ServiceAccountStatusDisabled
   github_com_somnifex_wekbgo_internal_types.SourceLocator:
     properties:
       bbox:
@@ -4872,13 +5109,16 @@ definitions:
         items:
           type: string
         type: array
+      gallery_defaults:
+        allOf:
+        - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GalleryResolvedConfig'
+        description: Unmodified source defaults let administrators re-enable disabled
+          attributes.
       id:
         type: integer
       is_secret:
-        description: |-
-          IsSecret reserves UI affordances for P3 (mask + reveal-with-confirm).
-          In P1 every row is is_secret=false; service Update accepts the
-          column but does not yet enforce special handling.
+        description: IsSecret excludes the saved row from settings lists and hides
+          its value in summaries.
         type: boolean
       key:
         type: string
@@ -4893,20 +5133,21 @@ definitions:
           a user reflects on the next reload without a backfill job.
         type: string
       requires_restart:
-        description: |-
-          RequiresRestart reserves UI affordances for P3 (banner "this
-          change won't take effect until the next restart"). In P1 the
-          only seeded key is per-request, so always false.
+        description: RequiresRestart marks changes that take effect after the service
+          restarts.
         type: boolean
       updated_at:
         type: string
       value:
         type: object
       value_type:
-        description: |-
-          ValueType is one of "int", "string", "bool". Service layer rejects
-          updates whose payload type does not match; UI uses it to pick
-          InputNumber vs Input vs Switch.
+        description: ValueType determines whether value holds an integer, string,
+          boolean or array of strings.
+        enum:
+        - int
+        - string
+        - bool
+        - string_list
         type: string
     type: object
   github_com_somnifex_wekbgo_internal_types.SystemSettingSummary:
@@ -4936,6 +5177,11 @@ definitions:
         x-agent: true
         x-agent-max-runes: "4096"
       value_type:
+        enum:
+        - int
+        - string
+        - bool
+        - string_list
         type: string
         x-agent: true
     type: object
@@ -5937,6 +6183,468 @@ definitions:
         type: integer
         x-agent: true
     type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.CreateRoleRequest:
+    properties:
+      assignable_to_key:
+        type: boolean
+      code:
+        type: string
+      description:
+        type: string
+      kind:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind'
+      name:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput'
+        type: array
+      scopes:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput'
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.CreateServiceAccountRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.CredentialKBPreview:
+    properties:
+      effective_actions:
+        items:
+          type: string
+        type: array
+      kb_id:
+        type: string
+      kb_name:
+        type: string
+      role_actions:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreview:
+    properties:
+      available_actions:
+        items:
+          type: string
+        type: array
+      available_knowledge_bases:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialKBPreview'
+        type: array
+      effective_actions:
+        items:
+          type: string
+        type: array
+      effective_knowledge_bases:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialKBPreview'
+        type: array
+      read_only_actions:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreviewRequest:
+    properties:
+      action_mode:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode'
+      allowed_actions:
+        items:
+          type: string
+        type: array
+      credential_type:
+        description: '"api_key" or "mcp"'
+        type: string
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      user_role_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.GrantUserRoleRequest:
+    properties:
+      expires_at:
+        type: string
+      role_id:
+        type: string
+      starts_at:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.IAMSummary:
+    properties:
+      allowed_actions:
+        items:
+          type: string
+        type: array
+      can_access_iam:
+        type: boolean
+      delegable_actions:
+        items:
+          type: string
+        type: array
+      has_all_scope:
+        type: boolean
+      is_system_admin:
+        type: boolean
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.IssueServiceAccountKeyRequest:
+    properties:
+      action_mode:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode'
+      allowed_actions:
+        items:
+          type: string
+        type: array
+      capabilities:
+        items:
+          type: string
+        type: array
+      expires_at:
+        type: string
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      service_account_role_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.KBGrantsOverview:
+    properties:
+      kb_id:
+        type: string
+      owners:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView'
+        type: array
+      published:
+        type: boolean
+      revision:
+        type: integer
+      role_grants:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBRoleGrantView'
+        type: array
+      user_grants:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBUserGrantView'
+        type: array
+      visibility:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      granted_by:
+        type: string
+      kb_id:
+        type: string
+      user_id:
+        type: string
+      username:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.KBRoleGrantView:
+    properties:
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      granted_by:
+        type: string
+      id:
+        type: string
+      kb_id:
+        type: string
+      mode:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GrantMode'
+      permissions:
+        items:
+          type: string
+        type: array
+      revision:
+        type: integer
+      role_code:
+        type: string
+      role_id:
+        type: string
+      role_name:
+        type: string
+      role_permissions:
+        items:
+          type: string
+        type: array
+      role_status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus'
+      starts_at:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.KBUserGrantView:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      expires_at:
+        type: string
+      granted_by:
+        type: string
+      id:
+        type: string
+      kb_id:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      reason:
+        type: string
+      revision:
+        type: integer
+      starts_at:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+      username:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail:
+    properties:
+      assignable_to_key:
+        type: boolean
+      code:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      kb_grant_count:
+        type: integer
+      kind:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind'
+      name:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RolePermission'
+        type: array
+      revision:
+        type: integer
+      scopes:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleManagementScope'
+        type: array
+      service_account_count:
+        type: integer
+      status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus'
+      updated_at:
+        type: string
+      user_count:
+        type: integer
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.RoleImpactPreview:
+    properties:
+      affected_api_keys:
+        type: integer
+      affected_knowledge_bases:
+        type: integer
+      affected_mcp_endpoints:
+        type: integer
+      affected_service_accounts:
+        type: integer
+      affected_users:
+        type: integer
+      role_id:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput:
+    properties:
+      action:
+        type: string
+      allowed:
+        type: boolean
+      delegable:
+        type: boolean
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput:
+    properties:
+      resource_id:
+        type: string
+      resource_type:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      key_count:
+        type: integer
+      name:
+        type: string
+      revision:
+        type: integer
+      roles:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountRoleView'
+        type: array
+      status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ServiceAccountStatus'
+      updated_at:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountRoleView:
+    properties:
+      assignable_to_key:
+        type: boolean
+      created_at:
+        type: string
+      granted_by:
+        type: string
+      id:
+        type: string
+      revoked_at:
+        type: string
+      revoked_by:
+        type: string
+      role_code:
+        type: string
+      role_id:
+        type: string
+      role_kind:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind'
+      role_name:
+        type: string
+      role_status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus'
+      service_account_id:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.UpdateRoleRequest:
+    properties:
+      assignable_to_key:
+        type: boolean
+      description:
+        type: string
+      kind:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind'
+      name:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput'
+        type: array
+      revision:
+        type: integer
+      scopes:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput'
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.UpdateServiceAccountRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ServiceAccountStatus'
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBRoleGrantRequest:
+    properties:
+      expires_at:
+        type: string
+      mode:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GrantMode'
+      permissions:
+        items:
+          type: string
+        type: array
+      role_id:
+        type: string
+      starts_at:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBUserGrantRequest:
+    properties:
+      expires_at:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      reason:
+        type: string
+      starts_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView:
+    properties:
+      assignable_to_key:
+        type: boolean
+      created_at:
+        type: string
+      email:
+        type: string
+      expires_at:
+        type: string
+      granted_by:
+        type: string
+      id:
+        type: string
+      revision:
+        type: integer
+      revoked_at:
+        type: string
+      revoked_by:
+        type: string
+      role_code:
+        type: string
+      role_id:
+        type: string
+      role_kind:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind'
+      role_name:
+        type: string
+      role_status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus'
+      starts_at:
+        type: string
+      user_id:
+        type: string
+      username:
+        type: string
+    type: object
   gorm.DeletedAt:
     properties:
       time:
@@ -6276,24 +6984,6 @@ definitions:
       supported:
         type: boolean
     type: object
-  internal_handler.DownloadTask:
-    properties:
-      endTime:
-        type: string
-      id:
-        type: string
-      message:
-        type: string
-      modelName:
-        type: string
-      progress:
-        type: number
-      startTime:
-        type: string
-      status:
-        description: pending, downloading, completed, failed
-        type: string
-    type: object
   internal_handler.DuplicateKnowledgeBaseData:
     properties:
       knowledge_base:
@@ -6424,19 +7114,6 @@ definitions:
         type: string
         x-agent: true
       commit_id:
-        type: string
-        x-agent: true
-      db_migration_error:
-        description: |-
-          DBMigrationError carries the human-readable error message recorded when
-          the most recent startup migration attempt failed. Empty when migrations
-          succeeded; non-empty values let the frontend surface a troubleshooting
-          banner instead of silently hiding the DB version row (see issue #1319).
-        type: string
-      db_migration_failed:
-        type: boolean
-        x-agent: true
-      db_version:
         type: string
         x-agent: true
       docreader_commit_id:
@@ -7731,7 +8408,6 @@ definitions:
         type: array
     type: object
   internal_handler.RuntimeWorkerPool:
-    description: List registered system settings. SystemAdmin only.
     properties:
       active:
         description: live workers assigned to this pool
@@ -8054,10 +8730,8 @@ definitions:
   internal_handler.UpdateSystemSettingRequest:
     properties:
       value:
-        description: |-
-          Value is intentionally `any` (decoded as float64 / string / bool /
-          etc. by the JSON unmarshaller). Service.encodeForType normalises
-          these against the registry's declared type and rejects mismatches.
+        description: 'Value must match the registered value_type: integer, string,
+          boolean or array of strings.'
     type: object
   internal_handler.UpdateTagRequest:
     properties:
@@ -8112,6 +8786,11 @@ definitions:
       title:
         type: string
     type: object
+  internal_handler.addKBOwnerRequest:
+    properties:
+      user_id:
+        type: string
+    type: object
   internal_handler.addSimilarQuestionsRequest:
     properties:
       similar_questions:
@@ -8126,6 +8805,12 @@ definitions:
     type: object
   internal_handler.apiKeyCreateRequest:
     properties:
+      action_mode:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode'
+      allowed_actions:
+        items:
+          type: string
+        type: array
       capabilities:
         items:
           type: string
@@ -8140,11 +8825,23 @@ definitions:
         type: string
       owner_id:
         type: string
+      user_role_ids:
+        items:
+          type: string
+        type: array
     type: object
   internal_handler.apiKeyCreateResponse:
     properties:
+      action_mode:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode'
+      allowed_actions:
+        items:
+          type: string
+        type: array
       api_key:
         type: string
+      authorization_status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialAuthorizationStatus'
       capabilities:
         items:
           type: string
@@ -8152,6 +8849,12 @@ definitions:
       created_at:
         type: string
       expires_at:
+        type: string
+      holder_id:
+        type: string
+      holder_type:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialHolderType'
+      holder_user_id:
         type: string
       id:
         type: integer
@@ -8169,11 +8872,23 @@ definitions:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIKeyScopeType'
       token:
         type: string
+      user_role_ids:
+        items:
+          type: string
+        type: array
     type: object
   internal_handler.apiKeyResponse:
     properties:
+      action_mode:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialActionMode'
+      allowed_actions:
+        items:
+          type: string
+        type: array
       api_key:
         type: string
+      authorization_status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialAuthorizationStatus'
       capabilities:
         items:
           type: string
@@ -8181,6 +8896,12 @@ definitions:
       created_at:
         type: string
       expires_at:
+        type: string
+      holder_id:
+        type: string
+      holder_type:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.CredentialHolderType'
+      holder_user_id:
         type: string
       id:
         type: integer
@@ -8196,6 +8917,10 @@ definitions:
         type: string
       scope_type:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.APIKeyScopeType'
+      user_role_ids:
+        items:
+          type: string
+        type: array
     type: object
   internal_handler.auditLogListResponse:
     properties:
@@ -8331,6 +9056,11 @@ definitions:
     required:
     - ids
     type: object
+  internal_handler.grantRoleRequest:
+    properties:
+      role_id:
+        type: string
+    type: object
   internal_handler.imageListRequestBody:
     properties:
       attr_filters:
@@ -8388,6 +9118,25 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  internal_handler.setRolePermissionsRequest:
+    properties:
+      permissions:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RolePermissionInput'
+        type: array
+    type: object
+  internal_handler.setRoleScopesRequest:
+    properties:
+      scopes:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleScopeInput'
+        type: array
+    type: object
+  internal_handler.setRoleStatusRequest:
+    properties:
+      status:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleStatus'
     type: object
   internal_handler.storageBackendRequest:
     properties:
@@ -10009,6 +10758,654 @@ paths:
       summary: 获取FAQ导入进度
       tags:
       - FAQ管理
+  /iam/audit-log:
+    get:
+      parameters:
+      - description: after_id
+        in: query
+        name: after_id
+        type: integer
+      - description: limit
+        in: query
+        name: limit
+        type: integer
+      - description: scope_type
+        in: query
+        name: scope_type
+        type: string
+      - description: scope_id
+        in: query
+        name: scope_id
+        type: string
+      - description: action
+        in: query
+        name: action
+        type: string
+      - description: outcome
+        in: query
+        name: outcome
+        type: string
+      - description: actor
+        in: query
+        name: actor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.auditLogListResponse'
+      security:
+      - Bearer: []
+      summary: 查询权限审计日志
+      tags:
+      - IAM
+  /iam/knowledge-bases/{id}/grants:
+    get:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBGrantsOverview'
+              type: object
+      security:
+      - Bearer: []
+      summary: 查询知识库授权
+      tags:
+      - IAM
+  /iam/knowledge-bases/{id}/owners:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.addKBOwnerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 添加知识库所有者
+      tags:
+      - IAM
+  /iam/knowledge-bases/{id}/owners/{user_id}:
+    delete:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: user_id
+        in: path
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBOwnerView'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 移除知识库所有者
+      tags:
+      - IAM
+  /iam/knowledge-bases/{id}/role-grants:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBRoleGrantRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBRoleGrantView'
+              type: object
+      security:
+      - Bearer: []
+      summary: 设置知识库角色授权
+      tags:
+      - IAM
+  /iam/knowledge-bases/{id}/role-grants/{role_id}:
+    delete:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 撤销知识库角色授权
+      tags:
+      - IAM
+  /iam/knowledge-bases/{id}/user-grants:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpsertKBUserGrantRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.KBUserGrantView'
+              type: object
+      security:
+      - Bearer: []
+      summary: 设置知识库用户授权
+      tags:
+      - IAM
+  /iam/knowledge-bases/{id}/user-grants/{user_id}:
+    delete:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: user_id
+        in: path
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 撤销知识库用户授权
+      tags:
+      - IAM
+  /iam/me/summary:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.IAMSummary'
+              type: object
+      security:
+      - Bearer: []
+      summary: 当前账号的管理权限
+      tags:
+      - IAM
+  /iam/permissions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.ActionDefinition'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 权限目录
+      tags:
+      - IAM
+  /iam/roles:
+    get:
+      parameters:
+      - description: kind
+        in: query
+        name: kind
+        type: string
+      - description: status
+        in: query
+        name: status
+        type: string
+      - description: keyword
+        in: query
+        name: keyword
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 查询角色
+      tags:
+      - IAM
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CreateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 创建角色
+      tags:
+      - IAM
+  /iam/roles/{role_id}:
+    delete:
+      parameters:
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 删除角色
+      tags:
+      - IAM
+    get:
+      parameters:
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 获取角色
+      tags:
+      - IAM
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpdateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 更新角色、权限和管理范围
+      tags:
+      - IAM
+  /iam/roles/{role_id}/impact:
+    get:
+      parameters:
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleImpactPreview'
+              type: object
+      security:
+      - Bearer: []
+      summary: 查看角色影响范围
+      tags:
+      - IAM
+  /iam/roles/{role_id}/permissions:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.setRolePermissionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 设置角色权限
+      tags:
+      - IAM
+  /iam/roles/{role_id}/scopes:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.setRoleScopesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 设置角色管理范围
+      tags:
+      - IAM
+  /iam/roles/{role_id}/status:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: role_id
+        in: path
+        name: role_id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.setRoleStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 启用或停用角色
+      tags:
+      - IAM
+  /iam/users/{user_id}/roles:
+    get:
+      parameters:
+      - description: user_id
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: include_revoked
+        in: query
+        name: include_revoked
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 查询用户角色
+      tags:
+      - IAM
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: user_id
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.GrantUserRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView'
+              type: object
+      security:
+      - Bearer: []
+      summary: 分配用户角色
+      tags:
+      - IAM
+  /iam/users/{user_id}/roles/{user_role_id}:
+    delete:
+      parameters:
+      - description: user_id
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: user_role_id
+        in: path
+        name: user_role_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 撤销用户角色
+      tags:
+      - IAM
   /image-attrs/schema:
     get:
       description: 返回当前版本的图片属性注册表、提示词版本和默认动作。全局只读，不绑定知识库。
@@ -10311,171 +11708,6 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 测试多模态功能
-      tags:
-      - 初始化
-  /initialization/ollama/download/progress/{taskId}:
-    get:
-      consumes:
-      - application/json
-      description: 获取Ollama模型下载任务的进度
-      parameters:
-      - description: 任务ID
-        in: path
-        name: taskId
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 下载进度
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.DownloadTask'
-              type: object
-        "404":
-          description: 任务不存在
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 获取下载进度
-      tags:
-      - 初始化
-  /initialization/ollama/download/tasks:
-    get:
-      consumes:
-      - application/json
-      description: 列出所有Ollama模型下载任务
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 任务列表
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  items:
-                    $ref: '#/definitions/internal_handler.DownloadTask'
-                  type: array
-              type: object
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 列出下载任务
-      tags:
-      - 初始化
-  /initialization/ollama/models:
-    get:
-      consumes:
-      - application/json
-      description: 列出已安装的Ollama模型
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 模型列表
-          schema:
-            additionalProperties: true
-            type: object
-        "500":
-          description: 服务器错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 列出Ollama模型
-      tags:
-      - 初始化
-  /initialization/ollama/models/check:
-    post:
-      consumes:
-      - application/json
-      description: 检查指定的Ollama模型是否已安装
-      parameters:
-      - description: 模型名称列表
-        in: body
-        name: request
-        required: true
-        schema:
-          properties:
-            models:
-              items:
-                type: string
-              type: array
-          type: object
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 模型状态
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 检查Ollama模型状态
-      tags:
-      - 初始化
-  /initialization/ollama/models/download:
-    post:
-      consumes:
-      - application/json
-      description: 异步下载指定的Ollama模型
-      parameters:
-      - description: 模型名称
-        in: body
-        name: request
-        required: true
-        schema:
-          properties:
-            modelName:
-              type: string
-          type: object
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 下载任务信息
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_errors.AppError'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 下载Ollama模型
-      tags:
-      - 初始化
-  /initialization/ollama/status:
-    get:
-      consumes:
-      - application/json
-      description: 检查Ollama服务是否可用
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Ollama状态
-          schema:
-            additionalProperties: true
-            type: object
-      summary: 检查Ollama服务状态
       tags:
       - 初始化
   /initialization/remote/check:
@@ -14739,6 +15971,157 @@ paths:
       summary: 获取 MCP 端点工具目录
       tags:
       - MCP端点
+  /me/api-keys:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/internal_handler.apiKeyResponse'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 列出个人密钥
+      tags:
+      - 个人密钥
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.apiKeyCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.apiKeyCreateResponse'
+              type: object
+      security:
+      - Bearer: []
+      summary: 创建个人密钥
+      tags:
+      - 个人密钥
+  /me/api-keys/{key_id}:
+    delete:
+      parameters:
+      - description: key_id
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 撤销个人密钥
+      tags:
+      - 个人密钥
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: key_id
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.apiKeyCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.apiKeyResponse'
+              type: object
+      security:
+      - Bearer: []
+      summary: 更新个人密钥
+      tags:
+      - 个人密钥
+  /me/credential-scope/preview:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreview'
+              type: object
+      security:
+      - Bearer: []
+      summary: 预览个人凭证权限
+      tags:
+      - IAM
+  /me/roles:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UserRoleView'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 查询本人角色
+      tags:
+      - IAM
   /model-channels:
     get:
       parameters:
@@ -15324,9 +16707,6 @@ paths:
         Choose model_id from model.list; builtin models cannot be copied. The new
         model shares the source channel; never request or resend credentials. The
         copy is not the default and does not change agent or knowledge base bindings.
-        Active local models are reused without downloading again; copying an unfinished
-        or failed local model starts a background download, so read the returned model_id
-        with model.get until its status is active or download_failed.
   /models/catalog/resolve:
     get:
       description: 根据厂商、模型名、Base URL 与 extra_config 返回目录解析结果（协议、思考等级、上下文等），供模型编辑器实时展示
@@ -16594,6 +17974,337 @@ paths:
       summary: Run a safe runtime task action
       tags:
       - System Admin
+  /system/admin/service-accounts:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 列出服务账号
+      tags:
+      - 服务账号
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CreateServiceAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 创建服务账号
+      tags:
+      - 服务账号
+  /system/admin/service-accounts/{id}:
+    delete:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 删除服务账号
+      tags:
+      - 服务账号
+    get:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 获取服务账号
+      tags:
+      - 服务账号
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.UpdateServiceAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountDetail'
+              type: object
+      security:
+      - Bearer: []
+      summary: 更新服务账号
+      tags:
+      - 服务账号
+  /system/admin/service-accounts/{id}/api-keys:
+    get:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/internal_handler.apiKeyResponse'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 列出服务账号密钥
+      tags:
+      - 服务账号
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.IssueServiceAccountKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.apiKeyCreateResponse'
+              type: object
+      security:
+      - Bearer: []
+      summary: 签发服务账号密钥
+      tags:
+      - 服务账号
+  /system/admin/service-accounts/{id}/api-keys/{key_id}:
+    delete:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: key_id
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 撤销服务账号密钥
+      tags:
+      - 服务账号
+  /system/admin/service-accounts/{id}/credential-scope/preview:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.IssueServiceAccountKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.CredentialScopePreview'
+              type: object
+      security:
+      - Bearer: []
+      summary: 预览服务账号密钥权限
+      tags:
+      - 服务账号
+  /system/admin/service-accounts/{id}/roles:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.grantRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.ServiceAccountRoleView'
+              type: object
+      security:
+      - Bearer: []
+      summary: 分配服务账号角色
+      tags:
+      - 服务账号
+  /system/admin/service-accounts/{id}/roles/{sa_role_id}:
+    delete:
+      parameters:
+      - description: id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: sa_role_id
+        in: path
+        name: sa_role_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: 撤销服务账号角色
+      tags:
+      - 服务账号
+  /system/admin/settings:
+    get:
+      description: Returns saved settings and effective defaults. Requires a system
+        administrator or a platform API key with system_settings_read or system_settings_manage.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Settings
+          schema:
+            items:
+              $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.SystemSetting'
+            type: array
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Failed to list settings
+          schema:
+            additionalProperties: true
+            type: object
+      summary: List system settings
+      tags:
+      - System Admin
   /system/admin/settings-summary:
     get:
       description: 返回已注册的系统设置及脱敏值，可按完整设置键过滤
@@ -16658,9 +18369,8 @@ paths:
       tags:
       - System Admin
     get:
-      description: |-
-        Returns the row matching :key. 404 when the key is unknown
-        to the registry; 200 with the row when known.
+      description: Returns the saved value or the effective default for a registered
+        key.
       parameters:
       - description: Setting key (e.g. file.max_size_mb)
         in: path
@@ -16680,7 +18390,7 @@ paths:
             additionalProperties: true
             type: object
         "404":
-          description: Key registered but DB row absent
+          description: Setting unavailable
           schema:
             additionalProperties: true
             type: object
@@ -16690,11 +18400,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: |-
-        Persist a new value for :key. Service validates the
-        rawValue against the registry's declared value_type and
-        rejects mismatches with 400. SystemAdmin only. Emits an
-        audit row (action=system.setting_changed) on success.
+      description: Validates the value against value_type and records the change in
+        the audit log.
       parameters:
       - description: Setting key
         in: path
@@ -16720,7 +18427,7 @@ paths:
             additionalProperties: true
             type: object
         "403":
-          description: 'Forbidden: not a system admin'
+          description: Forbidden
           schema:
             additionalProperties: true
             type: object
@@ -16953,7 +18660,7 @@ paths:
     get:
       consumes:
       - application/json
-      description: 获取系统版本、构建信息和引擎配置
+      description: 仅系统管理员可以获取系统版本、构建信息和引擎配置
       produces:
       - application/json
       responses:
@@ -16966,19 +18673,25 @@ paths:
                 data:
                   $ref: '#/definitions/internal_handler.GetSystemInfoResponse'
               type: object
+        "403":
+          description: 需要系统管理员权限
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
       summary: 获取系统信息
       tags:
       - 系统
       x-agent:
         id: system.get_info
         risk: read
-      x-agent-hint: Reads the backend version, edition, build, runtime, database migration
-        status and configured engines. Docreader build information is omitted when
-        its service is unavailable or does not support GetInfo. Empty or unknown means
-        unavailable information. Engine configuration does not prove connectivity.
-        Raw migration errors are omitted. Frontend build/version is separate and is
-        not reported by this API; do not infer frontend/backend version agreement
-        or available upgrades.
+      x-agent-hint: Reads the backend version, edition, build, runtime and configured
+        engines. Docreader build information is omitted when its service is unavailable
+        or does not support GetInfo. Empty or unknown means unavailable information.
+        Engine configuration does not prove connectivity. Frontend build/version is
+        separate and is not reported by this API; do not infer frontend/backend version
+        agreement or available upgrades.
   /system/model-defaults:
     get:
       produces:

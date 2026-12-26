@@ -842,6 +842,7 @@ export default {
         failure_stage: 'Failure stage'
       },
       actions: {
+        'kb.permissions.update': 'Knowledge base permissions updated',
         'kb.created': 'Knowledge base created',
         'kb.updated': 'Knowledge base updated',
         'kb.deleted': 'Knowledge base deleted',

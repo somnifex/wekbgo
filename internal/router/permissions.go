@@ -21,8 +21,12 @@ func permissionContext(store access.PermissionStore) gin.HandlerFunc {
 func routeAction(path, method string) policy.Action {
 	path = strings.TrimPrefix(path, "/api/v1")
 	switch {
-	case strings.HasPrefix(path, "/initialization/"), strings.HasSuffix(path, "/profile/generate"), path == "/knowledge-bases/:id/knowledge" && method == http.MethodDelete:
-		return policy.KBKeyManage
+	case strings.HasPrefix(path, "/initialization/"), strings.HasSuffix(path, "/profile/generate"):
+		return policy.KBConfigure
+	case path == "/knowledge-bases/:id/knowledge" && method == http.MethodDelete:
+		return policy.ContentDelete
+	case strings.Contains(path, "/datasources"):
+		return policy.KBDataSourceManage
 	case path == "/knowledge/search":
 		return policy.AssetView
 	case strings.HasSuffix(path, "/duplicate"), strings.HasSuffix(path, "/export"), strings.HasSuffix(path, "/download"), strings.HasSuffix(path, "/batch-download"), path == "/knowledge-bases/copy":
@@ -31,7 +35,12 @@ func routeAction(path, method string) policy.Action {
 		return policy.AssetPreview
 	case strings.HasSuffix(path, "/rebuild-index"):
 		return policy.IndexRebuild
-	case strings.HasSuffix(path, "/activity"), strings.HasSuffix(path, "/permissions"):
+	case strings.HasSuffix(path, "/activity"):
+		return policy.KBAuditView
+	case strings.HasSuffix(path, "/permissions"):
+		if method == http.MethodGet {
+			return policy.MemberView
+		}
 		return policy.MemberManage
 	case strings.HasSuffix(path, "/pin"), path == "/knowledge-bases", strings.HasSuffix(path, "/move-targets"):
 		return policy.KBView
@@ -39,7 +48,10 @@ func routeAction(path, method string) policy.Action {
 		if method == http.MethodGet {
 			return policy.KBView
 		}
-		return policy.KBKeyManage
+		if method == http.MethodDelete {
+			return policy.KBDelete
+		}
+		return policy.KBConfigure
 	case strings.HasSuffix(path, "/search"), strings.HasSuffix(path, "-search"), strings.Contains(path, "/mcp/"):
 		return policy.SearchExecute
 	case strings.HasSuffix(path, "/reparse"), strings.HasSuffix(path, "/batch-reparse"):

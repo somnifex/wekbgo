@@ -5,7 +5,7 @@ export interface ModelChannel {
   id: string
   name: string
   provider: string
-  source: 'remote' | 'local'
+  source: 'remote'
   base_url?: string
   extra_config?: Record<string, string>
   model_count: number

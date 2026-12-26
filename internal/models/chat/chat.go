@@ -16,7 +16,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/models/api/openaicompletions"
 	"github.com/somnifex/wekbgo/internal/models/api/openairesponses"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
-	"github.com/somnifex/wekbgo/internal/models/utils/ollama"
 	"github.com/somnifex/wekbgo/internal/types"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
@@ -115,12 +114,10 @@ func ConfigFromModel(m *types.Model) *ChatConfig {
 }
 
 // NewChat 创建聊天实例
-func NewChat(config *ChatConfig, ollamaService *ollama.OllamaService) (Chat, error) {
+func NewChat(config *ChatConfig) (Chat, error) {
 	var c Chat
 	var err error
 	switch strings.ToLower(string(config.Source)) {
-	case string(types.ModelSourceLocal):
-		c, err = NewOllamaChat(config, ollamaService)
 	case string(types.ModelSourceRemote):
 		c, err = NewRemoteChat(config)
 	default:

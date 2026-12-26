@@ -6,19 +6,22 @@
         <span class="channels-count">{{ endpoints.length }}</span>
       </div>
 
-      <t-loading :loading="loading" size="small" class="channels-loading-wrap">
-        <div v-if="!loading && endpoints.length === 0 && !isAdmin" class="channels-empty">
-          <t-empty :description="$t('integrations.mcpserver.empty')" />
-        </div>
+      <t-alert
+        v-if="!loading && assignableRoles.length === 0"
+        theme="warning"
+        :message="$t('iam.credentials.noBindableRoles')"
+        class="mcp-role-alert"
+      />
 
-        <div v-else-if="!loading" class="channel-grid">
+      <t-loading :loading="loading" size="small" class="channels-loading-wrap">
+        <div v-if="!loading" class="channel-grid">
           <div
             v-for="ep in endpoints"
             :key="ep.id"
-            :role="ep.knowledge_base_ids?.length ? 'button' : undefined"
-            :tabindex="ep.knowledge_base_ids?.length ? 0 : undefined"
+            role="button"
+            tabindex="0"
             @keydown.enter.self.prevent="openEdit(ep)" @keydown.space.self.prevent="openEdit(ep)"
-            class="channel-card" :class="{ 'channel-card--clickable': ep.knowledge_base_ids?.length }"
+            class="channel-card channel-card--clickable"
             @click="openEdit(ep)"
           >
             <div class="channel-card__badge">
@@ -27,6 +30,14 @@
             <div class="channel-card__body">
               <div class="channel-card__header">
                 <h3 class="channel-card__title">{{ ep.name }}</h3>
+                <t-tag
+                  v-if="ep.authorization_status"
+                  size="small"
+                  variant="light"
+                  :theme="authStatusTheme(ep.authorization_status)"
+                >
+                  {{ authStatusLabel(ep.authorization_status) }}
+                </t-tag>
                 <t-tag v-if="!ep.enabled" size="small" variant="light" theme="warning">
                   {{ $t('integrations.mcpserver.disabled') }}
                 </t-tag>
@@ -35,8 +46,8 @@
                 {{ $t('integrations.mcpserver.cardSummary', { tools: ep.tools.length, scope: scopeLabel(ep) }) }}
               </span>
             </div>
-            <div v-if="isAdmin" class="channel-card__actions" @click.stop>
-              <t-dropdown v-if="ep.knowledge_base_ids?.length"
+            <div class="channel-card__actions" @click.stop>
+              <t-dropdown
                 trigger="click"
                 placement="bottom-right"
                 attach="body"
@@ -63,7 +74,12 @@
             </div>
           </div>
 
-          <button v-if="isAdmin" type="button" class="channel-card channel-card--add" @click="openCreate">
+          <button
+            type="button"
+            class="channel-card channel-card--add"
+            :disabled="assignableRoles.length === 0"
+            @click="openCreate"
+          >
             <span class="channel-card__badge" aria-hidden="true">
               <Plus :size="16" />
             </span>
@@ -87,7 +103,6 @@
       width="600px"
       :confirm-loading="saving"
       :confirm-text="drawerConfirmText"
-      :hide-footer="!isAdmin"
       :close-on-overlay-click="!freshToken"
       @confirm="handleDrawerConfirm"
       @cancel="closeDrawer"
@@ -137,18 +152,63 @@
         <section class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('integrations.mcpserver.sectionScope') }}</h4>
           <div class="form-item">
-            <label class="form-label">{{ $t('integrations.mcpserver.kbScopeLabel') }}</label>
+            <label class="form-label required">{{ $t('iam.credentials.boundRoles') }}</label>
+            <t-select
+              v-model="form.user_role_ids"
+              :popup-props="{ zIndex: 3050 }"
+              multiple
+              filterable
+              :options="roleOptions"
+              :placeholder="$t('iam.credentials.selectRoles')"
+            />
+          </div>
+          <div class="form-item">
+            <label class="form-label required">{{ $t('integrations.mcpserver.kbScopeLabel') }}</label>
             <t-select
               v-model="form.knowledge_base_ids"
               :popup-props="{ zIndex: 3050 }"
               multiple
               filterable
               clearable
-              :loading="kbLoading"
+              :loading="previewLoading"
               :options="kbOptions"
               :placeholder="$t('integrations.mcpserver.kbScopePlaceholder')"
             />
             <p class="form-desc">{{ $t('integrations.mcpserver.kbScopeHint') }}</p>
+          </div>
+          <div class="form-item">
+            <div class="action-mode-bar">
+              <label class="form-label form-label--inline">{{ $t('iam.credentials.actionMode') }}</label>
+              <t-button
+                v-if="readOnlyActions.length"
+                size="small"
+                variant="outline"
+                @click="applyReadOnlyPreset"
+              >
+                {{ $t('iam.credentials.readOnlyPreset') }}
+              </t-button>
+            </div>
+            <t-radio-group v-model="form.action_mode">
+              <t-radio value="inherit">{{ $t('iam.credentials.modeInherit') }}</t-radio>
+              <t-radio value="restricted">{{ $t('iam.credentials.modeRestricted') }}</t-radio>
+            </t-radio-group>
+            <div v-if="form.action_mode === 'restricted'" class="action-grid">
+              <t-checkbox-group v-model="form.allowed_actions">
+                <t-checkbox v-for="act in availableActions" :key="act" :value="act">
+                  <span>{{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}</span>
+                </t-checkbox>
+              </t-checkbox-group>
+            </div>
+          </div>
+          <div v-if="preview && form.knowledge_base_ids.length" class="preview-box">
+            <div class="preview-row">
+              <span>{{ $t('iam.credentials.effectiveKBs') }}</span>
+              <strong>{{ preview.effective_knowledge_bases.length }}</strong>
+            </div>
+            <div class="preview-row">
+              <span>{{ $t('iam.credentials.effectiveActions') }}</span>
+              <strong>{{ preview.effective_actions.length }}</strong>
+            </div>
           </div>
         </section>
 
@@ -185,6 +245,10 @@
             <label class="form-label">{{ $t('integrations.mcpserver.rateLimitLabel') }}</label>
             <t-input-number v-model="form.rate_limit_per_minute" class="form-number" :min="1" :max="6000" theme="column" />
             <p class="form-desc">{{ $t('integrations.mcpserver.rateLimitHint') }}</p>
+          </div>
+          <div class="form-item">
+            <label class="form-label">{{ $t('applicationKeys.expiry') }}</label>
+            <input v-model="form.expires" type="datetime-local" step="1" class="expiry-input" />
           </div>
         </section>
       </div>
@@ -246,16 +310,19 @@
 
 <script setup lang="ts">
 import { Check, Copy, Ellipsis, Plus, Trash2, Wrench } from 'lucide-vue-next'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { useAuthStore } from '@/stores/auth'
 import { copyWithToast } from '@/utils/clipboard'
 import { useApiBaseUrlDisplay } from '@/composables/useApiBaseUrlDisplay'
 import { resolveMcpBaseUrl } from '@/utils/mcpBaseUrl'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import type { CustomAgent } from '@/api/agent'
-import { useChatResourcesStore } from '@/stores/chatResources'
+import {
+  listMyRoles,
+  previewMyCredentialScope,
+  type CredentialScopePreview,
+  type UserRoleView,
+} from '@/api/iam'
 import {
   createMcpEndpoint,
   deleteMcpEndpoint,
@@ -277,24 +344,36 @@ import {
 } from './mcpServerIntegration'
 
 const { t } = useI18n()
-const authStore = useAuthStore()
-const chatResources = useChatResourcesStore()
 const { apiBaseUrlDisplay } = useApiBaseUrlDisplay()
-
-const isAdmin = computed(() => authStore.isSystemAdmin)
 
 const loading = ref(false)
 const endpoints = ref<McpEndpoint[]>([])
 const catalog = ref<McpEndpointToolCatalog>({ groups: [], tools: [], default_tools: [] })
+const myRoles = ref<UserRoleView[]>([])
 
-const kbLoading = ref(false)
-const knowledgeBases = ref<{ id: string; name: string }[]>([])
-const kbOptions = computed(() => knowledgeBases.value.map((kb) => ({ label: kb.name || kb.id, value: kb.id })))
-const kbNameById = computed(() => Object.fromEntries(knowledgeBases.value.map((kb) => [kb.id, kb.name || kb.id])))
+const assignableRoles = computed(() =>
+  myRoles.value.filter((r) => r.assignable_to_key && !r.revoked_at && r.role_status === 'active' &&
+    (!r.starts_at || Date.parse(r.starts_at) <= Date.now()) && (!r.expires_at || Date.parse(r.expires_at) > Date.now())),
+)
+const roleOptions = computed(() =>
+  assignableRoles.value.map((r) => ({
+    label: r.role_name === r.role_code ? r.role_name : `${r.role_name} (${r.role_code})`,
+    value: r.id,
+  })),
+)
 
-const agentsLoading = ref(false)
-const agents = ref<CustomAgent[]>([])
-const agentOptions = computed(() => agents.value.map((a) => ({ label: a.name, value: a.id })))
+const previewLoading = ref(false)
+const preview = ref<CredentialScopePreview | null>(null)
+let previewSeq = 0
+
+const kbOptions = computed(() =>
+  (preview.value?.available_knowledge_bases ?? []).map((kb) => ({
+    value: kb.kb_id,
+    label: kb.kb_name || kb.kb_id,
+  })),
+)
+const availableActions = computed(() => preview.value?.available_actions ?? [])
+const readOnlyActions = computed(() => preview.value?.read_only_actions ?? [])
 
 const showDrawer = ref(false)
 const saving = ref(false)
@@ -322,9 +401,13 @@ const form = reactive({
   name: '',
   description: '',
   enabled: true,
+  user_role_ids: [] as string[],
+  action_mode: 'inherit' as 'inherit' | 'restricted',
+  allowed_actions: [] as string[],
   knowledge_base_ids: [] as string[],
   default_agent_id: '',
   rate_limit_per_minute: 60,
+  expires: '',
 })
 const toolSelections = reactive<Record<string, boolean>>({})
 
@@ -354,6 +437,20 @@ function scopeLabel(ep: McpEndpoint): string {
   return t('integrations.mcpserver.scopeCount', { count: ep.knowledge_base_ids.length })
 }
 
+function authStatusTheme(status?: string): 'success' | 'warning' | 'danger' | 'default' {
+  if (status === 'role_bound') return 'success'
+  if (status === 'pending_assignment') return 'warning'
+  if (status === 'revoked') return 'danger'
+  return 'default'
+}
+
+function authStatusLabel(status?: string): string {
+  if (status === 'role_bound') return t('iam.credentials.statusRoleBound')
+  if (status === 'pending_assignment') return t('iam.credentials.statusPending')
+  if (status === 'revoked') return t('iam.credentials.statusRevoked')
+  return status ? t('system.unknown') : '—'
+}
+
 function setToolSelected(name: string, selected: boolean) {
   toolSelections[name] = selected
 }
@@ -370,9 +467,20 @@ function resetForm(ep: McpEndpoint | null) {
   form.name = ep?.name ?? ''
   form.description = ep?.description ?? ''
   form.enabled = ep?.enabled ?? true
+  form.user_role_ids = ep?.user_role_ids?.length
+    ? [...ep.user_role_ids]
+    : assignableRoles.value.length === 1
+      ? [assignableRoles.value[0].id]
+      : []
+  form.action_mode = ep?.action_mode ?? 'inherit'
+  form.allowed_actions = [...(ep?.allowed_actions ?? [])]
   form.knowledge_base_ids = [...(ep?.knowledge_base_ids ?? [])]
   form.default_agent_id = ep?.default_agent_id ?? ''
   form.rate_limit_per_minute = ep?.rate_limit_per_minute || 60
+  const date = ep?.expires_at ? new Date(ep.expires_at) : null
+  form.expires = date
+    ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+    : ''
   const selected = new Set(ep ? ep.tools : catalog.value.default_tools)
   for (const key of Object.keys(toolSelections)) delete toolSelections[key]
   for (const tl of catalog.value.tools) toolSelections[tl.name] = selected.has(tl.name)
@@ -381,9 +489,14 @@ function resetForm(ep: McpEndpoint | null) {
 async function load() {
   loading.value = true
   try {
-    const [epRes, catRes] = await Promise.all([listMcpEndpoints(), getMcpEndpointToolCatalog()])
+    const [epRes, catRes, rolesRes] = await Promise.all([
+      listMcpEndpoints(),
+      getMcpEndpointToolCatalog(),
+      listMyRoles(),
+    ])
     endpoints.value = epRes?.data ?? []
     catalog.value = catRes?.data ?? { groups: [], tools: [], default_tools: [] }
+    myRoles.value = rolesRes?.data ?? []
   } catch (err: any) {
     MessagePlugin.error(err?.message || t('integrations.mcpserver.loadFailed'))
   } finally {
@@ -391,22 +504,60 @@ async function load() {
   }
 }
 
-let optionsRevision = 0
-async function loadOptions() {
-  const revision = ++optionsRevision
-  knowledgeBases.value = []
-  kbLoading.value = true
-  try {
-    await chatResources.ensureKnowledgeBases(true)
-    if (revision !== optionsRevision) return
-    const rows = chatResources.rawKnowledgeBases as Array<{ id: string; name?: string; allowed_actions?: string[] }>
-    knowledgeBases.value = rows.filter(kb => kb.allowed_actions?.includes('kb.key.manage'))
-      .map(kb => ({ id: kb.id, name: kb.name || kb.id }))
-  } catch {
-    if (revision === optionsRevision) MessagePlugin.error(t('integrations.mcpserver.loadFailed'))
-  } finally {
-    if (revision === optionsRevision) kbLoading.value = false
+async function refreshPreview() {
+  const seq = ++previewSeq
+  previewLoading.value = false
+  if (!showDrawer.value || wizardStep.value !== 0 || !form.user_role_ids.length) {
+    preview.value = null
+    return
   }
+  previewLoading.value = true
+  try {
+    const res = await previewMyCredentialScope({
+      credential_type: 'mcp',
+      user_role_ids: [...form.user_role_ids],
+      knowledge_base_ids: [...form.knowledge_base_ids],
+      action_mode: form.action_mode,
+      allowed_actions: form.action_mode === 'restricted' ? [...form.allowed_actions] : undefined,
+    })
+    if (seq !== previewSeq) return
+    preview.value = res?.data ?? null
+    const validKBSet = new Set((preview.value?.available_knowledge_bases ?? []).map((kb) => kb.kb_id))
+    const filteredKBs = form.knowledge_base_ids.filter((id) => validKBSet.has(id))
+    if (filteredKBs.length !== form.knowledge_base_ids.length) {
+      form.knowledge_base_ids = filteredKBs
+    }
+    if (form.action_mode === 'restricted') {
+      const validActSet = new Set(preview.value?.available_actions ?? [])
+      const filteredActs = form.allowed_actions.filter((act) => validActSet.has(act))
+      if (filteredActs.length !== form.allowed_actions.length) {
+        form.allowed_actions = filteredActs
+      }
+    }
+  } catch {
+    if (seq === previewSeq) preview.value = null
+  } finally {
+    if (seq === previewSeq) previewLoading.value = false
+  }
+}
+
+watch(
+  () => [
+    showDrawer.value,
+    wizardStep.value,
+    form.user_role_ids.join(','),
+    form.knowledge_base_ids.join(','),
+    form.action_mode,
+    form.allowed_actions.join(','),
+  ],
+  () => {
+    if (!showDrawer.value || wizardStep.value === 0) void refreshPreview()
+  },
+)
+
+function applyReadOnlyPreset() {
+  form.action_mode = 'restricted'
+  form.allowed_actions = [...readOnlyActions.value]
 }
 
 function openCreate() {
@@ -414,25 +565,23 @@ function openCreate() {
   freshToken.value = ''
   wizardStep.value = 0
   resetForm(null)
+  preview.value = null
   showDrawer.value = true
-  void loadOptions()
 }
 
 function openEdit(ep: McpEndpoint, step: 0 | 1 = 0, token = '') {
-  if (!ep.knowledge_base_ids?.length) return
   editing.value = ep
   freshToken.value = token
   wizardStep.value = step
   snippetTab.value = 'http'
   resetForm(ep)
+  preview.value = null
   showDrawer.value = true
-  if (step === 0) void loadOptions()
 }
 
 function goToWizardStep(step: number) {
   if (step < 0 || step >= stepTitles.value.length) return
   if (step > 0 && !editing.value) return
-  if (step === 0 && wizardStep.value !== 0) void loadOptions()
   wizardStep.value = step
 }
 
@@ -450,15 +599,24 @@ function handleDrawerConfirm() {
 }
 
 function buildPayload(): McpEndpointPayload {
-  return {
+  const payload: McpEndpointPayload = {
     name: form.name.trim(),
     description: form.description.trim(),
     enabled: form.enabled,
+    user_role_ids: [...form.user_role_ids],
+    action_mode: form.action_mode,
+    allowed_actions: form.action_mode === 'restricted' ? [...form.allowed_actions] : undefined,
     knowledge_base_ids: [...form.knowledge_base_ids],
     tools: [...selectedToolNames.value],
     default_agent_id: askSelected.value ? form.default_agent_id : '',
     rate_limit_per_minute: form.rate_limit_per_minute,
   }
+  if (form.expires) {
+    payload.expires_at_unix = Math.floor(Date.parse(form.expires) / 1000)
+  } else if (editing.value?.expires_at) {
+    payload.clear_expires_at = true
+  }
+  return payload
 }
 
 const reenable = ref<{ name: string; action: () => Promise<void> } | null>(null)
@@ -469,19 +627,34 @@ async function confirmReenable() {
 }
 
 async function saveForm(confirmed = false) {
-  if (saving.value || kbLoading.value) return
+  if (saving.value || previewLoading.value) return
   if (!form.name.trim()) {
     MessagePlugin.warning(t('integrations.mcpserver.nameRequired'))
     return
   }
-  const requested = [...(editing.value?.knowledge_base_ids ?? []), ...form.knowledge_base_ids]
-  if (!form.knowledge_base_ids.length || requested.some(id => !knowledgeBases.value.some(kb => kb.id === id))) {
+  if (!form.user_role_ids.length) {
+    MessagePlugin.warning(t('iam.credentials.rolesRequired'))
+    return
+  }
+  const availableSet = new Set((preview.value?.available_knowledge_bases ?? []).map((kb) => kb.kb_id))
+  if (!form.knowledge_base_ids.length || form.knowledge_base_ids.some((id) => !availableSet.has(id))) {
     MessagePlugin.warning(t('integrations.mcpserver.scopeRequired'))
+    return
+  }
+  if (form.action_mode === 'restricted' && !form.allowed_actions.length) {
+    MessagePlugin.warning(t('iam.credentials.actionsRequired'))
     return
   }
   if (selectedToolCount.value === 0) {
     MessagePlugin.warning(t('integrations.mcpserver.toolsRequired'))
     return
+  }
+  if (form.expires) {
+    const parsed = Date.parse(form.expires)
+    if (Number.isNaN(parsed) || parsed <= Date.now()) {
+      MessagePlugin.warning(t('iam.credentials.invalidExpiry'))
+      return
+    }
   }
   if (editing.value && !editing.value.enabled && form.enabled && !confirmed) {
     reenable.value = { name: form.name.trim(), action: () => saveForm(true) }
@@ -558,7 +731,6 @@ function menuOptions(ep: McpEndpoint) {
 }
 
 function handleMenuClick(option: { value?: string | number }, ep: McpEndpoint) {
-  if (!ep.knowledge_base_ids?.length) return
   switch (option?.value) {
     case 'connect':
       openEdit(ep, 1)
@@ -585,6 +757,53 @@ onMounted(() => {
 .mcp-server-panel {
   display: flex;
   flex-direction: column;
+}
+
+.mcp-role-alert {
+  margin-bottom: 12px;
+}
+
+.action-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.action-grid {
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-secondarycontainer);
+}
+
+.preview-box {
+  display: flex;
+  gap: 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-secondarycontainer);
+  font-size: var(--app-text-sm);
+}
+
+.preview-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.expiry-input {
+  padding: 6px 9px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-container);
+  color: inherit;
+  font: inherit;
 }
 
 .form-item {

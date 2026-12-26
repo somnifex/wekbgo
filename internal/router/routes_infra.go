@@ -54,13 +54,6 @@ func RegisterInitializationRoutes(r *gin.RouterGroup, handler *handler.Initializ
 	g.apiKeyRoute(r, http.MethodPut, "/initialization/config/:kbId",
 		apiKeyManageKnowledgeBases(apiKeyPolicy()), g.KBAccessWrite("kbId"), handler.UpdateKBConfig)
 
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/status", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.CheckOllamaStatus)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/models", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.ListOllamaModels)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/check", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.CheckOllamaModels)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/download", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.DownloadOllamaModel)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/progress/:taskId", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.GetDownloadProgress)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/tasks", apiKeyPlatform(types.APIKeyCapabilityManageModels), handler.ListDownloadTasks)
-
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/remote/check", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.CheckRemoteModel)
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/embedding/test", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.TestEmbeddingModel)
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/rerank/check", apiKeyPlatform(types.APIKeyCapabilityManageModels), g.SystemAdmin(), handler.CheckRerankModel)

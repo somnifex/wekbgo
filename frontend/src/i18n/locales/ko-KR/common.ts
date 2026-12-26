@@ -552,7 +552,7 @@ export default {
         },
         addModel: {
           title: '모델 추가',
-          desc: '「모델 추가」를 눌러 KnowledgeQA(대화)와 Embedding 유형을 구성하세요. Lite 사용자는 Ollama로 로컬 모델을 받을 수 있습니다.'
+          desc: '「모델 추가」를 눌러 KnowledgeQA(대화)와 Embedding 유형을 구성하세요.'
         },
         intro: {
           title: '먼저 모델을 구성하세요',

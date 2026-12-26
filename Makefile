@@ -1,4 +1,4 @@
-.PHONY: help build run test clean docker-build-app docker-build-docreader docker-build-frontend docker-build-all migrate-up migrate-down dev-app dev-frontend docs
+.PHONY: help build run test clean docker-build-app docker-build-docreader docker-build-frontend docker-build-all docs
 
 BINARY_NAME=wekbgo
 MAIN_PATH=./cmd/server

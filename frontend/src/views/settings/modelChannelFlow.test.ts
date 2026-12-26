@@ -125,7 +125,7 @@ function mountChannelSettings(opts: {
   return { vm, close: () => app.unmount() }
 }
 
-test('渠道编辑器展示 Ollama、过滤通用 apiKeyLabel、切换厂商重置凭据提示并校验必填扩展字段', async () => {
+test('渠道编辑器过滤通用 apiKeyLabel、切换厂商重置凭据提示并校验必填扩展字段', async () => {
   let created = 0
   const { vm, close } = mountChannelSettings({
     providerMap: {
@@ -142,7 +142,6 @@ test('渠道编辑器展示 Ollama、过滤通用 apiKeyLabel、切换厂商重�
     createModelChannel: async () => { created++; return {} },
   })
   try {
-    assert.equal(vm.providerDisplayName('ollama'), 'Ollama')
     vm.openEditor({
       id: 'ch-1', name: 'LKEAP', provider: 'lkeap', source: 'remote', status: 'active', model_count: 0,
       credentials: { api_key: { configured: true } }, header_names: ['X-A'],

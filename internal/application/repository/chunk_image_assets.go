@@ -9,7 +9,7 @@ import (
 
 // ListImageAssets returns one page of a knowledge base's images from
 // chunk_images, the projection of chunks.image_info that database triggers
-// maintain (migrations versioned/000113, sqlite/000032). An image copied onto
+// maintain. An image copied onto
 // several chunks is listed once, as the copy no other copy beats (see
 // winnerClause), which an index probe per candidate row decides. A plain
 // listing therefore reads the page off the listing index and stops; filters

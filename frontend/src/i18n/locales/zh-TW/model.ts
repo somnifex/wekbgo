@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama 設定',
-    description: '管理本地 Ollama 服務，查看和下載模型',
-    toasts: {
-      connected: '連結成功',
-      connectFailed: '連結失敗，請檢查 Ollama 是否運行',
-      listFailed: '獲取模型清單失敗',
-      downloadFailed: '下載失敗，請稍後重試',
-      downloadStarted: '已開始下載模型 {name}',
-      downloadCompleted: '模型 {name} 下載完成',
-      progressFailed: '查詢下載進度失敗'
-    },
-    installed: {
-      title: '已下載的模型',
-      desc: '已安裝在 Ollama 中的模型清單',
-      empty: '暫無已下載的模型'
-    },
-    download: {
-      title: '下載新模型',
-      descPrefix: '輸入模型名稱下載，',
-      browse: '瀏覽 Ollama 模型庫',
-      placeholder: '如：qwen2.5:0.5b',
-      download: '下載',
-      downloading: '正在下載: {name}'
-    },
-    address: {
-      label: '服務地址',
-      desc: '本地 Ollama 服務的 API 地址，由系統自動檢測。如需修改，請在 .env 設定檔中設定',
-      placeholder: 'http://localhost:11434',
-      failed: '連結失敗，請檢查 Ollama 是否運行或服務地址是否正確'
-    },
-    status: {
-      label: 'Ollama 服務狀態',
-      desc: '自動檢測本地 Ollama 服務是否可用。如果服務未運行或地址設定錯誤，將顯示"不可用"狀態',
-      testing: '檢測中',
-      available: '可用',
-      unavailable: '不可用',
-      untested: '未檢測',
-      retest: '重新檢測'
-    }
-  },
   modelCatalog: {
     title: '模型目錄',
     description: '模型目錄決定新增模型時可選的模型清單，以及脈絡視窗、是否支援思考等預設參數。在這裡修改後，所有使用者立即生效。',
@@ -165,12 +124,6 @@ export default {
     historyModels: '修改了 {count} 個模型',
     historyNoOverrides: '無管理員修改'
   },
-  ollama: {
-    unknown: '未知',
-    today: '今天',
-    yesterday: '昨天',
-    daysAgo: '{days} 天前'
-  },
   vectorStoreBadge: {
     systemDefault: '系統預設',
     unknownStore: '未知存儲',
@@ -215,7 +168,7 @@ export default {
   },
   modelSettings: {
     title: '模型設定',
-    description: '管理不同類型的 AI 模型，支援 Ollama 本地模型和遠程 API',
+    description: '管理渠道中的模型',
     copySuffix: ' 副本',
     builtinTag: '內建',
     confirmDelete: '確定刪除模型「{name}」嗎？',
@@ -455,14 +408,13 @@ export default {
       sectionProvider: '接入設定',
       sectionAdvanced: '進階選項',
       sourceLabel: '模型來源',
-      sourceLocal: 'Ollama',
       sourceRemote: 'API',
       baseUrlLabel: 'Base URL',
       displayNameLabel: '顯示名稱（可選）',
       displayNamePlaceholder: '例如：客服問答模型',
       displayNameDesc: '僅用於界面展示，實際呼叫仍使用上面的模型名稱。',
       baseUrlPlaceholder: '例如：https://api.openai.com/v1',
-      baseUrlPlaceholderVllm: '例如：http://localhost:11434/v1',
+      baseUrlPlaceholderVllm: '例如：http://localhost:8000/v1',
       baseUrlPlaceholderAsr: '例如：https://api.openai.com/v1',
       apiKey: 'API Key',
       apiKeyOptional: 'API Key（可選）',
@@ -474,11 +426,9 @@ export default {
       customHeadersValuePlaceholder: 'Header 值',
       testing: '測試中...',
       testConnection: '測試連結',
-      downloadLabel: '下載: {keyword}',
       refreshList: '重新整理清單',
       dimensionLabel: '向量維度',
       dimensionPlaceholder: '例如：1536',
-      checkDimension: '檢測維度',
       dimensionDetected: '檢測成功，向量維度：{value}',
       dimensionFailed: '檢測失敗，請手動輸入維度',
       remoteDimensionDetected: '檢測到向量維度：{value}',
@@ -496,9 +446,7 @@ export default {
       maxConcurrencyLabel: '後台併發上限',
       maxConcurrencyPlaceholder: '0 表示使用全局預設',
       maxConcurrencyDesc: '所有副本共用此模型的背景並行上限。填 0 或留空沿用全域設定。',
-      dimensionHint: '模型已選擇，點擊"檢測維度"按鈕自動獲取向量維度',
       loadModelListFailed: '載入模型清單失敗',
-      listRefreshed: '清單已重新整理',
       fillModelAndUrl: '請先填寫模型標識和 Base URL',
       remoteBaseUrlRequired: 'Remote API 類型必須填寫 Base URL',
       unsupportedModelType: '不支援的模型類型',
@@ -509,13 +457,6 @@ export default {
       connectionSuccess: '連結成功',
       connectionFailed: '連結失敗',
       connectionConfigError: '連結失敗，請檢查設定',
-      downloadStarted: '開始下載 {name}',
-      downloadCompleted: '{name} 下載完成',
-      downloadFailed: '{name} 下載失敗',
-      downloadStartFailed: '啟動下載失敗',
-      ollamaUnavailable: 'Ollama服務不可用，無法選擇本地模型',
-      ollamaNotSupportRerank: 'Ollama 不支援 ReRank 模型，請使用遠程介面設定',
-      goToOllamaSettings: '查看設定',
       providerLabel: '服務商',
       providerPlaceholder: '選擇模型服務商',
       providerDocs: '查看 {provider} 的模型文件',
@@ -529,9 +470,7 @@ export default {
         baseUrlInvalid: 'Base URL 格式不正確，請輸入有效的 URL'
       },
       modelNamePlaceholder: {
-        local: '例如：llama2:latest',
         remote: '例如：gpt-4, claude-3-opus',
-        localVllm: '例如：llava:latest',
         remoteVllm: '例如：gpt-4-vision-preview',
         remoteAsr: '例如：whisper-1'
       },

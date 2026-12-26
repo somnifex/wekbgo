@@ -90,19 +90,13 @@ export default {
     uptimeHours: '{n} 小時',
     uptimeMinutes: '{n} 分鐘',
     uptimeSeconds: '{n} 秒',
-    dbVersionLabel: '資料庫版本',
-    dbVersionDescription: '當前資料庫遷移版本號',
-    dbMigrationFailedTag: '遷移失敗',
-    dbMigrationFailedTitle: '資料庫遷移失敗',
-    dbMigrationFailedDesc: '啟動時資料庫遷移未成功完成，部分表或索引可能未建立，會導致 Wiki、知識圖譜等功能例外。建議先查看排查文件自助修復；如仍無法解決，請透過下方連結回饋。',
-    dbMigrationViewDocs: '查看排查文件',
-    dbMigrationReportIssue: '無法修復？提交 Issue',
     keywordIndexEngineLabel: '關鍵字索引引擎',
     keywordIndexEngineDescription: '當前使用的關鍵字索引引擎',
     vectorStoreEngineLabel: '向量存儲引擎',
     vectorStoreEngineDescription: '當前使用的向量存儲引擎',
     graphDatabaseEngineLabel: '圖資料庫引擎',
     graphDatabaseEngineDescription: '當前使用的圖資料庫引擎',
+    engineDisabled: '未啟用',
     unknown: '未知',
     globalSettings: {
       storageUsage: "檔案 {files} MiB，索引 {index} MiB",
@@ -175,6 +169,38 @@ export default {
           'system.queue_task_deleted': '清除失敗任務記錄',
           'system.queue_task_run_now': '立即執行佇列任務',
           'system.queue_task_cancelled': '終止佇列任務',
+          'iam.role_created': '建立角色',
+          'iam.role_updated': '編輯角色',
+          'iam.role_deleted': '刪除角色',
+          'iam.role_status_changed': '變更角色狀態',
+          'iam.role_permissions_updated': '更新角色權限',
+          'iam.role_scopes_updated': '更新管理範圍',
+          'iam.user_role_granted': '指派角色',
+          'iam.user_role_revoked': '撤銷角色',
+          'iam.kb_owner_added': '新增知識庫擁有者',
+          'iam.kb_owner_removed': '移除知識庫擁有者',
+          'iam.kb_role_grant_upserted': '設定角色的知識庫權限',
+          'iam.kb_role_grant_revoked': '撤銷角色的知識庫權限',
+          'iam.kb_user_grant_upserted': '設定使用者的知識庫權限',
+          'iam.kb_user_grant_revoked': '撤銷使用者的知識庫權限',
+          'system.service_account_created': '建立服務帳號',
+          'system.service_account_updated': '編輯服務帳號',
+          'system.service_account_deleted': '刪除服務帳號',
+          'system.service_account_role_updated': '更新服務帳號角色',
+          'system.service_account_key_issued': '建立服務帳號金鑰',
+          'system.service_account_key_revoked': '撤銷服務帳號金鑰',
+          'memory.subjects_listed': '檢視記憶清單',
+          'memory.subject_inspected': '檢視記憶詳情',
+          'memory.item_confirmed': '確認記憶',
+          'memory.item_rejected': '拒絕記憶',
+          'memory.subject_cleared': '清除記憶',
+          'memory.subject_settings_updated': '更新記憶設定',
+          'vector_store.created': '建立向量儲存',
+          'vector_store.updated': '編輯向量儲存',
+          'vector_store.deleted': '刪除向量儲存',
+          'opensearch.index_created': '建立 OpenSearch 索引',
+          'opensearch.index_deleted': '刪除 OpenSearch 索引',
+          'opensearch.reindex_executed': '重建 OpenSearch 索引',
           'system.queue_archived_purged': '清除全部失敗任務'
         },
         columns: {
@@ -184,6 +210,29 @@ export default {
           target: '目標',
           path: '請求',
           outcome: '結果'
+        },
+        objects: {
+          role: '角色',
+          user_role: '使用者角色',
+          kb_owner: '知識庫擁有者',
+          kb_user_grant: '使用者授權',
+          kb_role_grant: '角色授權',
+          user: '使用者',
+          owner: '擁有者',
+          platform_api_key: '平台金鑰',
+          service_account: '服務帳號',
+          setting: '系統設定',
+          model_catalog: '模型目錄',
+          vector_store: '向量儲存',
+          opensearch_index: 'OpenSearch 索引',
+          queue: '工作佇列',
+          task: '工作',
+          other: '其他',
+          api_key: 'API Key',
+          web_user: '使用者',
+          system_setting: '系統設定',
+          queue_task: '工作',
+          task_queue: '工作佇列',
         },
         actorRole: {
           system_admin: '系統管理員'
@@ -312,13 +361,11 @@ export default {
         accessSuspended: "儲存後，全員檢視立即暫停，僅保留直接授權。",
         available: "全員檢視已啟用",
         paused: "全員檢視已暫停",
-        stopDocker: "確定關閉本機 Docker？",
         resetAccess: "重設後可能立即恢復現有和未來帳號對全員可見知識庫的存取。",
         confirmBtn: '確認儲存',
         cancelBtn: '取消',
         emptyValue: '（空）',
         bodyAuthRegistrationMode: "註冊模式改為「{value}」。",
-        bodySandboxDockerEnabled: '打開後，系統管理員可以把沙箱指到本機 Docker。本機 docker.sock 等同宿主機 root，只適合已掛載 daemon 或配了 TLS 遠程 tcp:// 的私有化單機。'
       },
       enumLabels: {
         auth: {
@@ -344,16 +391,15 @@ export default {
         ssrf: {
           whitelist: 'SSRF 防護白名單。可填入 example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1。修改後立即生效。SSRF_WHITELIST_EXTRA 環境變數仍由部署方維護，不在此處覆蓋。'
         },
-        sandbox: {
-          docker_enabled: '是否允許 Docker 沙箱後端。本機 docker.sock 等同宿主機 root，預設關閉。僅系統管理員可打開；打開後立即生效，無需重啟。私有化單機且已掛載 daemon socket，或設定了帶 TLS 的遠程 tcp:// 時再啟用。'
-        },
         auth: {
           registration_mode: "控制使用者能否自行註冊。",
           allow_all_users: "關閉註冊時，擁有者仍可選擇全員檢視。",
           complex_password_enabled: '是否啟用複雜密碼。開啟後密碼必須包含大小寫字母、數字和特殊字符。修改後立即生效，只影響新註冊使用者或新密碼修改/重設操作。特殊字符包含：{specialChars}'
         }
       },
+      gallerySources: { builtin: '基本資訊', system: '圖片分析' },
       keyLabels: {
+        gallery: { policy: '圖庫屬性原則' },
         storage: { quota_mb: "儲存上限（MiB）" },
         model: {
           max_concurrency: '模型預設併發上限'
@@ -368,9 +414,6 @@ export default {
         },
         ssrf: {
           whitelist: 'SSRF 防護白名單'
-        },
-        sandbox: {
-          docker_enabled: '啟用 Docker 沙箱'
         },
         auth: {
           registration_mode: '註冊模式',
@@ -500,6 +543,10 @@ export default {
             graph: '知識圖譜抽取',
             sync: '資料源同步',
             faqImport: 'FAQ 匯入',
+            batchReembed: '批次重新向量化',
+            autoTag: '自動新增標籤',
+            kbProfile: '產生知識庫描述',
+            memoryExtract: '擷取記憶',
             batchReparse: '批次重新解析',
             batchDelete: '批次刪除',
             move: '文件移動',
@@ -557,6 +604,7 @@ export default {
           wiki: 'Wiki 內容生成與全局收尾'
         },
         queueNames: {
+          memory: '記憶擷取',
           default: '文件解析',
           chat_attachment: '暫存文件解析',
           postprocess: '後處理編排',
@@ -569,6 +617,7 @@ export default {
           wiki: 'Wiki 處理'
         },
         queueDescriptions: {
+          memory: '從對話中擷取長期記憶',
           default: '文件解析、手工重解析',
           chat_attachment: '解析暫時上傳的文件',
           postprocess: '解析收尾、富化扇出',
@@ -591,7 +640,7 @@ export default {
         },
         security: {
           title: '網路安全',
-          description: '管理 SSRF 白名單，以及是否允許 Docker 沙箱（本機 docker.sock 等同宿主機 root）。'
+          description: '管理 SSRF 防護白名單。'
         },
         runtime: {
           title: '運行與併發',

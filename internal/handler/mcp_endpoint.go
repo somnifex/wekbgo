@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/service"
@@ -27,6 +28,11 @@ type mcpEndpointRequest struct {
 	Name               *string   `json:"name"`
 	Description        *string   `json:"description"`
 	Enabled            *bool     `json:"enabled"`
+	UserRoleIDs        *[]string `json:"user_role_ids"`
+	ActionMode         *types.CredentialActionMode `json:"action_mode"`
+	AllowedActions     *[]string `json:"allowed_actions"`
+	ExpiresAtUnix      *int64    `json:"expires_at_unix"`
+	ClearExpiresAt     bool      `json:"clear_expires_at"`
 	KnowledgeBaseIDs   *[]string `json:"knowledge_base_ids"`
 	Tools              *[]string `json:"tools"`
 	DefaultAgentID     *string   `json:"default_agent_id"`
@@ -96,10 +102,31 @@ func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
 	if req.RateLimitPerMinute != nil {
 		rate = *req.RateLimitPerMinute
 	}
+	var userRoleIDs []string
+	if req.UserRoleIDs != nil {
+		userRoleIDs = *req.UserRoleIDs
+	}
+	var actionMode types.CredentialActionMode
+	if req.ActionMode != nil {
+		actionMode = *req.ActionMode
+	}
+	var allowedActions []string
+	if req.AllowedActions != nil {
+		allowedActions = *req.AllowedActions
+	}
+	var expiresAt *time.Time
+	if req.ExpiresAtUnix != nil {
+		t := time.Unix(*req.ExpiresAtUnix, 0).UTC()
+		expiresAt = &t
+	}
 	ep, token, err := h.svc.Create(c.Request.Context(), &types.MCPEndpoint{
 		Name:               stringValue(req.Name),
 		Description:        stringValue(req.Description),
 		Enabled:            enabled,
+		UserRoleIDs:        userRoleIDs,
+		ActionMode:         actionMode,
+		AllowedActions:     types.StringArray(allowedActions),
+		ExpiresAt:          expiresAt,
 		KnowledgeBaseIDs:   types.StringArray(kbIDs),
 		Tools:              types.StringArray(tools),
 		DefaultAgentID:     stringValue(req.DefaultAgentID),
@@ -177,10 +204,20 @@ func (h *MCPEndpointHandler) UpdateMCPEndpoint(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	var expiresAt *time.Time
+	if req.ExpiresAtUnix != nil {
+		t := time.Unix(*req.ExpiresAtUnix, 0).UTC()
+		expiresAt = &t
+	}
 	ep, err := h.svc.Update(c.Request.Context(), id, interfaces.MCPEndpointUpdate{
 		Name:               req.Name,
 		Description:        req.Description,
 		Enabled:            req.Enabled,
+		UserRoleIDs:        req.UserRoleIDs,
+		ActionMode:         req.ActionMode,
+		AllowedActions:     req.AllowedActions,
+		ExpiresAt:          expiresAt,
+		ClearExpiresAt:     req.ClearExpiresAt,
 		KnowledgeBaseIDs:   req.KnowledgeBaseIDs,
 		Tools:              req.Tools,
 		DefaultAgentID:     req.DefaultAgentID,
@@ -247,6 +284,12 @@ func mcpEndpointResponse(ep *types.MCPEndpoint, token string) gin.H {
 		"name":                  ep.Name,
 		"description":           ep.Description,
 		"enabled":               ep.Enabled,
+		"holder_user_id":        ep.HolderUserID,
+		"user_role_ids":         ep.UserRoleIDs,
+		"action_mode":           ep.ActionMode,
+		"allowed_actions":       []string(ep.AllowedActions),
+		"authorization_status":  ep.AuthorizationStatus,
+		"expires_at":            ep.ExpiresAt,
 		"token_hint":            ep.TokenHint,
 		"knowledge_base_ids":    []string(ep.KnowledgeBaseIDs),
 		"tools":                 []string(ep.Tools),

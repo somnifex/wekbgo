@@ -1,4 +1,8 @@
+import { settingLabel, settingEnumLabel } from './systemSettingLabels.ts'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createI18n } from 'vue-i18n'
+import { auditActionLabel, auditObjectLabel, auditOutcomeLabel, auditOutcomeTheme } from './auditActionLabel.ts'
 import { before, test } from 'node:test'
 
 import { findAuditActionDefaultRegistryMismatches } from './auditActionLocaleDefaults.ts'
@@ -82,50 +86,39 @@ const PARSER_ENGINE_NAMES = [
   'opendataloader',
 ] as const
 
-/** Worker pools / queues use dynamic te() paths in RuntimeQueues.vue; keep in sync with internal/types/task.go. */
-const RUNTIME_WORKER_POOL_NAMES = [
-  'core',
-  'postprocess',
-  'enrichment',
-  'maintenance',
-  'shared',
-  'wiki',
-] as const
+const backend = (path: string) => readFileSync(new URL('../../../internal/' + path, import.meta.url), 'utf8')
+const tasks = backend('types/task.go')
+const RUNTIME_WORKER_POOL_NAMES = Array.from(tasks.matchAll(/^\s*WorkerPool\w+\s*=\s*"(\w+)"/gm), m => m[1])
+const RUNTIME_QUEUE_NAMES = Array.from(tasks.matchAll(/^\s*Queue\w+\s*=\s*"(\w+)"/gm), m => m[1])
+const queuePage = readFileSync(new URL('../views/system/RuntimeQueues.vue', import.meta.url), 'utf8')
+const taskLabels = new Map(Array.from(queuePage.matchAll(/'([\w]+:[\w]+)': '([\w]+)'/g), m => [m[1], m[2]] as const))
+const RUNTIME_TASK_TYPE_KEYS = [...taskLabels.values()]
 
-const RUNTIME_QUEUE_NAMES = [
-  'default',
-  'chat_attachment',
-  'postprocess',
-  'summary',
-  'sync',
-  'low',
-  'multimodal',
-  'graph',
-  'question',
-  'wiki',
-] as const
+test('runtime labels cover registered tasks, queues and worker pools', () => {
+  assert.ok(RUNTIME_QUEUE_NAMES.includes('memory') && RUNTIME_WORKER_POOL_NAMES.includes('core'))
+  const registered = Array.from(tasks.matchAll(/^\s*Type\w+\s*=\s*"([\w:]+)"/gm), m => m[1])
+  assert.ok(registered.includes('memory:extract'))
+  assert.deepEqual(registered.filter(type => !taskLabels.has(type)), [])
+})
 
-const RUNTIME_TASK_TYPE_KEYS = [
-  'documentProcess',
-  'manualProcess',
-  'temporaryDocumentProcess',
-  'postProcess',
-  'summary',
-  'tableSummary',
-  'question',
-  'multimodal',
-  'graph',
-  'sync',
-  'faqImport',
-  'batchReparse',
-  'batchDelete',
-  'move',
-  'indexDelete',
-  'kbClone',
-  'kbDelete',
-  'wikiIngest',
-  'wikiFinalize',
-] as const
+test('system settings and audits share translated setting names in every locale', () => {
+  const registry = backend('application/service/system_setting.go')
+  const settings = Array.from(registry.matchAll(/^\s*"([\w]+\.[\w]+)":\s*\{/gm), m => m[1])
+  assert.ok(settings.includes('gallery.policy'))
+  for (const [locale, messages] of Object.entries(LOCALE_BUNDLES)) {
+    const i18n = createI18n({ legacy: false, locale, messages: { [locale]: messages } }).global
+    const other = i18n.t('system.globalSettings.audit.objects.other')
+    for (const key of settings) {
+      const label = settingLabel(i18n, key)
+      assert.ok(label && label !== key && label !== other, locale + ': ' + key)
+    }
+    for (const value of ['closed', 'self_serve']) {
+      assert.notEqual(settingEnumLabel(i18n, 'auth.registration_mode', value), other, locale)
+    }
+    for (const source of ['builtin', 'system']) assert.ok(i18n.te('system.globalSettings.gallerySources.' + source))
+    assert.equal(settingLabel(i18n, 'test.unregistered'), other)
+  }
+})
 
 test('registered audit action labels exist as flat keys in every locale', () => {
   const failures: string[] = []
@@ -371,4 +364,31 @@ test('datasource ingest sync error codes are localized across all locales and su
       assert.equal(typeof getLocaleValueAtPath(bundle, key), 'string', `${locale}: missing ${key}`)
     }
   }
+})
+
+test('every backend permission and audit action has a localized label', () => {
+  const actions = Array.from(backend('application/access/policy/actions.go').matchAll(/\bAction\s*=\s*"([\w.]+)"/g), match => match[1])
+  const events = Array.from(backend('types/audit_log.go').matchAll(/\bAuditAction\s*=\s*"([\w.]+)"/g), match => match[1])
+  assert.ok(actions.includes('iam.user.read') && events.includes('iam.user_role_granted'))
+  const registered = new Set(REGISTERED_AUDIT_ACTION_ENTRIES.flatMap(entry => entry.actions))
+  assert.deepEqual(events.filter(event => !registered.has(event)), [])
+  for (const [locale, messages] of Object.entries(LOCALE_BUNDLES)) {
+    for (const action of actions) {
+      const label = getLocaleValueAtPath(messages, 'iam.actions.' + action.replaceAll('.', '_'))
+      assert.ok(typeof label === 'string' && label.trim() && label !== action, locale + ': ' + action)
+    }
+  }
+})
+
+test('audit surfaces resolve flat action keys, actor roles, targets and results without exposing unknown codes', () => {
+  const messages = LOCALE_BUNDLES['zh-CN']
+  const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': messages } }).global
+  assert.equal(auditActionLabel(i18n, 'iam.user_role_granted'), '分配角色')
+  assert.equal(auditActionLabel(i18n, 'system.service_account_key_issued'), '创建服务账号密钥')
+  assert.equal(auditActionLabel(i18n, 'kb.permissions.update'), '更新知识库权限')
+  assert.equal(auditObjectLabel(i18n, 'user_role'), '用户角色')
+  assert.equal(auditObjectLabel(i18n, 'system_admin'), '系统管理员')
+  assert.equal(auditOutcomeLabel(i18n, 'success'), '成功')
+  assert.equal(auditOutcomeTheme('accepted'), 'primary')
+  assert.equal(auditActionLabel(i18n, 'iam.future_event'), '其他')
 })

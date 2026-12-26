@@ -19,8 +19,6 @@ RUN if [ -n "$APK_MIRROR_ARG" ]; then \
     apt-get install -y --no-install-recommends git build-essential libsqlite3-dev curl && \
     rm -rf /var/lib/apt/lists/*
 
-RUN go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
-
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
@@ -35,7 +33,10 @@ ENV BUILD_TIME=${BUILD_TIME_ARG}
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -o wekbgo ./cmd/server
+    VERSION="${VERSION:-$(tr -d '\r\n' < VERSION)}" && \
+    BUILD_TIME="${BUILD_TIME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" && \
+    PKG=github.com/somnifex/wekbgo/internal/handler && \
+    CGO_ENABLED=1 go build -ldflags "-X '$PKG.Version=$VERSION' -X '$PKG.CommitID=$COMMIT_ID' -X '$PKG.BuildTime=$BUILD_TIME'" -o wekbgo ./cmd/server
 
 RUN --mount=type=cache,target=/go/pkg/mod cp -r /go/pkg/mod/github.com/yanyiwu/ /app/yanyiwu/ || true
 
@@ -64,12 +65,10 @@ RUN if [ -n "$APK_MIRROR_ARG" ]; then \
 RUN mkdir -p /data/files && \
     chown -R appuser:appuser /app /data/files
 
-COPY --from=builder /go/bin/migrate /usr/local/bin/
 COPY --from=builder /app/yanyiwu/ /go/pkg/mod/github.com/yanyiwu/
 COPY LICENSE LICENSE-WeKnora ./
 COPY --from=builder /app/config ./config
 COPY --from=builder /app/scripts ./scripts
-COPY --from=builder /app/migrations ./migrations
 COPY --from=builder /app/wekbgo .
 
 RUN chmod +x ./scripts/*.sh

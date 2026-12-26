@@ -7,7 +7,6 @@ export const DOC_PAGES = {
   modelsCompat: '#compat',
   knowledgeGraph: '#graph',
   apiOverview: '#api',
-  troubleshootingMigrations: '#migrations',
   sandboxDeployment: '#scope',
 } as const
 

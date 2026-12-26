@@ -90,19 +90,13 @@ export default {
     uptimeHours: '{n}h',
     uptimeMinutes: '{n}m',
     uptimeSeconds: '{n}s',
-    dbVersionLabel: 'Database Version',
-    dbVersionDescription: 'Current database migration version',
-    dbMigrationFailedTag: 'Migration failed',
-    dbMigrationFailedTitle: 'Database migration failed',
-    dbMigrationFailedDesc: 'The startup database migration did not complete successfully. Some tables or indexes may be missing, which can break Wiki ingest, the knowledge graph, and other features. Check the troubleshooting guide below first; if the issue persists, report it via the link.',
-    dbMigrationViewDocs: 'View troubleshooting guide',
-    dbMigrationReportIssue: 'Can\'t fix it? Report an issue',
     keywordIndexEngineLabel: 'Keyword Index Engine',
     keywordIndexEngineDescription: 'Currently used keyword index engine',
     vectorStoreEngineLabel: 'Vector Store Engine',
     vectorStoreEngineDescription: 'Currently used vector store engine',
     graphDatabaseEngineLabel: 'Graph Database Engine',
     graphDatabaseEngineDescription: 'Currently used graph database engine',
+    engineDisabled: 'Disabled',
     unknown: 'Unknown',
     messages: {
       fetchFailed: 'Failed to fetch system information',
@@ -142,7 +136,7 @@ export default {
         },
         security: {
           title: 'Network security',
-          description: 'Manage the SSRF allowlist and whether the Docker sandbox is allowed (a local docker.sock is equivalent to root on the host).'
+          description: 'Manage the SSRF allowlist.'
         },
         other: {
           title: 'Other settings',
@@ -286,6 +280,10 @@ export default {
             graph: 'Knowledge graph extraction',
             sync: 'Data-source sync',
             faqImport: 'FAQ import',
+            batchReembed: 'Batch re-embedding',
+            autoTag: 'Automatic tagging',
+            kbProfile: 'Knowledge base description',
+            memoryExtract: 'Memory extraction',
             batchReparse: 'Batch reparse',
             batchDelete: 'Batch delete',
             move: 'Document move',
@@ -331,6 +329,7 @@ export default {
           wiki: 'Wiki content generation and global finalization'
         },
         queueNames: {
+          memory: 'Memory extraction',
           default: 'Document parsing',
           chat_attachment: 'Temporary documents',
           postprocess: 'Post-process',
@@ -343,6 +342,7 @@ export default {
           wiki: 'Wiki pipeline'
         },
         queueDescriptions: {
+          memory: 'Extract long-term memories from conversations',
           default: 'Document parse, manual reparse',
           chat_attachment: 'Parse temporary uploads',
           postprocess: 'Parse finalization, enrichment fan-out',
@@ -355,7 +355,9 @@ export default {
           wiki: 'Content generation, index finalize'
         }
       },
+      gallerySources: { builtin: 'Basic information', system: 'Image analysis' },
       keyLabels: {
+        gallery: { policy: 'Gallery attribute policy' },
         storage: { quota_mb: "Storage limit (MiB)" },
         auth: {
           registration_mode: 'Registration mode',
@@ -364,9 +366,6 @@ export default {
         },
         ssrf: {
           whitelist: 'SSRF protection allowlist'
-        },
-        sandbox: {
-          docker_enabled: 'Enable Docker sandbox'
         },
         asynq: {
           core_concurrency: 'Guaranteed core parse concurrency',
@@ -389,9 +388,6 @@ export default {
         },
         ssrf: {
           whitelist: 'SSRF protection allowlist. Accepts entries such as example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1. Takes effect immediately after saving. The SSRF_WHITELIST_EXTRA environment variable is still maintained by the deployer and is not overridden here.'
-        },
-        sandbox: {
-          docker_enabled: 'Allow the Docker sandbox backend. A local docker.sock is equivalent to root on the host, so this stays off by default. Only a system admin can turn it on; the change takes effect immediately. Enable it only on a private single-node install that mounts the daemon socket or uses a TLS-protected remote tcp:// endpoint.'
         },
         asynq: {
           core_concurrency: 'Guaranteed per-process concurrency for document and manual parsing. Core may also borrow the shared elastic pool. Minimum 1; requires a service restart.',
@@ -420,13 +416,11 @@ export default {
         accessSuspended: "After saving, access for everyone stops immediately. Direct grants remain active.",
         available: "Access for everyone is available",
         paused: "Access for everyone is suspended",
-        stopDocker: "Disable local Docker?",
         resetAccess: "Resetting may immediately restore access to shared knowledge bases for all current and future accounts.",
         confirmBtn: 'Confirm save',
         cancelBtn: 'Cancel',
         emptyValue: '(empty)',
         bodyAuthRegistrationMode: "Change registration to {value}.",
-        bodySandboxDockerEnabled: 'Once on, system admins can point a sandbox at the local Docker daemon. A local docker.sock is equivalent to root on the host. Use this only on a private single-node install that mounts the daemon or uses a TLS-protected remote tcp:// endpoint.'
       },
       listConfirm: {
         ssrf: {
@@ -555,6 +549,29 @@ export default {
         errors: {
           generic: 'Failed to load audit log'
         },
+        objects: {
+          role: 'Role',
+          user_role: 'User role',
+          kb_owner: 'Knowledge base owner',
+          kb_user_grant: 'User access',
+          kb_role_grant: 'Role access',
+          user: 'User',
+          owner: 'Owner',
+          platform_api_key: 'Platform API key',
+          service_account: 'Service account',
+          setting: 'System settings',
+          model_catalog: 'Model catalog',
+          vector_store: 'Vector store',
+          opensearch_index: 'OpenSearch index',
+          queue: 'Task queue',
+          task: 'Task',
+          other: 'Other',
+          api_key: 'API Key',
+          web_user: 'User',
+          system_setting: 'System settings',
+          queue_task: 'Task',
+          task_queue: 'Task queue',
+        },
         actorRole: {
           system_admin: 'System Admin'
         },
@@ -582,6 +599,38 @@ export default {
           'system.queue_task_deleted': 'Failed task record cleared',
           'system.queue_task_run_now': 'Queue task run now',
           'system.queue_task_cancelled': 'Queue task cancelled',
+          'iam.role_created': 'Role created',
+          'iam.role_updated': 'Role updated',
+          'iam.role_deleted': 'Role deleted',
+          'iam.role_status_changed': 'Role status changed',
+          'iam.role_permissions_updated': 'Role permissions updated',
+          'iam.role_scopes_updated': 'Management scope updated',
+          'iam.user_role_granted': 'Role assigned',
+          'iam.user_role_revoked': 'Role revoked',
+          'iam.kb_owner_added': 'Knowledge base owner added',
+          'iam.kb_owner_removed': 'Knowledge base owner removed',
+          'iam.kb_role_grant_upserted': 'Role access to knowledge base set',
+          'iam.kb_role_grant_revoked': 'Role access to knowledge base revoked',
+          'iam.kb_user_grant_upserted': 'User access to knowledge base set',
+          'iam.kb_user_grant_revoked': 'User access to knowledge base revoked',
+          'system.service_account_created': 'Service account created',
+          'system.service_account_updated': 'Service account updated',
+          'system.service_account_deleted': 'Service account deleted',
+          'system.service_account_role_updated': 'Service account roles updated',
+          'system.service_account_key_issued': 'Service account key issued',
+          'system.service_account_key_revoked': 'Service account key revoked',
+          'memory.subjects_listed': 'Memory list viewed',
+          'memory.subject_inspected': 'Memory details viewed',
+          'memory.item_confirmed': 'Memory confirmed',
+          'memory.item_rejected': 'Memory rejected',
+          'memory.subject_cleared': 'Memory cleared',
+          'memory.subject_settings_updated': 'Memory settings updated',
+          'vector_store.created': 'Vector store created',
+          'vector_store.updated': 'Vector store updated',
+          'vector_store.deleted': 'Vector store deleted',
+          'opensearch.index_created': 'OpenSearch index created',
+          'opensearch.index_deleted': 'OpenSearch index deleted',
+          'opensearch.reindex_executed': 'OpenSearch index rebuilt',
           'system.queue_archived_purged': 'All failed tasks cleared'
         },
         outcome: {

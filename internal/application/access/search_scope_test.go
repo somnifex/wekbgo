@@ -12,6 +12,6 @@ func TestSearchScopeActionProjection(t *testing.T) {
 	ctx := libraryContext("user", "kb")
 	kb := &types.KnowledgeBase{ID: "kb"}
 	require.Contains(t, PermissionView(ctx, kb)["allowed_actions"], policy.SearchExecute)
-	ctx.Value(policyKey{}).(*requestPolicy).settings["kb"] = InitialSettings([]string{"other"})
+	setTestOwnerSnapshot(ctx, "kb", "other")
 	require.NotContains(t, PermissionView(ctx, kb)["allowed_actions"], policy.SearchExecute)
 }

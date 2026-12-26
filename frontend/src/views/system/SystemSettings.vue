@@ -5,7 +5,7 @@
         <h2>{{ t('system.globalSettings.title') }}</h2>
         <div id="system-users-actions" />
       </div>
-      <div class="section-description">
+      <div v-if="activeSettingsSection !== 'other'" class="section-description">
         <p>{{ activeSectionDescription }}</p>
         <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '420px' }">
           <button type="button" class="hint-trigger" :aria-label="t('system.globalSettings.priorityHint.disclosure')">
@@ -60,7 +60,7 @@
       <section id="system-settings-values" v-show="activeSettingsSection !== 'users'" role="tabpanel"
         class="settings-section-panel" :aria-labelledby="`system-settings-tab-${activeSettingsSection}`">
         <div class="settings-group">
-          <div v-for="item in activeSectionSettings" :key="item.key" class="setting-row">
+          <div v-for="item in activeSectionSettings" :key="item.key" class="setting-row" :class="{ 'setting-row--gallery': item.key === 'gallery.policy' }">
             <div class="setting-info">
               <div class="setting-label">
                 <span>{{ keyLabel(item.key) }}</span>
@@ -76,7 +76,7 @@
                   :title="t('system.globalSettings.badgeOverrideTooltip')">{{ t('system.globalSettings.badgeOverride')
                   }}</t-tag>
               </div>
-              <p v-if="item.key !== 'auth.registration_mode' && settingDescription(item)" class="desc">{{ settingDescription(item) }}</p>
+              <p v-if="item.key !== 'auth.registration_mode' && item.key !== 'gallery.policy' && settingDescription(item)" class="desc">{{ settingDescription(item) }}</p>
               <p v-if="item.key === 'auth.allow_all_users'" class="desc" role="status">
                 {{ t(allUsersAllowed ? 'system.globalSettings.confirm.available' : 'system.globalSettings.confirm.paused') }}
               </p>
@@ -121,7 +121,7 @@
                       @update:model-value="onSsrfWhitelistModelUpdate" />
                   </div>
                 </t-popconfirm>
-                <t-input v-else v-model="editValues[item.key]" :placeholder="placeholderFor(item)"
+                <t-input v-else-if="item.key !== 'gallery.policy'" v-model="editValues[item.key]" :placeholder="placeholderFor(item)"
                   :aria-label="keyLabel(item.key)" :disabled="savingKey === item.key" class="setting-input" clearable
                   @blur="onChange(item)" />
 
@@ -165,6 +165,8 @@
                 </t-popconfirm>
               </div>
             </div>
+            <GalleryPolicyEditor v-if="item.key === 'gallery.policy'" :defaults="item.gallery_defaults"
+              :value="item.value" :disabled="!!savingKey || !!pendingChange" @change="updateGalleryPolicy(item, $event)" />
           </div>
         </div>
       </section>
@@ -192,24 +194,28 @@ import {
   resetSystemSetting,
   type SystemSettingItem,
 } from '@/api/system'
+import GalleryPolicyEditor from './GalleryPolicyEditor.vue'
+import { settingLabel, settingEnumLabel } from '@/i18n/systemSettingLabels'
 import UserManagement from './UserManagement.vue'
-import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { PASSWORD_SPECIAL_CHARS } from '@/utils/passwordPolicy'
 import { isSettingValueDirty, resolveCurrentSetting } from './systemSettingsEdit'
-
-const deploymentCapabilities = useDeploymentCapabilitiesStore()
 
 const { t, tm, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-// Friendly labels per key live in i18n (system.globalSettings.keyLabels.*).
-// Adding a new entry there must accompany every new key registered in
-// service/system_setting.go on the backend; locales without an entry
-// fall back to the raw key so a misconfigured deploy still renders.
-function keyLabel(k: string): string {
-  const path = `system.globalSettings.keyLabels.${k}`
-  return te(path) ? (t(path) as string) : k
+function keyLabel(key: string) {
+  return settingLabel({ t, te }, key)
+}
+
+function enumLabel(key: string, value: string) {
+  return settingEnumLabel({ t, te }, key, value)
+}
+
+function updateGalleryPolicy(item: SystemSettingItem, value: string) {
+  if (savingKey.value || pendingChange.value) return
+  editValues[item.key] = value
+  return onChange(item)
 }
 
 // Descriptions are registered in Chinese on the backend for operator docs;
@@ -222,7 +228,7 @@ function settingDescription(item: { key: string; description?: string }): string
     }
     return t(path) as string
   }
-  return item.description ?? ''
+  return ''
 }
 
 // Changes to privileged settings require a dedicated confirmation before
@@ -230,14 +236,12 @@ function settingDescription(item: { key: string; description?: string }): string
 const HIGH_RISK_KEYS = new Set<string>([
   'auth.registration_mode',
   'auth.allow_all_users',
-  'sandbox.docker_enabled',
 ])
 
 const HIGH_IMPACT_KEYS = new Set<string>([
   'auth.registration_mode',
   'auth.allow_all_users',
   'ssrf.whitelist',
-  'sandbox.docker_enabled',
 ])
 
 function isHighRiskKey(key: string): boolean {
@@ -302,14 +306,6 @@ function createInlinePopconfirm() {
 const ssrfPopconfirm = createInlinePopconfirm()
 const pendingChange = ref<{ item: SystemSettingItem; value: unknown; message: string } | null>(null)
 
-// Friendly labels for enum options live in i18n
-// (system.globalSettings.enumLabels.<key>.<value>). Falls back to the
-// raw enum value when no translation exists.
-function enumLabel(itemKey: string, optionValue: string): string {
-  const path = `system.globalSettings.enumLabels.${itemKey}.${optionValue}`
-  return te(path) ? (t(path) as string) : optionValue
-}
-
 const emptyListPlaceholder = computed(() => t('system.globalSettings.tagInputPlaceholder'))
 
 const usage = ref<Awaited<ReturnType<typeof getStorageUsage>>>()
@@ -342,7 +338,7 @@ const SETTINGS_SECTION_KEYS: Record<Exclude<SettingsSection, 'other' | 'users'>,
     'asynq.wiki_concurrency',
     'model.max_concurrency',
   ],
-  security: ['ssrf.whitelist', 'sandbox.docker_enabled'],
+  security: ['ssrf.whitelist'],
 }
 
 const activeSettingsSection = ref<SettingsSection>('access')
@@ -705,9 +701,6 @@ const savedPermission = computed(() => settingsByKey.value.get('auth.allow_all_u
 const allUsersAllowed = computed(() => registrationMode.value === 'closed' || savedPermission.value)
 
 function highRiskConfirmBody(item: SystemSettingItem, value: unknown): string {
-  if (item.key === 'sandbox.docker_enabled') {
-    return t(value ? 'system.globalSettings.confirm.bodySandboxDockerEnabled' : 'system.globalSettings.confirm.stopDocker')
-  }
   const modeChange = item.key === 'auth.registration_mode'
   const mode = modeChange ? value : registrationMode.value
   const permission = modeChange ? savedPermission.value : value === true
@@ -717,12 +710,6 @@ function highRiskConfirmBody(item: SystemSettingItem, value: unknown): string {
   return [title, t(mode === 'closed' || permission
     ? 'system.globalSettings.confirm.accessGranted' : 'system.globalSettings.confirm.accessSuspended')].join(' ')
 }
-
-async function refreshSandboxDockerCapability(key: string) {
-  if (key !== 'sandbox.docker_enabled') return
-  await deploymentCapabilities.ensureLoaded(true)
-}
-
 
 // resetSetting drops the DB override and reloads the row so the UI
 // reflects the resolved fallback (ENV value if set, otherwise the
@@ -738,7 +725,6 @@ async function resetSetting(item: SystemSettingItem) {
     await loadSettings()
     markSettingSaved(item)
     MessagePlugin.success(t('system.globalSettings.reset.success'))
-    await refreshSandboxDockerCapability(item.key)
   } catch (err: any) {
     const msg = err?.message || t('system.globalSettings.reset.failed')
     saveAnnouncement.value = msg
@@ -765,7 +751,6 @@ async function persistSetting(item: SystemSettingItem) {
       : updated.value
     markSettingSaved(updated)
     MessagePlugin.success(t('system.globalSettings.messages.saveSuccess'))
-    await refreshSandboxDockerCapability(item.key)
   } catch (err: any) {
     const msg = err?.message || t('system.globalSettings.messages.saveFailed')
     saveAnnouncement.value = msg
@@ -1020,6 +1005,11 @@ onUnmounted(() => {
   padding: 24px 0;
 
   &:first-child { padding-top: 0; }
+}
+
+.setting-row--gallery {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
 }
 
 .setting-info {

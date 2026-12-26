@@ -51,7 +51,7 @@ func TestWeMMVLLMPresets(t *testing.T) {
 					e, err := NewEmbedder(Config{
 						Source: types.ModelSourceRemote, Provider: "generic", ModelName: name,
 						BaseURL: up.url + "/v1", Dimensions: tc.dims, TruncatePromptTokens: 511,
-					}, nil, nil)
+					}, nil)
 					require.NoError(t, err)
 					require.Equal(t, tc.dims, e.GetDimensions())
 					ie, ok := AsImageEmbedder(e)
@@ -106,7 +106,7 @@ func TestWeMMDimensionOverride(t *testing.T) {
 				Source: types.ModelSourceRemote, Provider: "generic",
 				ModelName: "tencent/WeMM-Embedding-" + size, BaseURL: up.url + "/v1",
 				Dimensions: 1024, SupportsDimensionOverride: true,
-			}, nil, nil)
+			}, nil)
 			require.NoError(t, err)
 			_, err = e.Embed(types.WithEmbedQuery(context.Background()), "query")
 			require.NoError(t, err)

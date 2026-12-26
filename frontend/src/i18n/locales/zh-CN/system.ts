@@ -90,19 +90,13 @@ export default {
     uptimeHours: '{n} 小时',
     uptimeMinutes: '{n} 分钟',
     uptimeSeconds: '{n} 秒',
-    dbVersionLabel: '数据库版本',
-    dbVersionDescription: '当前数据库迁移版本号',
-    dbMigrationFailedTag: '迁移失败',
-    dbMigrationFailedTitle: '数据库迁移失败',
-    dbMigrationFailedDesc: '启动时数据库迁移未成功完成，部分表或索引可能未创建，会导致 Wiki、知识图谱等功能异常。建议先查看排查文档自助修复；如仍无法解决，请通过下方链接反馈。',
-    dbMigrationViewDocs: '查看排查文档',
-    dbMigrationReportIssue: '无法修复？提交 Issue',
     keywordIndexEngineLabel: '关键词索引引擎',
     keywordIndexEngineDescription: '当前使用的关键词索引引擎',
     vectorStoreEngineLabel: '向量存储引擎',
     vectorStoreEngineDescription: '当前使用的向量存储引擎',
     graphDatabaseEngineLabel: '图数据库引擎',
     graphDatabaseEngineDescription: '当前使用的图数据库引擎',
+    engineDisabled: '未启用',
     unknown: '未知',
     globalSettings: {
       storageUsage: "文件 {files} MiB，索引 {index} MiB",
@@ -175,6 +169,38 @@ export default {
           'system.queue_task_deleted': '清除失败任务记录',
           'system.queue_task_run_now': '立即执行队列任务',
           'system.queue_task_cancelled': '终止队列任务',
+          'iam.role_created': '创建角色',
+          'iam.role_updated': '编辑角色',
+          'iam.role_deleted': '删除角色',
+          'iam.role_status_changed': '更改角色状态',
+          'iam.role_permissions_updated': '更新角色权限',
+          'iam.role_scopes_updated': '更新管理范围',
+          'iam.user_role_granted': '分配角色',
+          'iam.user_role_revoked': '撤销角色',
+          'iam.kb_owner_added': '添加知识库所有者',
+          'iam.kb_owner_removed': '移除知识库所有者',
+          'iam.kb_role_grant_upserted': '设置角色的知识库权限',
+          'iam.kb_role_grant_revoked': '撤销角色的知识库权限',
+          'iam.kb_user_grant_upserted': '设置用户的知识库权限',
+          'iam.kb_user_grant_revoked': '撤销用户的知识库权限',
+          'system.service_account_created': '创建服务账号',
+          'system.service_account_updated': '编辑服务账号',
+          'system.service_account_deleted': '删除服务账号',
+          'system.service_account_role_updated': '更新服务账号角色',
+          'system.service_account_key_issued': '创建服务账号密钥',
+          'system.service_account_key_revoked': '撤销服务账号密钥',
+          'memory.subjects_listed': '查看记忆列表',
+          'memory.subject_inspected': '查看记忆详情',
+          'memory.item_confirmed': '确认记忆',
+          'memory.item_rejected': '拒绝记忆',
+          'memory.subject_cleared': '清空记忆',
+          'memory.subject_settings_updated': '更新记忆设置',
+          'vector_store.created': '创建向量存储',
+          'vector_store.updated': '编辑向量存储',
+          'vector_store.deleted': '删除向量存储',
+          'opensearch.index_created': '创建 OpenSearch 索引',
+          'opensearch.index_deleted': '删除 OpenSearch 索引',
+          'opensearch.reindex_executed': '重建 OpenSearch 索引',
           'system.queue_archived_purged': '清除全部失败任务'
         },
         columns: {
@@ -184,6 +210,29 @@ export default {
           target: '目标',
           path: '请求',
           outcome: '结果'
+        },
+        objects: {
+          role: '角色',
+          user_role: '用户角色',
+          kb_owner: '知识库所有者',
+          kb_user_grant: '用户授权',
+          kb_role_grant: '角色授权',
+          user: '用户',
+          owner: '所有者',
+          platform_api_key: '平台密钥',
+          service_account: '服务账号',
+          setting: '系统设置',
+          model_catalog: '模型目录',
+          vector_store: '向量存储',
+          opensearch_index: 'OpenSearch 索引',
+          queue: '任务队列',
+          task: '任务',
+          other: '其他',
+          api_key: 'API Key',
+          web_user: '用户',
+          system_setting: '系统设置',
+          queue_task: '任务',
+          task_queue: '任务队列',
         },
         actorRole: {
           system_admin: '系统管理员'
@@ -312,13 +361,11 @@ export default {
         accessSuspended: "保存后，全员查看立即暂停，仅保留直接授权。",
         available: "全员查看已启用",
         paused: "全员查看已暂停",
-        stopDocker: "确定关闭本机 Docker？",
         resetAccess: "重置后可能立即恢复现有和未来账号对全员可见库的访问。",
         confirmBtn: '确认保存',
         cancelBtn: '取消',
         emptyValue: '（空）',
         bodyAuthRegistrationMode: "注册模式改为“{value}”。",
-        bodySandboxDockerEnabled: '打开后，系统管理员可以把沙箱指到本机 Docker。本机 docker.sock 等同宿主机 root，只适合已挂载 daemon 或配了 TLS 远程 tcp:// 的私有化单机。'
       },
       enumLabels: {
         auth: {
@@ -344,16 +391,15 @@ export default {
         ssrf: {
           whitelist: 'SSRF 防护白名单。可填入 example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1。修改后立即生效。SSRF_WHITELIST_EXTRA 环境变量仍由部署方维护，不在此处覆盖。'
         },
-        sandbox: {
-          docker_enabled: '是否允许 Docker 沙箱后端。本机 docker.sock 等同宿主机 root，默认关闭。仅系统管理员可打开；打开后立即生效，无需重启。私有化单机且已挂载 daemon socket，或配置了带 TLS 的远程 tcp:// 时再启用。'
-        },
         auth: {
           registration_mode: "控制新用户能否自行注册。",
           allow_all_users: "关闭注册时，库主始终可以选择全员查看。",
           complex_password_enabled: '是否启用复杂密码。开启后密码必须包含大小写字母、数字和特殊字符。修改后立即生效，只影响新注册用户或新密码修改/重置操作。特殊字符包含：{specialChars}'
         }
       },
+      gallerySources: { builtin: '基本信息', system: '图片分析' },
       keyLabels: {
+        gallery: { policy: '图库属性策略' },
         storage: { quota_mb: "存储上限（MiB）" },
         model: {
           max_concurrency: '模型默认并发上限'
@@ -368,9 +414,6 @@ export default {
         },
         ssrf: {
           whitelist: 'SSRF 防护白名单'
-        },
-        sandbox: {
-          docker_enabled: '启用 Docker 沙箱'
         },
         auth: {
           registration_mode: '注册模式',
@@ -500,6 +543,10 @@ export default {
             graph: '知识图谱抽取',
             sync: '数据源同步',
             faqImport: 'FAQ 导入',
+            batchReembed: '批量重新向量化',
+            autoTag: '自动添加标签',
+            kbProfile: '生成知识库描述',
+            memoryExtract: '提取记忆',
             batchReparse: '批量重新解析',
             batchDelete: '批量删除',
             move: '文档移动',
@@ -557,6 +604,7 @@ export default {
           wiki: 'Wiki 内容生成与全局收尾'
         },
         queueNames: {
+          memory: '记忆提取',
           default: '文档解析',
           chat_attachment: '临时文档解析',
           postprocess: '后处理编排',
@@ -569,6 +617,7 @@ export default {
           wiki: 'Wiki 处理'
         },
         queueDescriptions: {
+          memory: '从对话中提取长期记忆',
           default: '文档解析、手工重解析',
           chat_attachment: '解析临时上传的文档',
           postprocess: '解析收尾、富化扇出',
@@ -591,7 +640,7 @@ export default {
         },
         security: {
           title: '网络安全',
-          description: '管理 SSRF 白名单，以及是否允许 Docker 沙箱（本机 docker.sock 等同宿主机 root）。'
+          description: '管理 SSRF 防护白名单。'
         },
         runtime: {
           title: '运行与并发',

@@ -1,5 +1,5 @@
 // Package providers registers the catch-all vendor for any OpenAI-compatible
-// endpoint (vLLM, SGLang, Xinference, Ollama's OpenAI facade, ...).
+// endpoint (vLLM, SGLang, Xinference, ...).
 //
 // Facts (no single upstream; the settings follow the vLLM / SGLang
 // conventions, https://docs.vllm.ai/en/latest/features/reasoning_outputs.html
@@ -49,8 +49,8 @@ func newGenericProvider() *Definition {
 		ID:              GenericID,
 		Name:            "Custom (OpenAI-compatible)",
 		Names:           map[string]string{"zh-CN": "自定义 (OpenAI兼容接口)"},
-		Description:     "Any OpenAI-compatible endpoint (vLLM, SGLang, Xinference, Ollama, ...)",
-		Descriptions:    map[string]string{"zh-CN": "任意 OpenAI 兼容接口（vLLM、SGLang、Xinference、Ollama 等）"},
+		Description:     "Any OpenAI-compatible endpoint (vLLM, SGLang, Xinference, ...)",
+		Descriptions:    map[string]string{"zh-CN": "任意 OpenAI 兼容接口（vLLM、SGLang、Xinference 等）"},
 		Icon:            genericIcon,
 		API:             api.APIOpenAICompletions,
 		Order:           0,
@@ -114,7 +114,7 @@ func newGenericProvider() *Definition {
 			},
 			Embeddings: api.EmbeddingsCompat{
 				// Whatever the operator runs. Everything the pre-catalog client
-				// sent stays: vLLM, SGLang, TEI and Ollama's OpenAI route all
+				// sent stays: vLLM, SGLang and TEI all
 				// accept it, and dimensions still goes out only when the row
 				// asks for a width.
 				SendEncodingFormat:          api.Ptr(true),

@@ -903,6 +903,7 @@ export default {
         denied: 'Отклонено'
       },
       actions: {
+        'kb.permissions.update': 'Права базы знаний изменены',
         'kb.created': 'База знаний создана',
         'kb.updated': 'База знаний обновлена',
         'kb.deleted': 'База знаний удалена',

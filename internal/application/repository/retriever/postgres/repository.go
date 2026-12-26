@@ -24,7 +24,7 @@ type pgRepository struct {
 	keywordScoreFunction string
 
 	// autoIndex is whether ensureHNSWIndex may build indexes at all
-	// (AUTO_MIGRATE != false).
+	// (AUTO_INIT_DB != false).
 	autoIndex bool
 	// hnswSeen holds every embedding dimension ensureHNSWIndex has already
 	// scheduled in this process, so the catalog is consulted once per
@@ -495,12 +495,9 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 	allVars = append(allVars, 1-params.Threshold) // Distance threshold
 	allVars = append(allVars, params.TopK)        // Final LIMIT
 
-	// HNSW's `ef_search` defaults to 40, which is much smaller than our
-	// `expandedTopK` budget (up to 1000). Without raising it, HNSW would only
-	// return ~40 candidates per scan and our outer threshold/filter step would
-	// silently lose recall. `SET LOCAL` requires a transaction so we wrap the
-	// query in one. We never write inside this transaction, so the cost is
-	// negligible.
+	// Raise ef_search to at least the candidate limit so the default of 40
+	// does not reduce recall before filtering. SET LOCAL confines the change
+	// to this transaction.
 	efSearch := expandedTopK
 	if efSearch < 40 {
 		efSearch = 40
@@ -612,13 +609,11 @@ func (g *pgRepository) CopyIndices(ctx context.Context,
 		sourceKnowledgeIDs = append(sourceKnowledgeIDs, sourceKnowledgeID)
 	}
 
-	// Batch processing parameters
 	batchSize := 500 // Number of records to process per batch
 	var lastID uint  // Keyset cursor
 	totalCopied := 0 // Total number of copied records
 
 	for {
-		// Paginated query for source data
 		var sourceVectors []*pgVector
 		if err := g.db.WithContext(ctx).
 			Where("knowledge_base_id = ? AND knowledge_id IN ? AND id > ?",
@@ -630,7 +625,6 @@ func (g *pgRepository) CopyIndices(ctx context.Context,
 			return err
 		}
 
-		// If no more data, exit the loop
 		if len(sourceVectors) == 0 {
 			if lastID == 0 {
 				logger.GetLogger(ctx).Warnf("[Postgres] No source index data found")
@@ -644,10 +638,8 @@ func (g *pgRepository) CopyIndices(ctx context.Context,
 			batchCount, lastID,
 		)
 
-		// Create target vector index
 		targetVectors := make([]*pgVector, 0, batchCount)
 		for _, sourceVector := range sourceVectors {
-			// Get the mapped target chunk ID
 			targetChunkID, ok := sourceToTargetChunkIDMap[sourceVector.ChunkID]
 			if !ok {
 				logger.GetLogger(ctx).Warnf(
@@ -657,7 +649,6 @@ func (g *pgRepository) CopyIndices(ctx context.Context,
 				continue
 			}
 
-			// Get the mapped target knowledge ID
 			targetKnowledgeID, ok := sourceToTargetKBIDMap[sourceVector.KnowledgeID]
 			if !ok {
 				logger.GetLogger(ctx).Warnf(
@@ -683,7 +674,6 @@ func (g *pgRepository) CopyIndices(ctx context.Context,
 				targetSourceID = uuid.New().String()
 			}
 
-			// Create new vector index, copy the content and vector of the source index
 			targetVector := &pgVector{
 				Content:         sourceVector.Content,
 				SourceID:        targetSourceID, // Handle SourceID transformation properly
@@ -699,7 +689,6 @@ func (g *pgRepository) CopyIndices(ctx context.Context,
 			targetVectors = append(targetVectors, targetVector)
 		}
 
-		// Batch insert target vector index
 		if len(targetVectors) > 0 {
 			if err := g.db.WithContext(ctx).
 				Clauses(clause.OnConflict{DoNothing: true}).Create(targetVectors).Error; err != nil {
@@ -715,10 +704,8 @@ func (g *pgRepository) CopyIndices(ctx context.Context,
 			)
 		}
 
-		// Move to the next batch
 		lastID = sourceVectors[batchCount-1].ID
 
-		// If the number of returned records is less than the requested size, it means the last page has been reached
 		if batchCount < batchSize {
 			break
 		}

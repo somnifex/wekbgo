@@ -48,6 +48,8 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   auth: 'auth',
   resourceFilter: 'common',
   applicationKeys: 'auth',
+  iam: 'auth',
+  serviceAccounts: 'auth',
   kbPermissions: 'auth',
   authStore: 'auth',
   initialization: 'auth',
@@ -101,8 +103,6 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   modelCatalog: 'model',
   modelSettings: 'model',
   modelChannels: 'model',
-  ollama: 'model',
-  ollamaSettings: 'model',
   vectorStoreBadge: 'model',
 
   // system & engine settings panels

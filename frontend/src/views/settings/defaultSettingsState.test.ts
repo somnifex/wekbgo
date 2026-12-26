@@ -5,7 +5,7 @@ import { effectiveModelDefault, effectiveUtilityDefault } from './defaultSetting
 const models = [
   { id: 'chat-a', type: 'KnowledgeQA', status: 'active' },
   { id: 'chat-yaml', type: 'KnowledgeQA', status: 'active', is_default: true },
-  { id: 'chat-down', type: 'KnowledgeQA', status: 'downloading' },
+  { id: 'chat-down', type: 'KnowledgeQA', status: 'inactive' },
   { id: 'rerank-a', type: 'Rerank', status: 'active' },
 ]
 

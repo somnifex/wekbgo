@@ -90,19 +90,13 @@ export default {
     uptimeHours: '{n}시간',
     uptimeMinutes: '{n}분',
     uptimeSeconds: '{n}초',
-    dbVersionLabel: '데이터베이스 버전',
-    dbVersionDescription: '현재 데이터베이스 마이그레이션 버전',
-    dbMigrationFailedTag: '마이그레이션 실패',
-    dbMigrationFailedTitle: '데이터베이스 마이그레이션 실패',
-    dbMigrationFailedDesc: '시작 시 데이터베이스 마이그레이션이 정상적으로 완료되지 않았습니다. 일부 테이블이나 인덱스가 생성되지 않았을 수 있으며, Wiki와 지식 그래프 기능 등이 동작하지 않을 수 있습니다. 먼저 아래 문제 해결 문서를 확인하여 직접 복구해 보고, 그래도 해결되지 않으면 이슈를 등록해 주세요.',
-    dbMigrationViewDocs: '문제 해결 문서 보기',
-    dbMigrationReportIssue: '해결되지 않나요? 이슈 등록',
     keywordIndexEngineLabel: '키워드 인덱스 엔진',
     keywordIndexEngineDescription: '현재 사용 중인 키워드 인덱스 엔진',
     vectorStoreEngineLabel: '벡터 저장소 엔진',
     vectorStoreEngineDescription: '현재 사용 중인 벡터 저장소 엔진',
     graphDatabaseEngineLabel: '그래프 데이터베이스 엔진',
     graphDatabaseEngineDescription: '현재 사용 중인 그래프 데이터베이스 엔진',
+    engineDisabled: '비활성화',
     unknown: '알 수 없음',
     globalSettings: {
       storageUsage: "파일 {files} MiB · 인덱스 {index} MiB",
@@ -175,6 +169,38 @@ export default {
           'system.queue_task_deleted': '실패 작업 기록 삭제',
           'system.queue_task_run_now': '큐 작업 즉시 실행',
           'system.queue_task_cancelled': '큐 작업 취소',
+          'iam.role_created': '역할 생성',
+          'iam.role_updated': '역할 수정',
+          'iam.role_deleted': '역할 삭제',
+          'iam.role_status_changed': '역할 상태 변경',
+          'iam.role_permissions_updated': '역할 권한 수정',
+          'iam.role_scopes_updated': '관리 범위 수정',
+          'iam.user_role_granted': '역할 할당',
+          'iam.user_role_revoked': '역할 해제',
+          'iam.kb_owner_added': '지식 베이스 소유자 추가',
+          'iam.kb_owner_removed': '지식 베이스 소유자 제거',
+          'iam.kb_role_grant_upserted': '역할의 지식 베이스 권한 설정',
+          'iam.kb_role_grant_revoked': '역할의 지식 베이스 권한 해제',
+          'iam.kb_user_grant_upserted': '사용자 지식 베이스 권한 설정',
+          'iam.kb_user_grant_revoked': '사용자 지식 베이스 권한 해제',
+          'system.service_account_created': '서비스 계정 생성',
+          'system.service_account_updated': '서비스 계정 수정',
+          'system.service_account_deleted': '서비스 계정 삭제',
+          'system.service_account_role_updated': '서비스 계정 역할 수정',
+          'system.service_account_key_issued': '서비스 계정 키 발급',
+          'system.service_account_key_revoked': '서비스 계정 키 해지',
+          'memory.subjects_listed': '메모리 목록 조회',
+          'memory.subject_inspected': '메모리 상세 조회',
+          'memory.item_confirmed': '메모리 승인',
+          'memory.item_rejected': '메모리 거부',
+          'memory.subject_cleared': '메모리 삭제',
+          'memory.subject_settings_updated': '메모리 설정 수정',
+          'vector_store.created': '벡터 저장소 생성',
+          'vector_store.updated': '벡터 저장소 수정',
+          'vector_store.deleted': '벡터 저장소 삭제',
+          'opensearch.index_created': 'OpenSearch 인덱스 생성',
+          'opensearch.index_deleted': 'OpenSearch 인덱스 삭제',
+          'opensearch.reindex_executed': 'OpenSearch 인덱스 재생성',
           'system.queue_archived_purged': '실패 작업 모두 지우기'
         },
         columns: {
@@ -184,6 +210,29 @@ export default {
           target: '대상',
           path: '요청',
           outcome: '결과'
+        },
+        objects: {
+          role: '역할',
+          user_role: '사용자 역할',
+          kb_owner: '지식 베이스 소유자',
+          kb_user_grant: '사용자 권한',
+          kb_role_grant: '역할 권한',
+          user: '사용자',
+          owner: '소유자',
+          platform_api_key: '플랫폼 API 키',
+          service_account: '서비스 계정',
+          setting: '시스템 설정',
+          model_catalog: '모델 카탈로그',
+          vector_store: '벡터 저장소',
+          opensearch_index: 'OpenSearch 인덱스',
+          queue: '작업 대기열',
+          task: '작업',
+          other: '기타',
+          api_key: 'API Key',
+          web_user: '사용자',
+          system_setting: '시스템 설정',
+          queue_task: '작업',
+          task_queue: '작업 대기열',
         },
         actorRole: {
           system_admin: '시스템 관리자'
@@ -312,13 +361,11 @@ export default {
         accessSuspended: "저장하면 전체 공개가 즉시 중지되며 직접 부여한 권한은 유지됩니다.",
         available: "전체 사용자 보기 허용됨",
         paused: "전체 사용자 보기 중지됨",
-        stopDocker: "로컬 Docker를 사용 중지할까요?",
         resetAccess: "초기화하면 현재 및 향후 모든 계정에 전체 공개 지식 베이스 접근 권한이 즉시 복원될 수 있습니다.",
         confirmBtn: '저장 확인',
         cancelBtn: '취소',
         emptyValue: '(비어 있음)',
         bodyAuthRegistrationMode: "가입 방식을 {value}(으)로 변경합니다.",
-        bodySandboxDockerEnabled: '켜면 시스템 관리자가 로컬 Docker 데몬을 샌드박스로 지정할 수 있습니다. 로컬 docker.sock은 호스트 root와 같습니다. 데몬을 마운트했거나 TLS가 있는 원격 tcp:// 를 쓰는 프라이빗 단일 노드에서만 사용하세요.'
       },
       enumLabels: {
         auth: {
@@ -344,16 +391,15 @@ export default {
         ssrf: {
           whitelist: 'SSRF 보호 허용 목록입니다. example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1 형식을 입력할 수 있습니다. 저장 즉시 적용됩니다. SSRF_WHITELIST_EXTRA 환경 변수는 배포자가 관리하며 여기서 덮어쓰지 않습니다.'
         },
-        sandbox: {
-          docker_enabled: 'Docker 샌드박스 백엔드를 허용할지 설정합니다. 로컬 docker.sock은 호스트 root와 같으므로 기본값은 꺼짐입니다. 시스템 관리자만 켤 수 있으며 저장 즉시 적용됩니다. 데몬 소켓을 마운트했거나 TLS가 있는 원격 tcp:// 를 쓰는 프라이빗 단일 노드에서만 켜세요.'
-        },
         auth: {
           registration_mode: "사용자가 직접 가입할 수 있는지 설정합니다.",
           allow_all_users: "가입 중지 시 소유자는 언제든 전체 공개를 선택할 수 있습니다.",
           complex_password_enabled: '복잡한 비밀번호를 사용할지 여부입니다. 활성화하면 비밀번호에 대문자, 소문자, 숫자 및 특수 문자가 포함되어야 합니다. 변경 사항은 즉시 적용되며, 새로 가입하는 사용자 또는 비밀번호를 새로 변경하거나 재설정하는 경우에만 적용됩니다. 특수 문자는 다음을 포함합니다: {specialChars}'
         }
       },
+      gallerySources: { builtin: '기본 정보', system: '이미지 분석' },
       keyLabels: {
+        gallery: { policy: '갤러리 속성 정책' },
         storage: { quota_mb: "저장 용량 한도(MiB)" },
         model: {
           max_concurrency: '모델 기본 동시 처리 상한'
@@ -368,9 +414,6 @@ export default {
         },
         ssrf: {
           whitelist: 'SSRF 보호 허용 목록'
-        },
-        sandbox: {
-          docker_enabled: 'Docker 샌드박스 사용'
         },
         auth: {
           registration_mode: '가입 모드',
@@ -500,6 +543,10 @@ export default {
             graph: '지식 그래프 추출',
             sync: '데이터 소스 동기화',
             faqImport: 'FAQ 가져오기',
+            batchReembed: '일괄 재임베딩',
+            autoTag: '자동 태그 지정',
+            kbProfile: '지식 베이스 설명 생성',
+            memoryExtract: '메모리 추출',
             batchReparse: '일괄 재파싱',
             batchDelete: '일괄 삭제',
             move: '문서 이동',
@@ -557,6 +604,7 @@ export default {
           wiki: 'Wiki 콘텐츠 생성 및 전체 마무리'
         },
         queueNames: {
+          memory: '메모리 추출',
           default: '문서 파싱',
           chat_attachment: '임시 문서 처리',
           postprocess: '후처리 오케스트레이션',
@@ -569,6 +617,7 @@ export default {
           wiki: 'Wiki 처리'
         },
         queueDescriptions: {
+          memory: '대화에서 장기 메모리 추출',
           default: '문서 파싱, 수동 재파싱',
           chat_attachment: '임시 업로드 문서 분석',
           postprocess: '파싱 마무리, 보강 분배',
@@ -591,7 +640,7 @@ export default {
         },
         security: {
           title: '네트워크 보안',
-          description: 'SSRF 허용 목록과 Docker 샌드박스 허용 여부(로컬 docker.sock은 호스트 root와 같음)를 관리합니다.'
+          description: 'SSRF 허용 목록을 관리합니다.'
         },
         runtime: {
           title: '런타임 및 동시성',

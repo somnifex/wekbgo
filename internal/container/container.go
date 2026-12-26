@@ -70,7 +70,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/mcpserver"
 	"github.com/somnifex/wekbgo/internal/models/embedding"
 	"github.com/somnifex/wekbgo/internal/models/limiter"
-	"github.com/somnifex/wekbgo/internal/models/utils/ollama"
 	"github.com/somnifex/wekbgo/internal/router"
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -109,7 +108,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// External service clients
 	must(container.Provide(initDocReaderClient))
 	must(container.Provide(docparser.NewImageResolver))
-	must(container.Provide(initOllamaService))
 	must(container.Provide(initNeo4jClient))
 
 	// Repositories
@@ -146,6 +144,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewAPIKeyService))
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
+	must(container.Provide(service.NewIAMService))
+	must(container.Provide(service.NewServiceAccountService))
 	must(container.Provide(service.NewKnowledgeBaseService))
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewKnowledgeService))
@@ -244,6 +244,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewDataSourceHandler))
 	must(container.Provide(handler.NewWikiPageHandler))
 	must(container.Provide(handler.NewMCPEndpointHandler))
+	must(container.Provide(handler.NewIAMHandler))
+	must(container.Provide(handler.NewServiceAccountHandler))
 
 	// Router & task server
 	must(container.Provide(router.NewRouter))
@@ -369,12 +371,8 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 	skip := !slices.Contains(strings.Split(os.Getenv("RETRIEVE_DRIVER"), ","), "postgres")
 	options.Set("options", fmt.Sprintf("-c app.skip_embedding=%t", skip))
 	dsn.RawQuery = options.Encode()
-	auto := os.Getenv("AUTO_MIGRATE") != "false"
-	prepare := database.CheckSchema
-	if auto {
-		prepare = database.RunMigrations
-	}
-	if err := prepare(dsn.String()); err != nil {
+	auto := os.Getenv("AUTO_INIT_DB") != "false"
+	if err := database.PrepareSchema(dsn.String(), auto); err != nil {
 		return nil, fmt.Errorf("database initialization stopped: %w", err)
 	}
 	db, err := gorm.Open(postgres.Open(appDSN), &gorm.Config{
@@ -387,16 +385,13 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		// Recover tasks interrupted by an application restart.
 		resetPendingTasks(db)
 
-		// Post-migration: declarative built-in models from config/builtin_models.yaml (optional).
-		// The loader validates each row's catalog parameters through this hook;
-		// the wiring lives here because internal/types cannot import the catalog.
 		types.ValidateBuiltinChannel = service.ValidateChannel
-		types.ValidateModelParameters = modelruntime.ValidateRow
+		types.BindBuiltinModel = service.BindModelChannel
 		if err := types.LoadBuiltinModelsConfig(context.Background(), db, config.ConfigDir()); err != nil {
 			logger.Warnf(context.Background(), "Load builtin models config failed: %v", err)
 		}
 	} else {
-		logger.Infof(context.Background(), "Auto-migration is disabled (AUTO_MIGRATE=false)")
+		logger.Infof(context.Background(), "Database initialization is disabled (AUTO_INIT_DB=false)")
 	}
 
 	// Get underlying SQL DB object
@@ -989,19 +984,6 @@ func initDocReaderClient(cfg *config.Config) (interfaces.DocumentReader, error) 
 	default:
 		return docparser.NewGRPCDocumentReader(addr)
 	}
-}
-
-// initOllamaService initializes the Ollama service client
-// Creates a client for interacting with Ollama API for model inference
-// Parameters:
-//   - None
-//
-// Returns:
-//   - Configured Ollama service client
-//   - Error if initialization fails
-func initOllamaService() (*ollama.OllamaService, error) {
-	// Get Ollama service from existing factory function
-	return ollama.GetOllamaService()
 }
 
 func initNeo4jClient() (neo4j.Driver, error) {

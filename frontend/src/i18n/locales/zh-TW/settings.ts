@@ -1239,6 +1239,7 @@ export default {
     },
     capabilityUnavailable: '當前部署不支援此功能，已返回可用頁面。',
     navGroups: {
+      iam: "權限管理",
       account: '帳戶',
       modelsRuntime: '模型',
       dataExtensions: '資料與擴展',

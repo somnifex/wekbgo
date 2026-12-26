@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
@@ -20,10 +21,7 @@ import (
 // crypto error logs) to use stdlib log too. The prefix gives grep/Splunk
 // users a stable handle even though the lines are unstructured.
 
-// BuiltinModelManagedBy is the value written into `models.managed_by` for
-// rows whose lifecycle is owned by config/builtin_models.yaml. Other rows
-// (UI / API / hand-written SQL) keep the column at its default empty string
-// and are never touched by the YAML loader.
+// BuiltinModelManagedBy identifies rows whose lifecycle is controlled by YAML.
 const BuiltinModelManagedBy = "yaml"
 
 // BuiltinModelEntry mirrors one entry in builtin_models.yaml.
@@ -65,35 +63,11 @@ func interpolateBuiltinModelEnv(s string) string {
 	})
 }
 
-// LoadBuiltinModelsConfig reads builtin_models.yaml (or the path pointed to by
-// BUILTIN_MODELS_CONFIG) and reconciles the YAML-managed slice of `models`
-// with the file contents.
-//
-// Lifecycle contract:
-//   - YAML loader only ever writes rows tagged managed_by="yaml". Rows created
-//     or explicitly overridden via UI/API/SQL (managed_by="") are detected by
-//     id and preserved, and are never modified.
-//   - Each YAML entry is UPSERTed by id, with deleted_at force-reset to NULL
-//     (so a row that was soft-deleted previously is resurrected when it
-//     reappears in the file).
-//   - After all UPSERTs, any pre-existing yaml-managed row whose id is no
-//     longer in the file is soft-deleted. Removing an entry from YAML is
-//     therefore the supported way to retire a built-in model — no manual
-//     SQL needed.
-//   - If is_default=true is set on a YAML entry, the loader first clears
-//     is_default on any other rows in the same (type) bucket,
-//     mirroring the invariant enforced by the API path. Multiple entries
-//     with is_default=true for the same bucket result in last-one-wins with
-//     a warning.
-//
-// Failure handling:
-//   - file not found / mount point is a directory / path unset: no-op
-//   - YAML parse error: prints a warning and aborts the reconcile (the
-//     drift sweep is NOT run, so a malformed file cannot accidentally wipe
-//     YAML-managed rows)
-//   - per-entry UPSERT error: prints a warning, the entry is dropped from
-//     the "current YAML id set" so the sweep won't delete its existing
-//     row either (treats the failure as "leave alone")
+// LoadBuiltinModelsConfig applies a complete YAML snapshot in one transaction.
+// Missing or unreadable files and parse errors leave the database untouched.
+// Validation and database errors abort the entire update, including default
+// changes and removal of undeclared models. Only an explicit empty model list
+// retires all YAML-managed models. Manual overrides retain ownership.
 func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string) error {
 	path := os.Getenv("BUILTIN_MODELS_CONFIG")
 	if path == "" {
@@ -123,6 +97,9 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		return nil
 	}
 
+	if file.BuiltinModels == nil {
+		return fmt.Errorf("builtin_models must be a list (use [] to retire all YAML-managed models)")
+	}
 	channels := map[string]*ModelChannel{}
 	channelIDs := make([]string, 0, len(file.Channels))
 	for i := range file.Channels {
@@ -146,10 +123,21 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		channels[c.ID] = c
 		channelIDs = append(channelIDs, c.ID)
 	}
-	for _, e := range file.BuiltinModels {
-		if validateBuiltinModelEntry(&e, 0) == nil && channels[e.ChannelID] == nil {
+	modelIDs := make([]string, 0, len(file.BuiltinModels))
+	seen := make(map[string]bool, len(file.BuiltinModels))
+	for i := range file.BuiltinModels {
+		e := &file.BuiltinModels[i]
+		if err := validateBuiltinModelEntry(e, i); err != nil {
+			return err
+		}
+		if seen[e.ID] {
+			return fmt.Errorf("duplicate builtin model ID %q", e.ID)
+		}
+		if channels[e.ChannelID] == nil {
 			return fmt.Errorf("missing channel for builtin model %s", e.ID)
 		}
+		seen[e.ID] = true
+		modelIDs = append(modelIDs, e.ID)
 	}
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		savedChannels := make(map[string]*ModelChannel, len(file.Channels))
@@ -179,85 +167,71 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			savedChannels[c.ID] = &saved
 		}
 
-	// yamlIDs collects every id we successfully upserted this run. Used by
-	// the drift sweep below to determine which previously-yaml-managed rows
-	// have disappeared and should be retired.
-	yamlIDs := make([]string, 0, len(file.BuiltinModels))
-	applied := 0
-
-	for i := range file.BuiltinModels {
-		e := &file.BuiltinModels[i]
-		if err := validateBuiltinModelEntry(e, i); err != nil {
-			log.Printf("[builtin-models] WARN: %v; skipping", err)
-			continue
-		}
-		m := e.toModel()
-		m.BindChannel(savedChannels[e.ChannelID])
-		warnOnUnresolvableParameters(&m)
-
-		// A system-admin edit clears managed_by to claim the row as a runtime
-		// override. Preserve that explicit override on subsequent starts rather
-		// than reclaiming and overwriting it from YAML. Unscoped is required so
-		// a manually managed soft-deleted collision is not resurrected either.
-		var existing Model
-		lookupErr := tx.Unscoped().
-			Select("id", "managed_by").
-			Where("id = ?", m.ID).
-			First(&existing).Error
-		if lookupErr == nil && existing.ManagedBy != BuiltinModelManagedBy {
-			log.Printf("[builtin-models] preserving runtime override: id=%s", m.ID)
-			continue
-		}
-		if lookupErr != nil && lookupErr != gorm.ErrRecordNotFound {
-			log.Printf("[builtin-models] WARN: inspect existing model %s failed: %v; skipping", m.ID, lookupErr)
-			continue
-		}
-
-		// Mirror the API path's "single default per (type)"
-		// invariant: clear other defaults before promoting this one.
-		// Excluded our own id so we don't churn against ourselves.
-		if m.IsDefault {
-			if err := tx.
-				Model(&Model{}).
-				Where("type = ? AND id <> ? AND is_default = ?",
-					m.Type, m.ID, true).
-				Update("is_default", false).Error; err != nil {
-				log.Printf("[builtin-models] WARN: clear existing default type=%s failed: %v; continuing",
-					m.Type, err)
+		applied := 0
+		for i := range file.BuiltinModels {
+			e := &file.BuiltinModels[i]
+			// A system-admin edit clears managed_by to claim the row as a runtime
+			// override. Preserve that explicit override on subsequent starts rather
+			// than reclaiming and overwriting it from YAML. Unscoped is required so
+			// a manually managed soft-deleted collision is not resurrected either.
+			var existing Model
+			lookupErr := tx.Unscoped().
+				Select("id", "managed_by").
+				Where("id = ?", e.ID).
+				First(&existing).Error
+			if lookupErr == nil && existing.ManagedBy != BuiltinModelManagedBy {
+				log.Printf("[builtin-models] preserving runtime override: id=%s", e.ID)
+				continue
 			}
+			if lookupErr != nil && lookupErr != gorm.ErrRecordNotFound {
+				return fmt.Errorf("inspect builtin model %q: %w", e.ID, lookupErr)
+			}
+
+			m := e.toModel()
+			channel := savedChannels[e.ChannelID]
+			if BindBuiltinModel != nil {
+				if err := BindBuiltinModel(channel, &m); err != nil {
+					return fmt.Errorf("bind builtin model %q: %w", e.ID, err)
+				}
+			} else {
+				m.BindChannel(channel)
+			}
+
+			// The default is unique per type, including manually managed models.
+			if m.IsDefault {
+				if err := tx.
+					Model(&Model{}).
+					Where("type = ? AND id <> ? AND is_default = ?",
+						m.Type, m.ID, true).
+					Update("is_default", false).Error; err != nil {
+					return fmt.Errorf("clear previous default for %s: %w", m.Type, err)
+				}
+			}
+
+			res := tx.Clauses(clause.OnConflict{
+				Columns: []clause.Column{{Name: "id"}},
+				DoUpdates: clause.AssignmentColumns([]string{
+					"name", "type", "source", "description", "channel_id",
+					"parameters", "is_default", "status", "is_builtin",
+					"managed_by", "deleted_at", "updated_at",
+				}),
+			}).Omit("Channel").Create(&m)
+			if res.Error != nil {
+				return fmt.Errorf("save builtin model %q: %w", e.ID, res.Error)
+			}
+			applied++
 		}
 
-		res := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "id"}},
-			DoUpdates: clause.AssignmentColumns([]string{
-				"name", "type", "source", "description", "channel_id",
-				"parameters", "is_default", "status", "is_builtin",
-				"managed_by", "deleted_at", "updated_at",
-			}),
-		}).Omit("Channel").Create(&m)
-		if res.Error != nil {
-			log.Printf("[builtin-models] WARN: upsert %s failed: %v; continuing", e.ID, res.Error)
-			continue
+		pruned, err := pruneOrphanYAMLManagedModels(ctx, tx, modelIDs)
+		if err != nil {
+			return fmt.Errorf("prune builtin models: %w", err)
 		}
-		applied++
-		yamlIDs = append(yamlIDs, e.ID)
-		log.Printf("[builtin-models] upserted: id=%s name=%s type=%s", e.ID, e.Name, e.Type)
-	}
-
-	// Drift sweep: retire YAML-managed rows that no longer appear in the
-	// file. Manual rows (managed_by='') are untouched. Uses GORM soft delete
-	// so the row remains recoverable.
-	pruned, sweepErr := pruneOrphanYAMLManagedModels(ctx, tx, yamlIDs)
-	if sweepErr != nil {
-		log.Printf("[builtin-models] WARN: drift sweep failed: %v; continuing", sweepErr)
-	}
-	prunedChannels, chSweepErr := pruneOrphanYAMLManagedChannels(ctx, tx, channelIDs)
-	if chSweepErr != nil {
-		log.Printf("[builtin-models] WARN: channel drift sweep failed: %v; continuing", chSweepErr)
-	}
-
-	log.Printf("[builtin-models] applied: %d upserted, %d pruned, %d channels pruned from %s", applied, pruned, prunedChannels, path)
-	return nil
+		prunedChannels, err := pruneOrphanYAMLManagedChannels(ctx, tx, channelIDs)
+		if err != nil {
+			return fmt.Errorf("prune builtin channels: %w", err)
+		}
+		log.Printf("[builtin-models] applied: %d upserted, %d pruned, %d channels pruned from %s", applied, pruned, prunedChannels, path)
+		return nil
 	})
 }
 
@@ -272,20 +246,7 @@ func pruneOrphanYAMLManagedChannels(ctx context.Context, db *gorm.DB, keepIDs []
 	return res.RowsAffected, res.Error
 }
 
-// pruneOrphanYAMLManagedModels soft-deletes rows where managed_by='yaml'
-// and id is NOT in keepIDs. Used to retire entries that have been removed
-// from builtin_models.yaml. Returns the number of rows affected.
-//
-// Safety:
-//   - Only rows tagged managed_by='yaml' are eligible — manual rows are
-//     never visible to this query.
-//   - Already-soft-deleted rows are skipped (GORM default scope), so this
-//     is idempotent across restarts.
-//   - When keepIDs is empty the sweep retires ALL yaml-managed rows. That
-//     matches the natural reading of "the YAML file declares zero entries
-//     ⇒ no yaml-managed models should exist". The caller has already
-//     short-circuited on parse failure, so we only reach this branch when
-//     the operator deliberately reduced the file to an empty list.
+// pruneOrphanYAMLManagedModels soft-deletes only YAML-owned models absent from the validated list.
 func pruneOrphanYAMLManagedModels(ctx context.Context, db *gorm.DB, keepIDs []string) (int64, error) {
 	q := db.WithContext(ctx).
 		Where("managed_by = ?", BuiltinModelManagedBy)
@@ -296,11 +257,6 @@ func pruneOrphanYAMLManagedModels(ctx context.Context, db *gorm.DB, keepIDs []st
 	return res.RowsAffected, res.Error
 }
 
-// validBuiltinModelTypes is the set of model types the loader accepts.
-// Mirrors the ModelType* constants. Anything else is rejected with a
-// warning rather than persisted, because provider factories match types
-// case-sensitively and a misspelled YAML entry would produce a row that
-// looks present in the table but is unusable downstream.
 var validBuiltinModelTypes = map[ModelType]struct{}{
 	ModelTypeKnowledgeQA: {},
 	ModelTypeEmbedding:   {},
@@ -312,80 +268,44 @@ var validBuiltinModelTypes = map[ModelType]struct{}{
 // validBuiltinModelStatuses is the set of statuses the loader accepts.
 // Empty is allowed and is normalized to ModelStatusActive in toModel().
 var validBuiltinModelStatuses = map[ModelStatus]struct{}{
-	ModelStatusActive:         {},
-	ModelStatusDownloading:    {},
-	ModelStatusDownloadFailed: {},
+	ModelStatusActive: {},
 }
 
+// Startup wires the same channel and model checks used by the API without
+// importing the service package into types.
 var ValidateBuiltinChannel func(*ModelChannel) error
+var BindBuiltinModel func(*ModelChannel, *Model) error
 
-// ValidateModelParameters is set at startup to runtime.ValidateRow. It is a
-// hook rather than a direct call because internal/models/catalog imports this
-// package, so the dependency can only run in this direction. A nil hook (unit
-// tests, tools that never build the container) simply skips the check.
-var ValidateModelParameters func(modelName string, modelType ModelType, params *ModelParameters) error
-
-// warnOnUnresolvableParameters reports a YAML row whose provider, protocol or
-// compat override the catalog cannot resolve. It only warns: refusing to load
-// the row would take a running deployment's model offline on restart, whereas
-// the request itself still fails loudly at first use with the same message.
-func warnOnUnresolvableParameters(m *Model) {
-	if ValidateModelParameters == nil {
-		return
-	}
-	if err := ValidateModelParameters(m.Name, m.Type, &m.Parameters); err != nil {
-		log.Printf("[builtin-models] WARN: id=%s name=%s has parameters the catalog cannot resolve: %v; "+
-			"the row is loaded but every call will fail until it is corrected", m.ID, m.Name, err)
-	}
-}
-
-// validateBuiltinModelEntry returns nil if the entry is loadable, or an
-// error describing what's wrong. Catches the failure modes that would
-// either crash the INSERT or silently produce an unusable row:
-//
-//   - empty id (cannot UPSERT)
-//   - id longer than the DB column (PG/SQLite cap at varchar(64),
-//     see ModelIDMaxLen) which would fail at INSERT time
-//   - empty or misspelled type (provider factories match exact strings)
-//   - explicit non-empty status outside the known set
-//
-// Source is intentionally NOT validated against a fixed list because the
-// provider matrix in internal/models/* keeps growing and a too-strict
-// check here would force changes in two places per new provider.
 func validateBuiltinModelEntry(e *BuiltinModelEntry, index int) error {
-	if e.ID == "" {
-		return errBuiltinModel("entry %d has empty id", index)
+	if strings.TrimSpace(e.ID) == "" {
+		return fmt.Errorf("entry %d has empty id", index)
 	}
 	if len(e.ID) > ModelIDMaxLen {
-		return errBuiltinModel("entry %d id %q exceeds %d-char DB limit (got %d)",
+		return fmt.Errorf("entry %d id %q exceeds %d-char DB limit (got %d)",
 			index, e.ID, ModelIDMaxLen, len(e.ID))
 	}
 	if e.Type == "" {
-		return errBuiltinModel("entry %d (%s) missing required field 'type'", index, e.ID)
+		return fmt.Errorf("entry %d (%s) missing required field 'type'", index, e.ID)
 	}
 	if _, ok := validBuiltinModelTypes[e.Type]; !ok {
-		return errBuiltinModel(
+		return fmt.Errorf(
 			"entry %d (%s) has unknown type %q (expected one of: KnowledgeQA, Embedding, Rerank, VLLM, ASR)",
 			index, e.ID, e.Type)
 	}
 	if e.Status != "" {
 		if _, ok := validBuiltinModelStatuses[e.Status]; !ok {
-			return errBuiltinModel(
-				"entry %d (%s) has unknown status %q (expected: active, downloading, download_failed, or empty)",
+			return fmt.Errorf(
+				"entry %d (%s) has unknown status %q (expected: active or empty)",
 				index, e.ID, e.Status)
 		}
+	}
+	if strings.TrimSpace(e.Name) == "" {
+		return fmt.Errorf("entry %d (%s) missing model name", index, e.ID)
 	}
 	return nil
 }
 
-// errBuiltinModel formats a validation error with a stable prefix so log
-// output stays consistent with the rest of this package's warnings.
-func errBuiltinModel(format string, args ...interface{}) error {
-	return fmt.Errorf(format, args...)
-}
-
 func (e *BuiltinModelEntry) toModel() Model {
-
 	source := e.Source
 	if source == "" {
 		source = ModelSourceRemote

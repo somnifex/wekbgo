@@ -19,23 +19,21 @@ const maxHNSWHalfvecDimension = 4000
 // serializes index building across processes; the dimension is the second.
 const hnswAdvisoryLockKey = 0x574B4E48
 
-// hnswIndexName is the name migrations 000002 and 000059 give the partial
-// HNSW index of one dimension. Keeping the shape lets a later migration for
-// the same dimension recognise what the app built and stay a no-op.
+// hnswIndexName matches the partial indexes in schema.sql.
 func hnswIndexName(dimension int) string {
 	return fmt.Sprintf("embeddings_embedding_idx_%d", dimension)
 }
 
 // autoHNSWIndexEnabled reports whether the app may build indexes itself.
-// AUTO_MIGRATE=false means the schema is managed outside the app, and that
+// AUTO_INIT_DB=false means the schema is managed outside the app, and that
 // covers this DDL as well.
 func autoHNSWIndexEnabled() bool {
-	return os.Getenv("AUTO_MIGRATE") != "false"
+	return os.Getenv("AUTO_INIT_DB") != "false"
 }
 
 // ensureHNSWIndex schedules, once per dimension per process, a background
 // check that the embeddings table has a partial HNSW index for that
-// dimension, the way migrations 000002 and 000059 provide for 3584, 798 and
+// dimension, as the schema provides for 3584, 798 and
 // 1024. Any other dimension fell through to a sequential scan on every
 // vector query (#3298). It runs on every write and vector query, so it only
 // touches a map; the request is never blocked and never fails because of
@@ -62,7 +60,7 @@ func (g *pgRepository) buildHNSWIndexInBackground(dimension int) {
 }
 
 // hnswIndexRow is one HNSW index over a dimension's halfvec cast, whatever it
-// is called: the migrations' name, or one an operator built by hand.
+// is called: the default name, or one an operator built by hand.
 type hnswIndexRow struct {
 	Name  string `gorm:"column:name"` // indexrelid::regclass::text, ready for DROP INDEX
 	Valid bool   `gorm:"column:valid"`

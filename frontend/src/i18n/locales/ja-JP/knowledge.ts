@@ -842,6 +842,7 @@ export default {
         failure_stage: '失敗した段階'
       },
       actions: {
+        'kb.permissions.update': 'ナレッジベース権限を更新',
         'kb.created': 'ナレッジベースを作成',
         'kb.updated': 'ナレッジベースを更新',
         'kb.deleted': 'ナレッジベースを削除',

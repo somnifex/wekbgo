@@ -581,6 +581,7 @@ export default {
     versionInfo: 'Version Info',
     taskQueue: 'Task Queues',
     navGroups: {
+      iam: "IAM",
       account: 'Account',
       modelsRuntime: 'Models',
       dataExtensions: 'Data & Extensions',

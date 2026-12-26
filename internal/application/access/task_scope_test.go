@@ -18,11 +18,12 @@ func TestDurableTaskScope(t *testing.T) {
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(&TaskScope{}))
+	initAccessTestSchema(t, db)
 	for _, stmt := range []string{
-		"CREATE TABLE users(id text,is_active boolean,deleted_at datetime)", "INSERT INTO users VALUES('u',true,NULL)",
-		"CREATE TABLE knowledge_bases(id text,deleted_at datetime)", "INSERT INTO knowledge_bases VALUES ('source',NULL)",
-		"CREATE TABLE kb_permissions(kb_id text,revision int,settings text)",
-		`INSERT INTO kb_permissions VALUES('source',1,'{"revision":1,"visibility":"restricted","members":[{"user_id":"u","role":"owner"}]}')`,
+		`INSERT INTO users(id,username,is_active,is_system_admin,deleted_at) VALUES('u','u',true,false,NULL)`,
+		`INSERT INTO knowledge_bases VALUES ('source',NULL)`,
+		`INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES('source',1,'restricted',false)`,
+		`INSERT INTO kb_owners(kb_id,user_id) VALUES('source','u')`,
 	} {
 		require.NoError(t, db.Exec(stmt).Error)
 	}
@@ -54,10 +55,12 @@ func TestDurableTaskScope(t *testing.T) {
 	require.NoError(t, db.Exec("INSERT INTO knowledge_bases VALUES ('target',NULL)").Error)
 	_, err = ResumeTask(context.Background(), db, row, raw)
 	require.ErrorIs(t, err, ErrForbidden)
-	require.NoError(t, db.Exec("INSERT INTO kb_permissions SELECT 'target',revision,settings FROM kb_permissions WHERE kb_id='source'").Error)
+	require.NoError(t, db.Exec("INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES ('target',1,'restricted',false)").Error)
+	require.NoError(t, db.Exec("INSERT INTO kb_owners(kb_id,user_id) VALUES ('target','u')").Error)
 	_, err = ResumeTask(context.Background(), db, row, raw)
 	require.NoError(t, err)
 	require.NoError(t, db.Exec("DELETE FROM kb_permissions WHERE kb_id='target'").Error)
+	require.NoError(t, db.Exec("DELETE FROM kb_owners WHERE kb_id='target'").Error)
 	_, err = ResumeTask(context.Background(), db, row, raw)
 	require.ErrorIs(t, err, ErrForbidden)
 	require.NoError(t, db.Exec("DELETE FROM knowledge_bases WHERE id='target'").Error)
@@ -74,7 +77,12 @@ func TestFAQModesRequireCurrentGrantsAndBoundPayload(t *testing.T) {
 	defer pool.Close()
 	pool.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(&TaskScope{}))
-	for _, sql := range []string{"CREATE TABLE users(id text,is_active boolean,deleted_at datetime)", "INSERT INTO users VALUES('u',true,NULL)", "CREATE TABLE kb_permissions(kb_id text,revision int,settings text)", `INSERT INTO kb_permissions VALUES ('a',1,'{"revision":1,"visibility":"restricted","members":[{"user_id":"u","role":"owner"}]}')`} {
+	initAccessTestSchema(t, db)
+	for _, sql := range []string{
+		`INSERT INTO users(id,username,is_active,is_system_admin,deleted_at) VALUES('u','u',true,false,NULL)`,
+		`INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES ('a',1,'restricted',false)`,
+		`INSERT INTO kb_owners(kb_id,user_id) VALUES ('a','u')`,
+	} {
 		require.NoError(t, db.Exec(sql).Error)
 	}
 	ctx := libraryContext("u", "a")
@@ -89,13 +97,15 @@ func TestFAQModesRequireCurrentGrantsAndBoundPayload(t *testing.T) {
 	resume := func(data []byte) error { _, err := ResumeTask(context.Background(), db, row, data); return err }
 	require.NoError(t, resume(raw))
 	require.ErrorIs(t, resume(append(raw, ' ')), ErrForbidden)
-	require.NoError(t, db.Exec(`UPDATE kb_permissions SET settings='{"revision":1,"visibility":"restricted","members":[{"user_id":"u","role":"editor"},{"user_id":"v","role":"owner"}]}'`).Error)
+	require.NoError(t, db.Exec(`DELETE FROM kb_owners WHERE kb_id='a' AND user_id='u'`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO kb_owners(kb_id,user_id) VALUES ('a','v')`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO kb_user_grants(id,kb_id,user_id,permissions) VALUES ('ug1','a','u','["kb.view","content.edit"]')`).Error)
 	require.ErrorIs(t, resume(raw), ErrForbidden)
 	row.ID = "next"
 	require.ErrorIs(t, RecordTask(ctx, row, []byte(`{"kb_id":"a","task_id":"next","mode":"replace"}`)), ErrForbidden)
 	raw = []byte(`{"kb_id":"a","task_id":"next","mode":"append"}`)
 	require.NoError(t, RecordTask(ctx, row, raw))
 	require.NoError(t, resume(raw))
-	require.NoError(t, db.Exec(`UPDATE kb_permissions SET settings='{"revision":1,"visibility":"restricted","members":[{"user_id":"v","role":"owner"}]}'`).Error)
+	require.NoError(t, db.Exec(`DELETE FROM kb_user_grants WHERE kb_id='a' AND user_id='u'`).Error)
 	require.ErrorIs(t, resume(raw), ErrForbidden)
 }

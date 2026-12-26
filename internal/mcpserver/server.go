@@ -21,6 +21,8 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/redis/go-redis/v9"
+	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/config"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/ratelimit"
@@ -131,7 +133,35 @@ func endpointFromContext(ctx context.Context) (*types.MCPEndpoint, error) {
 	return ep, nil
 }
 
-// filterTools hides catalog entries the endpoint did not enable.
+// List and call use the same action. Handlers still check the specific target KB.
+var toolActions = map[string]policy.Action{
+	types.MCPEndpointToolListKnowledgeBases: policy.KBView,
+	types.MCPEndpointToolSearchKnowledge:    policy.SearchExecute,
+	types.MCPEndpointToolGrepChunks:         policy.SearchExecute,
+	types.MCPEndpointToolListDocuments:      policy.AssetView,
+	types.MCPEndpointToolReadDocument:       policy.AssetView,
+	types.MCPEndpointToolAsk:                policy.SearchExecute,
+	types.MCPEndpointToolWikiSearch:         policy.SearchExecute,
+	types.MCPEndpointToolWikiReadPage:       policy.AssetView,
+	types.MCPEndpointToolWikiIndex:          policy.AssetView,
+	types.MCPEndpointToolAddDocument:        policy.AssetUpload,
+	types.MCPEndpointToolUpdateDocument:     policy.ContentEdit,
+	types.MCPEndpointToolDeleteDocument:     policy.ContentDelete,
+}
+
+func toolAvailable(ctx context.Context, ep *types.MCPEndpoint, name string) bool {
+	action, ok := toolActions[name]
+	if !ok || !ep.HasTool(name) {
+		return false
+	}
+	for _, id := range ep.KnowledgeBaseIDs {
+		if allowed, err := access.CheckPolicy(ctx, id, action); err == nil && allowed {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) filterTools(ctx context.Context, all []mcp.Tool) []mcp.Tool {
 	ep, err := endpointFromContext(ctx)
 	if err != nil {
@@ -139,7 +169,7 @@ func (s *Server) filterTools(ctx context.Context, all []mcp.Tool) []mcp.Tool {
 	}
 	out := make([]mcp.Tool, 0, len(all))
 	for _, t := range all {
-		if ep.HasTool(t.Name) {
+		if toolAvailable(ctx, ep, t.Name) {
 			out = append(out, t)
 		}
 	}
@@ -154,14 +184,14 @@ func (s *Server) guardTool(next server.ToolHandlerFunc) server.ToolHandlerFunc {
 		if err != nil {
 			return mcp.NewToolResultError("unauthorized"), nil
 		}
-		if !ep.HasTool(req.Params.Name) {
+		if !toolAvailable(ctx, ep, req.Params.Name) {
 			return mcp.NewToolResultErrorf("tool %q is not enabled on this endpoint", req.Params.Name), nil
 		}
 		if !s.limiter.Allow(ctx, ep.ID, ep.RateLimitPerMinute) {
 			return mcp.NewToolResultError("rate limit exceeded for this endpoint, retry shortly"), nil
 		}
 		s.touchLastUsed(ctx, ep.ID)
-		result, err := next(ctx, req)
+		result, err := next(access.WithPolicyAction(ctx, toolActions[req.Params.Name]), req)
 		if err != nil {
 			return result, err
 		}

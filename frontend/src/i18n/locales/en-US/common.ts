@@ -132,7 +132,7 @@ export default {
         },
         addModel: {
           title: 'Add models',
-          desc: 'Click "Add model" and configure KnowledgeQA (chat) and Embedding types. Lite users can pull local models via Ollama.'
+          desc: 'Click "Add model" and configure KnowledgeQA (chat) and Embedding types.'
         },
         done: {
           title: 'Then continue',

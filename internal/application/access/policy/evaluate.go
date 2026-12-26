@@ -47,7 +47,7 @@ func (q Request) validate() string {
 		if q.OnBehalfOf != nil || q.Credential != nil {
 			return "invalid_delegation"
 		}
-	case Application, APIKey:
+	case Application, APIKey, ServiceAccount:
 		if u := q.OnBehalfOf; u != nil && u.Kind != User {
 			return "invalid_delegation"
 		}

@@ -2,17 +2,21 @@
 
 [文档中心](README.md) · [权限配置](permissions.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)
 
-应用自己发起 HTTP 请求时使用 REST API。支持 Streamable HTTP 的 MCP 客户端可直接连接 MCP 端点。两种方式各自使用凭据，并独立检查知识库授权。
+业务系统可通过 REST API 检索和写入知识库。支持 Streamable HTTP 的 MCP 客户端可直接连接 MCP 端点。两种方式各自使用凭据，并独立检查知识库授权。
 
-## 用应用 API Key 检索文档
+## 使用个人 API Key 检索文档
 
-以下示例在 Bash 中执行，使用[首库教程](getting-started.md)中的「工程手册」。先在 API 集成页创建应用 Key，限定目标知识库并勾选 `retrieve`。在该库的「访问权限」中给这个 Key 授予 `retrieve`，开启对外发布。应用只应在服务端保存密钥。
+以下示例在 Bash 中执行，使用[首次检索教程](getting-started.md)中的「工程手册」。
+
+1. 为用户分配已开启「允许绑定凭证」的角色。
+2. 在目标库的「访问权限 → 角色授权」中授予该角色「查看知识库」「查看文档」「检索知识库」权限，再到「基本信息」开启「允许对外发布」。
+3. 在「设置 → API 集成」创建个人密钥，选择该角色和知识库，勾选「检索知识库」（`retrieve`）。应用只在服务端保存密钥。
 
 ### 1. 查看可用知识库
 
 ```bash
 API=http://localhost:18081/api/v1
-read -rsp '输入应用 API Key ' WEKBGO_API_KEY
+read -rsp '输入个人 API Key ' WEKBGO_API_KEY
 printf '\n'
 curl -fsS -H "X-API-Key: $WEKBGO_API_KEY" "$API/knowledge-bases?search_scope=true"
 ```
@@ -39,7 +43,7 @@ curl -fsS "$API/knowledge-search" \
 
 ### 3. 按需开放上传
 
-上传会创建内容。请在测试库操作，另给 Key 开启 `ingest` 能力，并把该库的集成级别设为 `maintain`。使用本地已有文件，表单字段名为 `file`。
+上传会创建内容。请在测试库操作，为密钥开启「写入知识库内容」（`ingest`），并为绑定角色授予该库的「上传文档」权限。使用本地已有文件，表单字段名为 `file`。
 
 ```bash
 FILE=./maintenance.md
@@ -59,19 +63,36 @@ unset WEKBGO_API_KEY
 | `POST /api/v1/knowledge-bases/{id}/knowledge/file` | 上传文件 |
 | `GET /api/v1/knowledge-bases/{id}/faq/entries` | 读取问答条目 |
 | `GET /api/v1/knowledgebase/{kb_id}/wiki/pages` | 读取 Wiki 页面列表。注意路径中的单数 `knowledgebase` |
-| `GET /api/v1/mcp-endpoints` | 仅限登录的系统管理员，且须拥有所有目标库的 `kb.key.manage` |
+| `GET /api/v1/mcp-endpoints` | 列出当前用户的 MCP 端点 |
 
-应用 Key 使用 `X-API-Key`，用户登录态使用 `Authorization: Bearer <用户令牌>`，同一请求只能使用一种凭据。平台 Key 仅用于系统运维。代用户调用时，先为该应用配置签名密钥和外部标识到有效本地账号的映射，再传入 `X-External-User-Token`。令牌使用该应用的签名密钥按 `HS256` 签发，`aud` 取 `wekbgo:application:<应用 Key 的数字 ID>`，例如 `wekbgo:application:42`。`sub` 填写已映射的外部用户标识，`iat` 和 `exp` 使用 Unix 秒时间戳，有效期不超过五分钟。服务端同时检查应用授权和对应账号的库权限。
+| 身份 | 认证方式 |
+| --- | --- |
+| 个人或服务账号密钥 | `X-API-Key: <密钥>`，按绑定角色和密钥范围授权 |
+| 已登录用户 | `Authorization: Bearer <用户令牌>`，使用当前账号的权限 |
+| 平台 API Key | 仅用于系统运维，不用于知识库检索 |
+
+同一请求只使用一种主凭据。MCP 客户端使用独立的端点令牌。
+
+### 应用代用户调用
+
+先为应用配置签名密钥，并将外部用户标识映射到有效的本地账号。请求使用应用的 `X-API-Key`，附加 `X-External-User-Token`。服务端同时检查应用和对应用户的权限。
+
+| 签名令牌字段 | 要求 |
+| --- | --- |
+| `alg` | 使用该应用的签名密钥按 `HS256` 签发 |
+| `aud` | `wekbgo:application:<应用 Key 的数字 ID>`，例如 `wekbgo:application:42` |
+| `sub` | 已映射的外部用户标识 |
+| `iat`、`exp` | Unix 秒时间戳。签发时间不能晚于当前时间，过期时间须晚于签发时间，令牌有效期不超过五分钟 |
 
 ## 连接 MCP 客户端
 
-1. 在 MCP 服务页创建端点，选择允许访问的库和工具。只做检索时先启用列库与检索工具。
-2. 在目标库的访问权限中为该端点授予 `retrieve` 并启用发布。
+1. 在「设置 → MCP Server」创建端点，绑定有效角色并选择允许访问的库和工具。只做检索时先启用列库与检索工具。
+2. 在知识库的「访问权限 → 角色授权」中为端点绑定的角色授予查看和检索权限，在「基本信息」开启「允许对外发布」。
 3. 在客户端选择 Streamable HTTP，粘贴服务页生成的 URL，路径形如 `/mcp/{endpoint_id}`。配置 `Authorization: Bearer <端点令牌>`。不要把令牌放入 URL，也不要复用 REST API Key。
-4. 先调用 `list_knowledge_bases`，再用 `search_knowledge` 查询样例。若端点允许，可用 `grep_chunks` 按字面查找。`read_document` 还需要读取级别和相应工具权限。
+4. 先调用 `list_knowledge_bases`，再用 `search_knowledge` 查询样例。若端点允许，可用 `grep_chunks` 按字面查找。`read_document` 还需要文档读取权限和相应工具权限。
 
-修改端点时同时检查原有范围和新范围。端点在提交期间发生变化时，重新加载后再确认。删除最后一个目标库会自动停用端点。空范围端点只能查看和删除，恢复接入须新建端点并由库所有者授权。
+修改端点时同时检查原有范围和新范围。端点在提交期间发生变化时，重新加载后再确认。删除最后一个目标库会自动停用端点。恢复接入前需要重新确认角色绑定和可用知识库。
 
-子路径部署需保留网关前缀。客户端只能使用端点已启用的工具，最终操作还受知识库级别约束。
+子路径部署需保留网关前缀。客户端只能使用端点已启用的工具，最终操作还受角色和知识库授权约束。
 
 完整 REST 契约见本文顶部两个文件。默认 `GIN_MODE=release` 不挂载 Swagger UI。非发布模式可在后端的 `/swagger/index.html` 查看，勿向公网开放调试界面。

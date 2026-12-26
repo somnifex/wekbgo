@@ -552,7 +552,7 @@ export default {
         },
         addModel: {
           title: '新增模型',
-          desc: '點擊「新增模型」，分別設定 KnowledgeQA（對話）與 Embedding 類型。Lite 使用者可使用 Ollama 拉取本地模型。'
+          desc: '點擊「新增模型」，分別設定 KnowledgeQA（對話）與 Embedding 類型。'
         },
         intro: {
           title: '需要先設定模型',

@@ -177,19 +177,39 @@ func ResumeTask(ctx context.Context, db *gorm.DB, task TaskScope, payload []byte
 	check := WithPolicy(ctx, PermissionStore{DB: db}, policy.TaskView)
 	if row.UserID != "" {
 		var u types.User
-		if err := db.WithContext(ctx).Select("id").Where("id=? AND is_active", row.UserID).Take(&u).Error; err != nil {
+		if err := db.WithContext(ctx).Select("id, is_system_admin").Where("id=? AND is_active", row.UserID).Take(&u).Error; err != nil {
 			return ctx, err
 		}
 		check = context.WithValue(check, types.UserIDContextKey, u.ID)
 		check = types.WithPrincipal(check, types.Principal{Type: types.PrincipalWebUser, ID: u.ID})
+		if row.KeyID == 0 {
+			check = context.WithValue(check, types.SystemAdminContextKey, u.IsSystemAdmin)
+			check = types.WithPrincipalAuthSource(check, types.AuthSourceWeb)
+		}
 		ctx = context.WithValue(ctx, types.UserIDContextKey, u.ID)
 	}
 	if row.KeyID != 0 {
 		var k types.APIKey
-		if err := db.WithContext(ctx).Where("id=? AND scope_type=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", row.KeyID, types.APIKeyScopeApplication, time.Now()).Take(&k).Error; err != nil {
+		if err := db.WithContext(ctx).Where("id=? AND scope_type=? AND authorization_status=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", row.KeyID, types.APIKeyScopeApplication, types.CredentialRoleBound, time.Now()).Take(&k).Error; err != nil {
 			return ctx, err
 		}
-		scope := types.APIKeyScope{KeyID: k.ID, ScopeType: k.ScopeType, Name: k.Name, Capabilities: k.Capabilities, KnowledgeBaseIDs: k.KnowledgeBaseIDs}
+		holderID := ""
+		if k.HolderID != nil {
+			holderID = *k.HolderID
+		} else if k.HolderUserID != nil {
+			holderID = *k.HolderUserID
+		}
+		scope := types.APIKeyScope{
+			KeyID:            k.ID,
+			ScopeType:        k.ScopeType,
+			Name:             k.Name,
+			HolderType:       k.HolderType,
+			HolderID:         holderID,
+			ActionMode:       k.ActionMode,
+			AllowedActions:   k.AllowedActions,
+			Capabilities:     k.Capabilities,
+			KnowledgeBaseIDs: k.KnowledgeBaseIDs,
+		}
 		principal := types.Principal{Type: types.PrincipalApplication, ID: fmt.Sprint(k.ID)}
 		if row.Kind == types.TypeFAQImport && !scope.HasCapability(types.APIKeyCapabilityIngest) {
 			return ctx, ErrForbidden

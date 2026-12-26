@@ -107,7 +107,8 @@ func TestReleaseAPIContracts(t *testing.T) {
 				Paths       map[string]map[string]any `json:"paths" yaml:"paths"`
 				Definitions map[string]struct {
 					Properties map[string]struct {
-						Type string `json:"type" yaml:"type"`
+						Type string   `json:"type" yaml:"type"`
+						Enum []string `json:"enum" yaml:"enum"`
 					} `json:"properties" yaml:"properties"`
 				} `json:"definitions" yaml:"definitions"`
 			}
@@ -133,6 +134,8 @@ func TestReleaseAPIContracts(t *testing.T) {
 				"/knowledge/{id}/spans":               {"get"},
 				"/knowledge-bases/{id}/images":        {"get", "post"},
 				"/wiki-search":                        {"post"},
+				"/system/admin/settings":              {"get"},
+				"/system/admin/settings/{key}":        {"get", "put", "delete"},
 				"/system/admin/settings-summary":      {"get"},
 				"/system/admin/users":                 {"get"},
 				"/system/admin/users/status":          {"post"},
@@ -143,6 +146,12 @@ func TestReleaseAPIContracts(t *testing.T) {
 					if _, ok := spec.Paths[path][method]; !ok {
 						t.Errorf("missing %s %s", method, path)
 					}
+				}
+			}
+			for _, name := range []string{"SystemSetting", "SystemSettingSummary"} {
+				field := spec.Definitions["github_com_somnifex_wekbgo_internal_types."+name].Properties["value_type"]
+				if !reflect.DeepEqual(field.Enum, []string{"int", "string", "bool", "string_list"}) {
+					t.Errorf("%s.value_type enum = %v", name, field.Enum)
 				}
 			}
 			for _, name := range []string{"CatalogUpdate", "CatalogState", "CatalogRevision"} {

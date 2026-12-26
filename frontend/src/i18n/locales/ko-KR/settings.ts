@@ -1239,6 +1239,7 @@ export default {
     },
     capabilityUnavailable: '현재 배포에서는 이 기능을 지원하지 않습니다. 사용 가능한 페이지로 돌아갔습니다.',
     navGroups: {
+      iam: "권한 관리",
       account: '계정',
       modelsRuntime: '모델',
       dataExtensions: '데이터 및 확장',

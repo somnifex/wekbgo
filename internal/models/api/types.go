@@ -1,6 +1,6 @@
 // Package api holds the protocol-neutral request model shared by every wire
 // protocol implementation (OpenAI Chat Completions, OpenAI Responses,
-// Anthropic Messages, Google Generative AI, Ollama) plus the helpers those
+// Anthropic Messages, Google Generative AI) plus the helpers those
 // implementations share: SSE reading, the SSRF-safe transport, streaming
 // tool-call assembly, prompt-cache bookkeeping and usage logging.
 //
@@ -32,14 +32,12 @@ const (
 	APIAnthropicMessages API = "anthropic-messages"
 	// APIGoogleGenerativeAI is the native Gemini generateContent protocol.
 	APIGoogleGenerativeAI API = "google-generative-ai"
-	// APIOllama is the local Ollama chat protocol.
-	APIOllama API = "ollama"
 )
 
 // Known reports whether the API value names a protocol this build ships.
 func (a API) Known() bool {
 	switch a {
-	case APIOpenAICompletions, APIOpenAIResponses, APIAnthropicMessages, APIGoogleGenerativeAI, APIOllama:
+	case APIOpenAICompletions, APIOpenAIResponses, APIAnthropicMessages, APIGoogleGenerativeAI:
 		return true
 	}
 	return false

@@ -2,9 +2,9 @@ package access
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -19,39 +19,25 @@ func TestPermissionStoreRequiresOwnerAndCommitsAuditWithRevision(t *testing.T) {
 	defer sqlDB.Close()
 	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}, &types.AuditLog{}))
-	for _, sql := range []string{
-		"CREATE TABLE users(id text,username text,is_active bool,deleted_at datetime)",
-		"CREATE TABLE api_keys(id int,name text,scope_type text,revoked_at datetime,expires_at datetime,knowledge_base_ids text)",
-		"CREATE TABLE mcp_endpoints(id text,name text,enabled bool,deleted_at datetime,knowledge_base_ids text)",
-		"CREATE TABLE kb_permissions(kb_id text primary key,revision int,settings text,updated_at datetime)",
-		"INSERT INTO users VALUES('a','Alice',1,NULL),('b','Bob',1,NULL)",
-	} {
-		require.NoError(t, db.Exec(sql).Error)
-	}
+	initAccessTestSchema(t, db)
+	require.NoError(t, db.Exec(`INSERT INTO users(id,username,is_active,deleted_at) VALUES('a','Alice',1,NULL),('b','Bob',1,NULL)`).Error)
 	require.NoError(t, db.Create(&types.KnowledgeBase{ID: "kb", CreatorID: "a"}).Error)
 	store := PermissionStore{DB: db}
-	require.NoError(t, db.Exec(`INSERT INTO api_keys VALUES (1,'in','application',NULL,NULL,'["kb"]'),(2,'other','application',NULL,NULL,'["hidden"]'),(3,'empty','application',NULL,NULL,'[]'),(4,'revoked','application',CURRENT_TIMESTAMP,NULL,'["kb"]')`).Error)
-	require.NoError(t, db.Exec(`INSERT INTO mcp_endpoints VALUES ('active','allowed',true,NULL,'["kb"]'),('disabled','hidden',false,NULL,'["kb"]')`).Error)
-	cs, err := candidates(db, "kb", []string{"a", "b"})
-	require.NoError(t, err)
-	require.Len(t, cs, 4)
-	require.Equal(t, "1", cs[0].ID)
-	require.Equal(t, "active", cs[1].ID)
 	actor := func(uid string) context.Context {
-		return types.WithCaller(context.Background(), types.Caller{UserID: uid})
+		ctx := types.WithCaller(context.Background(), types.Caller{UserID: uid})
+		ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: uid})
+		return WithPolicy(ctx, store, policy.MemberManage)
 	}
 	a, b := actor("a"), actor("b")
-	conf := InitialSettings([]string{"b"})
+	conf := Settings{Revision: 1, Visibility: "restricted"}
 	_, _, err = store.Configure(a, "kb", &conf)
 	require.Error(t, err)
-	payload, err := json.Marshal(conf)
-	require.NoError(t, err)
-	require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES('kb',1,?,NULL)", string(payload)).Error)
+	require.NoError(t, db.Exec(`INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES('kb',1,'restricted',false)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO kb_owners(kb_id,user_id) VALUES('kb','b')`).Error)
 	_, _, err = store.Configure(a, "kb", &conf)
 	require.ErrorIs(t, err, ErrForbidden)
-	_, visible, err := store.Configure(b, "kb", nil)
+	_, _, err = store.Configure(b, "kb", nil)
 	require.NoError(t, err)
-	require.Len(t, visible, 3)
 	matches, err := store.SearchMembers(b, "kb", "ali")
 	require.NoError(t, err)
 	require.Len(t, matches, 1)
@@ -61,8 +47,8 @@ func TestPermissionStoreRequiresOwnerAndCommitsAuditWithRevision(t *testing.T) {
 	matches, err = store.SearchMembers(b, "kb", "%")
 	require.NoError(t, err)
 	require.Empty(t, matches)
-	empty := InitialSettings(nil)
-	_, _, err = store.Configure(b, "kb", &empty)
+	invalid := Settings{Revision: 1, Visibility: "invalid"}
+	_, _, err = store.Configure(b, "kb", &invalid)
 	require.Error(t, err)
 	conf.Published = true
 	saved, _, err := store.Configure(b, "kb", &conf)
@@ -85,7 +71,7 @@ func TestPermissionStoreRequiresOwnerAndCommitsAuditWithRevision(t *testing.T) {
 	require.True(t, current.Published)
 }
 
-func TestPausedVisibilityAndInactiveBindings(t *testing.T) {
+func TestAllUsersVisibilityGate(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	pool, err := db.DB()
@@ -93,41 +79,21 @@ func TestPausedVisibilityAndInactiveBindings(t *testing.T) {
 	defer pool.Close()
 	pool.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}, &types.AuditLog{}))
-	for _, stmt := range []string{
-		"CREATE TABLE users(id text,username text,is_active bool,deleted_at datetime)", "INSERT INTO users VALUES ('u','User',1,NULL)",
-		"CREATE TABLE api_keys(id int,name text,scope_type text,revoked_at datetime,expires_at datetime,knowledge_base_ids text)",
-		"CREATE TABLE mcp_endpoints(id text,name text,enabled bool,deleted_at datetime,knowledge_base_ids text)",
-		"CREATE TABLE kb_permissions(kb_id text primary key,revision int,settings text,updated_at datetime)",
-		`INSERT INTO api_keys VALUES (2,'revoked','application',CURRENT_TIMESTAMP,NULL,'["a"]'),(3,'expired','application',NULL,'2020-01-01','["a"]')`,
-		`INSERT INTO mcp_endpoints VALUES ('m','Paused',false,NULL,'["a"]')`,
-	} {
-		require.NoError(t, db.Exec(stmt).Error)
-	}
+	initAccessTestSchema(t, db)
+	require.NoError(t, db.Exec(`INSERT INTO users(id,username,is_active,deleted_at) VALUES ('u','User',1,NULL)`).Error)
 	require.NoError(t, db.Create(&types.KnowledgeBase{ID: "a", CreatorID: "u"}).Error)
-	settings := InitialSettings([]string{"u"})
-	settings.Visibility = "all_users"
-	settings.Integrations = []KBIntegration{{Kind: "api_key", ID: "2", Level: "read"}, {Kind: "api_key", ID: "3", Level: "read"}, {Kind: "application", ID: "m", Level: "read"}, {Kind: "application", ID: "unknown", Level: "read"}}
-	raw, err := json.Marshal(settings)
-	require.NoError(t, err)
-	require.NoError(t, db.Exec("INSERT INTO kb_permissions VALUES ('a',1,?,NULL)", string(raw)).Error)
+	require.NoError(t, db.Exec(`INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES ('a',1,'all_users',false)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO kb_owners(kb_id,user_id) VALUES ('a','u')`).Error)
 	store := PermissionStore{DB: db}
 	ctx := types.WithCaller(context.Background(), types.Caller{UserID: "u"})
-	current, cs, err := store.Configure(ctx, "a", nil)
+	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "u"})
+	ctx = WithPolicy(ctx, store, policy.MemberManage)
+	current, _, err := store.Configure(ctx, "a", nil)
 	require.NoError(t, err)
-	status := map[string]string{}
-	for _, c := range cs {
-		status[c.ID] = c.Status
-	}
-	require.Equal(t, map[string]string{"2": "revoked", "3": "expired", "m": "disabled", "unknown": "removed", "u": "active"}, status)
-	current.Integrations[0].Level = "maintain"
-	_, _, err = store.Configure(ctx, "a", &current)
-	require.Error(t, err)
-	current.Integrations = current.Integrations[1:]
 	current.Published = true
 	current, _, err = store.Configure(ctx, "a", &current)
 	require.NoError(t, err)
 	current.Visibility = "restricted"
-	current.Integrations = nil
 	current, _, err = store.Configure(ctx, "a", &current)
 	require.NoError(t, err)
 	current.Visibility = "all_users"

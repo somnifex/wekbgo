@@ -120,6 +120,28 @@ const (
 	AuditActionFAQImportStarted   AuditAction = "faq.import_started"
 	AuditActionFAQImportCompleted AuditAction = "faq.import_completed"
 	AuditActionFAQImportFailed    AuditAction = "faq.import_failed"
+
+	// Unified IAM, role, KB grant and service account audit actions.
+	AuditActionIAMRoleCreated          AuditAction = "iam.role_created"
+	AuditActionIAMRoleUpdated          AuditAction = "iam.role_updated"
+	AuditActionIAMRoleDeleted          AuditAction = "iam.role_deleted"
+	AuditActionIAMRoleStatusChanged    AuditAction = "iam.role_status_changed"
+	AuditActionIAMRolePermissionsSet   AuditAction = "iam.role_permissions_updated"
+	AuditActionIAMRoleScopesSet        AuditAction = "iam.role_scopes_updated"
+	AuditActionIAMUserRoleGranted      AuditAction = "iam.user_role_granted"
+	AuditActionIAMUserRoleRevoked      AuditAction = "iam.user_role_revoked"
+	AuditActionIAMKBOwnerAdded         AuditAction = "iam.kb_owner_added"
+	AuditActionIAMKBOwnerRemoved       AuditAction = "iam.kb_owner_removed"
+	AuditActionIAMKBRoleGrantUpserted  AuditAction = "iam.kb_role_grant_upserted"
+	AuditActionIAMKBRoleGrantRevoked   AuditAction = "iam.kb_role_grant_revoked"
+	AuditActionIAMKBUserGrantUpserted  AuditAction = "iam.kb_user_grant_upserted"
+	AuditActionIAMKBUserGrantRevoked   AuditAction = "iam.kb_user_grant_revoked"
+	AuditActionServiceAccountCreated   AuditAction = "system.service_account_created"
+	AuditActionServiceAccountUpdated   AuditAction = "system.service_account_updated"
+	AuditActionServiceAccountDeleted   AuditAction = "system.service_account_deleted"
+	AuditActionServiceAccountRoleSet   AuditAction = "system.service_account_role_updated"
+	AuditActionServiceAccountKeyIssued AuditAction = "system.service_account_key_issued"
+	AuditActionServiceAccountKeyRevoked AuditAction = "system.service_account_key_revoked"
 )
 
 // AuditOutcome separates asynchronous acceptance from terminal business

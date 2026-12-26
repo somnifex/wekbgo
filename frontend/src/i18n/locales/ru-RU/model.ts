@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Настройки Ollama',
-    description: 'Управление локальным сервисом Ollama и моделями',
-    toasts: {
-      connected: 'Соединение установлено',
-      connectFailed: 'Не удалось подключиться. Проверьте, запущен ли Ollama',
-      listFailed: 'Не удалось получить список моделей',
-      downloadFailed: 'Не удалось загрузить. Попробуйте позже',
-      downloadStarted: 'Начата загрузка модели {name}',
-      downloadCompleted: 'Модель {name} загружена',
-      progressFailed: 'Не удалось получить прогресс загрузки'
-    },
-    installed: {
-      title: 'Установленные модели',
-      desc: 'Список моделей, установленных в Ollama',
-      empty: 'Установленные модели отсутствуют'
-    },
-    download: {
-      title: 'Загрузка моделей',
-      descPrefix: 'Введите имя модели для загрузки,',
-      browse: 'Открыть каталог моделей Ollama',
-      placeholder: 'например: qwen2.5:0.5b',
-      download: 'Скачать',
-      downloading: 'Загрузка: {name}'
-    },
-    address: {
-      label: 'Адрес сервиса',
-      desc: 'API‑адрес локального сервиса Ollama, определяется автоматически. Чтобы изменить, задайте значение в .env',
-      placeholder: 'http://localhost:11434',
-      failed: 'Ошибка подключения. Проверьте, запущен ли Ollama и корректен ли адрес'
-    },
-    status: {
-      label: 'Статус Ollama',
-      desc: 'Автоматическая проверка доступности локального сервиса Ollama. При ошибке адреса или остановке сервиса статус будет «Недоступно».',
-      testing: 'Проверка',
-      available: 'Доступно',
-      unavailable: 'Недоступно',
-      untested: 'Не проверено',
-      retest: 'Проверить снова'
-    }
-  },
   modelCatalog: {
     title: 'Каталог моделей',
     description: 'Каталог моделей определяет, какие модели предлагаются при добавлении модели, и значения по умолчанию, например контекстное окно и поддержку рассуждений. Изменения здесь сразу применяются ко всем система.',
@@ -165,12 +124,6 @@ export default {
     historyModels: 'Изменено моделей: {count}',
     historyNoOverrides: 'Нет изменений администратора'
   },
-  ollama: {
-    unknown: 'Неизвестно',
-    today: 'Сегодня',
-    yesterday: 'Вчера',
-    daysAgo: '{days} дней назад'
-  },
   vectorStoreBadge: {
     systemDefault: 'System default',
     unknownStore: 'Unknown store',
@@ -215,7 +168,7 @@ export default {
   },
   modelSettings: {
     title: 'Настройки моделей',
-    description: 'Управление типами AI‑моделей: локальные (Ollama) и удалённые API',
+    description: 'Управление моделями каналов',
     copySuffix: ' копия',
     builtinTag: 'Встроенная',
     confirmDelete: 'Удалить модель «{name}»?',
@@ -455,14 +408,13 @@ export default {
       sectionProvider: 'Настройки провайдера',
       sectionAdvanced: 'Дополнительные параметры',
       sourceLabel: 'Источник модели',
-      sourceLocal: 'Ollama',
       sourceRemote: 'API',
       baseUrlLabel: 'Base URL',
       displayNameLabel: 'Отображаемое имя (опционально)',
       displayNamePlaceholder: 'например: модель поддержки',
       displayNameDesc: 'Используется только в интерфейсе. Для вызовов по-прежнему используется имя модели выше.',
       baseUrlPlaceholder: 'например: https://api.openai.com/v1',
-      baseUrlPlaceholderVllm: 'например: http://localhost:11434/v1',
+      baseUrlPlaceholderVllm: 'например: http://localhost:8000/v1',
       baseUrlPlaceholderAsr: 'например: https://api.openai.com/v1',
       apiKey: 'API Key',
       apiKeyOptional: 'API Key (опционально)',
@@ -474,11 +426,9 @@ export default {
       customHeadersValuePlaceholder: 'Значение заголовка',
       testing: 'Проверка...',
       testConnection: 'Проверить соединение',
-      downloadLabel: 'Скачать: {keyword}',
       refreshList: 'Обновить список',
       dimensionLabel: 'Размерность вектора',
       dimensionPlaceholder: 'например: 1536',
-      checkDimension: 'Определить размерность',
       dimensionDetected: 'Определение выполнено, размерность: {value}',
       dimensionFailed: 'Не удалось определить, введите размерность вручную',
       remoteDimensionDetected: 'Обнаружена размерность: {value}',
@@ -496,9 +446,7 @@ export default {
       maxConcurrencyLabel: 'Лимит фоновой параллельности',
       maxConcurrencyPlaceholder: '0 — использовать глобальное значение',
       maxConcurrencyDesc: 'Общий лимит параллельных фоновых запросов к модели для всех реплик. Укажите 0 или оставьте поле пустым для применения общего значения.',
-      dimensionHint: 'Модель выбрана. Нажмите «Определить размерность», чтобы автоматически получить значение.',
       loadModelListFailed: 'Не удалось загрузить список моделей',
-      listRefreshed: 'Список обновлён',
       fillModelAndUrl: 'Сначала заполните идентификатор модели и Base URL',
       remoteBaseUrlRequired: 'Для Remote API необходимо указать Base URL',
       unsupportedModelType: 'Неподдерживаемый тип модели',
@@ -509,13 +457,6 @@ export default {
       connectionSuccess: 'Соединение установлено',
       connectionFailed: 'Соединение не установлено',
       connectionConfigError: 'Соединение не установлено, проверьте конфигурацию',
-      downloadStarted: 'Начата загрузка {name}',
-      downloadCompleted: '{name} успешно загружена',
-      downloadFailed: 'Не удалось загрузить {name}',
-      downloadStartFailed: 'Не удалось запустить загрузку',
-      ollamaUnavailable: 'Сервис Ollama недоступен, локальные модели недоступны для выбора',
-      ollamaNotSupportRerank: 'Ollama не поддерживает модели ReRank, используйте удалённый API',
-      goToOllamaSettings: 'Открыть настройки',
       providerLabel: 'Провайдер',
       providerPlaceholder: 'Выберите провайдера модели',
       providerDocs: 'Документация моделей {provider}',
@@ -529,9 +470,7 @@ export default {
         baseUrlInvalid: 'Недопустимый Base URL, введите корректный адрес'
       },
       modelNamePlaceholder: {
-        local: 'например: llama2:latest',
         remote: 'например: gpt-4, claude-3-opus',
-        localVllm: 'например: llava:latest',
         remoteVllm: 'например: gpt-4-vision-preview',
         remoteAsr: 'например: whisper-1'
       },
