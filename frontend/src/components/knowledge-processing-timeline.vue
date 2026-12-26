@@ -108,21 +108,7 @@ const nowTick = ref(Date.now())
 const detailTab = ref<'overview' | 'input' | 'output' | 'metadata' | 'raw'>('overview')
 const lastFetchedAt = ref<number>(0)
 const scrollRef = ref<HTMLElement | null>(null)
-// Stages the user has explicitly toggled (in either direction). Once
-// a stage is in this set, the auto-expand-when-children-appear rule
-// stops applying to it — the user's last action wins forever.
-//
-// Why this beats the old "firstLoadDone once" approach:
-//   - Old logic only auto-expanded on the very first fetch. If a stage
-//     had no subspans yet at that moment, it'd stay collapsed even
-//     after children arrived later, forcing a manual click.
-//   - New logic re-evaluates on every fetch: stages with children get
-//     expanded unless the user has spoken. Discoverability + respect
-//     for manual collapse, both.
-// Tracks every row the user has manually expanded or collapsed (by
-// row.key). Auto-expand checks this set so deeper subspans that the
-// user explicitly hid stay hidden across polls, instead of being
-// reopened by the next fetch's re-evaluation pass.
+// Auto-expand rows as children arrive, but keep manual toggles across polls.
 const userToggledRows = ref<Set<string>>(new Set())
 // Tracks consecutive fetch failures so the "更新于" caption can surface
 // staleness. When the parse_status is mid-flight but every fetch is
@@ -134,20 +120,7 @@ const lastFetchOk = ref<boolean>(true)
 
 const attemptStatuses = reactive<Map<number, string>>(new Map())
 
-// ===== Polling, take N+1: brutally simple =====
-//
-// Prior incarnations tried "smart" polling (self-rescheduling chains,
-// watchers, watchdogs, fetchInFlight gates routing through tick
-// callbacks). They all had edge cases where the loop silently died
-// while the LIVE badge kept showing.
-//
-// New design: ONE setInterval that fires every tick for the entire
-// lifetime of the component. The tick callback checks state and
-// either calls fetchSpans or no-ops. No re-arming, no clearing, no
-// watchers, no chains. The interval cannot get "stranded" because
-// nothing ever stops it until unmount.
-//
-// A 2-second no-op (3 ref reads) is free. The simplicity is the win.
+// With autoPoll enabled, skip individual ticks and keep the timer running until unmount.
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let nowTimer: ReturnType<typeof setInterval> | null = null
 let unmounted = false
@@ -634,11 +607,6 @@ async function fetchProcessOverrides() {
 onMounted(() => {
   fetchSpans()
   fetchProcessOverrides()
-  // One permanent interval for the entire component lifetime. The
-  // tick decides whether to actually fetch — no clearing, no
-  // re-arming, no watchers wired into it. If this interval ever
-  // stops firing, the entire JS event loop is wedged (in which case
-  // nothing else would work either).
   if (props.autoPoll) {
     pollTimer = setInterval(() => {
       if (unmounted) return
@@ -953,11 +921,7 @@ const traceTerminal = computed<boolean>(
   () => isHardTerminal(data.value?.parse_status) && !traceActive.value,
 )
 
-// A synthesized stage still marked 'pending' on a finished trace never
-// ran and never will — docreader failed, so chunking/embedding/... were
-// abandoned. v1 rendered them as ordinary pending rows with a dashed
-// stub pinned to the right edge of the track, which reads as leftover
-// rendering junk. Say "not run" in words and let the row recede.
+// A pending placeholder on a finished trace represents a stage that never ran.
 function isNotRun(node: SpanNode): boolean {
   return traceTerminal.value && node.status === 'pending' && isPlaceholder(node)
 }
@@ -1020,10 +984,7 @@ function closeDetail() {
   autoSelectPending.value = false
 }
 
-// v1 opened with nothing selected, so a short trace showed a handful of
-// rows above half a panel of white space, and nothing suggested the rows
-// were clickable at all. Open on the span the reader came for: the one
-// that failed, or the root (whose detail is the stage breakdown).
+// Open the first failed non-root span, or the first row if none failed.
 function autoSelectSpan() {
   if (props.compact) return
   if (!autoSelectPending.value || selectedSpanId.value) return
@@ -1069,10 +1030,7 @@ function rowLabel(row: FlatRow): string {
   return row.node.name
 }
 
-// v1 stamped ROOT / STAGE / SPAN on every row and flung the label to the
-// far right of the name column with margin-left:auto, which opened a
-// ~200px gap mid-row and told the reader nothing that indentation hadn't
-// already said. Only `generation` (an LLM/VLM call) is worth a chip.
+// Indentation conveys hierarchy. Reserve the chip for generation calls.
 function rowKindLabel(row: FlatRow): string {
   if (row.isRoot || row.isStage) return ''
   return row.node.kind === 'generation' ? 'generation' : ''
@@ -1297,13 +1255,7 @@ const failedStage = computed<SpanNode | null>(
   () => stages.value.find((s) => s.status === 'failed') || null,
 )
 
-// v1's headline was localizedErrorTitle(code), which falls back to the
-// raw code when no translation exists — so the card printed
-// DOCREADER_PARSE_FAILED as its title AND again as the chip beside it,
-// while the one line that actually explains the failure
-// ("Unsupported file type: htm") sat at the bottom in 11px grey mono.
-// The headline now says WHERE it broke, the code appears exactly once,
-// and the message is promoted to the card's primary line.
+// Skip translations that repeat the error code already displayed in the chip.
 const errorHeadline = computed(() => {
   const err = data.value?.last_error
   const localized = localizedErrorTitle(err?.error_code)
@@ -1357,12 +1309,7 @@ interface HeadStat {
   note?: boolean
 }
 
-// v1 glued five unrelated facts into one dot-separated grey sentence —
-// "处理流水线 · 总耗时 494ms · 当前阶段 1/5 · 第 1 次尝试" — which reads
-// as a run-on and buries the numbers among the words. Label/value pairs
-// with the numbers in tabular mono scan in one pass instead. The panel's
-// own name moves out of the sentence and onto the overline above the
-// title, where it belongs.
+// Keep labels separate from values so numeric statistics can use tabular figures.
 const headStats = computed<HeadStat[]>(() => {
   if (!data.value) return []
   const out: HeadStat[] = []
@@ -1466,9 +1413,7 @@ watch([selectedSpanId, detailTab], () => {
   }
 })
 
-// Identity / lineage info for the Overview tab. Surfaces fields that
-// were previously buried in the raw payload so the panel doesn't feel
-// thin even when the span has no input/output/metadata.
+// Show span identity and lineage even when input, output and metadata are absent.
 interface IdentityField {
   key: string
   label: string
@@ -2383,13 +2328,13 @@ const processConfigLines = computed<string[]>(() => {
 
 .kp-attempt-active {
   background: var(--td-brand-color);
-  color: var(--td-text-color-anti);
+  color: var(--app-on-brand);
   border-color: var(--td-brand-color);
 }
 
 .kp-attempt-active:hover {
   background: var(--td-brand-color);
-  color: var(--td-text-color-anti);
+  color: var(--app-on-brand);
   border-color: var(--td-brand-color);
 }
 
@@ -2541,10 +2486,7 @@ const processConfigLines = computed<string[]>(() => {
   background: var(--td-brand-color);
 }
 
-/* v1 painted three near-identical tints (root / stage / subspan) that
-   read as banding artifacts rather than as hierarchy, and fought the
-   hover tint on top of them. Depth is carried by the indent guides in
-   the name cell; background is reserved for hover and selection. */
+/* Indent guides show hierarchy. Reserve row backgrounds for hover and selection. */
 .kp-row-root {
   font-weight: 600;
   border-bottom: 1px solid var(--td-component-stroke);
@@ -2573,9 +2515,6 @@ const processConfigLines = computed<string[]>(() => {
   height: 100%;
 }
 
-/* One hairline per depth level, replacing v1's blind left padding. It
-   costs the same horizontal space but actually shows which parent a
-   nested subspan belongs to. */
 .kp-name-guide {
   width: 1px;
   align-self: stretch;
@@ -2640,9 +2579,6 @@ const processConfigLines = computed<string[]>(() => {
   font-size: var(--app-text-md);
 }
 
-/* Only rendered for `generation` spans now. v1 pushed a ROOT / STAGE /
-   SPAN label to the far right of the name column with margin-left:auto,
-   which opened a wide empty gap in every single row. */
 .kp-name-kind {
   flex-shrink: 0;
   margin-left: 6px;
@@ -2991,15 +2927,7 @@ const processConfigLines = computed<string[]>(() => {
   background: var(--td-text-color-placeholder);
 }
 
-/* ============== LAST ERROR ==============
-   Pinned in the header so long trace trees don't bury it.
-
-   v1 stacked this the wrong way up: the headline was the error code, a
-   solid red pill repeated that same code on the right, the generic
-   "check the logs" filler sat in the middle at body size, and the one
-   line that actually explains the failure — the backend's message —
-   was last, smallest and greyest. v2 leads with the message, states the
-   code once quietly, and puts the recovery action in the card. */
+/* Keep the error message and recovery action visible above long traces. */
 .kp-last-error {
   margin-top: 12px;
   padding: 12px 14px;
@@ -3104,9 +3032,7 @@ const processConfigLines = computed<string[]>(() => {
   margin-top: 10px;
 }
 
-/* Recovery, not destruction — hence the outline rather than a solid
-   danger fill. It also replaces v1's brand-green outline button, which
-   sat in the toolbar glowing green against a red failure. */
+/* An outline marks the recovery action without suggesting a destructive operation. */
 .kp-err-btn {
   display: inline-flex;
   align-items: center;
@@ -3203,12 +3129,7 @@ const processConfigLines = computed<string[]>(() => {
   opacity: 0.6;
 }
 
-/* ============== DETAIL PANEL ==============
-   v1 gave the waterfall flex:1 and the detail a fixed 50% / 320px. On a
-   short trace that meant ~55% of the panel was blank whenever nothing
-   was selected, and rows got clipped mid-height as soon as something
-   was. Now the waterfall is content-sized (capped at 60% so a long
-   trace still leaves room) and the detail absorbs whatever is left. */
+/* Cap the waterfall at 60% when details are open so the panel has room. */
 .kp-detail {
   flex: 0 0 auto;
   display: flex;
@@ -3453,7 +3374,7 @@ const processConfigLines = computed<string[]>(() => {
 
 .kp-section-action:hover {
   background: var(--td-brand-color);
-  color: var(--td-text-color-anti);
+  color: var(--app-on-brand);
   border-color: var(--td-brand-color);
 }
 
@@ -3770,7 +3691,7 @@ const processConfigLines = computed<string[]>(() => {
   max-height: 480px;
 }
 
-/* ============== COMPACT MODE (untouched) ============== */
+/* ============== COMPACT MODE ============== */
 .kp-compact {
   max-width: 320px;
   height: auto;

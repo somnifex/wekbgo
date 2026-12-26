@@ -2,7 +2,7 @@
 
 [文档中心](README.md) · [子路径部署](#子路径部署) · [故障排查](#故障排查)
 
-本文适用于仓库的 [Docker Compose](../docker-compose.yml) 部署。以下命令从项目根目录执行。使用 Linux 或 WSL 时，可将源码放在 Linux 文件系统中以缩短构建时间。首次构建需要访问镜像仓库、Go 模块、npm 和 Python 依赖源。
+本文适用于仓库的 [Docker Compose](../docker-compose.yml) 部署。请先[获取源码](../README.md#快速开始)。以下命令从项目根目录执行。使用 Linux 或 WSL 时，可将源码放在 Linux 文件系统中以缩短构建时间。首次构建需要访问镜像仓库、Go 模块、npm 和 Python 依赖源。
 
 ## 初次配置
 
@@ -108,7 +108,7 @@ docker compose -f docker-compose.yml -f compose.subpath.yaml config --quiet
 docker compose -f docker-compose.yml -f compose.subpath.yaml up -d --build
 ```
 
-若直接构建静态资源，在 `frontend` 目录执行 `VITE_BASE_PATH=/wekbgo/ npm run build`。路径会写入构建产物，修改后需重新构建，默认根路径为 `/`。
+若直接构建静态资源，在 `frontend` 目录执行 `NODE_OPTIONS=--max-old-space-size=4096 VITE_BASE_PATH=/wekbgo/ npm run build`。路径会写入构建产物，修改后需重新构建，默认根路径为 `/`。
 
 ### 配置外层网关
 
@@ -144,7 +144,7 @@ server {
 
 ### 上线前核对
 
-- 打开 `/wekbgo/`，登录后刷新知识库详情，确认脚本、样式、帮助页与原件预览正常。
+- 打开 `/wekbgo/` 和 `/wekbgo/help.html`，确认两页都能加载 `/wekbgo/brand/` 下的标志、样式和主题脚本。登录后刷新知识库详情并预览原件。
 - 在浏览器网络面板核对请求前缀，确认同域 REST 根地址为 `/wekbgo/api/v1`、MCP 端点为 `/wekbgo/mcp/{endpoint_id}`，分别检查认证和流式响应。
 - 若使用 OIDC，向身份提供商登记 `https://example.com/wekbgo/api/v1/auth/oidc/callback`，在真实环境验证登录、回调与登出。
 
@@ -166,11 +166,13 @@ curl -fsS http://localhost:18081/health
 | DocReader 构建时下载失败 | 核对构建环境能否访问 Python 依赖源、GitHub Releases 和 Playwright 下载源。可为 [protoc 准备离线包](../packages/README.md)，`grpc_health_probe` 仍需单独下载 |
 | 启动时缺表或连接失败 | 目标主机、数据库名、卷、数据库就绪状态和应用初始化日志。先备份，避免直接删除卷 |
 | 上传被拒绝或中途断开 | 外层网关请求体大小、`MAX_FILE_SIZE_MB`、DocReader 解析上限及超时，核对库内「上传文档」权限和密钥的「写入知识库内容」能力 |
+| 添加模型报 `FOR UPDATE is not allowed with aggregate functions` | 检查应用与 PostgreSQL 日志，记录请求时间、应用版本和错误。该错误来自数据库查询，应由服务维护者排查模型渠道的计数与加锁逻辑，无需更换模型凭据或重置数据卷 |
 | 模型测试连接失败 | 从应用容器视角核对模型渠道地址、协议、模型名与凭据。容器中的 `localhost` 指向容器自身 |
 | 文件上传成功但检索没有结果 | 先看处理状态、正文分块和索引，确认所选库与文档过滤条件，再核对模型和任务日志 |
 | 图片或音频没有内容 | 确认绑定了可用模型，检查图片管线开关或语音识别、解析器、任务记录和原件读取。关闭能力后重新启用需重新绑定模型 |
 | 能搜索但不能看原件 | 预览、下载、引用详情分别授权，核对文件与父库绑定、存储实例以及实际内容是否存在 |
 | 子路径页面空白或刷新 404 | 检查构建时路径、反向代理斜线、外部 URL 和请求实际前缀，见[子路径部署](#子路径部署) |
+| 帮助页或标志加载异常 | 打开站点下的 `help.html`，检查 `brand/theme.css` 和 `brand/logo.svg` 是否返回 CSS 和 SVG。若返回首页 HTML，核对静态资源路径和网关前缀 |
 | Swagger 页面 404 | 发布模式未注册调试界面，直接使用 [Swagger JSON](swagger.json) 或 [Swagger YAML](swagger.yaml) |
 
 ### 常见 HTTP 状态码

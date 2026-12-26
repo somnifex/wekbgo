@@ -37,7 +37,7 @@ curl -fsS "$API/knowledge-search" \
   --data "{\"query\":\"北辰项目什么时候维护\",\"knowledge_base_ids\":[\"$KB_ID\"],\"knowledge_ids\":[]}"
 ```
 
-检查结果中是否有目标文档的维护时间。`query` 不能为空。一次可指定 1 至 32 个知识库，库之间需使用兼容的向量模型。`knowledge_ids` 最多指定 20 个文档，空数组表示不按文档过滤。处理器允许省略该字段，当前生成的 Swagger 将它列为必填，因此示例显式发送空数组。
+在返回的片段中查找「周三 20:00 至 20:30」，并核对来源文档。`query` 不能为空。一次可指定 1 至 32 个知识库，库之间需使用兼容的向量模型。`knowledge_ids` 最多指定 20 个文档，空数组表示不按文档过滤。处理器允许省略该字段，当前生成的 Swagger 将它列为必填，因此示例显式发送空数组。
 
 服务端会先核对全部目标库。不要依靠返回结果推断无权访问的库是否存在。正文命中也不会自动授予原件访问权限。
 
@@ -46,7 +46,7 @@ curl -fsS "$API/knowledge-search" \
 上传会创建内容。请在测试库操作，为密钥开启「写入知识库内容」（`ingest`），并为绑定角色授予该库的「上传文档」权限。使用本地已有文件，表单字段名为 `file`。
 
 ```bash
-FILE=./maintenance.md
+FILE=./maintenance.md  # 换成目标库中尚未上传的文件
 curl -fsS "$API/knowledge-bases/$KB_ID/knowledge/file" \
   -H "X-API-Key: $WEKBGO_API_KEY" -F "file=@$FILE"
 unset WEKBGO_API_KEY
@@ -95,4 +95,4 @@ unset WEKBGO_API_KEY
 
 子路径部署需保留网关前缀。客户端只能使用端点已启用的工具，最终操作还受角色和知识库授权约束。
 
-完整 REST 契约见本文顶部两个文件。默认 `GIN_MODE=release` 不挂载 Swagger UI。非发布模式可在后端的 `/swagger/index.html` 查看，勿向公网开放调试界面。
+完整 REST 契约见 [Swagger JSON](swagger.json) 和 [Swagger YAML](swagger.yaml)。默认 `GIN_MODE=release` 不挂载 Swagger UI。非发布模式可在后端的 `/swagger/index.html` 查看，勿向公网开放调试界面。

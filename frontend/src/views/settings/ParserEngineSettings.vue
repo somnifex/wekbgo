@@ -393,7 +393,6 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import {
   getParserEngines,
@@ -774,7 +773,7 @@ onMounted(loadAll)
 
 // 解析引擎徽章配色 —— 内置/官方系绿，外部工具按性质各取一色。
 .engine-card--builtin .engine-card__badge {
-  .provider-card-badge-color(#07c05f);
+  .provider-card-badge-color(var(--td-brand-color));
 }
 .engine-card--simple .engine-card__badge {
   .provider-card-badge-color(#464646);
@@ -1098,7 +1097,7 @@ onMounted(loadAll)
 <style lang="less">
 .parser-engine-drawer--builtin .setting-drawer__header-icon {
   background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
-  color: #07C05F;
+  color: var(--td-brand-color);
 }
 .parser-engine-drawer--simple .setting-drawer__header-icon {
   background: rgba(70, 70, 70, 0.1);

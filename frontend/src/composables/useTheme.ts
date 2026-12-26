@@ -18,27 +18,14 @@ function loadTheme(): ThemeMode {
 // Shared reactive state across all consumers
 const currentTheme = ref<ThemeMode>(loadTheme())
 
-let lastEffective: 'light' | 'dark' | null = null
+export const effectiveTheme = ref<'light' | 'dark'>('light')
 
 function getSystemTheme(): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-/** Wails：与原生窗口底色 / 系统深浅色一致，减轻 Ctrl+R 整窗白闪（浅色与 --td-bg-color-page #eee 对齐） */
+/** 仅同步桌面窗口，网页背景由共享主题负责。 */
 function syncWailsNativeChrome(effective: 'light' | 'dark') {
-  const bg = effective === 'dark' ? '#181818' : '#eeeeee'
-  document.documentElement.style.background = bg
-  document.documentElement.style.minHeight = '100%'
-  document.documentElement.style.colorScheme = effective === 'dark' ? 'dark' : 'light'
-  if (document.body) {
-    document.body.style.background = bg
-    document.body.style.minHeight = '100%'
-  }
-  const appEl = document.getElementById('app')
-  if (appEl) {
-    appEl.style.background = bg
-    appEl.style.minHeight = '100%'
-  }
   const w = (window as unknown as {
     runtime?: {
       WindowSetDarkTheme?: () => void
@@ -50,10 +37,10 @@ function syncWailsNativeChrome(effective: 'light' | 'dark') {
   try {
     if (effective === 'dark') {
       w.WindowSetDarkTheme?.()
-      w.WindowSetBackgroundColour(24, 24, 24, 255)
+      w.WindowSetBackgroundColour(17, 28, 26, 255)
     } else {
       w.WindowSetLightTheme?.()
-      w.WindowSetBackgroundColour(238, 238, 238, 255)
+      w.WindowSetBackgroundColour(244, 247, 246, 255)
     }
   } catch {
     /* 非桌面壳或未注入 runtime */
@@ -62,8 +49,7 @@ function syncWailsNativeChrome(effective: 'light' | 'dark') {
 
 function applyTheme(mode: ThemeMode) {
   const effective = mode === 'system' ? getSystemTheme() : mode
-  if (lastEffective === effective) return
-  lastEffective = effective
+  effectiveTheme.value = effective
   document.documentElement.setAttribute('theme-mode', effective)
   syncWailsNativeChrome(effective)
 }

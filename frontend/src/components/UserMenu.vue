@@ -285,7 +285,7 @@ onUnmounted(() => {
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
-  background: linear-gradient(135deg, var(--td-brand-color) 0%, var(--td-brand-color-active) 100%);
+  background: var(--td-brand-color);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -298,7 +298,7 @@ onUnmounted(() => {
   }
 
   .avatar-placeholder {
-    color: var(--td-text-color-anti);
+    color: var(--app-on-brand);
     font-size: var(--app-text-sm);
     font-weight: 600;
     line-height: 1;
@@ -375,7 +375,7 @@ onUnmounted(() => {
     border-radius: 50%;
     overflow: hidden;
     flex-shrink: 0;
-    background: linear-gradient(135deg, var(--td-brand-color) 0%, var(--td-brand-color-active) 100%);
+    background: var(--td-brand-color);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -387,7 +387,7 @@ onUnmounted(() => {
     }
 
     .dropdown-user-avatar-placeholder {
-      color: var(--td-text-color-anti);
+      color: var(--app-on-brand);
       font-size: var(--app-text-sm);
       font-weight: 600;
       line-height: 1;

@@ -28,7 +28,7 @@ import { MAX_FILE_SIZE_MB } from '@/utils'
 }
 
 .empty-type-txt {
-    color: var(--td-text-color-disabled);
+    color: var(--td-text-color-secondary);
     text-align: center;
     font-family: var(--app-font-family);
     font-size: var(--app-text-sm);

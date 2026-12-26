@@ -2,10 +2,10 @@
     <div class="aside_box" :class="{ 'aside_box--collapsed': uiStore.sidebarCollapsed, 'aside_box--resizing': uiStore.sidebarResizing }">
         <!-- 展开时：Logo + 搜索/折叠按钮同行 -->
         <div class="logo_row" v-if="!uiStore.sidebarCollapsed">
-            <div class="logo_box" @click="router.push('/platform/knowledge-bases')" style="cursor: pointer;">
-                <span class="logo">WeKBGo</span>
+            <router-link class="logo_box" to="/platform/knowledge-bases">
+                <BrandLogo />
                 <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
-            </div>
+            </router-link>
             <div class="logo_actions">
                 <t-tooltip placement="bottom">
                     <template #content>
@@ -109,6 +109,7 @@ import { getSessionsList, batchDelSessions, deleteAllSessions, getSession } from
 import { useChatResourcesStore } from '@/stores/chatResources';
 import SessionSidebarRow from './SessionSidebarRow.vue';
 import PanelResizeHandle from './PanelResizeHandle.vue';
+import BrandLogo from '@/components/BrandLogo.vue';
 import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from '@/utils/sidebarWidth';
 import {
     clearSession,
@@ -123,10 +124,8 @@ import {
     applyBucketCountProbe,
     buildBucketDefinitions,
     bucketHasMore,
-    bucketVisible,
     createEmptyBucket,
     flattenBucketItems,
-    isChannelBucket,
     isChannelBucketKey,
     mergeBucketPage,
     prependSessionToWebBucket,
@@ -143,9 +142,7 @@ import {
 } from './sessionGrouping';
 import {
     DEFAULT_SESSION_BUCKET_KEY,
-    buildSessionSourceOptions,
     findSessionBucketKey,
-    shouldShowSessionSourceFilter,
 } from './sessionSidebarSourceFilter';
 import { logout as logoutApi } from '@/api/auth';
 import { useMenuStore } from '@/stores/menu';
@@ -163,32 +160,6 @@ import UserMenu from '@/components/UserMenu.vue';
 import { useI18n } from 'vue-i18n';
 
 const chatResources = useChatResourcesStore();
-// Platform logos reused from IMChannelsOverviewPanel — keeps the session list
-// visually consistent with the channels admin view.
-import wecomLogo from '@/assets/img/im/wecom.svg';
-import feishuLogo from '@/assets/img/im/feishu.svg';
-import larkLogo from '@/assets/img/im/lark.svg';
-import slackLogo from '@/assets/img/im/slack.svg';
-import telegramLogo from '@/assets/img/im/telegram.svg';
-import dingtalkLogo from '@/assets/img/im/dingtalk.svg';
-import mattermostLogo from '@/assets/img/im/mattermost.svg';
-import wechatLogo from '@/assets/img/im/wechat.svg';
-import qqbotLogo from '@/assets/img/im/qqbot.png';
-
-const PLATFORM_LOGO: Record<string, string> = {
-    wecom: wecomLogo,
-    feishu: feishuLogo,
-    lark: larkLogo,
-    slack: slackLogo,
-    telegram: telegramLogo,
-    dingtalk: dingtalkLogo,
-    mattermost: mattermostLogo,
-    wechat: wechatLogo,
-    qqbot: qqbotLogo,
-};
-
-const platformLogo = (p: string): string => (p ? PLATFORM_LOGO[p] || '' : '');
-
 const { t } = useI18n();
 const usemenuStore = useMenuStore();
 const sessionActivity = useSessionActivityStore();
@@ -228,28 +199,6 @@ const imPlatforms = ref<string[]>([]);
 const embedChannelNames = ref<Record<string, string>>({});
 const activeSessionBucketKey = ref(DEFAULT_SESSION_BUCKET_KEY);
 const sessionListCanScroll = ref(false);
-const visibleChannelBuckets = computed(() =>
-    bucketOrder.value
-        .map((key) => sessionBuckets.value[key])
-        .filter((bucket): bucket is SidebarSessionBucket => !!bucket && isChannelBucket(bucket) && bucketVisible(bucket)),
-);
-const showSessionSourceFilter = computed(() =>
-    shouldShowSessionSourceFilter(visibleChannelBuckets.value.length),
-);
-const sessionScopeFilterPinned = computed(() =>
-    activeSessionBucketKey.value !== DEFAULT_SESSION_BUCKET_KEY,
-);
-const sessionSourceOptions = computed(() =>
-    buildSessionSourceOptions(
-        t('menu.myChats'),
-        visibleChannelBuckets.value.map((bucket) => ({
-            key: bucket.key,
-            label: bucket.label,
-            platform: bucket.platform,
-        })),
-        (platform) => platformLogo(platform),
-    ),
-);
 const activeBucket = computed(() => sessionBuckets.value[activeSessionBucketKey.value]);
 type MenuItem = { title: string; icon: string; path: string; childrenPath?: string; children?: any[] };
 const { menuArr, visibleMenuArr } = storeToRefs(usemenuStore);
@@ -1064,14 +1013,9 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         min-width: 0;
         overflow: hidden;
 
-        .logo {
-            display: inline-block;
-            color: #172029;
-            font: 750 23px/1.2 system-ui, sans-serif;
-            letter-spacing: -0.04em;
-            width: 108px;
-            height: auto;
-        }
+        text-decoration: none;
+        container-type: inline-size;
+        --brand-size: clamp(16px, 13cqw, 20px);
 
         .lite-badge {
             margin-left: 2px;
@@ -1156,7 +1100,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
 
     .menu_item_active {
         border-radius: var(--app-radius-xs);
-        background: var(--td-bg-color-secondarycontainer) !important;
+        background: var(--td-brand-color-light) !important;
 
         .menu_icon,
         .menu_title {
@@ -1684,10 +1628,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
 }
 </style>
 <style lang="less">
-// Dark mode: invert dark logo to light
-html[theme-mode="dark"] .aside_box .logo_box .logo {
-    filter: invert(1) hue-rotate(180deg);
-}
+
 
 // Dark mode: 滚动条在深色背景下需要更亮的颜色才看得见
 html[theme-mode="dark"] .aside_box .menu_top:hover {

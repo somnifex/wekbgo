@@ -6,7 +6,7 @@ import 'katex/dist/katex.min.css';
 
 import hljs from "highlight.js";
 import "highlight.js/styles/github.css";
-import mermaid from "mermaid";
+import { effectiveTheme } from '@/composables/useTheme';
 import { onMounted, ref, nextTick, onUnmounted, watch, computed } from "vue";
 import {
   downKnowledgeDetails, deleteGeneratedQuestion, getChunkByIdOnly, previewKnowledgeFile,
@@ -200,37 +200,6 @@ const showSummarySection = computed(() =>
   || Boolean(props.details?.id && canEditContent.value),
 );
 
-// Mermaid 初始化计数器，用于生成唯一ID
-let mermaidRenderCount = 0;
-
-// 初始化 Mermaid
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'strict',
-  fontFamily: 'PingFang SC, Microsoft YaHei, sans-serif',
-  flowchart: {
-    useMaxWidth: true,
-    htmlLabels: true,
-    curve: 'basis'
-  },
-  sequence: {
-    useMaxWidth: true,
-    diagramMarginX: 8,
-    diagramMarginY: 8,
-    actorMargin: 50,
-    width: 150,
-    height: 65
-  },
-  gantt: {
-    useMaxWidth: true,
-    leftPadding: 75,
-    gridLineStartPadding: 35,
-    barHeight: 20,
-    barGap: 4,
-    topPadding: 50
-  }
-});
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canDownloadKB", "canPreviewKB", "permissions", "parse_status", "kbId"]);
 const sourceUrl = computed(() => documentSourceUrl(props.details));
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
@@ -687,10 +656,8 @@ renderer.code = function ({ text, lang }) {
 
   // Mermaid 图表处理
   if (lang === 'mermaid') {
-    // 生成唯一ID
-    const id = `mermaid-${++mermaidRenderCount}`;
-    // 返回带有 mermaid 类的 div，后续由 mermaid.run() 处理
-    return `<div class="mermaid" id="${id}">${text}</div>`;
+    const code = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return '<div class="mermaid" data-mermaid="false"><code>' + code + '</code></div>';
   }
 
   let detectedLang = lang;
@@ -717,7 +684,6 @@ renderer.code = function ({ text, lang }) {
     </div>
   `;
 };
-// 监听 chunks 变化，自动更新合并内容（已改为 computed 属性）
 const mergedContent = computed(() => {
   const newChunks = props.details?.md;
   if (newChunks && newChunks.length > 0) {
@@ -767,17 +733,6 @@ watch(() => props.details?.id, (newId) => {
     viewMode.value = 'merged';
   }
 });
-
-const isTextFile = (fileType?: string): boolean => {
-  if (!fileType) return false;
-  const textTypes = ['txt', 'md', 'markdown', 'json', 'xml', 'html', 'css', 'js', 'ts', 'py', 'java', 'go', 'cpp', 'c', 'h', 'sh', 'yaml', 'yml', 'ini', 'conf', 'log'];
-  return textTypes.includes(fileType.toLowerCase());
-};
-const isMarkdownFile = (fileType?: string): boolean => {
-  if (!fileType) return false;
-  const markdownTypes = ['md', 'markdown'];
-  return markdownTypes.includes(fileType.toLowerCase());
-};
 
 // 音频文件判断与播放器状态
 const audioExtensions = new Set(['mp3', 'wav', 'm4a', 'flac', 'ogg']);
@@ -848,26 +803,15 @@ watch(summaryStatusRefreshing, (refreshing) => {
 });
 
 // 渲染 Mermaid 图表的函数
-const renderMermaidDiagrams = async () => {
-  try {
-    const mermaidElements = getMarkdownRenderRoot()?.querySelectorAll('.mermaid');
-    console.log('[Mermaid] Found mermaid elements:', mermaidElements?.length);
-    if (mermaidElements && mermaidElements.length > 0) {
-      await mermaid.run({
-        nodes: mermaidElements
-      });
-      console.log('[Mermaid] Rendering complete');
-      // 渲染完成后绑定点击事件
-      nextTick(() => {
-        bindMermaidClickEvents();
-      });
-    }
-  } catch (error) {
-    console.error('Mermaid rendering error:', error);
-  }
+const renderMermaidDiagrams = async (refresh = false) => {
+  const root = getMarkdownRenderRoot();
+  if (!root?.querySelector('.mermaid')) return;
+  const { renderMermaidInContainer } = await import('@/utils/mermaidShared');
+  await renderMermaidInContainer(root, refresh);
+  bindMermaidClickEvents();
 };
+watch(effectiveTheme, () => renderMermaidDiagrams(true), { flush: 'post' });
 
-// Mermaid 点击处理函数 - 必须在 bindMermaidClickEvents 之前定义
 const handleMermaidClick = (e: Event) => {
   e.stopPropagation();
   const target = e.currentTarget as HTMLElement;

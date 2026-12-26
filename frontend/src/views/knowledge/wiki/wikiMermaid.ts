@@ -23,8 +23,8 @@ export function createWikiMarkdownRenderer(renderer: Renderer = new Renderer()):
   return renderer
 }
 
-export async function renderWikiMermaid(root: HTMLElement | null | undefined): Promise<void> {
-  if (!root || !root.querySelector(MERMAID_PENDING_SELECTOR)) return
+export async function renderWikiMermaid(root: HTMLElement | null | undefined, refresh = false): Promise<void> {
+  if (!root || !root.querySelector(refresh ? 'pre.mermaid' : MERMAID_PENDING_SELECTOR)) return
   const { renderMermaidInContainer } = await import('@/utils/mermaidShared')
-  await renderMermaidInContainer(root)
+  await renderMermaidInContainer(root, refresh)
 }

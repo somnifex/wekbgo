@@ -12,7 +12,7 @@
               <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="listScope" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
               <t-tooltip :content="$t('knowledgeList.create')" placement="bottom">
-                 <t-button variant="text" theme="default" size="small" class="header-action-btn"
+                 <t-button theme="primary" size="small" class="header-action-btn"
                    data-guide="kb-list-create" style="--wails-draggable: no-drag" @click="handleCreateKnowledgeBase">
                    <template #icon><FolderPlus :size="16" aria-hidden="true" /></template>
                   {{ $t('knowledgeList.create') }}
@@ -707,34 +707,6 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   flex-shrink: 0;
 }
 
-.header-action-btn {
-  padding: 0;
-  min-width: 28px;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--td-bg-color-secondarycontainer);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-sm);
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--td-bg-color-container) 72%, transparent);
-  transition: background var(--app-motion-base), border-color var(--app-motion-base), color var(--app-motion-base);
-
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer);
-    border-color: var(--td-component-stroke);
-    color: var(--td-text-color-primary);
-  }
-
-  :deep(.lucide),
-  :deep(.btn-icon-wrapper) {
-    color: var(--td-brand-color);
-  }
-}
-
 .warning-banner {
   display: flex;
   align-items: center;
@@ -906,30 +878,9 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   }
 }
 
-@keyframes highlightFlash {
-  0% {
-    border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--td-brand-color) 40%, transparent);
-    transform: scale(1);
-  }
-
-  50% {
-    border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 8px color-mix(in srgb, var(--td-brand-color) 0%, transparent);
-    transform: scale(1.02);
-  }
-
-  100% {
-    border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--td-brand-color) 0%, transparent);
-    transform: scale(1);
-  }
-}
-
 .kb-card.highlight-flash {
-  animation: highlightFlash 0.6s ease-in-out 3;
-  border-color: var(--td-brand-color) !important;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--td-brand-color) 30%, transparent) !important;
+  outline: 2px solid var(--app-focus-border);
+  outline-offset: 2px;
 }
 
 // 删除确认对话框样式
@@ -938,5 +889,13 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 }
 
 .resource-list-header();
+
+.header .header-action-btn {
+  border-radius: var(--app-radius-sm);
+  color: var(--app-on-brand);
+  background: var(--td-brand-color);
+  &:hover:not(:disabled) { background: var(--td-brand-color-hover); }
+  &:active:not(:disabled) { background: var(--td-brand-color-active); }
+}
 
 </style>

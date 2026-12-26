@@ -27,6 +27,7 @@ function fixture(bytes: Uint8Array, fileType: string) {
     require(name: string) {
       if (name === 'vue' || name === 'xlsx') return require(name)
       if (name === '@/utils/filePreview') return filePreview
+      if (name === '@/composables/useTheme') return { effectiveTheme: ref('light') }
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       // Encoding and SheetJS rendering stay real. DOM sanitization and the
       // unused preview formats/network adapters are outside this test's scope.

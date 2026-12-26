@@ -1,62 +1,7 @@
 <template>
   <div class="login-layout">
-    <div class="animated-bg">
-      <div class="knowledge-node node-1">
-        <BookNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-2">
-        <FolderNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-3">
-        <LayersNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-4">
-        <DatabaseNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-5">
-        <SearchNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-6">
-        <BoxNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-7">
-        <FileTextNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-8">
-        <UsersNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-9">
-        <MessageSquareNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-10">
-        <SettingsNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-11">
-        <SquareCheckBigNode class="node-icon" aria-hidden="true" />
-      </div>
-      <div class="knowledge-node node-12">
-        <StarNode class="node-icon" aria-hidden="true" />
-      </div>
-
-      <svg class="knowledge-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <line class="connection-line line-1" x1="20" y1="15" x2="35" y2="25" />
-        <line class="connection-line line-2" x1="35" y1="25" x2="55" y2="20" />
-        <line class="connection-line line-3" x1="55" y1="20" x2="85" y2="12" />
-        <line class="connection-line line-4" x1="8" y1="35" x2="25" y2="45" />
-        <line class="connection-line line-5" x1="25" y1="45" x2="65" y2="48" />
-        <line class="connection-line line-6" x1="20" y1="60" x2="60" y2="75" />
-        <line class="connection-line line-7" x1="20" y1="15" x2="20" y2="60" />
-        <line class="connection-line line-8" x1="55" y1="20" x2="45" y2="50" />
-        <line class="connection-line line-9" x1="65" y1="48" x2="90" y2="38" />
-        <line class="connection-line line-10" x1="40" y1="70" x2="75" y2="80" />
-        <line class="connection-line line-11" x1="35" y1="25" x2="25" y2="45" />
-        <line class="connection-line line-12" x1="75" y1="30" x2="65" y2="48" />
-      </svg>
-    </div>
-
-    <!-- Logo - Top Left -->
     <a href="https://github.com/somnifex/wekbgo" target="_blank" class="header-logo" :title="$t('common.github')">
-      <span class="logo-image">WeKBGo</span>
+      <BrandLogo />
     </a>
 
     <!-- Header Links - Top Right -->
@@ -66,29 +11,25 @@
         <span class="link-text">{{ $t('common.website') }}</span>
       </a>
 
-      <a href="https://github.com/somnifex/wekbgo" target="_blank" class="header-link" :title="$t('common.info')">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
-          <path
-            d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z" />
-        </svg>
+      <a href="https://github.com/somnifex/wekbgo" target="_blank" class="header-link" :title="$t('common.github')">
+        <Github :size="17" aria-hidden="true" />
         <span class="link-text">GitHub</span>
       </a>
 
-      <div class="language-switch">
-        <button @click="toggleLanguageMenu" class="header-link" :title="currentLangOption?.label">
-          <span class="lang-flag-icon">{{ currentLangOption?.flag }}</span>
+      <div class="language-switch" @keydown.esc="showLanguageMenu = false">
+        <button @click="toggleLanguageMenu" class="header-link" :title="currentLangOption?.label" :aria-expanded="showLanguageMenu">
+          <Languages :size="17" aria-hidden="true" />
           <span class="link-text">{{ currentLangOption?.shortLabel }}</span>
           <DropdownIcon :size="12" aria-hidden="true" />
         </button>
 
         <!-- Language Dropdown -->
         <div v-if="showLanguageMenu" class="language-dropdown">
-          <div v-for="lang in languageOptions" :key="lang.value" @click="selectLanguage(lang.value)"
+          <button v-for="lang in languageOptions" :key="lang.value" @click="selectLanguage(lang.value)"
             class="language-option" :class="{ active: currentLanguage === lang.value }">
-            <span class="lang-flag">{{ lang.flag }}</span>
             <span class="lang-label">{{ lang.label }}</span>
-            <span v-if="currentLanguage === lang.value" class="check-icon">✓</span>
-          </div>
+            <Check v-if="currentLanguage === lang.value" :size="16" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </div>
@@ -96,23 +37,11 @@
     <!-- Left Showcase Section -->
     <div class="showcase-section">
       <div class="showcase-content">
-        <p class="showcase-subtitle">{{ $t('platform.subtitle') }}</p>
+        <h1>{{ $t('platform.knowledgeBaseManagement') }}</h1>
         <p class="showcase-description">{{ $t('platform.description') }}</p>
-
-        <div class="feature-tags">
-          <span class="tag">{{ $t('platform.rag') }}</span>
-          <span class="tag">{{ $t('platform.knowledgeBaseManagement') }}</span>
-          <span class="tag">{{ $t('platform.wiki') }}</span>
-          <span class="tag">{{ $t('platform.hybridSearch') }}</span>
-        </div>
-
-        <!-- Swiper Carousel -->
         <div class="carousel-container">
-          <swiper :modules="modules" :slides-per-view="1" :loop="true" :autoplay="{
-            delay: 4000,
-            disableOnInteraction: false,
-          }" :effect="'fade'" :fade-effect="{ crossFade: true }"
-            :pagination="{ clickable: true, dynamicBullets: false }" :speed="800" class="screenshot-swiper">
+          <swiper :modules="modules" :slides-per-view="1" :loop="true" :effect="'fade'" :fade-effect="{ crossFade: true }"
+            :pagination="{ clickable: true }" :speed="speed" class="screenshot-swiper">
             <swiper-slide v-for="(slide, index) in slides" :key="index">
               <div class="slide-content">
                 <img :src="slide.image" :alt="slide.title" class="slide-image" />
@@ -130,8 +59,6 @@
         <div class="form-card" v-if="!isRegisterMode">
           <div class="form-header">
             <h2 class="form-title">{{ $t('auth.login') }}</h2>
-            <p class="form-welcome">{{ $t('auth.subtitle') }}</p>
-            <p v-if="registrationEnabled" class="form-hint">{{ $t('auth.loginHint') }}</p>
           </div>
 
           <div class="form-content">
@@ -152,9 +79,6 @@
               </t-button>
 
               <div class="register-cta" v-if="registrationEnabled">
-                <div class="register-cta__divider">
-                  <span>{{ $t('auth.firstTime') }}</span>
-                </div>
                 <t-button theme="default" variant="outline" size="large" block class="register-cta__button"
                   :disabled="loading" @click="toggleMode">
                   {{ $t('auth.createAccount') }}
@@ -171,28 +95,12 @@
               </t-button>
             </t-form>
 
-            <!-- Features list -->
-            <div class="login-features">
-              <div class="feature-item">
-                <span class="feature-icon">✓</span>
-                <span class="feature-text">{{ $t('platform.multimodalParsing') }}</span>
-              </div>
-              <div class="feature-item">
-                <span class="feature-icon">✓</span>
-                <span class="feature-text">{{ $t('platform.hybridSearchEngine') }}</span>
-              </div>
-              <div class="feature-item">
-                <span class="feature-icon">✓</span>
-                <span class="feature-text">{{ $t('platform.fullApiAccess') }}</span>
-              </div>
-            </div>
           </div>
         </div>
 
         <div class="form-card" v-if="isRegisterMode && registrationEnabled">
           <div class="form-header">
             <h2 class="form-title">{{ $t('auth.createAccount') }}</h2>
-            <p class="form-subtitle">{{ $t('auth.registerSubtitle') }}</p>
           </div>
 
           <div class="form-content">
@@ -231,16 +139,6 @@
               </a>
             </div>
 
-            <div class="login-features">
-              <div class="feature-item">
-                <span class="feature-icon">✓</span>
-                <span class="feature-text">{{ $t('platform.fullApiAccess') }}</span>
-              </div>
-              <div class="feature-item">
-                <span class="feature-icon">✓</span>
-                <span class="feature-text">{{ $t('platform.knowledgeBaseManagement') }}</span>
-              </div>
-            </div>
           </div>
         </div>
       </div>
@@ -249,14 +147,15 @@
 </template>
 
 <script setup lang="ts">
-import { Book as BookNode, Folder as FolderNode, Layers as LayersNode, Database as DatabaseNode, Search as SearchNode, Box as BoxNode, FileText as FileTextNode, Users as UsersNode, MessageSquare as MessageSquareNode, Settings as SettingsNode, SquareCheckBig as SquareCheckBigNode, Star as StarNode, Globe as WebsiteIcon, ChevronDown as DropdownIcon } from 'lucide-vue-next'
+import { Globe as WebsiteIcon, ChevronDown as DropdownIcon, Github, Languages, Check } from 'lucide-vue-next'
+import BrandLogo from '@/components/BrandLogo.vue'
 import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { canRegister } from './registrationPolicy'
 import { newPasswordRules } from '@/utils/passwordPolicy'
 import { Swiper, SwiperSlide } from 'swiper/vue'
-import { Autoplay, EffectFade, Pagination } from 'swiper/modules'
+import { A11y, EffectFade, Pagination } from 'swiper/modules'
 import 'swiper/css'
 import 'swiper/css/effect-fade'
 import 'swiper/css/pagination'
@@ -273,43 +172,35 @@ import { normalizeMainLocale, setI18nLanguage } from '@/i18n'
 import { useI18n } from 'vue-i18n'
 import { getApiBaseUrl } from '@/utils/api-base'
 
-// Import screenshot images
 import screenshot1 from '@/assets/img/screenshot-1.svg'
 import screenshot2 from '@/assets/img/screenshot-2.svg'
 import screenshot3 from '@/assets/img/screenshot-3.svg'
 
 const router = useRouter()
-const route = useRoute()
 const authStore = useAuthStore()
 const { t, locale } = useI18n()
 
-// Swiper modules
-const modules = [Autoplay, EffectFade, Pagination]
+const modules = [A11y, EffectFade, Pagination]
+const speed = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250
 
-// Carousel slides data
 const slides = computed(() => [
   {
     image: screenshot2,
-    title: t('platform.carousel.hybridSearchTitle'),
-    description: t('platform.carousel.hybridSearchDesc')
+    title: t('platform.carousel.hybridSearchTitle')
   },
   {
     image: screenshot3,
-    title: t('platform.carousel.wikiTitle'),
-    description: t('platform.carousel.wikiDesc')
+    title: t('platform.carousel.wikiTitle')
   },
   {
     image: screenshot1,
-    title: t('platform.carousel.smartDocRetrievalTitle'),
-    description: t('platform.carousel.smartDocRetrievalDesc')
+    title: t('platform.carousel.smartDocRetrievalTitle')
   }
 ])
 
-// Form references
 const formRef = ref()
 const registerFormRef = ref()
 
-// State management
 const loading = ref(false)
 const oidcLoading = ref(false)
 const isRegisterMode = ref(false)
@@ -322,14 +213,13 @@ const registrationEnabled = computed(() => canRegister(registrationMode.value))
 const complexPasswordEnabled = ref(false)
 
 
-// Language options
 const languageOptions = [
-  { value: 'zh-CN', label: '简体中文', shortLabel: '中文', flag: '🇨🇳' },
-  { value: 'zh-TW', label: '繁體中文', shortLabel: '繁中', flag: '繁' },
-  { value: 'en-US', label: 'English', shortLabel: 'EN', flag: '🇺🇸' },
-  { value: 'ru-RU', label: 'Русский', shortLabel: 'RU', flag: '🇷🇺' },
-  { value: 'ko-KR', label: '한국어', shortLabel: '한국어', flag: '🇰🇷' },
-  { value: 'ja-JP', label: '日本語', shortLabel: '日本語', flag: '🇯🇵' }
+  { value: 'zh-CN', label: '简体中文', shortLabel: '中文' },
+  { value: 'zh-TW', label: '繁體中文', shortLabel: '繁中' },
+  { value: 'en-US', label: 'English', shortLabel: 'EN' },
+  { value: 'ru-RU', label: 'Русский', shortLabel: 'RU' },
+  { value: 'ko-KR', label: '한국어', shortLabel: '한국어' },
+  { value: 'ja-JP', label: '日本語', shortLabel: '日本語' }
 ]
 
 const currentLanguage = computed(() => locale.value)
@@ -341,13 +231,11 @@ const oidcLoginText = computed(() => {
 })
 const currentLangOption = computed(() => languageOptions.find(l => l.value === currentLanguage.value))
 
-// Login form data
 const formData = reactive<{ [key: string]: any }>({
   email: '',
   password: '',
 })
 
-// Register form data
 const registerData = reactive<{ [key: string]: any }>({
   username: '',
   email: '',
@@ -355,7 +243,6 @@ const registerData = reactive<{ [key: string]: any }>({
   confirmPassword: ''
 })
 
-// Login form validation rules
 const formRules = computed(() => ({
   email: [
     { required: true, message: t('auth.emailRequired'), type: 'error' },
@@ -368,7 +255,6 @@ const formRules = computed(() => ({
   ],
 }))
 
-// Register form validation rules
 const registerRules = computed(() => ({
   username: [
     { required: true, message: t('auth.usernameRequired'), type: 'error' },
@@ -395,7 +281,6 @@ const registerRules = computed(() => ({
   ]
 }))
 
-// Toggle login/register mode
 const toggleMode = () => {
   isRegisterMode.value = !isRegisterMode.value && registrationEnabled.value
 
@@ -404,12 +289,10 @@ const toggleMode = () => {
   })
 }
 
-// Toggle language menu
 const toggleLanguageMenu = () => {
   showLanguageMenu.value = !showLanguageMenu.value
 }
 
-// Select language
 const selectLanguage = async (lang: string) => {
   showLanguageMenu.value = false
   const requested = normalizeMainLocale(lang)
@@ -424,7 +307,6 @@ const selectLanguage = async (lang: string) => {
   }
 }
 
-// Close language menu when clicking outside
 const handleClickOutside = (event: MouseEvent) => {
   const target = event.target as HTMLElement
   if (!target.closest('.language-switch')) {
@@ -432,7 +314,6 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 }
 
-// Add click outside listener
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
 })
@@ -497,7 +378,6 @@ const handleOIDCLogin = async () => {
   }
 }
 
-// Handle login
 const handleLogin = async () => {
   try {
     const valid = await formRef.value?.validate()
@@ -542,11 +422,9 @@ const handleRegister = async () => {
     if (response.success) {
       MessagePlugin.success(t('auth.registerSuccess'))
 
-      // Switch to login mode and fill in email
       isRegisterMode.value = false
       formData.email = registerData.email
 
-      // Clear register form
       Object.keys(registerData).forEach(key => {
         (registerData as any)[key] = ''
       })
@@ -585,1027 +463,123 @@ onMounted(async () => {
   loadAuthConfig()
 })
 </script>
-
 <style lang="less" scoped>
 .login-layout {
   display: flex;
-  width: 100%;
-  min-height: 100%;
-  overflow: hidden;
-  position: relative;
-  background: linear-gradient(225deg, #022c22 0%, #064e3b 15%, #065f46 25%, #047857 38%, #059669 50%, #07C05F 65%, #10B981 78%, #34D399 90%, #6EE7B7 100%);
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: radial-gradient(circle at 20% 50%, rgba(255, 255, 255, 0.06) 0%, transparent 50%),
-      radial-gradient(circle at 80% 50%, rgba(255, 255, 255, 0.04) 0%, transparent 50%);
-    pointer-events: none;
-  }
+  min-height: 100dvh;
+  color: var(--app-body);
+  background: var(--app-surface);
+  --gutter: clamp(28px, 4.8vw, 88px);
 }
-
-.animated-bg {
+.header-logo, .header-links {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
-  z-index: 1;
-  overflow: hidden;
-  contain: strict;
-}
-
-.knowledge-node {
-  position: absolute;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  box-shadow:
-    0 0 15px rgba(255, 255, 255, 0.35),
-    0 0 30px rgba(16, 185, 129, 0.2),
-    inset 0 0 8px rgba(255, 255, 255, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: nodePulse 5s infinite ease-in-out;
-  will-change: transform, opacity;
-}
-
-.node-icon {
-  width: 20px;
-  height: 20px;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.node-1 {
-  top: 15%;
-  left: 20%;
-  animation-delay: 0s;
-}
-
-.node-2 {
-  top: 25%;
-  left: 35%;
-  animation-delay: 0.5s;
-}
-
-.node-3 {
-  top: 20%;
-  left: 55%;
-  animation-delay: 1s;
-}
-
-.node-4 {
-  top: 30%;
-  left: 75%;
-  animation-delay: 1.5s;
-}
-
-.node-5 {
-  top: 45%;
-  left: 25%;
-  animation-delay: 2s;
-}
-
-.node-6 {
-  top: 50%;
-  left: 45%;
-  animation-delay: 2.5s;
-}
-
-.node-7 {
-  top: 48%;
-  left: 65%;
-  animation-delay: 3s;
-}
-
-.node-8 {
-  top: 60%;
-  left: 20%;
-  animation-delay: 0.3s;
-}
-
-.node-9 {
-  top: 12%;
-  right: 15%;
-  animation-delay: 1.8s;
-}
-
-.node-10 {
-  top: 38%;
-  right: 10%;
-  animation-delay: 2.3s;
-}
-
-.node-11 {
-  top: 70%;
-  left: 40%;
-  animation-delay: 0.8s;
-}
-
-.node-12 {
-  top: 65%;
-  left: 80%;
-  animation-delay: 1.3s;
-}
-
-@keyframes nodePulse {
-
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.65;
-  }
-
-  50% {
-    transform: scale(1.08);
-    opacity: 0.9;
-  }
-}
-
-.knowledge-lines {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.35;
-}
-
-.connection-line {
-  stroke: rgba(255, 255, 255, 0.5);
-  stroke-width: 1.5;
-  stroke-dasharray: 6, 3;
-  stroke-linecap: round;
-  animation: lineFlow 10s infinite linear;
-  will-change: stroke-dashoffset;
-}
-
-.line-1 {
-  animation-delay: 0s;
-}
-
-.line-2 {
-  animation-delay: 0.5s;
-}
-
-.line-3 {
-  animation-delay: 1s;
-}
-
-.line-4 {
-  animation-delay: 0.3s;
-}
-
-.line-5 {
-  animation-delay: 0.8s;
-}
-
-.line-6 {
-  animation-delay: 1.3s;
-}
-
-.line-7 {
-  animation-delay: 1.8s;
-}
-
-.line-8 {
-  animation-delay: 2.3s;
-}
-
-.line-9 {
-  animation-delay: 0.2s;
-}
-
-.line-10 {
-  animation-delay: 0.7s;
-}
-
-.line-11 {
-  animation-delay: 0.9s;
-}
-
-.line-12 {
-  animation-delay: 1.5s;
-}
-
-@keyframes lineFlow {
-  0% {
-    stroke-dashoffset: 0;
-  }
-
-  100% {
-    stroke-dashoffset: 18;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .knowledge-node {
-    animation: none;
-    opacity: 0.65;
-  }
-
-  .connection-line {
-    animation: none;
-  }
-}
-
-/* Left Showcase Section */
-.showcase-section {
-  flex: 0 0 52%;
-  display: flex;
-  align-items: flex-end;
-  padding: 100px 30px 100px 50px;
-  box-sizing: border-box;
-  position: relative;
-}
-
-.showcase-content {
-  width: 100%;
-  max-width: 600px;
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 60px;
-}
-
-.showcase-subtitle {
-  margin-top: 0;
-  font-size: 22px;
-  color: rgba(255, 255, 255, 0.95);
-  margin: 0 0 8px 0;
-  font-family: var(--app-font-family);
-  line-height: 1.4;
-  font-weight: 500;
-}
-
-.showcase-description {
-  font-size: var(--app-text-lg);
-  color: rgba(255, 255, 255, 0.8);
-  margin: 0 0 28px 0;
-  font-family: var(--app-font-family);
-  line-height: 1.5;
-}
-
-.feature-tags {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 40px;
-  flex-wrap: wrap;
-}
-
-.tag {
-  display: inline-block;
-  padding: 8px 20px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 20px;
-  color: var(--td-text-color-anti);
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  font-family: var(--app-font-family);
-}
-
-/* Carousel */
-.carousel-container {
-  width: 100%;
-  margin-top: 48px;
-}
-
-.screenshot-swiper {
-  width: 100%;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-  padding-bottom: 40px;
-
-  :deep(.swiper-wrapper) {
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  :deep(.swiper-pagination) {
-    bottom: 15px !important;
-    z-index: 10;
-  }
-
-  :deep(.swiper-pagination-bullet) {
-    width: 10px;
-    height: 10px;
-    background: rgba(255, 255, 255, 0.5);
-    opacity: 1;
-    transition: all var(--app-motion-slow) ease;
-    margin: 0 6px !important;
-  }
-
-  :deep(.swiper-pagination-bullet-active) {
-    background: var(--td-bg-color-container);
-    width: 28px;
-    border-radius: 5px;
-  }
-}
-
-.slide-content {
-  width: 100%;
-  height: 100%;
-  background: var(--td-bg-color-container);
-  border-radius: 16px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.slide-image {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: contain;
-}
-
-/* Right Form Section */
-.form-section {
-  flex: 0 0 48%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 112px 50px 100px 30px;
-  box-sizing: border-box;
-  position: relative;
-}
-
-.form-panel {
-  width: 100%;
-  max-width: 480px;
-  margin-bottom: 60px;
-  position: relative;
-  z-index: 2;
-}
-
-.header-logo {
-  text-decoration: none;
-  position: fixed;
-  top: 32px;
-  left: 50px;
-  z-index: 100;
-  cursor: pointer;
-
-  .logo-image {
-    display: inline-block;
-    color: #172029;
-    font: 750 clamp(16px, 2.4vw, 25px)/1.2 system-ui, sans-serif;
-    letter-spacing: -0.04em;
-    width: 120px;
-    height: auto;
-  }
-}
-
-.header-links {
-  position: fixed;
   top: 28px;
-  right: 28px;
+  z-index: 2;
+  height: 44px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  z-index: 100;
 }
-
-.header-link {
+.header-logo {
+  left: var(--gutter);
+  --brand-size: 25px;
+  text-decoration: none;
+}
+.header-links { right: var(--gutter); gap: 8px; }
+.header-link, .language-option {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 15px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: var(--td-text-color-anti);
-  text-decoration: none;
-  font-size: var(--app-text-md);
-  font-weight: 600;
-  font-family: var(--app-font-family);
-  letter-spacing: 0.2px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: var(--app-text-base);
+  color: var(--app-subtle);
   cursor: pointer;
-  position: relative;
-
-  svg {
-    flex-shrink: 0;
-  }
-
-  .link-text {
-    line-height: 1;
-  }
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.3);
-    border-color: rgba(255, 255, 255, 0.4);
-    color: var(--td-text-color-anti);
-  }
+  text-decoration: none;
+  border-radius: var(--app-radius-md);
+  &:hover, &.active { background: var(--app-selection); color: var(--app-brand); }
 }
-
-.language-switch {
-  position: relative;
-
-  button {
-    background: rgba(255, 255, 255, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    color: var(--td-text-color-anti);
-
-    .lang-flag-icon {
-      font-size: var(--app-text-xl);
-      line-height: 1;
-      flex-shrink: 0;
-    }
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.3);
-      border-color: rgba(255, 255, 255, 0.4);
-    }
-
-    svg:last-child {
-      margin-left: 2px;
-      flex-shrink: 0;
-    }
-  }
-}
-
+.language-switch { position: relative; }
 .language-dropdown {
   position: absolute;
-  top: calc(100% + 8px);
+  top: 100%;
   right: 0;
-  min-width: 160px;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid var(--td-component-stroke);
+  width: 160px;
+  padding: 4px;
+  border: 1px solid var(--app-divider);
+  background: var(--app-surface);
   border-radius: var(--app-radius-md);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-  overflow: hidden;
-  z-index: 1000;
+  box-shadow: var(--td-shadow-1);
 }
-
-.language-option {
+.language-option { width: 100%; justify-content: space-between; }
+.showcase-section, .form-section {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  cursor: pointer;
-  font-size: var(--app-text-md);
-  font-family: var(--app-font-family);
-  color: var(--td-text-color-primary);
-
-  .lang-flag {
-    font-size: var(--app-text-xl);
-    flex-shrink: 0;
-  }
-
-  .lang-label {
-    flex: 1;
-  }
-
-  .check-icon {
-    color: var(--td-success-color);
-    font-weight: 700;
-    font-size: var(--app-text-base);
-    flex-shrink: 0;
-  }
-
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &.active {
-    background: var(--td-success-color-light);
-    color: var(--td-brand-color-active);
-  }
+  justify-content: center;
+  min-width: 0;
+  padding: 108px var(--gutter) 56px;
 }
-
-.form-card {
-  background: rgba(255, 255, 255, 0.97);
-  border-radius: 16px;
-  padding: 40px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-  box-sizing: border-box;
-  border: none;
-  width: 100%;
+.showcase-section {
+  width: 53%;
+  background: var(--app-page);
+  border-right: 1px solid var(--app-divider);
 }
-
-
-.form-header {
-  text-align: center;
-  margin-bottom: 32px;
-}
-
-.form-title {
-  font-size: var(--app-text-4xl);
-  font-weight: 600;
-  color: var(--td-text-color-primary);
-  margin: 0 0 6px 0;
-  font-family: var(--app-font-family);
-}
-
-.form-welcome {
-  font-size: var(--app-text-md);
-  color: var(--td-text-color-secondary);
+.showcase-content { width: min(100%, 580px); }
+h1, .form-title {
   margin: 0;
-  font-family: var(--app-font-family);
+  color: var(--app-brand-ink);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.025em;
 }
-
-.form-hint {
-  margin: 10px 0 0;
-  padding: 8px 12px;
-  border-radius: var(--app-radius-md);
-  background: var(--td-success-color-light);
-  color: var(--td-brand-color-active);
-  font-size: 12.5px;
-  line-height: 1.5;
-  font-family: var(--app-font-family);
-}
-
-/* 注册入口：从底部小字链接升级为带分隔线的醒目次级按钮，
-   让首次访客一眼就能找到「创建账户」。 */
-.register-cta {
-  margin-top: 8px;
-
-  &__divider {
-    position: relative;
-    text-align: center;
-    margin: 4px 0 14px;
-    color: var(--td-text-color-secondary);
-    font-size: var(--app-text-md);
-    font-family: var(--app-font-family);
-
-    span {
-      position: relative;
-      z-index: 1;
-      padding: 0 12px;
-      background: rgba(255, 255, 255, 0.97);
-    }
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 50%;
-      border-top: 1px solid var(--td-component-stroke);
-    }
-  }
-
-  &__button {
-    height: 46px;
-    border-radius: var(--app-radius-md);
-    font-size: var(--app-text-lg);
-    font-weight: 500;
-    border-color: var(--td-brand-color);
-    color: var(--td-brand-color);
-
-    &:hover {
-      border-color: var(--td-brand-color-active);
-      color: var(--td-brand-color-active);
-      background: var(--td-success-color-light);
-    }
-  }
-}
-
-.form-subtitle {
-  font-size: var(--app-text-md);
-  color: var(--td-text-color-secondary);
-  margin: 0;
-  font-family: var(--app-font-family);
-}
-
-.form-content {
-  :deep(.t-form-item__label) {
-    font-size: var(--app-text-base);
-    color: var(--td-text-color-primary);
-    font-weight: 500;
-    margin-bottom: 8px;
-    font-family: var(--app-font-family);
-    display: block;
-    text-align: left;
-  }
-
-  :deep(.t-input) {
-    border: 1px solid var(--td-component-stroke);
-    border-radius: var(--app-radius-md);
-    background: var(--td-bg-color-container);
-    transition: all var(--app-motion-base);
-
-    &:focus-within {
-      border-color: var(--td-brand-color);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-brand-color) 10%, transparent);
-    }
-
-    &:hover {
-      border-color: var(--td-brand-color);
-    }
-
-    .t-input__inner {
-      border: none !important;
-      box-shadow: none !important;
-      outline: none !important;
-      background: transparent;
-      font-size: var(--app-text-lg);
-      font-family: var(--app-font-family);
-
-      &:focus {
-        border: none !important;
-        box-shadow: none !important;
-        outline: none !important;
-      }
-    }
-
-    .t-input__wrap {
-      border: none !important;
-      box-shadow: none !important;
-    }
-  }
-
-  :deep(.t-form-item) {
-    margin-bottom: 18px;
-
-    &:last-child {
-      margin-bottom: 0;
-    }
-  }
-
-  :deep(.t-form-item__control) {
-    width: 100%;
-  }
-}
-
-.submit-button {
-  height: 46px;
-  border-radius: var(--app-radius-md);
-  font-size: var(--app-text-xl);
-  font-weight: 500;
-  font-family: var(--app-font-family);
-  margin: 20px 0 16px 0;
-}
-
-.oidc-divider {
-  position: relative;
-  margin: 4px 0 6px;
-  text-align: center;
-  color: var(--td-text-color-placeholder);
-  font-size: var(--app-text-sm);
-
-  span {
-    position: relative;
-    z-index: 1;
-    padding: 0 12px;
-    background: rgba(255, 255, 255, 0.95);
-  }
-
-  &::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    border-top: 1px solid var(--td-component-stroke);
-  }
-}
-
-.oidc-button {
-  height: 46px;
-  border-radius: var(--app-radius-md);
+h1 { font-size: clamp(30px, 2.6vw, 44px); }
+.showcase-description {
   font-size: var(--app-text-lg);
-  font-weight: 500;
+  line-height: 1.75;
+  color: var(--app-subtle);
+  margin: 14px 0 32px;
 }
-
-.form-footer {
-  text-align: center;
-  font-size: var(--app-text-base);
-  color: var(--td-text-color-secondary);
-  font-family: var(--app-font-family);
-  margin-top: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--td-component-stroke);
-
-  .link-button {
-    color: var(--td-brand-color);
-    text-decoration: none;
-    margin-left: 4px;
-    font-weight: 500;
-    transition: all var(--app-motion-base);
-
-    &:hover {
-      color: var(--td-brand-color);
-      text-decoration: underline;
-    }
-  }
+.screenshot-swiper {
+  --swiper-pagination-color: var(--app-brand);
+  --swiper-pagination-bullet-inactive-color: var(--app-subtle);
+  --swiper-pagination-bullet-inactive-opacity: .38;
+  padding-bottom: 44px;
+  :deep(.swiper-pagination-bullet) { position: relative; margin: 0 9px; }
+  :deep(.swiper-pagination-bullet::before) { content: ''; position: absolute; inset: -9px; }
 }
-
-.login-form-footer {
-  border-bottom: none;
-  padding-bottom: 8px;
-  margin-top: 12px;
+.slide-image { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: var(--app-radius-lg); }
+.form-section { width: 47%; }
+.form-panel { width: min(100%, 380px); }
+.form-title { margin-bottom: 32px; font-size: var(--td-font-size-headline-medium); }
+.form-content {
+  :deep(.t-input) { min-height: 46px; border-radius: var(--app-radius-md); }
+  :deep(.t-form__label) { font-weight: 500; }
+  :deep(.t-button) { min-height: 46px; font-size: var(--app-text-lg); border-radius: var(--app-radius-md); }
 }
-
-.login-features {
-  margin-top: 20px;
-  padding: 0;
-
-  .feature-item {
-    display: flex;
-    align-items: center;
-    margin-bottom: 12px;
-    font-size: var(--app-text-md);
-    color: var(--td-text-color-secondary);
-    font-family: var(--app-font-family);
-
-    &:last-child {
-      margin-bottom: 0;
-    }
-
-    .feature-icon {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--td-success-color-light);
-      color: var(--td-brand-color-active);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: var(--app-text-sm);
-      font-weight: 700;
-      margin-right: 10px;
-      flex-shrink: 0;
-    }
-
-    .feature-text {
-      line-height: 1.4;
-    }
-  }
+.submit-button { margin-top: 16px; }
+.register-cta { margin-top: 14px; }
+.form-footer, .oidc-divider { margin: 22px 0; text-align: center; color: var(--app-subtle); }
+.link-button { margin-left: 8px; color: var(--app-brand); text-underline-offset: 3px; }
+@media (max-width: 980px) {
+  .login-layout { --gutter: 28px; }
+  .header-links { gap: 0; }
 }
-
-/* Responsive Design */
-@media (max-width: 1024px) {
-  .knowledge-node:nth-of-type(n + 13) {
-    display: none;
-  }
-
-  .connection-line:nth-of-type(n + 13) {
-    display: none;
-  }
-
-  .showcase-subtitle {
-    font-size: var(--app-text-2xl);
-  }
-
-  .header-logo {
-    top: 26px;
-    left: 40px;
-
-    .logo-image {
-      width: 100px;
-    }
-  }
-
-  .header-links {
-    top: 22px;
-    right: 22px;
-    gap: 8px;
-
-    .link-text {
-      display: none;
-    }
-
-    .header-link {
-      padding: 10px;
-      gap: 0;
-    }
-  }
-}
-
 @media (max-width: 768px) {
-  .login-layout {
-    flex-direction: column;
-    padding-top: 64px;
-    box-sizing: border-box;
-  }
-
-  .knowledge-node:nth-of-type(n + 9) {
-    display: none;
-  }
-
-  .connection-line:nth-of-type(n + 9) {
-    display: none;
-  }
-
-  .showcase-section {
-    flex: 0 0 auto;
-    min-height: 50vh;
-    padding: 40px 24px;
-  }
-
-  .showcase-content {
-    max-width: 100%;
-  }
-
-  .header-logo {
-    top: 22px;
-    left: 30px;
-
-    .logo-image {
-      width: 80px;
-    }
-  }
-
-  .showcase-subtitle {
-    font-size: var(--app-text-xl);
-    margin-bottom: 24px;
-  }
-
-  .feature-tags {
-    margin-bottom: 24px;
-  }
-
-  .carousel-container {
-    margin-top: 24px;
-  }
-
-  .form-section {
-    order: -1;
-    flex: 0 0 auto;
-    padding: 24px;
-  }
-
+  .login-layout { flex-direction: column; padding-top: 64px; }
+  .header-logo, .header-links { top: 14px; }
+  .header-logo { --brand-size: 20px; }
+  .form-section { order: -1; width: 100%; padding: 48px var(--gutter); flex: 1; }
+  .showcase-section { display: none; }
+}
+@media (max-width: 560px) {
+  .login-layout { --gutter: 20px; }
   .header-links {
-    top: 18px;
-    right: 18px;
-    gap: 8px;
-
-    .link-text {
-      display: inline;
-    }
-
-    .header-link {
-      padding: 8px 12px;
-      font-size: var(--app-text-sm);
-    }
-  }
-
-  .form-card {
-    padding: 32px 24px;
-  }
-
-  .form-title {
-    font-size: 22px;
-  }
-}
-
-@media (max-width: 480px) {
-  .animated-bg {
-    display: none;
-  }
-
-  .showcase-section {
-    padding: 32px 20px;
-  }
-
-  .header-logo {
-    top: 18px;
-    left: 20px;
-
-    .logo-image {
-      width: 70px;
-    }
-  }
-
-  .showcase-subtitle {
-    font-size: var(--app-text-base);
-  }
-
-  .tag {
-    font-size: var(--app-text-sm);
-    padding: 6px 16px;
-  }
-
-  .form-section {
-    padding: 20px;
-  }
-
-  .header-links {
-    top: 14px;
-    right: 14px;
-    gap: 6px;
-    flex-wrap: wrap;
-
-    .link-text {
-      display: none;
-    }
-
-    .header-link {
-      padding: 7px 10px;
-      font-size: var(--app-text-xs);
-    }
-  }
-
-  .form-card {
-    padding: 28px 20px;
-  }
-
-  .form-header {
-    margin-bottom: 24px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-  .knowledge-node,
-  .connection-line {
-    animation: none !important;
-    transition: none !important;
-  }
-
-  .animated-bg {
-    display: none;
-  }
-}
-</style>
-
-<style lang="less">
-html[theme-mode="dark"] {
-  .login-layout {
-    background: linear-gradient(225deg, #011a14 0%, #032e22 15%, #043a2c 25%, #05503d 38%, #046647 50%, #038a56 65%, #049b60 78%, #06a06a 90%, #07b074 100%);
-  }
-
-  .knowledge-node {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.15);
-  }
-
-  .connection-line {
-    stroke: rgba(255, 255, 255, 0.25);
-  }
-
-  .header-logo .logo-image {
-    filter: invert(1) hue-rotate(180deg) brightness(1.1);
-  }
-
-  .header-link {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.15);
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.2);
-    }
-  }
-
-  .language-switch button {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.15);
-
-    &:hover {
-      background: rgba(255, 255, 255, 0.2);
-    }
-  }
-
-  .language-dropdown {
-    background: rgba(36, 36, 36, 0.97) !important;
-    border-color: var(--td-component-stroke) !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
-  }
-
-  .tag {
-    background: rgba(255, 255, 255, 0.12);
-  }
-
-  .form-card {
-    background: rgba(36, 36, 36, 0.97) !important;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4) !important;
-  }
-
-  .register-cta__divider span {
-    background: rgba(36, 36, 36, 0.97);
-  }
-
-  .form-content .t-input {
-    background: var(--td-bg-color-page) !important;
-    border-color: rgba(255, 255, 255, 0.1) !important;
-
-    &:hover {
-      border-color: var(--td-brand-color) !important;
-    }
-
-    &:focus-within {
-      border-color: var(--td-brand-color) !important;
-    }
-  }
-
-  .screenshot-swiper .swiper-pagination-bullet-active {
-    background: rgba(255, 255, 255, 0.9) !important;
-  }
-
-  .login-features .feature-icon {
-    background: rgba(6, 176, 77, 0.15);
+    .link-text { display: none; }
+    .header-link { justify-content: center; width: 44px; padding: 0; }
+    .language-switch .header-link { gap: 1px; }
   }
 }
 </style>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="880" height="880" viewBox="-44 -186 880 880" role="img" aria-labelledby="sy-page-t-title sy-page-t-desc">
+  <title id="sy-page-t-title">WeKBGo · 翻页</title>
+  <desc id="sy-page-t-desc">一张书页从书脊翻向右上方，绕成环后落回左页。浅松白和雾青灰勾勒书页，哑光香槟金点出页边。</desc>
+  <rect x="-44" y="-186" width="880" height="880" fill="#1F3633"/>
+  <defs>
+    <linearGradient id="sy-page-t-sage" gradientUnits="userSpaceOnUse" x1="457" y1="152" x2="382" y2="262">
+      <stop stop-color="#DCEFE9"/><stop offset=".64" stop-color="#A0BEB6"/>
+    </linearGradient>
+  </defs>
+  <g id="sy-page-t-artwork" inkscape:groupmode="layer" inkscape:label="翻页">
+    <path inkscape:label="书封" id="sy-page-t-cover" fill="#DCEFE9" d="M0 430 L39 387
+      C147 353 278 389 346 473
+      C436 382 658 308 792 388
+      C653 332 441 420 346 494
+      C264 408 122 381 0 430Z"/>
+    <path inkscape:label="层叠书页" id="sy-page-t-leaf-edges" fill="#A0BEB6" d="M56 360 L83 331
+      C178 313 296 358 336 456
+      C280 366 144 338 56 360Z
+      M356 456 C460 331 655 279 752 356
+      C639 306 471 346 356 456Z"/>
+    <path inkscape:label="环带" id="sy-page-t-ribbon" fill="#DCEFE9" fill-rule="evenodd" d="M107 310
+      C149 225 218 182 306 182
+      C340.71 182 376.91 188.84 414.25 197.25 L393.17 222.97 C355.68 210.48 319.78 200 287 200 C209 200 156 244 107 310Z
+      M428.67 200.55 C483.78 213.32 541.25 228 600 228
+      C657 228 696 221.1 725 195
+      C781 144.6 718 66 626 66
+      C553 66 512 98 477 141 L467 145 463 133
+      C514 70 602 4 698 14
+      C807 25.35 826 140 736 206
+      C694 236.8 642 264 564 264
+      C513.15 264 461.18 246.04 411.51 229.16Z M501 110 C546 56 616 27 685 32 C761 37.5 808 106 757 173 C798 102 757 47 684 41 C614 35.25 556 62 501 110Z M430 220 C515 243 595 253 683 222 C602 266 508 251 430 220Z"/>
+    <path inkscape:label="翻页" id="sy-page-t-turn" fill="url(#sy-page-t-sage)" fill-rule="evenodd" d="M346 447
+      C309 258 373.95 243 463 133 L477 141
+      C437 190.14 349 326 346 447Z M345 408 C328 287 398 237 437 176 C405 245 344 291 345 408Z"/>
+    <path inkscape:label="香槟金页边" id="sy-page-t-gilding" fill="#D6B88C" d="M107 310 L117 293
+      C218 271 316 336 346 447
+      C306 345 220 286 107 310Z
+      M353 432 C416 336 554 270 670 299
+      C552 283 424 345 353 432Z"/>
+  </g>
+</svg>

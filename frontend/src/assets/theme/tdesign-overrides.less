@@ -68,3 +68,24 @@
 .t-select-option.t-is-selected:not(.t-is-disabled):not(:has(.t-checkbox)) {
   gap: 8px;
 }
+
+// 仅品牌填充态使用专用前景色，保留警告和危险操作的原有颜色。
+.t-button--variant-base.t-button--theme-primary:not(.t-button--ghost),
+.t-checkbox:is(.t-is-checked, .t-is-indeterminate) .t-checkbox__input,
+.t-radio-group--primary-filled .t-radio-button.t-is-checked,
+.t-pagination__number:is(.t-is-current, :active),
+.t-tag--primary,
+.t-switch.t-is-checked {
+  --td-text-color-anti: var(--app-on-brand);
+}
+.t-checkbox.t-is-indeterminate:not(.t-is-disabled) .t-checkbox__input::after,
+.t-switch.t-is-checked:not(.t-is-disabled) .t-switch__handle::before {
+  background: var(--app-on-brand);
+}
+.t-input, .t-textarea__inner, .t-checkbox__input, .t-radio__input {
+  --td-border-level-2-color: var(--td-component-border);
+}
+:where(button, a, [role="button"]):focus-visible {
+  outline: 2px solid var(--app-focus-border);
+  outline-offset: 2px;
+}

@@ -1,8 +1,11 @@
 <div align="center">
 
-# WeKBGo
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="frontend/public/brand/logo-dark.svg">
+  <img src="frontend/public/brand/logo.svg" width="160" alt="">
+</picture>
 
-**独立部署的知识库，支持文档检索、来源追溯和按库授权。**
+# WeKBGo
 
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8.svg)](go.mod)
 [![Vue](https://img.shields.io/badge/Vue-3%20%2B%20TypeScript-42b883.svg)](frontend/package.json)
@@ -13,12 +16,17 @@
 
 </div>
 
-WeKBGo 把文件、网页和协作平台中的资料整理成文档库和问答库。团队成员可以跨库检索、核对引用并查看原件。业务系统可通过 REST API 上传和检索文档，AI 客户端可以通过 MCP 使用同一批资料。
+WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资料导入文档库，或在问答库维护标准答案。成员可跨库检索并核对原件，应用可通过 [REST API 或 MCP](docs/integrations.md) 访问获授权的内容。
+
+已有可用实例的用户可直接从[首次检索](docs/getting-started.md)开始，或查看[团队授权](docs/permissions.md)和[常见问题](docs/deployment.md#故障排查)。
 
 > [!IMPORTANT]
 > **v0.10.1 包含破坏性变更。** 请使用独立的空 PostgreSQL 数据库。已有部署请先阅读[升级说明](CHANGELOG.md#部署与回退)，保留原实例及数据。本版本不提供原地升级或增量迁移脚本。
 
-![WeKBGo 知识库列表，展示工程手册、产品资料库和客户支持 FAQ 等示例数据](docs/images/knowledge-bases.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/knowledge-bases-dark.png">
+  <img src="docs/images/knowledge-bases.png" alt="WeKBGo 知识库列表，包含工程手册、产品资料库和客户支持 FAQ">
+</picture>
 
 ## 核心特性
 
@@ -35,17 +43,13 @@ WeKBGo 把文件、网页和协作平台中的资料整理成文档库和问答�
 
 准备 Docker、Docker Compose v2 和可从应用容器访问的模型服务。以下命令在 Bash 中执行。首次构建需要联网下载镜像和依赖。
 
-### 1. 获取源码
-
 ```bash
 git clone https://github.com/somnifex/wekbgo.git
 cd wekbgo
 cp -n .env.example .env
 ```
 
-### 2. 配置并启动
-
-先限制前端、API 和管理端口的访问。在 `.env` 中替换 `JWT_SECRET`、32 字节的 `SYSTEM_AES_KEY` 以及数据库、Redis、MinIO 和 Neo4j 凭据。取消 `WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL` 的注释，填入首位管理员的邮箱，保留受控注册入口。详见[初次配置](docs/deployment.md#初次配置)。
+先限制前端、API 和管理端口的访问。按照[初次配置](docs/deployment.md#初次配置)替换 `.env` 中的示例密钥和服务凭据，设置首位管理员邮箱 `WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL`，保留该邮箱的注册入口。
 
 ```bash
 docker compose config --quiet
@@ -54,13 +58,9 @@ docker compose ps
 curl -fsS http://localhost:18081/health
 ```
 
-### 3. 登录并检索
-
-1. 健康检查返回 `{"status":"ok"}` 后，打开 [WeKBGo](http://localhost:18080)，使用与引导配置完全一致的邮箱注册。核实管理员权限后，[移除引导配置并重新创建应用容器](docs/deployment.md#首位系统管理员)。
-2. 在「设置 → 模型渠道」创建渠道，批量添加问答和嵌入模型。在「模型管理」中测试连接。
-3. 按[首次检索教程](docs/getting-started.md)创建「工程手册」，上传示例文档，查询维护时间并核对来源。
-
-新库默认限制访问。需要协作时，按[权限指南](docs/permissions.md)给角色或用户授权。接入应用还需对外发布知识库，并为凭据绑定的角色授权。发布后仍需认证。
+1. 健康检查返回 `{"status":"ok"}` 后，打开 [WeKBGo](http://localhost:18080)，使用与引导配置完全一致的邮箱注册。核实权限后[移除引导配置](docs/deployment.md#首位系统管理员)。
+2. 按[首次检索教程](docs/getting-started.md)配置模型，创建「工程手册」，上传示例文档并核对检索结果。
+3. 按需[授权给同事](docs/permissions.md#给团队分配权限)或[接入应用](docs/integrations.md)。对外发布知识库后仍需认证。
 
 ## 系统架构
 

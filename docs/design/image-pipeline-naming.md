@@ -1,6 +1,6 @@
 # 图片处理管线与参数命名
 
-[资源与写入约束](permission-architecture.md#资源与写入约束) · [DocReader](../../docreader/README.md)
+[文档中心](../README.md) · [资源与写入约束](permission-architecture.md#资源与写入约束) · [DocReader](../../docreader/README.md)
 
 ## 1. 管线、动作和执行记录
 

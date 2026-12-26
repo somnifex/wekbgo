@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { effectiveTheme } from '@/composables/useTheme'
+import { watch, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { openMermaidFullscreen } from '@/utils/mermaidViewer'
 import { renderMermaidImages } from './renderImages'
@@ -9,26 +10,27 @@ const emit = defineEmits<{ fallback: [source: string] }>()
 const { t } = useI18n()
 const src = ref('')
 const img = ref<HTMLImageElement>()
-const controller = new AbortController()
 let closeViewer: (() => void) | undefined
 function failed() {
-  if (!controller.signal.aborted) emit('fallback', props.source)
+  emit('fallback', props.source)
 }
-onMounted(async () => {
+watch([effectiveTheme, () => props.source], async (_, __, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
   try {
     const [image] = await renderMermaidImages([props.source], controller.signal)
+    if (controller.signal.aborted) return
     if (!image) return failed()
-    if (!controller.signal.aborted) src.value = image
+    src.value = image
   } catch {
-    failed()
+    if (!controller.signal.aborted) failed()
   }
-})
+}, { immediate: true })
 async function open() {
   await props.beforeOpen()
-  if (img.value && !controller.signal.aborted) closeViewer = openMermaidFullscreen(img.value)
+  if (img.value) closeViewer = openMermaidFullscreen(img.value)
 }
 onBeforeUnmount(() => {
-  controller.abort()
   closeViewer?.()
 })
 </script>

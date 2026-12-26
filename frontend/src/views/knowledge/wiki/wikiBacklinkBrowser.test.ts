@@ -51,6 +51,7 @@ async function fixture(canEdit = false) {
     localStorage: { getItem: () => null, setItem() {} },
     require(name: string) {
       if (name === 'vue' || name === 'marked') return require(name)
+      if (name === '@/composables/useTheme') return { effectiveTheme: require('vue').ref('light') }
       if (name === 'vue-router') return { useRouter: () => ({}), useRoute: () => ({ query: {} }) }
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === '@/stores/assistant') return { useAssistantStore: () => ({ visible: false }) }

@@ -19,7 +19,7 @@
 | [internal/application/access](internal/application/access) | 请求身份、资源范围与[权限测试](docs/design/permission-architecture.md#实现与测试) |
 | [internal/application/service](internal/application/service) · [repository](internal/application/repository) | 业务、异步任务、持久化与事务 |
 | [internal/datasource](internal/datasource/README.md) · [docreader](docreader/README.md) | 数据源连接器、解析与图像预处理 |
-| [frontend](frontend) | Vue 管理界面、集成示例和静态帮助 |
+| [frontend](frontend) | Vue 管理界面、集成示例、静态帮助和[品牌资源](docs/design/branding.md) |
 | [schema.sql](internal/database/schema.sql) · [docs](docs/README.md) | 空库初始化、接口契约与开发文档 |
 
 ### 后端
@@ -56,6 +56,8 @@ npm run build
 
 ### 接口和文档
 
+用户操作写入[使用指南](docs/getting-started.md)和[应用帮助](frontend/public/help.html)，部署配置写入[部署指南](docs/deployment.md)，接入示例写入[接口指南](docs/integrations.md)。新增长期维护的说明时，从[文档中心](docs/README.md)添加入口。保留帮助页已有章节 ID，应用会直接跳转到对应章节。
+
 修改接口时更新 Go 注释与实际路由。运行以下命令，检查生成差异。[docs.go](docs/docs.go) 在构建时嵌入 JSON，运行时的 Swagger UI 和操作发现共用这份契约。
 
 ```bash
@@ -78,6 +80,7 @@ PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库
 
 | 变更范围 | 在隔离环境中验证 |
 | --- | --- |
+| [标志与主题](docs/design/branding.md) | 核对标志比例、明暗主题、窄屏页头和图表。检查[帮助页链接](frontend/src/utils/docsUrl.test.ts)及首页的两张示例截图 |
 | [角色和知识库授权](docs/design/permission-architecture.md#实现与测试) | 用所有者、授权用户、无权用户核对列表、检索、引用、预览和下载。验证到期、撤权、注销交接、最后一位管理员保护、版本冲突和审计回滚 |
 | [知识库配置](internal/application/service/kb_update_test.go) | 覆盖新建、初始化、PUT 和 PATCH。检查非法模型、零值、并发删除、写入失败和重启回读。图库属性修改后刷新并重置 |
 | [模型与文档](internal/handler/kb_model_bindings_test.go) | 一条渠道添加多个模型，测试停用与恢复。用含唯一短语的文件、图片和音频核对解析、索引和来源，重试后检查重复分块 |
@@ -89,7 +92,7 @@ PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库
 - 一个改动说明一个目的。列出测试命令及未验证场景，区分单测、模拟接口和真实服务验证。
 - 新增资源入口时补齐授权动作、调用主体、父库解析、失败处理和拒绝测试。权限改动对照[知识库权限架构](docs/design/permission-architecture.md)。
 - 配置更新覆盖零值、未传字段、非法配置不写入、并发删除和存储故障。修改表结构后验证空库初始化、重复启动及拒绝不兼容的数据库。
-- 用户可见变更同步更新 [文档中心](docs/README.md) 和[应用帮助](frontend/public/help.html)。架构变更记录原因和取舍。临时环境路径、截图、请求转储与一次性执行日志保存在仓库外。
+- 核对相对链接、章节锚点、示例命令和静态资源。只提交正式文档使用的脱敏图片。构建目录、临时截图、请求转储和运行日志无需提交。
 - 保留原项目来源、第三方声明和 [WeKBGo 许可证](LICENSE)。再分发时同时检查 [WeKnora 许可](LICENSE-WeKnora)。
 
 ## 发布前检查

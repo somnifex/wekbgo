@@ -9,7 +9,7 @@ import hljs from 'highlight.js';
 import 'highlight.js/styles/github.css';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
-import { sanitizeHTML, sanitizeMarkdownHTML, hydrateProtectedFileImages } from '@/utils/security';
+import { sanitizeHTML, hydrateProtectedFileImages } from '@/utils/security';
 import { resolveProtectedFileAccess, type ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
 import { preparePptxPreview, isCompletePptxRender } from '@/utils/pptxPreview';
 import { findMarkdownSourceRange } from '@/utils/markdownSourceLocate';
@@ -21,6 +21,7 @@ import {
 } from '@/utils/markdownPreviewImages';
 import { buildHtmlPreview } from '@/utils/htmlPreview';
 import MermaidFilePreview from './mermaid-file/MermaidFilePreview.vue';
+import { effectiveTheme } from '@/composables/useTheme';
 import { renderMermaidImages } from './mermaid-file/renderImages';
 import {
   FILE_PREVIEW_SNIFF_BYTES,
@@ -358,9 +359,9 @@ function renderTextContent(text: string, fileType: string) {
 
 const markdownBody = ref<HTMLElement | null>(null);
 
-watch([() => props.active, markdownHtml, markdownBody], ([active, , body], _, onCleanup) => {
+watch([() => props.active, markdownHtml, markdownBody, effectiveTheme], ([active, , body], _, onCleanup) => {
   if (!active || !body) return;
-  const blocks = [...body.querySelectorAll<HTMLPreElement>('pre[data-preview-mermaid]:not([hidden])')];
+  const blocks = [...body.querySelectorAll<HTMLPreElement>('pre[data-preview-mermaid]')];
   if (!blocks.length) return;
   const controller = new AbortController();
   onCleanup(() => controller.abort());
@@ -380,7 +381,12 @@ async function renderMarkdownDiagrams(blocks: HTMLPreElement[], signal: AbortSig
       // Keep the source visible if the browser cannot load the generated image.
       await image.decode().catch(() => {});
       if (!image.naturalWidth || signal.aborted || !block.isConnected) return false;
-      block.after(image);
+      const previous = block.nextElementSibling;
+      if (block.hidden && previous?.matches('img.markdown-mermaid-diagram')) {
+        previous.replaceWith(image);
+      } else {
+        block.after(image);
+      }
       // Keep the original text in the source index for citations that span the diagram.
       block.hidden = true;
       return true;

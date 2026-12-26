@@ -1,0 +1,27 @@
+:root {
+  color-scheme: light;
+  --app-page: #f4f7f6;
+  --app-surface: #fff;
+  --app-brand-ink: #1f3633;
+  --app-brand-gold: #c2a378;
+  --app-brand: #2f6259;
+  --app-on-brand: #fff;
+  --app-selection: #e5efec;
+  --app-body: #263b37;
+  --app-subtle: #526d68;
+  --app-divider: #dce6e2;
+  background: var(--app-page);
+}
+:root[theme-mode="dark"] {
+  color-scheme: dark;
+  --app-page: #111c1a;
+  --app-surface: #1b2927;
+  --app-brand-ink: #dcefe9;
+  --app-brand-gold: #d6b88c;
+  --app-brand: #9ccfc1;
+  --app-on-brand: #152320;
+  --app-selection: #263f39;
+  --app-body: #d4e3df;
+  --app-subtle: #a0beb6;
+  --app-divider: #344c46;
+}

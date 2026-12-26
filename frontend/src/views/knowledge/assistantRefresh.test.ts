@@ -80,6 +80,7 @@ test('refreshes Wiki pages, selected content and statistics for its own KB only'
   const getWikiStats = t.mock.fn(async () => ({}))
   const { vm } = f.component(new URL('./wiki/WikiBrowser.vue', import.meta.url), {
     marked,
+    '@/composables/useTheme': { effectiveTheme: vue.ref('light') },
     'vue-router': { useRouter: () => ({}), useRoute: () => ({ query: {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { error: assert.fail } },

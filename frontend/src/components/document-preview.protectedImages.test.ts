@@ -172,6 +172,7 @@ async function mountDocumentPreview(opts: {
     clearTimeout,
     require(name: string) {
       if (name === 'vue') return require('vue')
+      if (name === '@/composables/useTheme') return { effectiveTheme: ref('light') }
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (k: string) => k }) }
       if (name === 'highlight.js') return { default: { highlightAuto: (s: string) => ({ value: s }), getLanguage: () => false, highlight: (s: string) => ({ value: s }) } }
       if (name.endsWith('.css')) return {}

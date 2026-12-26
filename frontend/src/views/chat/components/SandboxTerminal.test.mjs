@@ -3,10 +3,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 
 const terminal = readFileSync(new URL('./SandboxTerminal.vue', import.meta.url), 'utf8')
-const theme = readFileSync(new URL('../../../assets/theme/theme.css', import.meta.url), 'utf8')
 
 test('xterm palette keeps prompt green but ls directories blue', () => {
-  assert.match(theme, /--td-brand-color-4: #07c05f/)
   assert.match(terminal, /brightGreen: '#07c05f'/)
   assert.match(terminal, /brightBlue: '#729fcf'/)
   assert.doesNotMatch(terminal, /brightBlue: '#07c05f'/)

@@ -5,9 +5,9 @@ import test from 'node:test'
 const source = readFileSync(new URL('./Login.vue', import.meta.url), 'utf8')
 const tabletStyles = source.slice(
   source.indexOf('@media (max-width: 768px)'),
-  source.indexOf('@media (max-width: 480px)'),
+  source.indexOf('@media (max-width: 560px)'),
 )
-const phoneStyles = source.slice(source.indexOf('@media (max-width: 480px)'))
+const phoneStyles = source.slice(source.indexOf('@media (max-width: 560px)'))
 
 test('phone login puts the form before the showcase and reserves room for the header', () => {
   assert.match(tabletStyles, /\.login-layout\s*\{[\s\S]*?flex-direction:\s*column;[\s\S]*?padding-top:\s*64px;/)

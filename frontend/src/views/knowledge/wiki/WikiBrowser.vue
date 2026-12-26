@@ -74,27 +74,27 @@
           <div class="legend-items">
             <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('summary') }"
               @click="toggleGraphFilterType('summary')">
-              <span class="legend-dot" style="background: #0052d9"></span>
+              <span class="legend-dot" style="background: var(--wiki-summary)"></span>
               {{ $t('knowledgeEditor.wikiBrowser.filterSummary') }}
             </div>
             <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('entity') }"
               @click="toggleGraphFilterType('entity')">
-              <span class="legend-dot" style="background: #2ba471"></span>
+              <span class="legend-dot" style="background: var(--wiki-entity)"></span>
               {{ $t('knowledgeEditor.wikiBrowser.filterEntity') }}
             </div>
             <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('concept') }"
               @click="toggleGraphFilterType('concept')">
-              <span class="legend-dot" style="background: #e37318"></span>
+              <span class="legend-dot" style="background: var(--wiki-concept)"></span>
               {{ $t('knowledgeEditor.wikiBrowser.filterConcept') }}
             </div>
             <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('synthesis') }"
               @click="toggleGraphFilterType('synthesis')">
-              <span class="legend-dot" style="background: #0594fa"></span>
+              <span class="legend-dot" style="background: var(--wiki-synthesis)"></span>
               {{ $t('knowledgeEditor.wikiBrowser.filterSynthesis') }}
             </div>
             <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('comparison') }"
               @click="toggleGraphFilterType('comparison')">
-              <span class="legend-dot" style="background: #d54941"></span>
+              <span class="legend-dot" style="background: var(--wiki-comparison)"></span>
               {{ $t('knowledgeEditor.wikiBrowser.filterComparison') }}
             </div>
             <div v-if="graphFamiliarCount > 0" class="legend-item">
@@ -820,7 +820,7 @@
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { ref, computed, reactive, shallowRef, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
 import { useI18n } from 'vue-i18n'
 import { marked, Renderer, type Tokens } from 'marked'
@@ -837,6 +837,7 @@ import {
   expandWikiDirectoryPath,
 } from './wikiDirectoryState'
 import { resolveWikiBacklinkTitle } from './wikiBacklinkTitles'
+import { effectiveTheme } from '@/composables/useTheme'
 import { createWikiMarkdownRenderer, renderWikiMermaid } from './wikiMermaid'
 import { buildGraphLayout, graphNodeRadius, stepGraphLayout, visibleGraphLabels, graphPointBounds, initialGraphViewport, graphClusterOutline, graphLandmarkTitle, graphDetailSlugs, graphDetailLevelForSlug, GRAPH_DETAIL_MAX, type GraphBounds, type GraphCluster, type LayoutPlacement } from './wikiGraphLayout'
 import { getKnowledgeDetails } from '@/api/knowledge-base'
@@ -866,7 +867,6 @@ import {
   type WikiIndexEntryDTO,
 } from '@/api/wiki'
 
-const router = useRouter()
 const route = useRoute()
 const settingsStore = useSettingsStore()
 
@@ -1262,11 +1262,6 @@ const navHistory = ref<WikiPage[]>([])
 // consumed everywhere as `WikiPage[]` and that contract stays cleaner
 // if the system-view sentinel lives in its own ref.
 const navFromSystemView = ref<'' | 'index'>('')
-
-// typeOrder drives the order of groups in the sidebar. Keep in sync
-// with WIKI_PAGE_TYPES on the backend; unknown types fall through to
-// the "other" bucket at the bottom of groupedPages.
-const typeOrder = ['summary', 'entity', 'concept', 'synthesis', 'comparison']
 
 // Entity and concept pages look and behave alike, so the sidebar merges all
 // non-summary content types under a single "knowledge" tab and distinguishes
@@ -1800,9 +1795,7 @@ async function setActiveTab(type: string) {
   if (pageListRef.value) pageListRef.value.scrollTop = 0
 }
 
-// visibleTabs mirrors groupedPages but is meant for rendering the
-// horizontal tab bar: only non-empty types survive, in typeOrder with
-// any unknown types appended after.
+// Preserve the order from groupedPages so extra tabs follow the built-in tabs.
 const visibleTabs = computed(() =>
   groupedPages.value.map(g => ({ type: g.type, label: g.label, total: g.total }))
 )
@@ -3280,19 +3273,6 @@ function editSourceIcon(source?: string): string {
   }
 }
 
-function editSourceTheme(source?: string): 'primary' | 'success' | 'warning' | 'default' {
-  switch (source) {
-    case 'user':
-      return 'success'
-    case 'agent':
-      return 'primary'
-    case 'revert':
-      return 'warning'
-    default:
-      return 'default'
-  }
-}
-
 // Refresh the currently selected page's content without touching navigation history
 async function refreshSelectedPage() {
   if (!selectedPage.value) return
@@ -3884,10 +3864,10 @@ const graphSelectedSlug = ref<string | null>(null)
 
 // Color map for node types
 const nodeColorMap: Record<string, string> = {
-  summary: '#0052d9', entity: '#2ba471', concept: '#e37318',
-  synthesis: '#0594fa', comparison: '#d54941', index: '#8c8c8c',
+  summary: 'var(--wiki-summary)', entity: 'var(--wiki-entity)', concept: 'var(--wiki-concept)',
+  synthesis: 'var(--wiki-synthesis)', comparison: 'var(--wiki-comparison)', index: 'var(--wiki-index)',
 }
-const graphEdgeColor = '#aeb5c0'
+const graphEdgeColor = 'var(--wiki-line)'
 const graphEdgeWidth = '0.8'
 const graphEdgeOpacity = '0.42'
 
@@ -4194,7 +4174,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     m.setAttribute('orient', 'auto')
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
     p.setAttribute('d', id.includes('end') ? 'M0,0 L10,3 L0,6 L2,3 Z' : 'M10,0 L0,3 L10,6 L8,3 Z')
-    p.setAttribute('fill', '#0052d9')
+    p.setAttribute('fill', 'var(--wiki-summary)')
     m.appendChild(p)
     defs.appendChild(m)
   }
@@ -4278,7 +4258,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     const expansionRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
     expansionRing.setAttribute('r', String(r + 3))
     expansionRing.setAttribute('fill', 'none')
-    expansionRing.setAttribute('stroke', nodeColorMap[n.type] || '#8c8c8c')
+    expansionRing.setAttribute('stroke', nodeColorMap[n.type] || 'var(--wiki-index)')
     expansionRing.setAttribute('stroke-width', '1.5')
     expansionRing.setAttribute('stroke-dasharray', '3 3')
     expansionRing.setAttribute('pointer-events', 'none')
@@ -4294,7 +4274,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
       const familiarRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
       familiarRing.setAttribute('r', String(r + 7))
       familiarRing.setAttribute('fill', 'none')
-      familiarRing.setAttribute('stroke', '#0052d9')
+      familiarRing.setAttribute('stroke', 'var(--wiki-summary)')
       familiarRing.setAttribute('stroke-width', '2')
       familiarRing.setAttribute('pointer-events', 'none')
       familiarRing.style.opacity = '0.9'
@@ -4306,7 +4286,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     const activeRing = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
     activeRing.setAttribute('r', String(r + 5))
     activeRing.setAttribute('fill', 'none')
-    activeRing.setAttribute('stroke', nodeColorMap[n.type] || '#8c8c8c')
+    activeRing.setAttribute('stroke', nodeColorMap[n.type] || 'var(--wiki-index)')
     activeRing.setAttribute('stroke-width', '2')
     activeRing.style.opacity = '0'
     activeRing.style.transition = 'opacity 0.2s'
@@ -4315,11 +4295,10 @@ function renderGraph(opts: RenderGraphOpts = {}) {
 
     const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
     circle.setAttribute('r', String(r))
-    circle.setAttribute('fill', nodeColorMap[n.type] || '#8c8c8c')
-    circle.setAttribute('stroke', '#fff')
+    circle.setAttribute('fill', nodeColorMap[n.type] || 'var(--wiki-index)')
+    circle.setAttribute('stroke', 'var(--td-bg-color-container)')
     circle.setAttribute('stroke-width', '1.5')
     circle.classList.add('node-circle')
-    // circle.setAttribute('filter', 'url(#node-shadow)')
     circle.style.transition = 'r 0.2s, stroke-width 0.2s, opacity 0.2s'
     g.appendChild(circle)
 
@@ -4342,10 +4321,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     // actually do something (node has hidden neighbors and isn't the ego
     // center / isn't on overview). Clicking it skips the drawer round-trip
     // and pulls the neighbors straight onto the canvas.
-    //
-    // Stacking order note: this element has to come AFTER text so SVG's
-    // painter's algorithm draws it on top; the node-shadow filter and
-    // the drawer cover it otherwise.
+    // Append the badge after the label so SVG paints it on top.
     let bloomBtn: SVGGElement | null = null
     const bloomBtnEligible = !isEgoCenter && graph.meta?.mode === 'ego' && hiddenNeighbors > 0
     if (bloomBtnEligible) {
@@ -4506,7 +4482,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     })
 
     // Drag support
-    setupDrag(g, n, nodeMap, edgeEls, nodeEls, nodeRadius)
+    setupDrag(g, n, nodeMap, edgeEls, nodeRadius)
 
     nodeG.appendChild(g)
     nodeEls.push({ g, circle, text, activeRing, node: n })
@@ -4632,7 +4608,6 @@ function setupDrag(
   g: SVGGElement, node: GNode,
   nodeMap: Map<string, GNode>,
   edgeEls: { line: SVGLineElement; source: string; target: string; bidir: boolean }[],
-  nodeEls: GraphNodeElement[],
   nodeRadius: (n: GNode) => number,
 ) {
   let dragging = false
@@ -4663,7 +4638,7 @@ function setupDrag(
     const p = getPoint(e)
     startX = p.x - node.x
     startY = p.y - node.y
-    g.querySelector('.node-circle')?.setAttribute('stroke', nodeColorMap[node.type] || '#8c8c8c')
+    g.querySelector('.node-circle')?.setAttribute('stroke', nodeColorMap[node.type] || 'var(--wiki-index)')
     g.querySelector('.node-circle')?.setAttribute('stroke-width', '2.5')
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onEnd)
@@ -4691,7 +4666,7 @@ function setupDrag(
   function onEnd() {
     dragging = false
     // Keep pinned after drag so the node stays where user placed it
-    g.querySelector('.node-circle')?.setAttribute('stroke', '#fff')
+    g.querySelector('.node-circle')?.setAttribute('stroke', 'var(--td-bg-color-container)')
     g.querySelector('.node-circle')?.setAttribute('stroke-width', '1.5')
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onEnd)
@@ -4982,7 +4957,7 @@ function applyHighlight(
     if (!element) continue
     element.g.classList.add('is-highlight-context')
   }
-  for (const { g, circle, activeRing, node } of nodeEls) {
+  for (const { circle, node } of nodeEls) {
     const r = getRadius(node)
     const state = desiredNodeState(node)
     next.set(node.slug, state)
@@ -5011,7 +4986,7 @@ function applyHighlight(
     }
   })
   const nodeMap = new Map(nodeEls.map(node => [node.node.slug, node.node]))
-  const hlColorBySlug = new Map(nodeEls.map(node => [node.node.slug, nodeColorMap[node.node.type] || '#0052d9']))
+  const hlColorBySlug = new Map(nodeEls.map(node => [node.node.slug, nodeColorMap[node.node.type] || 'var(--wiki-summary)']))
   for (const e of edgeEls) {
     const sourceState = desiredNodeState(nodeMap.get(e.source)!)
     const targetState = desiredNodeState(nodeMap.get(e.target)!)
@@ -5022,7 +4997,7 @@ function applyHighlight(
     if (previous?.edges.get(e.line) === edgeState) continue
     if (highlighted) {
       if (!e.line.classList.contains('is-highlighted')) e.line.classList.add('is-highlighted')
-      e.line.style.setProperty('--graph-highlight-color', hlColorBySlug.get(driver) || '#0052d9')
+      e.line.style.setProperty('--graph-highlight-color', hlColorBySlug.get(driver) || 'var(--wiki-summary)')
       setEdgeMarkers(e, '-hl')
     } else if (previous?.edges.get(e.line)?.startsWith('hl:')) {
       e.line.classList.remove('is-highlighted')
@@ -5352,6 +5327,11 @@ onUnmounted(() => {
     loadMoreObserver = null
   }
 })
+watch(effectiveTheme, () => {
+  for (const root of [drawerBodyRef.value, readerBodyRef.value, indexBodyRef.value]) {
+    if (root) void renderWikiMermaid(root, true)
+  }
+}, { flush: 'post' })
 </script>
 
 <style scoped lang="less">
@@ -6733,7 +6713,7 @@ span.graph-focus-name {
   stroke-opacity: 0.08;
 
   &.is-highlighted {
-    stroke: var(--graph-highlight-color, #0052d9);
+    stroke: var(--graph-highlight-color, var(--wiki-summary));
     stroke-width: 1.5;
     stroke-opacity: 0.85;
   }
@@ -6801,7 +6781,24 @@ span.graph-focus-name {
   text-align: left;
 }
 
+:root[theme-mode="dark"] .wiki-graph {
+  --wiki-summary: #9ccfc1;
+  --wiki-entity: #78b8a8;
+  --wiki-concept: #d6b88c;
+  --wiki-synthesis: #96b6d0;
+  --wiki-comparison: #d99b91;
+  --wiki-index: #a1b2ad;
+  --wiki-line: #829c94;
+}
+
 .wiki-graph {
+  --wiki-summary: #2f6259;
+  --wiki-entity: #477c70;
+  --wiki-concept: #98703b;
+  --wiki-synthesis: #55728a;
+  --wiki-comparison: #a2635b;
+  --wiki-index: #687a75;
+  --wiki-line: #7b8d87;
   flex: 1;
   position: relative;
   overflow: hidden;
@@ -7008,7 +7005,7 @@ span.graph-focus-name {
   display: inline-block;
   flex-shrink: 0;
   box-sizing: border-box;
-  border: 2px solid #0052d9;
+  border: 2px solid var(--wiki-summary);
   background: transparent;
 }
 

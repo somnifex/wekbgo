@@ -26,20 +26,23 @@ docker compose logs --tail=100 docreader
 
 ## 解析器资源控制
 
-- `DOCREADER_MARKITDOWN_MAX_WORKERS`: MarkItDown 解析的最大并发数（默认：1，设为 0 可关闭限流）
-- `DOCREADER_PDF_RENDER_MAX_WORKERS`: 扫描 PDF 渲染为图片的最大并发数（默认：1，设为 0 可关闭限流）
-- `DOCREADER_PDF_RENDER_DPI`: 扫描 PDF 渲染 DPI（默认：200）
-- `DOCREADER_PDF_JPEG_QUALITY`: 扫描 PDF 输出 JPEG 质量（默认：85，范围会自动限制在 1-95）
-- `DOCREADER_DOCX_MAX_PAGES`: DOCX 解析的最大页数（默认：0）
-- `DOCREADER_ODL_MAX_WORKERS`: OpenDataLoader 解析的最大并发数（默认：1；每次转换会启动一个 JVM）
-- `DOCREADER_ODL_HYBRID`: OpenDataLoader 混合模式引擎（如 `docling-fast`；默认：`off`，关闭混合模式）
-- `DOCREADER_ODL_HYBRID_URL`: 混合模式服务地址（默认：`http://127.0.0.1:5002`；启动时会做 `/health` 检查）
-- `DOCREADER_ODL_HYBRID_MODE`: 混合模式的工作模式（默认：`auto`）
-- `DOCREADER_ODL_HYBRID_FALLBACK`: 混合模式失败时是否回退（默认：`false`）
-- `DOCREADER_ODL_MARKDOWN_WITH_HTML`: OpenDataLoader 输出的 Markdown 是否保留 HTML（默认：`false`）
-- `DOCREADER_PDF_RENDER_PARALLELISM`: 单个 PDF 内多页并行渲染的进程数（默认：随 CPU 数量变化，上限 4；pdfium 非线程安全，按进程扇出）
-- `DOCREADER_PDF_RENDER_MAX_EDGE`: 渲染 / 提取页图的最长边上限，单位 px（默认：2000）
-- `DOCREADER_IMAGE_OUTPUT_DIR`: 临时图片输出目录（默认：`/tmp/docreader`；与 Go 应用通过共享卷配合）
+扫描 PDF 时，`DOCREADER_PDF_RENDER_MAX_WORKERS` 限制同时处理的文档数，`DOCREADER_PDF_RENDER_PARALLELISM` 控制每份文档的渲染进程数。PDFium 使用独立进程渲染页面。内存紧张时先降低单份文档的并行度。
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `DOCREADER_MARKITDOWN_MAX_WORKERS` | `1` | MarkItDown 解析并发上限，设为 0 关闭限流 |
+| `DOCREADER_PDF_RENDER_MAX_WORKERS` | `1` | 扫描 PDF 渲染并发上限，设为 0 关闭限流 |
+| `DOCREADER_PDF_RENDER_PARALLELISM` | CPU 数量，最多 4 | 同一 PDF 内多页并行渲染的进程数 |
+| `DOCREADER_PDF_RENDER_DPI` | `200` | 扫描页渲染分辨率 |
+| `DOCREADER_PDF_JPEG_QUALITY` | `85` | JPEG 输出质量，自动限制在 1 到 95 之间 |
+| `DOCREADER_PDF_RENDER_MAX_EDGE` | `2000` | 渲染或提取的页图最长边，单位为像素 |
+| `DOCREADER_DOCX_MAX_PAGES` | `0` | DOCX 页数限制，非正值按 100000 页处理 |
+| `DOCREADER_ODL_MAX_WORKERS` | `1` | OpenDataLoader 并发上限，每次转换启动一个 JVM |
+| `DOCREADER_ODL_HYBRID` | `off` | 混合模式引擎，例如 `docling-fast` |
+| `DOCREADER_ODL_HYBRID_URL` | `http://127.0.0.1:5002` | 混合模式服务地址，启动时检查 `/health` |
+| `DOCREADER_ODL_HYBRID_MODE` | `auto` | 混合模式工作方式 |
+| `DOCREADER_ODL_HYBRID_FALLBACK` | `false` | 混合模式失败时是否回退 |
+| `DOCREADER_ODL_MARKDOWN_WITH_HTML` | `false` | 在 Markdown 中保留 HTML |
 
 ## 上传 HTML 的正文抽取
 

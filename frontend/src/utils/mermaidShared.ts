@@ -2,7 +2,6 @@ import { mermaidConfig } from './mermaidConfig'
 import type { Tokens } from 'marked'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github.css'
-import { openMermaidFullscreen } from '@/utils/mermaidViewer.ts'
 import {
   buildCodeBlockHtml,
   buildMermaidBlockHtml,
@@ -14,7 +13,7 @@ import {
 hljs.registerAliases('mermaid', { languageName: 'plaintext' })
 
 let mermaidMod: typeof import('mermaid') | null = null
-let mermaidInitialized = false
+let initializedTheme: boolean | undefined
 let initPromise: Promise<void> | null = null
 
 async function getMermaid() {
@@ -22,14 +21,6 @@ async function getMermaid() {
     mermaidMod = await import('mermaid')
   }
   return mermaidMod.default
-}
-
-function escapeHtml(text: string) {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
 }
 
 function highlightCode(text: string, lang?: string | null) {
@@ -47,15 +38,12 @@ function highlightCode(text: string, lang?: string | null) {
 }
 
 export const ensureMermaidInitialized = () => {
-  if (!initPromise) {
+  const dark = document.documentElement.getAttribute('theme-mode') === 'dark'
+  if (!initPromise || initializedTheme !== dark) {
+    initializedTheme = dark
     initPromise = (async () => {
       const mermaid = await getMermaid()
-      if (!mermaidInitialized) {
-        mermaid.initialize({
-          ...mermaidConfig(document.documentElement.getAttribute('theme-mode') === 'dark'),
-        } as Parameters<typeof mermaid.initialize>[0])
-        mermaidInitialized = true
-      }
+      mermaid.initialize(mermaidConfig(dark) as Parameters<typeof mermaid.initialize>[0])
     })()
   }
 }
@@ -111,29 +99,28 @@ export async function appendMermaidSvgCache(
   return next
 }
 
+// SVG 替换源码后，切换主题仍需使用原始内容。节点卸载后允许回收。
+const diagrams = new WeakMap<HTMLElement, { source: string }>()
+
 export const renderMermaidInContainer = async (
-  rootElement: HTMLElement | null | undefined,
+  rootElement: ParentNode | null | undefined,
+  refresh = false,
 ) => {
   if (!rootElement) return
 
-  const mermaid = await getMermaid()
-  ensureMermaidInitialized()
-  await initPromise
-
-  const mermaidElements = rootElement.querySelectorAll<HTMLElement>(
-    'pre[data-mermaid="false"], .chat-mermaid-block__canvas[data-mermaid="false"]',
+  const elements = rootElement.querySelectorAll<HTMLElement>(
+    refresh ? '.mermaid[data-mermaid]' : '[data-mermaid="false"]',
   )
-  for (const el of mermaidElements) {
+  for (const el of elements) {
     try {
-      if (el.querySelector('svg')) {
-        el.setAttribute('data-mermaid', 'true')
-        continue
-      }
-      const code = mermaidSourceFromElement(el)
-      if (!code) continue
-      await mermaid.parse(code)
-      const renderId = `mermaid-render-${++mermaidCount}`
-      const { svg } = await mermaid.render(renderId, code)
+      const previous = diagrams.get(el)
+      if (!previous && el.querySelector('svg')) continue
+      const source = previous?.source ?? mermaidSourceFromElement(el)
+      if (!source) continue
+      const current = { source }
+      diagrams.set(el, current)
+      const svg = await renderMermaidToSvg(source)
+      if (!svg || diagrams.get(el) !== current) continue
       el.classList.add('mermaid')
       el.innerHTML = svg
       el.setAttribute('data-mermaid', 'true')

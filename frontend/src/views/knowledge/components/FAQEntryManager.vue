@@ -1140,15 +1140,6 @@ const answerInput = ref('')
 const similarInput = ref('')
 const negativeInput = ref('')
 
-const faqAnswerSelection = computed(() => ({
-  field: t('knowledgeEditor.faq.answers'),
-  text: JSON.stringify({
-    standard_question: editorForm.standard_question,
-    draft_answer: answerInput.value,
-    existing_answers: editorForm.answers,
-  }, null, 2),
-}))
-
 const importVisible = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const importState = reactive({
@@ -4670,7 +4661,7 @@ watch(() => entries.value.map(e => ({
     background: var(--td-brand-color) !important;
     border: 1px solid var(--td-brand-color) !important;
     border-radius: var(--app-radius-md) !important;
-    color: var(--td-text-color-anti) !important;
+    color: var(--app-on-brand) !important;
     display: flex;
     align-items: center;
     justify-content: center;

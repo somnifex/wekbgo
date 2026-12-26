@@ -4,40 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WeKBGo 使用指南</title>
+<link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/svg+xml" href="./brand/icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="./brand/apple-touch-icon.png">
+<script data-help src="./brand/theme.js"></script>
+<link rel="stylesheet" href="./brand/theme.css">
 <style>
-body{font:17px/1.8 system-ui,sans-serif;color:#213443;max-width:46rem;margin:auto;padding:2rem 6% 25vh}h2{border-top:1px solid #d8e1e7;padding-top:1rem;margin-top:2rem;scroll-margin-top:1rem}a{color:#08655c}nav{display:flex;flex-wrap:wrap;gap:1rem}code{background:#edf4f4;padding:.15rem .35rem;border-radius:.3rem;overflow-wrap:anywhere}
+body{font:17px/1.8 system-ui,sans-serif;color:var(--app-body);max-width:46rem;margin:auto;padding:2rem 6% 25vh}
+h1,h2{color:var(--app-brand-ink);line-height:1.35}
+h1{display:flex;align-items:center;gap:.4em;font-size:clamp(24px,5vw,34px)}
+h1::before{content:"";width:2em;aspect-ratio:880/592;background:url(./brand/logo.svg) center/contain no-repeat}
+:root[theme-mode=dark] h1::before{background-image:url(./brand/logo-dark.svg)}
+h2{border-top:1px solid var(--app-divider);padding-top:1.2rem;margin-top:2rem;scroll-margin-top:1rem}
+a{color:var(--app-brand);text-underline-offset:.2em}
+nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+code{background:var(--app-selection);padding:.15rem .35rem;border-radius:.3rem;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <h1>WeKBGo 使用指南</h1>
-<nav><a href="#start">首次检索</a><a href="#access">权限</a><a href="#models">模型</a><a href="#graph">图谱</a><a href="#api">API 与 MCP</a><a href="#database">初始化</a><a href="#scope">服务范围</a></nav>
+<nav aria-label="使用指南目录">
+  <a href="#start">首次检索</a>
+  <a href="#access">权限</a>
+  <a href="#theme">主题</a>
+  <a href="#models">模型</a>
+  <a href="#gallery">图库</a>
+  <a href="#graph">图谱</a>
+  <a href="#api">API 与 MCP</a>
+  <a href="#database">初始化</a>
+  <a href="#scope">服务范围</a>
+</nav>
 <h2 id="start">完成第一次检索</h2>
+<p>首次部署请先完成<a href="#database">管理员设置</a>和<a href="#models">模型配置</a>。已有可用模型时，登录后即可开始。</p>
 <ol>
-<li>首次部署时，运维应限制访问并配置 <code>WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL</code>，保留指定邮箱的注册通道。用该邮箱注册首位系统管理员，注意大小写必须一致。已有账号且尚无管理员时，运维核实账号后重启引导。确认权限后移除变量，重新加载环境并复核实际注册策略，再开放访问。</li>
-<li>由系统管理员在「设置 → 模型渠道」创建渠道并批量添加问答和嵌入模型，在「模型管理」中测试连接。普通账号创建文档库「工程手册」，选择获准的模型，启用向量索引。若缺少模型请联系系统管理员。</li>
-<li>新建 <code>maintenance.md</code>，写入「北辰项目每周三 20:00 至 20:30 进行例行维护。」上传文件，等待解析和索引完成。</li>
-<li>在知识搜索中选择「工程手册」，查询「北辰项目什么时候维护」。核对命中片段的时间和来源文件。若没有正文，先检查处理记录和分块。</li>
+  <li>点击「新建知识库」，创建文档库「工程手册」，选择问答和嵌入模型，启用向量索引。</li>
+  <li>新建 <code>maintenance.md</code>，写入「北辰项目每周三 20:00 至 20:30 进行例行维护。」</li>
+  <li>在「工程手册」中点击「添加文档」，上传文件并确认解析。等待处理记录显示解析和索引完成。</li>
+  <li>点击侧栏搜索图标，或按 Ctrl + K（macOS 用 ⌘ + K）。在「搜索范围」选择「工程手册」，输入「北辰项目什么时候维护」。</li>
 </ol>
+<p>在「知识库文件」中核对来源和维护时段。若搜索范围中没有目标库，请检查检索权限。若只看到文件名，请检查文档分块和处理记录。</p>
 <h2 id="access">账号与知识库权限</h2>
 <p>新库默认仅指定成员可见。从知识库卡片的「⋯ → 访问权限」选择角色授权或用户授权。引用详情、预览原件和下载原件分别授权。</p>
 <p>例如，需要同事核对原件时，可为该用户授予「预览原件」权限。若仍可下载，请核对该账号在此库的角色和附加权限。撤权影响后续请求，已下载的文件无法追回。</p>
 <p>在个人设置的「用户信息」中可以重新验证身份并注销本人账号。注销会撤销登录和授权，保留知识库、文档及审计记录。若仍是唯一所有者或最后一名系统管理员，请先完成交接。</p>
 <p>转交权限时先添加新所有者，再移除原所有者。保存遇到 409 表示配置版本已变化，请记下改动、重新加载并核对差异。</p>
+<h2 id="theme">切换主题</h2>
+<p>点击侧栏底部的账号，打开「个人设置 → 常规设置 → 主题模式」，选择「浅色」「深色」或「跟随系统」。浏览器按账号保存偏好。</p>
 <h2 id="models">模型与检索</h2>
-<p>在模型渠道中配置服务地址和凭据。同一渠道的模型共用连接配置，停用渠道会影响其下的所有模型。文档向量索引需要嵌入模型。库中已有文件时，若要更换嵌入模型，请先建立新库并重新导入，核对检索结果后再切换。</p>
+<p>系统管理员在「设置 → 模型渠道」创建渠道，填写服务地址和凭据，点击「批量添加模型」添加问答和嵌入模型，再到「模型管理」测试连接。没有可用模型时，请联系系统管理员。</p>
+<p>停用渠道会影响该渠道下的所有模型。文档向量索引依赖嵌入模型。已有文件的知识库需要更换嵌入模型时，请另建知识库并重新导入，核对检索结果后再切换。</p>
 <h3 id="compat">协议兼容设置</h3>
 <p>在模型高级设置中填写与所选协议相符的 JSON 对象。没有特殊要求时留空。更换服务商后重新确认协议、上下文窗口和嵌入维度。</p>
-<h3 id="gallery">图库属性</h3>
+<h2 id="gallery">图库属性</h2>
 <p>系统管理员可在「系统设置 → 其他配置 → 图库属性策略」选择用于筛选、搜索和排序的属性。修改后重新打开图库。重置会恢复整组默认值。</p>
 <h2 id="graph">知识图谱</h2>
 <p>部署并配置 Neo4j 后，选择可用的提取模型，设置实体及关系类型。导入少量样本文档，在处理记录中确认抽取完成后查看图谱。</p>
 <h2 id="api">API 与 MCP</h2>
 <p>先为账号分配允许绑定凭证的角色。在知识库的「访问权限 → 角色授权」中为该角色授权，再到「基本信息」开启「允许对外发布」。创建个人 API Key 或 MCP 端点时选择该角色，并限定可访问的库和操作。发布后仍需认证。</p>
 <p>检索需要角色具备目标库的检索权限，API Key 还需开启「检索知识库」。上传时分别检查角色的「上传文档」权限和密钥的「写入知识库内容」能力。引用详情、预览和下载各自授权。</p>
-<p>在设置的 API 集成页创建密钥，服务端通过 <code>X-API-Key</code> 传递。复制示例前设置 <code>WEKBGO_API_KEY</code>，按需设置文档库 ID、FAQ 库 ID、Wiki 库 ID 和文件路径变量。代用户访问时还需设置身份映射并传入签名的 <code>X-External-User-Token</code>。</p>
-<p>用 <code>GET /api/v1/knowledge-bases?search_scope=true</code> 查看可检索的库，每次可选择 1 至 32 个兼容的库，最多指定 20 个文档，再用 <code>POST /api/v1/knowledge-search</code> 提交 query 和 knowledge_base_ids。MCP 客户端使用 「MCP Server」页生成的地址及端点令牌，通过 <code>Authorization: Bearer</code> 认证。列表为空或操作被拒绝时，检查凭证绑定的角色、发布状态、授权范围和已启用的操作。</p>
-<h2 id="database">数据库初始化</h2>
+<h3>REST API</h3>
+<p>在「设置 → API 集成」创建个人密钥。由服务端通过 <code>X-API-Key</code> 传递密钥。应用代用户访问时还需设置身份映射，并传入签名的 <code>X-External-User-Token</code>。</p>
+<ol>
+  <li>用 <code>GET /api/v1/knowledge-bases?search_scope=true</code> 查看可检索的库。</li>
+  <li>用 <code>POST /api/v1/knowledge-search</code> 提交查询。<code>query</code> 填写问题，<code>knowledge_base_ids</code> 指定 1 至 32 个模型兼容的库，<code>knowledge_ids</code> 最多指定 20 个文档。无需限定文档时传空数组。</li>
+</ol>
+<h3>MCP 客户端</h3>
+<p>在「设置 → MCP Server」创建端点。客户端选择 Streamable HTTP，使用页面生成的地址，通过 <code>Authorization: Bearer &lt;端点令牌&gt;</code> 认证。列表为空或操作被拒绝时，检查凭证绑定的角色、发布状态、授权范围和已启用的工具。</p>
+<h2 id="database">数据库初始化与首位管理员</h2>
 <p>首次部署请使用独立的 PostgreSQL 空库。若启动检查失败，请核对连接地址、库名和应用日志。请勿连接旧库或重置已有数据卷。</p>
+<ol>
+  <li>运维人员限制访问，设置 <code>WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL</code>，保留指定邮箱的注册通道。</li>
+  <li>使用与配置大小写完全一致的邮箱注册。若账号已存在且系统尚无管理员，由运维人员核实归属并重新加载引导配置。</li>
+  <li>登录后通过「设置 → 版本信息」核对管理员权限。移除引导变量并重新加载应用配置，复核注册策略后再开放访问。</li>
+</ol>
 <h2 id="scope">服务范围</h2>
 <p>当前版本提供知识库管理、检索、REST API 和 MCP 服务。未提供对话、Agent 或沙箱运行环境。</p>
 </body>
