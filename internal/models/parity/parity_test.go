@@ -41,6 +41,11 @@ import (
 // SSRF guard rejects before any request is built. Those cases are re-pointed
 // at 127.0.0.1 by reachableBaseURL.
 func TestMain(m *testing.M) {
+	fixture, err := modelruntime.LegacyCatalog("../../../scripts/migrations/catalog-v1.json", "")
+	if err != nil {
+		panic(err)
+	}
+	modelruntime.RestoreSnapshot(fixture.SnapshotCurrent())
 	secutils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	defer secutils.ResetSSRFWhitelistForTest()
 	os.Exit(m.Run())

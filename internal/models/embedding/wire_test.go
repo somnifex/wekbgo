@@ -12,6 +12,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"github.com/somnifex/wekbgo/internal/types"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 	"github.com/stretchr/testify/assert"
@@ -160,6 +161,7 @@ func strs(in []string) []any {
 // complete body. Each expectation traces to the vendor's reference as cited
 // in its vendor.go; a field appears here only if that page documents it.
 func TestEmbeddingWireFormatPerVendor(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	three := []string{"a", "bb", "ccc"}
 	openAIBody := func(model string, input []string, extra map[string]any) map[string]any {
 		body := map[string]any{"model": model, "input": strs(input)}

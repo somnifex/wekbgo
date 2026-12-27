@@ -89,7 +89,7 @@ func TestChannelHTTPWorkflow(t *testing.T) {
 	require.True(t, channel.Credentials["api_key"].Configured)
 	path := "/model-channels/" + channel.ID
 	var results []batchResult
-	batch := `{"models":[{"name":"gpt-4o-mini","type":"KnowledgeQA"},{"name":"text-embedding-3-small","type":"Embedding"},{"name":"gpt-4o-mini","type":"KnowledgeQA"}]}`
+	batch := `{"models":[{"name":"gpt-4o-mini","type":"KnowledgeQA"},{"name":"text-embedding-3-small","type":"Embedding","parameters":{"embedding_parameters":{"dimension":1536}}},{"name":"gpt-4o-mini","type":"KnowledgeQA"}]}`
 	require.NoError(t, json.Unmarshal(request("POST", path+"/models", batch, 200), &results))
 	require.Len(t, results, 3)
 	require.Equal(t, 2, results[2].Index)

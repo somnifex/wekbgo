@@ -8,7 +8,7 @@
 
 首次部署时，每套实例使用独立的空 PostgreSQL 数据库、队列、文件存储、索引和密钥。已有实例请先查阅[更新与回退](#更新与回退)。
 
-默认 `AUTO_INIT_DB=true`。空库先执行 [schema.sql](../internal/database/schema.sql)，再安装[文档更新表](../internal/database/document_updates.sql)和[文档索引](../internal/database/document_update_indexes.sql)。现有兼容的 `standalone-v2` 库仅安装缺少的文档更新模块。应用在同一事务内串行安装和校验，无法识别的结构会阻止启动。运维预建空库时按上述顺序执行三份 SQL，再设置 `AUTO_INIT_DB=false`，应用只校验结构。
+默认 `AUTO_INIT_DB=true`。空库先执行 [schema.sql](../internal/database/schema.sql)，再安装[文档更新表](../internal/database/document_updates.sql)和[文档索引](../internal/database/document_update_indexes.sql)。现有兼容的 `standalone-v2` 库会补齐文档更新模块和模型目录格式标记。应用在同一事务内串行安装和校验，无法识别的结构会阻止启动。运维预建空库时按上述顺序执行三份 SQL，再设置 `AUTO_INIT_DB=false`，应用只校验结构。
 
 > PostgreSQL 容器只在首次初始化数据目录时按 `DB_NAME` 创建数据库。使用已有 PostgreSQL 集群时，请先创建独立的空数据库，再配置连接。仅修改 `DB_NAME` 不会在现有数据卷中创建新库。
 
@@ -37,6 +37,21 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:18080/
 ```
 
 后端预期返回 `{"status":"ok"}`，前端首页返回 200。首次构建和依赖初始化可能需要几分钟。如果后端尚未就绪，请查看[服务状态检查](#服务状态检查)。
+
+## 模型目录
+
+新安装的目录为空。系统管理员可在「设置 → 模型目录」下载 [models.json 模板](../config/templates/models.json)，修改后导入，核对新增、修改、移除的模型和厂商后发布。发布会替换整个目录。维护现有目录时先从「更多」导出当前目录。最近 20 个版本可在「版本历史」中恢复。当前实例立即应用，其他实例每 5 秒同步。
+
+模板包含 16 家厂商的 74 个对话模型。嵌入、重排序和语音识别模型可手动添加或在同一文件中声明。每个厂商的 `models` 数组按类型和模型 ID 区分条目，省略 `type` 时默认为 `KnowledgeQA`。其他类型使用 `Embedding`、`Rerank`、`ASR`。嵌入模型需填写正确的 `dimension`。视觉能力通过对话模型的 `input` 声明。导入文件上限为 1 MiB，凭据和连接地址在模型渠道或部署配置中维护。
+
+`config/models.json` 或 `MODELS_CONFIG` 仍可设置厂商连接，见[配置示例](../config/models.json.example)。其中的 `models` 和 `model_overrides` 不再自动生效。`builtin_models.yaml` 仍单独管理模型实例。模板随后端的 `config/templates/` 目录部署，勿放入前端公开目录。
+
+### 从旧目录升级
+
+1. 备份数据库和部署配置，停止旧实例。仅在部署文件中维护的模型，请提前整理成独立目录文件，移除地址、密钥、请求头等连接字段，升级后由系统管理员合并到当前导出文件再导入。保留原部署配置直到迁移完成。
+2. 默认初始化会为旧库添加格式标记。关闭 `AUTO_INIT_DB` 时先执行 `ALTER TABLE model_catalog_configs ADD COLUMN IF NOT EXISTS standalone boolean NOT NULL DEFAULT false;`。源码部署请保留与 `config` 同级的 `scripts/migrations/catalog-v1.json`，容器已包含该文件。
+3. 首次读取旧版已发布目录时，服务使用旧参数快照和部署设置补齐管理员明确维护过的模型，同时转换历史记录。转换成功后一次写入，保留版本、时间与作者。失败时保留原记录，修复配置或补齐快照后重新加载。没有发布过的目录保持为空。
+4. 核对模型数量和已有渠道的实际调用，尤其是上下文、思考等级、嵌入维度和语音协议。未收录的模型使用厂商默认值和实例显式参数。新导入的模板只使用文件中声明的模型参数。需要回退时同时还原升级前的数据库与配置。
 
 ## 更新与回退
 

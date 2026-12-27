@@ -82,6 +82,7 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.GET("/retrieval-config", handler.GetRetrievalConfig)
 		adminRoutes.PUT("/retrieval-config", handler.UpdateRetrievalConfig)
 		adminRoutes.GET("/model-catalog", handler.GetModelCatalog)
+		adminRoutes.GET("/model-catalog/template", handler.DownloadModelCatalogTemplate)
 		adminRoutes.POST("/model-catalog/preview", handler.PreviewModelCatalog)
 		adminRoutes.PUT("/model-catalog", handler.PublishModelCatalog)
 

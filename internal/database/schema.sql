@@ -274,6 +274,7 @@ CREATE TABLE mcp_endpoints (
 );
 
 CREATE TABLE model_catalog_configs (
+    standalone boolean DEFAULT true NOT NULL,
     id integer NOT NULL,
     version bigint DEFAULT 0 NOT NULL,
     "overlay" jsonb NOT NULL,

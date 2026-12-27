@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/somnifex/wekbgo/internal/models/api"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"github.com/somnifex/wekbgo/internal/models/providers"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -12,6 +13,7 @@ import (
 )
 
 func TestRuncrateCatalog(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	v, ok := modelruntime.Get("runcrate")
 	require.True(t, ok)
 	for _, mt := range []types.ModelType{types.ModelTypeKnowledgeQA, types.ModelTypeEmbedding, types.ModelTypeVLLM} {

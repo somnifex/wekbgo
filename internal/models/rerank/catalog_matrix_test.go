@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
 )
 
 func TestEveryCatalogRerankTransport(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	for _, v := range modelruntime.List() {
 		for _, m := range v.Models() {
 			if m.Type != types.ModelTypeRerank {

@@ -829,7 +829,6 @@ import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { cssViewportSize, toCssPx } from '@/utils/zoom'
 import { ref, computed, reactive, shallowRef, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { useSettingsStore } from '@/stores/settings'
 import { useI18n } from 'vue-i18n'
 import { marked, Renderer, type Tokens } from 'marked'
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde'
@@ -876,7 +875,6 @@ import {
 } from '@/api/wiki'
 
 const route = useRoute()
-const settingsStore = useSettingsStore()
 
 ensureLiteralSingleTildeOnGlobalMarked()
 
@@ -4460,25 +4458,10 @@ function renderGraph(opts: RenderGraphOpts = {}) {
       }, 60)
     })
 
-    // Single-click behaviour + keyboard-modifier shortcuts to skip the
-    // drawer round-trip for power-user navigation:
-    //
-    //   plain click  → select & open drawer (original behaviour)
-    //   shift+click  → bloom this node's neighbors onto the canvas
-    //   double-click → pivot to this node as the new ego center
-    //
-    // Drawer is by far the slower path (page fetch + render), so adding
-    // canvas-direct expand / bloom removes a 2-3 second round-trip from
-    // every exploration step. We still want shift+click to be
-    // discoverable, so the drawer's buttons remain — they're the
-    // keyboard-free fallback.
-    //
-    // Implementation note: we listen to click AND dblclick. The browser
-    // fires both click events of a dblclick too, but we debounce via
-    // `pendingSingleClick` — the first click sets a 220ms timer to open
-    // the drawer; dblclick arriving inside that window cancels the
-    // timer and runs expand instead. `event.detail` (click count) is
-    // less portable across synthetic events, so we track state explicitly.
+    // A double click also fires two clicks. Delay the drawer so double click
+    // can cancel it and recenter the graph, even when synthetic events omit detail.
+    // Shift-click expands neighbors directly. The drawer keeps both actions
+    // accessible without shortcuts.
     let pendingSingleClick: ReturnType<typeof setTimeout> | null = null
     g.addEventListener('click', (e) => {
       e.stopPropagation()

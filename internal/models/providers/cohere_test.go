@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/somnifex/wekbgo/internal/models/api"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"github.com/somnifex/wekbgo/internal/models/providers"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -12,6 +13,7 @@ import (
 )
 
 func TestCohereRerankCatalog(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	v, ok := modelruntime.Get("cohere")
 	require.True(t, ok)
 	assert.Equal(t, []types.ModelType{types.ModelTypeRerank}, v.ModelTypes)

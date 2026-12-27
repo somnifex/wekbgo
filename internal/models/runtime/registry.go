@@ -50,11 +50,11 @@ type Runtime struct {
 	builtins  map[string]*Provider
 }
 
-// New explicitly composes fresh built-in definitions and independent catalogs.
+// New registers connection defaults only. Model lists come from the published catalog.
 func New() *Runtime {
 	rt := &Runtime{providers: map[string]*Provider{}, builtins: map[string]*Provider{}}
 	for _, definition := range providers.Builtins() {
-		rt.Register(definition, catalog.BuiltinModels(definition.ID)...)
+		rt.Register(definition)
 	}
 	return rt
 }

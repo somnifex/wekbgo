@@ -43,6 +43,7 @@ func TestModelChannelLifecycle(t *testing.T) {
 	require.NoError(t, svc.Create(ctx, channel))
 	chat := &types.Model{Name: "gpt-4o-mini", Type: types.ModelTypeKnowledgeQA}
 	embedding := &types.Model{Name: "text-embedding-3-small", Type: types.ModelTypeEmbedding}
+	embedding.Parameters.EmbeddingParameters.Dimension = 1536
 	invalid := &types.Model{Name: "invalid", Type: "invalid"}
 	duplicate := &types.Model{Name: chat.Name, Type: chat.Type}
 	result, err := models.AddChannelModels(ctx, channel.ID, []*types.Model{chat, embedding, invalid, duplicate})

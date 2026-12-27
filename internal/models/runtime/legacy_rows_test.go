@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/somnifex/wekbgo/internal/models/api"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"github.com/somnifex/wekbgo/internal/models/providers"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -202,6 +203,7 @@ func TestLegacyRowsValidateAndResolve(t *testing.T) {
 // shipped model id — which is what the old model picker wrote — is known to
 // resolve.
 func TestEveryCataloguedModelResolves(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	for _, v := range modelruntime.List() {
 		for _, m := range v.Models() {
 			if m.ID == "" {

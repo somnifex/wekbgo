@@ -3,17 +3,42 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/application/service"
-	"github.com/gin-gonic/gin"
+	"github.com/somnifex/wekbgo/internal/config"
 )
 
-// GetModelCatalog returns the catalog layers, overlay and version history.
+// DownloadModelCatalogTemplate serves the reference file without publishing it.
+// @Summary 下载模型目录模板
+// @Tags 模型管理
+// @Description System administrator JWT only. Returns the reference file, independent of the published catalog.
+// @Produce json
+// @Success 200 {file} file "models.json"
+// @Failure 401 {object} map[string]interface{}
+// @Failure 403 {object} map[string]interface{}
+// @Failure 404 {object} map[string]interface{}
+// @Security Bearer
+// @Router /system/admin/model-catalog/template [get]
+func (h *SystemHandler) DownloadModelCatalogTemplate(c *gin.Context) {
+	data, err := os.ReadFile(filepath.Join(config.ConfigDir(), "templates", "models.json"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Model catalog template unavailable"})
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("Content-Disposition", "attachment; filename=\"models.json\"")
+	c.Data(http.StatusOK, "application/json", data)
+}
+
+// GetModelCatalog returns the published catalog and version history.
 // @Summary 读取系统模型目录
 // @Tags 模型管理
-// @Description  System administrator JWT only; API keys are not accepted. Returns built-in, deployment and effective
-// @Description  catalogs, the current overlay, version/baseline tokens, and the latest 20 published revisions.
+// @Description  System administrator JWT only; API keys are not accepted. Returns the effective
+// @Description  catalog, the published document, version/baseline tokens, and the latest 20 published revisions.
 // @Produce      json
 // @Success      200  {object}  service.CatalogState
 // @Failure      401  {object}  map[string]interface{}
@@ -35,7 +60,7 @@ func (h *SystemHandler) GetModelCatalog(c *gin.Context) {
 // @Tags 模型管理
 // @Description  System administrator JWT only; API keys are not accepted. Validates the overlay without publishing
 // @Description  it. Supply the current version and baseline; stale values return 409. The response contains the
-// @Description  candidate effective catalog and normalized overlay; history, builtin and deployment are null.
+// @Description  candidate effective catalog and normalized overlay; history is null.
 // @Accept       json
 // @Produce      json
 // @Param        request  body  service.CatalogUpdate  true  "Version, baseline and overlay object (max 1 MiB)"
@@ -52,7 +77,7 @@ func (h *SystemHandler) PreviewModelCatalog(c *gin.Context) { h.changeModelCatal
 // PublishModelCatalog validates, persists and applies an overlay.
 // @Summary 发布模型目录配置
 // @Tags 模型管理
-// @Description  System administrator JWT only; API keys are not accepted. Validates and publishes a new overlay
+// @Description  System administrator JWT only; API keys are not accepted. Validates and publishes a full replacement catalog
 // @Description  revision using the current version and baseline. Stale values return 409. To restore a historical
 // @Description  configuration, submit its overlay with the current version and baseline.
 // @Accept       json

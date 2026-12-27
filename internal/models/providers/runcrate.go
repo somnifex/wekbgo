@@ -10,7 +10,7 @@
 //     medium, high, xhigh and max are all accepted, and "none" turns
 //     reasoning off where the model allows it (0 reasoning tokens on
 //     DeepSeek V4.1 Flash). Models whose reasoning cannot be switched off
-//     carry `off: null` in overrides.json;
+//     can declare `off: null` in the imported thinking levels;
 //   - embeddings accept encoding_format (float and base64) and
 //     `dimensions` (Qwen3-Embedding-8B returned 512 values when asked for
 //     512);

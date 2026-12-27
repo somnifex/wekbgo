@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
@@ -14,6 +15,7 @@ import (
 // Exercise the production factory and HTTP transport for every embedding rule,
 // including aliases, pattern entries and both query/document task modes.
 func TestEveryCatalogEmbeddingTransport(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	for _, v := range modelruntime.List() {
 		for _, m := range v.Models() {
 			if m.Type != types.ModelTypeEmbedding {

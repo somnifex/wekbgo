@@ -1,26 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { reactive } from 'vue'
-import { catalogChanges, catalogRows, catalogSource, composeInput, formatTokens, hasModelOverride, patchCatalogModel, removeCatalogModelOverride, sameMembers, summarizeChanges, thinkingLevelsPatch } from './modelCatalogState'
+import { catalogChanges, catalogRows, composeInput, formatTokens, patchCatalogModel, removeCatalogModel, sameMembers, summarizeChanges, thinkingLevelsPatch } from './modelCatalogState'
 import type { CatalogOverlay, CatalogProvider } from '@/api/system/modelCatalog'
 
-test('form edits remove higher-precedence fields without losing unrelated overrides', () => {
-  const overlay: CatalogOverlay = { providers: { openai: {
-    models: [{ id: 'shared', type: 'KnowledgeQA', reasoning: true }, { id: 'shared', type: 'Embedding', dimension: 1024 }],
-    model_overrides: { shared: { context_window: 123, compat: { supports_temperature: false } } },
-  } } }
-  const next = patchCatalogModel(overlay, 'openai', { id: 'shared', type: 'KnowledgeQA' }, { context_window: 456 })
-  assert.equal(next.providers.openai.models[0].context_window, 456)
-  assert.equal(next.providers.openai.models[0].reasoning, true)
-  assert.equal(next.providers.openai.models[1].dimension, 1024)
-  assert.deepEqual(next.providers.openai.model_overrides.shared, { compat: { supports_temperature: false } })
-  assert.equal(overlay.providers.openai.model_overrides.shared.context_window, 123)
+test('edits preserve other types, protocol options and ID-only models', () => {
+  const overlay: CatalogOverlay = { providers: { openai: { models: [
+    { id: 'shared', compat: { supports_temperature: false } },
+    { id: 'shared', type: 'Embedding', dimension: 1024 }, { id: 'other' },
+  ] } } }
+  const next = patchCatalogModel(overlay, 'openai', { id: 'shared', type: 'Embedding' }, { dimension: 512 })
+  assert.equal(next.providers.openai.models[1].dimension, 512)
+  assert.equal(overlay.providers.openai.models[1].dimension, 1024)
+  const remaining = removeCatalogModel(next, 'openai', { id: 'SHARED', type: 'Embedding' })
+  assert.deepEqual(remaining.providers.openai.models, [overlay.providers.openai.models[0], { id: 'other' }])
 })
-test('restore removes only the selected type and preserves unrelated models', () => {
+test('deletion removes only the selected type and preserves unrelated models', () => {
   const overlay: CatalogOverlay = { providers: { openai: { models: [
     { id: 'same', type: 'KnowledgeQA', reasoning: false }, { id: 'same', type: 'Embedding', dimension: 1024 },
   ] } } }
-  const next = removeCatalogModelOverride(overlay, 'openai', { id: 'same', type: 'KnowledgeQA' })
+  const next = removeCatalogModel(overlay, 'openai', { id: 'same', type: 'KnowledgeQA' })
   assert.deepEqual(next.providers.openai.models, [{ id: 'same', type: 'Embedding', dimension: 1024 }])
 })
 test('diff identifies removed models, changed fields, and provider changes', () => {
@@ -32,15 +31,6 @@ test('diff identifies removed models, changed fields, and provider changes', () 
   after[0]!.models = [{ id: 'first', context_window: 200 }]
   assert.deepEqual(catalogChanges(before, after).map(c => c.key), ['lab', 'lab:KnowledgeQA:first', 'lab:KnowledgeQA:removed'])
   assert.equal(catalogRows(before).length, 2)
-})
-test('source prefers administrator overrides, then deployment differences', () => {
-  const row = { key: 'p:KnowledgeQA:m', provider: 'p', model: { id: 'm', context_window: 2 } }
-  const overlay: CatalogOverlay = { providers: { p: { models: [{ id: 'M', context_window: 2 }] } } }
-  assert.equal(catalogSource(overlay, row, { id: 'm', context_window: 1 }, { id: 'm', context_window: 1 }), 'console')
-  assert.equal(catalogSource({ providers: {} }, row, { id: 'm', context_window: 2 }, { id: 'm', context_window: 1 }), 'deployment')
-  assert.equal(catalogSource({ providers: {} }, row, { id: 'm', context_window: 2 }, { id: 'm', context_window: 2 }), 'builtin')
-  assert.equal(hasModelOverride(overlay, 'p', { id: 'm', type: 'Embedding' }), true)
-  assert.equal(hasModelOverride(overlay, 'p', { id: 'other' }), false)
 })
 test('token counts use vendor-style units', () => {
   assert.deepEqual([131072, 128000, 1048576, 1000000, 32769, undefined].map(formatTokens), ['128K', '128K', '1M', '1M', '32,769', ''])
@@ -59,7 +49,7 @@ test('change summaries name the model and the fields that changed', () => {
 test('edits accept the reactive overlay held by the page', () => {
   const overlay = reactive<CatalogOverlay>({ providers: { p: { models: [{ id: 'm', reasoning: true }] } } })
   assert.equal(patchCatalogModel(overlay, 'p', { id: 'm' }, { context_window: 1 }).providers.p.models[0].context_window, 1)
-  assert.deepEqual(removeCatalogModelOverride(overlay, 'p', { id: 'm' }).providers.p.models, [])
+  assert.deepEqual(removeCatalogModel(overlay, 'p', { id: 'm' }).providers.p.models, [])
 })
 test('input edits keep text and unknown modalities', () => {
   assert.deepEqual(composeInput(undefined, ['image']), ['text', 'image'])

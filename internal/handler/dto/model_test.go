@@ -335,6 +335,14 @@ func TestNewModelResponseStripsSpecFromNonAdmins(t *testing.T) {
 }
 
 func TestNewModelResponseReportsEmbeddingInputModalities(t *testing.T) {
+	before := modelruntime.SnapshotCurrent()
+	t.Cleanup(func() { modelruntime.RestoreSnapshot(before) })
+	require.NoError(t, modelruntime.Reload([]byte(`{"providers":{
+   "volcengine":{"models":[{"id":"doubao-embedding-vision-251215","type":"Embedding","input":["text","image"]}]},
+   "aliyun":{"models":[{"id":"qwen-vl","match":"qwen3-vl-*","type":"Embedding","input":["text","image"]}]},
+   "openai":{"models":[{"id":"text-embedding-3-small","type":"Embedding","input":["text"]}]},
+   "jina":{"models":[{"id":"jina-embeddings-v4","type":"Embedding","input":["text","image"]}]}
+ }}`), ""))
 	// Whether an embedding model maps images into the same space as text is
 	// what decides if a knowledge base can store image vectors. The catalog
 	// knows it for listed models; a row can declare it through spec.input.

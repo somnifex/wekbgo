@@ -27,53 +27,28 @@ export function catalogChanges(before: CatalogProvider[], after: CatalogProvider
 // proxies, which structuredClone rejects.
 const cloneOverlay = (overlay: CatalogOverlay): CatalogOverlay => JSON.parse(JSON.stringify(overlay))
 
-// Both overlay forms are supported. A form edit must also remove the same
-// fields from model_overrides, which otherwise wins later during resolution.
+function sameModel(a: CatalogModel, b: CatalogModel) {
+  return a.id.toLowerCase() === b.id.toLowerCase() && (a.type || 'KnowledgeQA') === (b.type || 'KnowledgeQA')
+}
+
 export function patchCatalogModel(overlay: CatalogOverlay, provider: string, model: CatalogModel, patch: Record<string, unknown>) {
   const next = cloneOverlay(overlay)
   const p = next.providers[provider] ||= {}
   const entries: CatalogModel[] = p.models ||= []
-  const type = model.type || 'KnowledgeQA'
-  let entry = entries.find(m => m.id.toLowerCase() === model.id.toLowerCase() && (!m.type || m.type === type))
-  if (!entry) { entry = { id: model.id, type }; entries.push(entry) }
+  let entry = entries.find(m => sameModel(m, model))
+  if (!entry) { entry = { id: model.id, type: model.type || 'KnowledgeQA' }; entries.push(entry) }
   for (const [field, value] of Object.entries(patch)) {
     if (value === undefined) delete entry[field]
     else entry[field] = value
-    for (const [id, override] of Object.entries(p.model_overrides || {})) {
-      if (id.toLowerCase() === model.id.toLowerCase()) delete (override as Record<string, unknown>)[field]
-    }
   }
-  p.models = entries.filter(m => Object.keys(m).some(k => k !== 'id' && k !== 'type'))
   return next
 }
 
-export function removeCatalogModelOverride(overlay: CatalogOverlay, provider: string, model: CatalogModel) {
+export function removeCatalogModel(overlay: CatalogOverlay, provider: string, model: CatalogModel) {
   const next = cloneOverlay(overlay)
   const p = next.providers[provider]
-  if (!p) return next
-  p.models = (p.models || []).filter((m: CatalogModel) => !(m.id.toLowerCase() === model.id.toLowerCase() && (!m.type || m.type === (model.type || 'KnowledgeQA'))))
-  for (const id of Object.keys(p.model_overrides || {})) {
-    if (id.toLowerCase() === model.id.toLowerCase()) delete p.model_overrides[id]
-  }
+  if (p) p.models = (p.models || []).filter((m: CatalogModel) => !sameModel(m, model))
   return next
-}
-
-// True when the console overlay mentions this model in either overlay form.
-export function hasModelOverride(overlay: CatalogOverlay | undefined, provider: string, model: CatalogModel) {
-  const p = overlay?.providers[provider]
-  if (!p || !model.id) return false
-  const id = model.id.toLowerCase(), type = model.type || 'KnowledgeQA'
-  return (p.models || []).some((m: CatalogModel) => m.id?.toLowerCase() === id && (!m.type || m.type === type))
-    || Object.keys(p.model_overrides || {}).some(key => key.toLowerCase() === id)
-}
-
-export type CatalogSource = 'console' | 'deployment' | 'builtin'
-// The layer that last changed the effective entry; admins care about their
-// own overrides first, then whether a deployment file shadows the built-in.
-export function catalogSource(overlay: CatalogOverlay | undefined, row: CatalogRow,
-  deployment: CatalogModel | undefined, builtin: CatalogModel | undefined): CatalogSource {
-  if (hasModelOverride(overlay, row.provider, row.model) || stableJSON(deployment) !== stableJSON(row.model)) return 'console'
-  return stableJSON(builtin) !== stableJSON(row.model) ? 'deployment' : 'builtin'
 }
 
 // Token counts are usually powers of two or round thousands; show them the
@@ -101,7 +76,7 @@ export function summarizeChanges(changes: ReturnType<typeof catalogChanges>): Ca
 export type FieldKind = 'text' | 'tokens' | 'number' | 'bool' | 'modalities' | 'levels'
 
 // Modalities the console edits; text is implied for chat models and any
-// other value from the deployment file is kept as-is.
+// other imported value is kept as-is.
 export const EDITABLE_INPUTS = ['image', 'audio', 'video'] as const
 export function composeInput(current: string[] | undefined, extras: string[]) {
   const kept = (current?.length ? current : ['text']).filter(m => !(EDITABLE_INPUTS as readonly string[]).includes(m))

@@ -102,6 +102,14 @@ func PrepareSchema(dsn string, initialize bool) error {
 			return errors.New("missing WeKBGo schema after initialization")
 		}
 	}
+	if initialize {
+		if _, err := tx.Exec("ALTER TABLE model_catalog_configs ADD COLUMN IF NOT EXISTS standalone boolean NOT NULL DEFAULT false"); err != nil {
+			return fmt.Errorf("prepare model catalog: %w", err)
+		}
+	}
+	if _, err := tx.Exec("SELECT standalone FROM model_catalog_configs LIMIT 0"); err != nil {
+		return fmt.Errorf("model catalog schema incomplete: add standalone boolean NOT NULL DEFAULT false: %w", err)
+	}
 	var version int
 	if err := tx.QueryRow(`SELECT coalesce((to_jsonb(s)->>'document_updates')::int,0) FROM wekbgo_schema s`).Scan(&version); err != nil {
 		return err

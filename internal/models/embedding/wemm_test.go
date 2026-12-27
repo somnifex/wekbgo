@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/somnifex/wekbgo/internal/models/api"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
@@ -16,6 +17,7 @@ import (
 // vLLM exposes the local model path instead of the Hugging Face repository ID.
 // https://huggingface.co/tencent/WeMM-Embedding-2B/blob/main/embedding_chat_template.jinja
 func TestWeMMVLLMPresets(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	vendor, ok := modelruntime.Get("generic")
 	require.True(t, ok)
 	listed := vendor.ModelsByType(types.ModelTypeEmbedding)
@@ -99,6 +101,7 @@ func TestWeMMVLLMPresets(t *testing.T) {
 // vLLM reads matryoshka_dimensions from WeMM's config and truncates before
 // normalizing. Text and image requests must use the same requested width.
 func TestWeMMDimensionOverride(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	for _, size := range []string{"2B", "4B", "9B"} {
 		t.Run(size, func(t *testing.T) {
 			up := newUpstream(t)

@@ -31,7 +31,7 @@ func (r *ModelCatalogRepository) Save(ctx context.Context, expected uint64, row 
 	result := r.db.WithContext(ctx).Model(&types.ModelCatalogConfig{}).
 		Where("id = ? AND version = ?", 1, expected).
 		Updates(map[string]any{
-			"version": row.Version, "overlay": row.Overlay,
+			"standalone": row.Standalone, "version": row.Version, "overlay": row.Overlay,
 			"history": row.History, "updated_by": row.UpdatedBy, "updated_at": row.UpdatedAt,
 		})
 	if result.Error != nil {
@@ -48,4 +48,18 @@ func (r *ModelCatalogRepository) Version(ctx context.Context) (uint64, error) {
 	var row types.ModelCatalogConfig
 	err := r.db.WithContext(ctx).Select("version").First(&row, 1).Error
 	return row.Version, err
+}
+
+// Upgrade only changes storage format. Another replica may finish first.
+func (r *ModelCatalogRepository) Upgrade(ctx context.Context, row *types.ModelCatalogConfig) error {
+	result := r.db.WithContext(ctx).Model(&types.ModelCatalogConfig{}).
+		Where("id = 1 AND version = ? AND standalone = ?", row.Version, false).
+		UpdateColumns(map[string]any{"standalone": true, "overlay": row.Overlay, "history": row.History})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return r.db.WithContext(ctx).First(row, 1).Error
+	}
+	return nil
 }

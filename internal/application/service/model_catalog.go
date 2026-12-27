@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -56,7 +57,7 @@ type CatalogRevision struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
-// CatalogState is what the console reads: every layer plus the overlay.
+// CatalogState is what the console reads: the published document and resolved model metadata.
 type CatalogState struct {
 	SyncError       string                `json:"sync_error,omitempty"`
 	AppliedVersion  uint64                `json:"applied_version"`
@@ -64,8 +65,6 @@ type CatalogState struct {
 	Baseline        string                `json:"baseline"`
 	Overlay         json.RawMessage       `json:"overlay" swaggertype:"object"`
 	History         []CatalogRevision     `json:"history"`
-	Builtin         []CatalogProviderView `json:"builtin"`
-	Deployment      []CatalogProviderView `json:"deployment"`
 	Effective       []CatalogProviderView `json:"effective"`
 	DeploymentError string                `json:"deployment_error,omitempty"`
 }
@@ -77,9 +76,8 @@ type CatalogUpdate struct {
 	Overlay  json.RawMessage `json:"overlay" swaggertype:"object"`
 }
 
-// ModelCatalogService persists console overlays independently of the mounted
-// deployment file. Every replica re-reads the singleton every five seconds;
-// this also repairs missed notifications and works without Redis in Lite mode.
+// ModelCatalogService publishes the administrator catalog over provider settings.
+// Replicas poll the stored version every five seconds without relying on Redis.
 type ModelCatalogService struct {
 	repo            *repository.ModelCatalogRepository
 	audit           interfaces.AuditLogService
@@ -87,9 +85,6 @@ type ModelCatalogService struct {
 	target          *modelruntime.Runtime
 	baseline        string
 	deploymentError string
-	// Both lower layers are fixed after construction, so their views are too.
-	builtinViews    []CatalogProviderView
-	deploymentViews []CatalogProviderView
 	mu              sync.Mutex
 	applied         uint64
 	loaded          bool
@@ -113,12 +108,9 @@ func NewModelCatalogService(
 			s.deploymentError = err.Error()
 		}
 	}
-	s.builtinViews = catalogProviderViews(modelruntime.New())
-	s.deploymentViews = catalogProviderViews(s.base)
-	// Include the executable's baseline as well as the file in the preview
-	// token, so a rolling upgrade cannot publish against another replica's base.
-	builtins, _ := json.Marshal(s.builtinViews)
-	hash := sha256.Sum256(append(builtins, data...))
+	// A preview token is valid only for the same provider settings.
+	definitions, _ := json.Marshal(catalogProviderViews(s.base))
+	hash := sha256.Sum256(append(definitions, data...))
 	s.baseline = hex.EncodeToString(hash[:])
 	if err := s.Sync(context.Background()); err != nil {
 		logger.Warnf(context.Background(), "[model_catalog] initial sync failed: %v", err)
@@ -172,7 +164,14 @@ func (s *ModelCatalogService) syncLocked(ctx context.Context) (*types.ModelCatal
 	if s.failedErr != nil && row.Version == s.failed {
 		return row, s.failedErr
 	}
-	overlay, err := validateConsoleOverlay(row.Overlay)
+	if !row.Standalone && row.Version > 0 {
+		if err := s.upgradeCatalog(ctx, row); err != nil {
+			return row, err
+		}
+	}
+	// JSONB adds formatting on read. Apply the upload limit to the submitted
+	// document, not to a database rendering of a previously accepted file.
+	overlay, err := validateStoredCatalog(row.Overlay)
 	if err == nil {
 		var candidate *modelruntime.Runtime
 		if candidate, err = s.base.WithOverlay(overlay, ""); err == nil {
@@ -206,7 +205,6 @@ func (s *ModelCatalogService) state(row *types.ModelCatalogConfig, runtime *mode
 	return &CatalogState{
 		Version: row.Version, AppliedVersion: s.applied, Baseline: s.baseline,
 		Overlay: json.RawMessage(row.Overlay), History: history,
-		Builtin: s.builtinViews, Deployment: s.deploymentViews,
 		Effective: catalogProviderViews(runtime), DeploymentError: s.deploymentError,
 	}
 }
@@ -222,6 +220,9 @@ func (s *ModelCatalogService) change(ctx context.Context, req CatalogUpdate, pub
 	if err != nil {
 		return nil, err
 	}
+	if !row.Standalone && row.Version > 0 {
+		return nil, fmt.Errorf("%w: legacy catalog migration pending", ErrInvalidCatalog)
+	}
 	if req.Version != row.Version || req.Baseline != s.baseline {
 		return nil, repository.ErrCatalogVersionConflict
 	}
@@ -234,8 +235,8 @@ func (s *ModelCatalogService) change(ctx context.Context, req CatalogUpdate, pub
 		return nil, fmt.Errorf("%w: %v", ErrInvalidCatalog, err)
 	}
 	if !publish {
-		// A check only reads the candidate; history and the lower layers are
-		// unchanged, so they are left out of the response.
+		// A check only reads the candidate; history is
+		// unchanged, so it is left out of the response.
 		return &CatalogState{
 			Version: row.Version, AppliedVersion: s.applied, Baseline: s.baseline,
 			Overlay: json.RawMessage(overlay), Effective: catalogProviderViews(candidate),
@@ -255,7 +256,7 @@ func (s *ModelCatalogService) change(ctx context.Context, req CatalogUpdate, pub
 	}
 	rawHistory, _ := json.Marshal(history)
 	next := &types.ModelCatalogConfig{
-		ID: 1, Version: row.Version + 1, Overlay: types.JSON(overlay),
+		ID: 1, Standalone: true, Version: row.Version + 1, Overlay: types.JSON(overlay),
 		History: types.JSON(rawHistory), UpdatedBy: auditActor(ctx), UpdatedAt: time.Now().UTC(),
 	}
 	if err := s.repo.Save(ctx, row.Version, next); err != nil {
@@ -333,6 +334,10 @@ func validateConsoleOverlay(raw []byte) ([]byte, error) {
 	if len(raw) > MaxCatalogOverlayBytes {
 		return nil, fmt.Errorf("catalog overlay exceeds 1 MiB")
 	}
+	return validateStoredCatalog(raw)
+}
+
+func validateStoredCatalog(raw []byte) ([]byte, error) {
 	if err := rejectDuplicateCatalogKeys(raw); err != nil {
 		return nil, err
 	}
@@ -343,7 +348,7 @@ func validateConsoleOverlay(raw []byte) ([]byte, error) {
 	if root == nil {
 		return nil, fmt.Errorf("catalog must be an object with providers")
 	}
-	delete(root, "_comment") // accepted by the shipped example, never persisted
+	delete(root, "_comment") // legacy comment, never persisted
 	for key := range root {
 		if key != "providers" {
 			return nil, fmt.Errorf("unknown catalog field %q", key)
@@ -362,6 +367,31 @@ func validateConsoleOverlay(raw []byte) ([]byte, error) {
 		}
 		seen[normalized] = true
 		normalizedProviders[normalized] = fields
+		if _, ok := fields["model_overrides"]; ok {
+			return nil, fmt.Errorf("provider %s: use complete models instead of model_overrides", id)
+		}
+		if rawModels, ok := fields["models"]; ok {
+			var entries []models.ModelSpec
+			if err := json.Unmarshal(rawModels, &entries); err != nil || entries == nil {
+				return nil, fmt.Errorf("provider %s: invalid models array", id)
+			}
+			ids := map[string]bool{}
+			for _, m := range entries {
+				kind := m.Type
+				if kind == "" {
+					kind = types.ModelTypeKnowledgeQA
+				}
+				canonical, valid := models.ParseModelType(string(kind))
+				if !valid || canonical != kind || kind == types.ModelTypeVLLM {
+					return nil, fmt.Errorf("provider %s: invalid model type %q", id, kind)
+				}
+				key := string(kind) + ":" + strings.ToLower(m.ID)
+				if strings.TrimSpace(m.ID) == "" || m.ID != strings.TrimSpace(m.ID) || ids[key] {
+					return nil, fmt.Errorf("provider %s: invalid or duplicate model %q", id, m.ID)
+				}
+				ids[key] = true
+			}
+		}
 		for field := range fields {
 			if field != strings.ToLower(field) {
 				return nil, fmt.Errorf("provider %s: field names must use lowercase: %s", id, field)
@@ -443,5 +473,53 @@ func rejectDuplicateCatalogKeys(raw []byte) error {
 	if _, err := d.Token(); err != io.EOF {
 		return fmt.Errorf("expected a single JSON document")
 	}
+	return nil
+}
+
+// upgradeCatalog converts the current document and history in one optimistic
+// write. Keep the published version and original authorship intact.
+func (s *ModelCatalogService) upgradeCatalog(ctx context.Context, row *types.ModelCatalogConfig) error {
+	dir := config.ConfigDir()
+	legacy, err := modelruntime.LegacyCatalog(filepath.Join(dir, "..", "scripts", "migrations", "catalog-v1.json"), dir)
+	if err != nil {
+		return fmt.Errorf("load model catalog migration: %w", err)
+	}
+	expand := func(raw []byte) ([]byte, error) {
+		data, err := legacy.ExpandCatalog(raw)
+		if err != nil {
+			return nil, err
+		}
+		data, err = validateStoredCatalog(data)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.base.WithOverlay(data, ""); err != nil {
+			return nil, err
+		}
+		return data, nil
+	}
+	current, err := expand(row.Overlay)
+	if err != nil {
+		return err
+	}
+	var revisions []CatalogRevision
+	if err := json.Unmarshal(row.History, &revisions); err != nil {
+		return err
+	}
+	for i := range revisions {
+		if revisions[i].Overlay, err = expand(revisions[i].Overlay); err != nil {
+			return fmt.Errorf("catalog version %d: %w", revisions[i].Version, err)
+		}
+	}
+	history, err := json.Marshal(revisions)
+	if err != nil {
+		return err
+	}
+	next := *row
+	next.Overlay, next.History, next.Standalone = types.JSON(current), types.JSON(history), true
+	if err := s.repo.Upgrade(ctx, &next); err != nil {
+		return err
+	}
+	*row = next
 	return nil
 }

@@ -1,4 +1,4 @@
-import { get, post, put } from '@/utils/request'
+import { get, getDown, post, put } from '@/utils/request'
 
 export interface CatalogModel {
   id: string
@@ -28,17 +28,19 @@ export interface CatalogState {
   baseline: string
   overlay: CatalogOverlay
   history: Array<{ version: number; overlay: CatalogOverlay; updated_by: string; updated_at: string }>
-  builtin: CatalogProvider[]
-  deployment: CatalogProvider[]
   effective: CatalogProvider[]
   deployment_error?: string
   sync_error?: string
   applied_version: number
 }
-// A check returns only the candidate; history and the lower layers are omitted.
-export type CatalogPreview = Omit<CatalogState, 'history' | 'builtin' | 'deployment'>
+// A check returns only the candidate; history is omitted.
+export type CatalogPreview = Omit<CatalogState, 'history'>
 export interface CatalogUpdate { version: number; baseline: string; overlay: CatalogOverlay }
 const root = '/api/v1/system/admin/model-catalog'
 export const getModelCatalog = () => get(root) as unknown as Promise<CatalogState>
-export const previewModelCatalog = (request: CatalogUpdate) => post(`${root}/preview`, request) as unknown as Promise<CatalogPreview>
+export const downloadModelCatalogTemplate = () => getDown(root + '/template')
+// Preserve duplicate keys for server validation. The caller verifies a single JSON value first.
+export const previewModelCatalog = (version: number, baseline: string, document: string) =>
+  post(root + '/preview', JSON.stringify({ version, baseline }).slice(0, -1) + ',"overlay":' + document + '}',
+    { headers: { 'Content-Type': 'application/json' } }) as unknown as Promise<CatalogPreview>
 export const publishModelCatalog = (request: CatalogUpdate) => put(root, request) as unknown as Promise<CatalogState>

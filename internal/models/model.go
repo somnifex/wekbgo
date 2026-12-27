@@ -17,7 +17,7 @@ type ModelCost struct {
 	Currency   string  `json:"currency,omitempty"`
 }
 
-// ModelSpec is one entry of the generated model catalog.
+// ModelSpec is one entry of the administrator-managed model catalog.
 //
 // Only ID is required. API defaults to the vendor's API; Type defaults to
 // KnowledgeQA. Compat is interpreted according to API (see compat.go).

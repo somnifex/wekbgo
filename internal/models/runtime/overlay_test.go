@@ -14,7 +14,7 @@ import (
 )
 
 // An overlay entry under "models" that restates an existing id must patch it.
-// The docs and config/models.json.example both present "models" as the way to
+// Legacy administrator revisions used "models" as the way to
 // correct a known model, and ModelSpec cannot tell absent from zero: before
 // this, fixing max_output_tokens alone silently cleared reasoning (a plain
 // bool), the thinking levels, the compat overlay and the input modalities.

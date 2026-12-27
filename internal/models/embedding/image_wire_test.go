@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,6 +36,7 @@ func imageEmbedder(t *testing.T, up *upstream, provider, model, base string, spe
 // number of images per request. The image part of every body is the shape
 // the vendor's reference gives, as cited on the protocol client.
 func TestImageEmbeddingWireFormatPerVendor(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	uri := "data:image/png;base64,iQ==" // one 0x89 byte
 	const dashPath = "/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding"
 	cases := []struct {
@@ -144,6 +146,7 @@ func TestImageEmbeddingWireFormatPerVendor(t *testing.T) {
 }
 
 func TestImageEmbeddingNeedsBothTheModelAndTheEndpoint(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	declare := &types.ModelSpecOverride{Input: []string{"text", "image"}}
 	cases := []struct {
 		name, provider, model string
@@ -220,6 +223,7 @@ func TestDeclaredImageInputOnOpenAIGatewayUsesMessages(t *testing.T) {
 }
 
 func TestSelfHostedQwen3VLEmbeddingSendsTextAndImagesThroughTheTemplate(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	up := newUpstream(t)
 	e := imageEmbedder(t, up, "generic", "Qwen/Qwen3-VL-Embedding-8B", "/v1", nil)
 	ie, ok := AsImageEmbedder(e)
@@ -260,6 +264,7 @@ func TestSelfHostedQwen3VLEmbeddingSendsTextAndImagesThroughTheTemplate(t *testi
 }
 
 func TestSelfHostedQwenMessagesBatchCanBeDisabledForOlderServers(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	up := newUpstream(t)
 	e := imageEmbedder(t, up, "generic", "Qwen/Qwen3-VL-Embedding-8B", "/v1",
 		&types.ModelSpecOverride{Compat: map[string]any{"batch_messages": false}})
@@ -271,6 +276,7 @@ func TestSelfHostedQwenMessagesBatchCanBeDisabledForOlderServers(t *testing.T) {
 }
 
 func TestImageEmbeddingRefusesWhatTheVendorDocumentsItWillNotTake(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	up := newUpstream(t)
 	gemini, ok := AsImageEmbedder(imageEmbedder(t, up, "gemini", "gemini-embedding-2", "/v1beta", nil))
 	require.True(t, ok)
@@ -297,6 +303,7 @@ func TestImageEmbeddingRefusesWhatTheVendorDocumentsItWillNotTake(t *testing.T) 
 // The factory adds the debug and Langfuse decorators only when those are
 // switched on, so the image side through them is exercised here directly.
 func TestImageEmbeddingPassesThroughEveryDecorator(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	up := newUpstream(t)
 	inner := imageEmbedder(t, up, "jina", "jina-embeddings-v4", "/v1", nil)
 	wrapped := &debugEmbedder{inner: &langfuseEmbedder{inner: inner}}

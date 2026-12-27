@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,6 +36,7 @@ func newImageReranker(t *testing.T, up *upstream, provider, model, base string) 
 // reranker is sent. The image part is the shape the vendor's reference gives,
 // as cited on the vendor's rerank compat.
 func TestRerankImagesWireFormatPerVendor(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	const query = "which chart shows revenue"
 	uri := "data:image/png;base64,iQ==" // one 0x89 byte
 	cases := []struct {
@@ -95,6 +97,7 @@ func TestRerankImagesWireFormatPerVendor(t *testing.T) {
 }
 
 func TestRerankImagesNeedsBothTheModelAndTheEndpoint(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	cases := []struct{ name, provider, model, base string }{
 		{"text model on a vendor with an image field", "jina", "jina-reranker-v3", "/v1"},
 		{"text model on the NIM shape", "nvidia", "nvidia/nv-rerankqa-mistral-4b-v3", "/v1/retrieval/nvidia/reranking"},
@@ -116,6 +119,7 @@ func TestRerankImagesNeedsBothTheModelAndTheEndpoint(t *testing.T) {
 }
 
 func TestRerankImagesRefusesFormatsTheVendorDoesNotList(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	up := newUpstream(t)
 	ir, ok := AsImageReranker(newImageReranker(t, up, "nvidia",
 		"nvidia/llama-nemotron-rerank-vl-1b-v2", "/v1/retrieval/nvidia/reranking"))
@@ -129,6 +133,7 @@ func TestRerankImagesRefusesFormatsTheVendorDoesNotList(t *testing.T) {
 
 // The factory adds the debug decorator only when LLM debug logging is on.
 func TestRerankImagesPassesThroughEveryDecorator(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	up := newUpstream(t)
 	inner := newImageReranker(t, up, "jina", "jina-reranker-m0", "/v1")
 	wrapped := &debugReranker{inner: &langfuseReranker{inner: inner}}

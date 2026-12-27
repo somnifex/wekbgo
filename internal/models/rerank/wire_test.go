@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/somnifex/wekbgo/internal/models"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/assert"
@@ -173,6 +174,7 @@ func anyStrings(in []string) []any {
 // retrieval threshold assumes. Each expectation traces to the vendor's
 // reference as cited in its vendor.go.
 func TestRerankWireFormatPerVendor(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	const query = "q"
 	three := []string{"a", "bbb", "cc"}
 	cohere := func(model string, docs []string, extra map[string]any) map[string]any {
@@ -417,6 +419,7 @@ func TestOpenAIDoesNotOfferRerank(t *testing.T) {
 }
 
 func TestPineconeCatalogLimitSplitsAt100Documents(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	u := newUpstream(t)
 	docs := documents(101)
 	r, err := NewReranker(&RerankerConfig{

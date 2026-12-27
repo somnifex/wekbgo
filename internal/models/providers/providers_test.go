@@ -10,6 +10,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/api/anthropicmessages"
 	"github.com/somnifex/wekbgo/internal/models/api/openaicompletions"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"github.com/somnifex/wekbgo/internal/models/providers"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -146,6 +147,7 @@ func TestHuggingFaceTEIRequiresURLButNotAPIKey(t *testing.T) {
 }
 
 func TestEveryCatalogEntryResolves(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	for _, id := range expectedIDs {
 		v, ok := modelruntime.Get(id)
 		if !ok {
@@ -206,6 +208,7 @@ func TestEveryCatalogEntryResolves(t *testing.T) {
 // reject, so an untyped lookup made these rows impossible to build — new ids
 // and dated snapshots first of all, since they are never in models.json yet.
 func TestNamesInsideChatGlobsResolveForOtherTypes(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	names := []struct{ provider, model string }{
 		{"aliyun", "qwen3.8-text-embedding"},
 		{"aliyun", "qwen3-embedding"},
@@ -297,6 +300,7 @@ func resolve(t *testing.T, provider, model string) *modelruntime.Resolved {
 }
 
 func TestFamilyExpectations(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	if r := resolve(t, "openai", "gpt-5.2"); r.OpenAICompletions.SupportsTemperature {
 		t.Error("openai/gpt-5.2 should not support temperature")
 	}
@@ -566,6 +570,7 @@ func TestSignedRerankCredentialLabels(t *testing.T) {
 // adapter sends top_p when temperature is not supported, so both flags have to
 // be off for these models to receive neither field.
 func TestClaudeNoSamplingRequestBody(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	build := func(t *testing.T, model string, effort api.ReasoningEffort) map[string]any {
 		t.Helper()
 		r := resolve(t, "anthropic", model)
@@ -611,6 +616,7 @@ func TestClaudeNoSamplingRequestBody(t *testing.T) {
 // cannot turn thinking off, Sonnet 5.5 turns up-front thinking off with
 // "between_tools" (it rejects "disabled"), and Haiku 5.5 accepts "disabled".
 func TestClaude55Models(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	build := func(t *testing.T, model string, effort api.ReasoningEffort) map[string]any {
 		t.Helper()
 		r := resolve(t, "anthropic", model)
@@ -678,6 +684,7 @@ func TestClaude55Models(t *testing.T) {
 // limit or price, and thinking off is hidden even for Haiku 5.5, which
 // accepts it.
 func TestOpenRouterClaude55Models(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	build := func(t *testing.T, model string, effort api.ReasoningEffort) map[string]any {
 		t.Helper()
 		r := resolve(t, "openrouter", model)

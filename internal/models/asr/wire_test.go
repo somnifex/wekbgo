@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/somnifex/wekbgo/internal/models/api"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	modelruntime "github.com/somnifex/wekbgo/internal/models/runtime"
 	"github.com/somnifex/wekbgo/internal/types"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
@@ -84,6 +85,7 @@ func upstream(t *testing.T) (string, *form, *atomic.Int32) {
 // gpt-4o-transcribe rejects ("the only supported format is json") and which
 // vox-box's FunASR backend answers with an undecodable bare string.
 func TestTranscriptionWireFormatPerVendor(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	chatAudio := func(model string) map[string]any {
 		return map[string]any{
 			"model": model,
@@ -219,6 +221,7 @@ func TestOversizedAudioIsRefusedBeforeUpload(t *testing.T) {
 // The chat-served recognisers cap the data URI as sent at 10 MB, prefix
 // included, so three quarters of 10 MB of audio is already too much.
 func TestChatServedCeilingCountsTheWholeDataURI(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	url, _, calls := upstream(t)
 	a, err := NewASR(&Config{
 		Source: types.ModelSourceRemote, Provider: "aliyun", BaseURL: url + "/compatible-mode/v1",
@@ -240,6 +243,7 @@ func TestChatServedCeilingCountsTheWholeDataURI(t *testing.T) {
 // recognition models want a public URL or an asynchronous task, so a row
 // naming one is refused with the reason rather than sent a chat request.
 func TestAlibabaRecognitionModelsOtherThanQwenASRFlashAreRefused(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	_, err := NewASR(&Config{
 		Source: types.ModelSourceRemote, Provider: "aliyun",
 		BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", ModelName: "paraformer-v2", APIKey: "k",
@@ -300,6 +304,7 @@ func requireRejected(t *testing.T, err error) {
 // The knowledge base's language hint reaches each vendor where its reference
 // puts it, and nowhere for a vendor that documents none.
 func TestLanguageHintGoesWhereEachVendorDocumentsIt(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	for _, tc := range []struct {
 		name, provider, model, base string
 		check                       func(t *testing.T, got *form)

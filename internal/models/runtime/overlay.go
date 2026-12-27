@@ -17,9 +17,8 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 )
 
-// OverlayFile is the schema of config/models.json. It mirrors pi's
-// ~/.pi/agent/models.json: a "providers" object keyed by provider id where
-// each entry either patches a built-in vendor or declares a new one.
+// OverlayFile groups provider settings and catalog entries by provider ID.
+// Deployment reads discard model entries before applying provider settings.
 type OverlayFile struct {
 	Providers map[string]OverlayProvider `json:"providers"`
 }
@@ -53,11 +52,9 @@ type OverlayProvider struct {
 	Compat json.RawMessage `json:"compat,omitempty"`
 	// ThinkingLevels patches the vendor level map.
 	ThinkingLevels map[string]*string `json:"thinking_levels,omitempty"`
-	// Models are upserted by id into the vendor catalog. Entries stay raw so
-	// an upsert against an existing id can patch only the keys the operator
-	// actually wrote (see applyOverlayProvider).
+	// Models stay raw so legacy revisions can distinguish omitted fields from zero values.
 	Models []json.RawMessage `json:"models,omitempty"`
-	// ModelOverrides patch existing entries by id without restating them.
+	// ModelOverrides holds legacy patches keyed by model ID.
 	ModelOverrides map[string]ModelSpecPatch `json:"model_overrides,omitempty"`
 }
 
@@ -98,6 +95,10 @@ func (rt *Runtime) LoadOverlay(configDir string) error {
 // MODELS_CONFIG). A missing file returns nil data and no error; baseDir
 // resolves the overlay's relative icon paths.
 func ReadDeploymentOverlay(configDir string) (data []byte, baseDir string, err error) {
+	return readDeployment(configDir, false)
+}
+
+func readDeployment(configDir string, legacy bool) (data []byte, baseDir string, err error) {
 	path := os.Getenv("MODELS_CONFIG")
 	if path == "" {
 		path = filepath.Join(configDir, "models.json")
@@ -109,7 +110,25 @@ func ReadDeploymentOverlay(configDir string) (data []byte, baseDir string, err e
 		}
 		return nil, "", fmt.Errorf("read %s: %w", path, err)
 	}
-	return data, filepath.Dir(path), nil
+	if legacy {
+		return data, filepath.Dir(path), nil
+	}
+	// Deployment files own connections. Model lists can only be published by an administrator.
+	var file OverlayFile
+	dec := json.NewDecoder(bytesReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&file); err != nil {
+		return nil, "", fmt.Errorf("parse provider settings: %w", err)
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return nil, "", fmt.Errorf("expected a single JSON document")
+	}
+	for id, p := range file.Providers {
+		p.Models, p.ModelOverrides = nil, nil
+		file.Providers[id] = p
+	}
+	data, err = json.Marshal(file)
+	return data, filepath.Dir(path), err
 }
 
 // loadOverlayValidated validates every candidate before publishing a generation.
@@ -275,8 +294,10 @@ func applyOverlayProvider(v *Provider, p OverlayProvider, baseDir string) error 
 		}
 		v.ThinkingLevels = levels
 	}
+	// A full catalog may contain chat and embedding entries with the same ID.
+	fresh := len(entries) == 0
 	for _, raw := range p.Models {
-		if err := upsertOverlayModel(&entries, raw); err != nil {
+		if err := upsertOverlayModel(&entries, raw, fresh); err != nil {
 			return err
 		}
 	}
@@ -417,22 +438,13 @@ func skipPast(s, end string) string {
 	return s[i+len(end):]
 }
 
-// upsertOverlayModel applies one providers.*.models entry.
-//
-// A new id creates a full entry. An id that already exists is *patched*, not
-// replaced: both config/models.json.example and the docs present `models` as
-// the way to restate a known model with corrected facts, and most fields of
-// models.ModelSpec cannot tell "absent" from "zero" — Reasoning is a plain bool, so
-// an entry that only fixes context_window used to silently turn reasoning
-// off and drop thinking levels, compat and input along with it. Unmarshaling
-// the operator's JSON onto a copy of the stored entry leaves every key they
-// did not write exactly as it was.
-func upsertOverlayModel(target *[]models.ModelSpec, raw json.RawMessage) error {
+// upsertOverlayModel appends complete entries to an empty catalog. Legacy
+// revisions patch a copy of the matched entry so omitted fields retain their
+// values and an explicit false still disables reasoning.
+func upsertOverlayModel(target *[]models.ModelSpec, raw json.RawMessage, fresh bool) error {
 	entries := *target
 	defer func() { *target = entries }()
-	// Decode strictly first: this is what rejects typos and wrong types, the
-	// same guarantee the rest of the overlay gives. The value is used only
-	// for the id, since the merge below re-reads the raw bytes.
+	// Validate every field before merging a legacy entry with json.Unmarshal.
 	var spec models.ModelSpec
 	dec := json.NewDecoder(bytesReader(raw))
 	dec.DisallowUnknownFields()
@@ -441,6 +453,10 @@ func upsertOverlayModel(target *[]models.ModelSpec, raw json.RawMessage) error {
 	}
 	if spec.ID == "" {
 		return fmt.Errorf("model without id")
+	}
+	if fresh {
+		entries = append(entries, spec)
+		return nil
 	}
 	if spec.Type == "" {
 		matches := 0

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/somnifex/wekbgo/internal/models/internal/catalogtest"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -44,6 +45,7 @@ var testPNG = []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 16))
 // the OpenAI vendor, and the generic vendor carries the same family entries
 // so relays that forward to OpenAI behave the same way.
 func TestRemoteAPIVLMSendsMaxCompletionTokensForReasoningModel(t *testing.T) {
+	catalogtest.UseLegacy(t)
 	withVLMSSRFWhitelist(t, "127.0.0.1")
 
 	for _, provider := range []string{"openai", ""} {
