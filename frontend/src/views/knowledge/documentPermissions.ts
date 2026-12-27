@@ -2,6 +2,8 @@
 export function documentPermissions(actions: string[] | undefined) {
   if (!Array.isArray(actions)) actions = []
   const write = (action: string) => actions.includes(action)
+  const view = write('asset.view')
+  const content = write('content.view')
   const edit = write('content.edit')
   const remove = write('content.delete')
   const move = edit && remove && write('asset.download')
@@ -11,7 +13,7 @@ export function documentPermissions(actions: string[] | undefined) {
   const cancel = write('task.cancel')
   const task = actions.includes('task.view')
   const batch = download || convert || remove || edit || metadata
-  return { edit, remove, move, convert, metadata, download, cancel, task, batch,
+  return { view, content, edit, remove, move, convert, metadata, download, cancel, task, batch,
     menu: batch || cancel || task, preview: write('asset.preview'), upload: write('asset.upload') }
 }
 export type DocumentPermissions = ReturnType<typeof documentPermissions>

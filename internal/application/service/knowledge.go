@@ -582,6 +582,9 @@ func (s *knowledgeService) GetKnowledgeByID(ctx context.Context, id string) (*ty
 		return nil, err
 	}
 
+	if knowledge.VersionStage {
+		return nil, repository.ErrKnowledgeNotFound
+	}
 	// Load tags for this knowledge
 	tagMap, err := s.repo.GetKnowledgeTags(ctx, []string{knowledge.ID})
 	if err != nil {
@@ -595,7 +598,11 @@ func (s *knowledgeService) GetKnowledgeByID(ctx context.Context, id string) (*ty
 }
 
 func (s *knowledgeService) GetKnowledgeByIDOnly(ctx context.Context, id string) (*types.Knowledge, error) {
-	return s.repo.GetKnowledgeByIDOnly(ctx, id)
+	doc, err := s.repo.GetKnowledgeByIDOnly(ctx, id)
+	if doc != nil && doc.VersionStage {
+		return nil, repository.ErrKnowledgeNotFound
+	}
+	return doc, err
 }
 
 func (s *knowledgeService) GetOwningKBCreatorID(ctx context.Context, knowledgeID string) (string, error) {
@@ -877,7 +884,14 @@ func (s *knowledgeService) GetKnowledgeBatch(ctx context.Context,
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	return s.repo.GetKnowledgeBatch(ctx, ids)
+	rows, e := s.repo.GetKnowledgeBatch(ctx, ids)
+	visible := rows[:0]
+	for _, row := range rows {
+		if row != nil && !row.VersionStage {
+			visible = append(visible, row)
+		}
+	}
+	return visible, e
 }
 
 func (s *knowledgeService) GetAuthorizedKnowledgeBatch(ctx context.Context,
@@ -894,7 +908,7 @@ func (s *knowledgeService) GetAuthorizedKnowledgeBatch(ctx context.Context,
 	ownList := make([]*types.Knowledge, 0, len(rows))
 	foundSet := make(map[string]bool)
 	appendAllowed := func(k *types.Knowledge) {
-		if k == nil || foundSet[k.ID] {
+		if k == nil || k.VersionStage || foundSet[k.ID] {
 			return
 		}
 		allowed, err := permissions.Check(k.KnowledgeBaseID, types.KBRead)

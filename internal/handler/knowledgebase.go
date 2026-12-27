@@ -33,6 +33,7 @@ import (
 
 // KnowledgeBaseHandler defines the HTTP handler for knowledge base operations
 type KnowledgeBaseHandler struct {
+	settings         interfaces.SystemSettingService
 	cfg              *config.Config
 	service          interfaces.KnowledgeBaseService
 	profileService   interfaces.KnowledgeBaseProfileService
@@ -50,6 +51,7 @@ type KnowledgeBaseHandler struct {
 
 // NewKnowledgeBaseHandler creates a new knowledge base handler instance
 func NewKnowledgeBaseHandler(
+	settings interfaces.SystemSettingService,
 	cfg *config.Config,
 	service interfaces.KnowledgeBaseService,
 	knowledgeService interfaces.KnowledgeService,
@@ -63,6 +65,7 @@ func NewKnowledgeBaseHandler(
 	profileService interfaces.KnowledgeBaseProfileService,
 ) *KnowledgeBaseHandler {
 	return &KnowledgeBaseHandler{
+		settings:         settings,
 		cfg:              cfg,
 		profileService:   profileService,
 		service:          service,
@@ -260,11 +263,12 @@ type KnowledgeBaseJSON struct {
 // KnowledgeBaseView is KnowledgeBaseJSON plus the optional vector-store
 // display fields and the effective permissions of the caller.
 type KnowledgeBaseView struct {
-	SearchGroup     int      `json:"search_group,omitempty"` // 仅在 search_scope 列表内有效。无嵌入模型时不分组。
-	AllowedActions  []string `json:"allowed_actions"`
-	DirectlyGranted bool     `json:"directly_granted"`
-	Visibility      string   `json:"visibility"`
-	Published       bool     `json:"published"`
+	EffectiveUpdateThreshold *int     `json:"effective_update_threshold,omitempty" minimum:"1" maximum:"100"`
+	SearchGroup              int      `json:"search_group,omitempty"` // 仅在 search_scope 列表内有效。无嵌入模型时不分组。
+	AllowedActions           []string `json:"allowed_actions"`
+	DirectlyGranted          bool     `json:"directly_granted"`
+	Visibility               string   `json:"visibility"`
+	Published                bool     `json:"published"`
 	KnowledgeBaseJSON
 	VectorStoreName       string `json:"vector_store_name,omitempty"`
 	VectorStoreSource     string `json:"vector_store_source,omitempty"`
@@ -581,6 +585,13 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 
 	storeView := h.resolveKBStoreView(c.Request.Context(), kb)
 	extras := access.PermissionView(c.Request.Context(), kb)
+	if kb.Type == types.KnowledgeBaseTypeDocument && h.settings != nil && extras != nil {
+		threshold := int(h.settings.GetInt(c.Request.Context(), types.DocumentThresholdKey, "", types.DefaultDocumentThreshold))
+		if kb.UpdateThreshold != nil {
+			threshold = *kb.UpdateThreshold
+		}
+		extras["effective_update_threshold"] = threshold
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": buildKBResponse(kb, storeView, extras)})
 }
 
@@ -796,12 +807,16 @@ func (r *UpdateKnowledgeBaseRequest) UnmarshalJSON(data []byte) error {
 	}
 	var payload struct {
 		Config struct {
+			Threshold json.RawMessage            `json:"update_threshold"`
 			Questions map[string]json.RawMessage `json:"question_generation_config"`
 			Chunking  json.RawMessage            `json:"chunking_config"`
 		} `json:"config"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return err
+	}
+	if r.Config != nil {
+		r.Config.UpdateThresholdSet = len(payload.Config.Threshold) > 0
 	}
 	r.chunkingPatch = payload.Config.Chunking
 	_, r.questionModelProvided = payload.Config.Questions["model_id"]
@@ -919,7 +934,7 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 func validateKnowledgeBaseSettingsUpdate(
 	c *gin.Context, kb *types.KnowledgeBase, cfg *types.KnowledgeBaseConfig, vlm *types.VLMConfig,
 ) error {
-	settings := vlm != nil || cfg != nil && (cfg.EmbeddingModelID != nil || cfg.SummaryModelID != nil ||
+	settings := vlm != nil || cfg != nil && (cfg.UpdateThresholdSet || cfg.EmbeddingModelID != nil || cfg.SummaryModelID != nil ||
 		cfg.StorageBackendID != nil || cfg.ASRConfig != nil ||
 		questionModelBindingChanged(kb, cfg.QuestionGenerationConfig))
 	if !settings {
@@ -946,6 +961,7 @@ func questionModelBindingChanged(kb *types.KnowledgeBase, next *types.QuestionGe
 // PatchKnowledgeBaseRequest changes the settings it carries. A field left
 // out stays as it is, including fields inside chunking, indexing and models.
 type PatchKnowledgeBaseRequest struct {
+	UpdateThreshold *int `json:"update_threshold"`
 	// New name. Omit to keep the current one.
 	Name *string `json:"name" extensions:"x-agent"`
 	// New description. Omit to keep it; an empty string clears it.
@@ -1016,6 +1032,11 @@ func applyKnowledgeBasePatch(
 
 	cfg := &types.KnowledgeBaseConfig{}
 	used := false
+	if _, ok := sections["update_threshold"]; ok {
+		cfg.UpdateThresholdSet = true
+		cfg.UpdateThreshold = patch.UpdateThreshold
+		used = true
+	}
 	merge := func(key string, dest any) error {
 		raw, ok := sections[key]
 		if !ok || len(raw) == 0 || string(raw) == "null" {

@@ -357,6 +357,7 @@ export default {
       },
       gallerySources: { builtin: '基本情報', system: '画像分析' },
       keyLabels: {
+        document_update: { default_threshold: '類似度のしきい値' },
         gallery: { policy: 'ギャラリーの属性ポリシー' },
         storage: { quota_mb: "ストレージ上限（MiB）" },
         auth: {

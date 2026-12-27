@@ -166,6 +166,8 @@ func (order KnowledgeListSortOrder) Valid() bool {
 // It contains metadata about the knowledge source, its processing status,
 // and references to the physical file if applicable.
 type Knowledge struct {
+	SourceFileHash *string `json:"-"`
+	VersionStage   bool    `json:"-"`
 	// Unique identifier of the knowledge
 	ID string `json:"id"                 gorm:"type:varchar(36);primaryKey" extensions:"x-agent=knowledge_id"`
 

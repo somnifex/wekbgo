@@ -92,7 +92,6 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
 	}
 
-	// 1. Fetch Knowledge and KB
 	knowledge, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, payload.KnowledgeID)
 	if err != nil {
 		return fmt.Errorf("get knowledge %s: %w", payload.KnowledgeID, err)
@@ -169,11 +168,8 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	processOverrides, _ := knowledge.ProcessOverrides()
 	eff := ResolveProcessConfig(kb, processOverrides)
 
-	// 2. Fetch all text-like chunks. ListChunksByKnowledgeID is text-only by
-	//    design, which silently dropped the OCR / Caption chunks that
-	//    multimodal parsing adds for scanned PDFs — leaving graph extraction
-	//    with nothing but image-link placeholders. Ask the repository for the
-	//    exact chunk types we enrich instead.
+	// Include OCR and captions explicitly. Text-only queries leave graph extraction
+	// with just image placeholders for scanned PDFs.
 	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, payload.KnowledgeID,
 		[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeImageOCR, types.ChunkTypeImageCaption})
 	if err != nil {
@@ -197,27 +193,24 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 
 	graphChunks := selectGraphChunks(textChunks)
 
-	// 3. Compute the enrichment subtask count up front so we can flip to
-	//    "finalizing" with the right counter BEFORE spawning any subtasks.
-	//    Each subtask handler atomically decrements pending_subtasks_count
-	//    on its terminal exit; the row promotes itself to "completed" when
-	//    the counter hits zero (see knowledgeRepository.FinalizeSubtask).
-	//
-	//    Wiki ingest IS counted (as a single subtask): although it's a
-	//    KB-scoped debounced batch, each upload enqueues exactly one
-	//    per-knowledge op, and the batch worker calls FinalizeSubtask once
-	//    when that op reaches a terminal state (mapped successfully or
-	//    dead-lettered after exhausting retries). Counting it keeps the row
-	//    in "finalizing" — i.e. shown as in-progress and still cancellable —
-	//    until wiki generation actually finishes instead of flipping to
-	//    completed while wiki runs minutes later. A wiki op that never
-	//    drains is bounded by the housekeeping finalizing sweep.
+	// Set the finalizing count before dispatch. FinalizeSubtask decrements it
+	// atomically on terminal exit and promotes the document at zero.
+	// Count one Wiki operation per document even when batching by knowledge base.
+	// This keeps the document cancellable until mapping succeeds or exhausts retries.
+	// The finalizing sweep handles operations that never drain.
+	if knowledge.VersionStage {
+		textChunks = nil
+		graphChunks = nil
+	}
 	willSpawnSummary := eff.SummaryEnabled && len(textChunks) > 0
 	willSpawnQuestion := len(textChunks) > 0 && kb.NeedsEmbeddingModel() &&
 		eff.QuestionGenerationConfig.Enabled
 	willSpawnWiki := kb.IsWikiAutoGenerateEnabled() && len(textChunks) > 0
 	willSpawnAutoTag := kb.Type == types.KnowledgeBaseTypeDocument &&
 		kb.AutoTagConfig != nil && kb.AutoTagConfig.Enabled && len(textChunks) > 0
+	if payload.RefreshReferencesOnly {
+		willSpawnSummary, willSpawnQuestion, willSpawnAutoTag = false, false, false
+	}
 	enqueuedAutoTag := false
 
 	// Question generation now fans out one subtask per plain text chunk
@@ -347,6 +340,9 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 			// Reflect summary status separately so the UI shows the
 			// summary as queued for users who already had it visible.
 			summaryStatus := types.SummaryStatusNone
+			if payload.RefreshReferencesOnly {
+				summaryStatus = knowledge.SummaryStatus
+			}
 			if willSpawnSummary {
 				summaryStatus = types.SummaryStatusPending
 			}
@@ -383,7 +379,6 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		enqueuedAutoTag = s.enqueueAutoTagTask(ctx, payload, attempt)
 	}
 
-	// 4. Spawn Summary and Question Tasks
 	enqueuedSummary := false
 	enqueuedQuestionCount := 0
 	if willSpawnSummary {
@@ -416,7 +411,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		)
 	}
 
-	// 5. Spawn Graph RAG Tasks — only when graph indexing is enabled in IndexingStrategy
+	// Graph extraction requires graph indexing in IndexingStrategy.
 	enqueuedGraphCount := 0
 	if graphChunkCount > 0 {
 		logger.Infof(ctx,
@@ -434,10 +429,8 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		}
 	}
 
-	// 6. Schedule the Wiki trigger. The durable per-knowledge op already owns
-	//    its finalizing slot because it was committed atomically with the state
-	//    transition above. A trigger failure is returned so the post-process
-	//    task retries only the trigger without double-accounting.
+	// The Wiki operation already owns its finalizing slot. Retry only the trigger
+	// on failure to avoid counting the same operation twice.
 	var wikiEnqueueErr error
 	if willSpawnWiki {
 		wikiEnqueueErr = enqueueWikiIngestTrigger(

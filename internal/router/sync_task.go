@@ -9,13 +9,13 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/middleware/asynqdl"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
-	"github.com/google/uuid"
-	"github.com/hibiken/asynq"
 	"go.uber.org/dig"
 )
 
@@ -275,6 +275,7 @@ func RegisterSyncHandlers(params SyncTaskParams) {
 	}
 	params.Executor.RegisterHandler(types.TypeChunkExtract, params.ChunkExtractor.Handle)
 	params.Executor.RegisterHandler(types.TypeDataTableSummary, params.DataTableSummary.Handle)
+	params.Executor.RegisterHandler(types.TypeDocumentDetection, params.KnowledgeService.ProcessDocumentDetection)
 	params.Executor.RegisterHandler(types.TypeDocumentProcess, params.KnowledgeService.ProcessDocument)
 	params.Executor.RegisterHandler(types.TypeManualProcess, params.KnowledgeService.ProcessManualUpdate)
 	params.Executor.RegisterHandler(types.TypeFAQImport, params.KnowledgeService.ProcessFAQImport)

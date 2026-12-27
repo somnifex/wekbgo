@@ -50,6 +50,7 @@ async function setup(t: TestContext, initialKbId = 'kb-a') {
       rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
+    '@/api/knowledge-base/documentUpdates': { updatesApi: { list: async () => ({ data: { pending: 0 } }) } },
     '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },

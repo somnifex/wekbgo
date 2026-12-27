@@ -57,7 +57,7 @@ func loadKnowledgeWrite(
 	if err != nil {
 		return nil, nil, err
 	}
-	if knowledge == nil || knowledge.ID != id {
+	if knowledge == nil || knowledge.VersionStage || knowledge.ID != id {
 		return nil, nil, apperrors.NewNotFoundError("knowledge not found")
 	}
 	if err := access.RejectMovingKnowledge(knowledge); err != nil {
@@ -92,7 +92,7 @@ func loadKnowledgeWriteBatch(
 	}
 	byID := make(map[string]*types.Knowledge, len(rows))
 	for _, row := range rows {
-		if row != nil {
+		if row != nil && !row.VersionStage {
 			byID[row.ID] = row
 		}
 	}

@@ -80,7 +80,7 @@ func matchesTransfer(
 }
 
 func validateTransferKnowledge(k *types.Knowledge, kb *types.KnowledgeBase) error {
-	if k == nil || k.ID == "" || k.KnowledgeBaseID != kb.ID {
+	if k == nil || k.VersionStage || k.ID == "" || k.KnowledgeBaseID != kb.ID {
 		return fmt.Errorf("knowledge binding does not match the transfer scope")
 	}
 	return nil
@@ -160,6 +160,9 @@ func (s *knowledgeService) planKnowledgeMove(
 		if row != nil {
 			byID[row.ID] = row
 		}
+	}
+	if err := s.checkVersionStorage(ctx, source, target, ids); err != nil {
+		return nil, err
 	}
 	engineChecked := false
 	result := make([]*types.Knowledge, 0, len(ids))
@@ -253,6 +256,16 @@ type knowledgeClonePlan struct {
 	remove []string
 }
 
+func publishedDocuments(rows []*types.Knowledge) []*types.Knowledge {
+	out := make([]*types.Knowledge, 0, len(rows))
+	for _, row := range rows {
+		if row == nil || !row.VersionStage {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
 func (s *knowledgeService) planKnowledgeClone(
 	ctx context.Context,
 	source, target *types.KnowledgeBase,
@@ -268,6 +281,8 @@ func (s *knowledgeService) planKnowledgeClone(
 	if err != nil {
 		return nil, err
 	}
+	src = publishedDocuments(src)
+	dst = publishedDocuments(dst)
 	for _, pair := range []struct {
 		rows []*types.Knowledge
 		kb   *types.KnowledgeBase

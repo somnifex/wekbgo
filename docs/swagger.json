@@ -5962,6 +5962,442 @@
                 ]
             }
         },
+        "/knowledge-bases/{id}/document-updates": {
+            "get": {
+                "description": "tab=summary 返回 pending 数量，其他视图返回 items 与 total。",
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "文档更新列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "tasks",
+                            "history",
+                            "summary"
+                        ],
+                        "type": "string",
+                        "description": "列表",
+                        "name": "tab",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "actor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "batch_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "detected_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "detected_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "extension",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "folder",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "name": "max",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "name": "min",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "mode",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "type": "integer",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "processor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "integer",
+                        "name": "size",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_handler.DocumentUpdatePage"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/document-updates/batch": {
+            "post": {
+                "description": "每批 1 至 100 项，归入仅支持单项。请逐项检查 success 与 error。",
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "处理文档更新",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "操作",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/internal_handler.DocumentActionResult"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/document-updates/compare": {
+            "get": {
+                "description": "仅深度检测命中且两侧修订未变时返回 blocks。其他情况只返回文档元数据和候选项。",
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "获取归入信息和深度检测匹配的分块",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "文档",
+                        "name": "source",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "目标文档",
+                        "name": "target",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_handler.DocumentComparison"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "文档已变更",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/document-updates/detect": {
+            "post": {
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "检测文档",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "检测范围",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.DocumentDetection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/knowledge-bases/{id}/duplicate": {
             "post": {
                 "description": "创建一个只包含设置的新知识库副本，不复制知识、FAQ 内容、分块、索引、Wiki 页面、分享或置顶状态",
@@ -8205,6 +8641,37 @@
                         "in": "formData"
                     },
                     {
+                        "enum": [
+                            "off",
+                            "quick",
+                            "deep"
+                        ],
+                        "type": "string",
+                        "description": "文档更新检测",
+                        "name": "detection_mode",
+                        "in": "formData"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "相似度阈值",
+                        "name": "detection_threshold",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "上传批次",
+                        "name": "detection_batch_id",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "批次内文件标识",
+                        "name": "upload_item_id",
+                        "in": "formData"
+                    },
+                    {
                         "type": "string",
                         "description": "处理配置JSON（KnowledgeProcessOverrides）",
                         "name": "process_config",
@@ -8675,6 +9142,403 @@
                     ],
                     "scope": "application"
                 }
+            }
+        },
+        "/knowledge-bases/{id}/knowledge/{knowledge_id}/versions": {
+            "get": {
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "版本历史",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "knowledge_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码，每页 20 个版本",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "对比版本",
+                        "name": "number",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_handler.DocumentHistory"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "description": "返回已接收的文档，后台完成解析和发布。相同批次及文件标识用于重试。",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "上传新版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "knowledge_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "文件",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "当前修订",
+                        "name": "target_revision",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "备注",
+                        "name": "note",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "上传批次",
+                        "name": "detection_batch_id",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "文件标识",
+                        "name": "upload_item_id",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.Knowledge"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "版本冲突",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "507": {
+                        "description": "存储空间不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/knowledge/{knowledge_id}/versions/{number}/download": {
+            "get": {
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "下载版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "knowledge_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "版本号",
+                        "name": "number",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/knowledge/{knowledge_id}/versions/{number}/restore": {
+            "post": {
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "恢复版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "文档 ID",
+                        "name": "knowledge_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "版本号",
+                        "name": "number",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "当前修订",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateSelection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数无效",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库或文档不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "版本冲突",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "处理失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
             }
         },
         "/knowledge-bases/{id}/move-targets": {
@@ -21548,6 +22412,109 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types.DocumentBlock": {
+            "type": "object",
+            "properties": {
+                "similarity": {
+                    "type": "number"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "source_number": {
+                    "type": "integer"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "target_number": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.DocumentDetection": {
+            "type": "object",
+            "required": [
+                "mode"
+            ],
+            "properties": {
+                "batch_id": {
+                    "type": "string"
+                },
+                "folder": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "item_id": {
+                    "type": "string"
+                },
+                "knowledge_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "quick",
+                        "deep"
+                    ]
+                },
+                "note": {
+                    "type": "string"
+                },
+                "target_id": {
+                    "type": "string"
+                },
+                "target_revision": {
+                    "type": "string"
+                },
+                "threshold": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.DocumentVersion": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "file_name": {
+                    "type": "string"
+                },
+                "file_size": {
+                    "type": "integer"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "source_id": {
+                    "type": "string"
+                },
+                "version_number": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_somnifex_wekbgo_internal_types.EmbeddingParameters": {
             "type": "object",
             "properties": {
@@ -23437,6 +24404,9 @@
                     ],
                     "x-agent": true
                 },
+                "update_threshold": {
+                    "type": "integer"
+                },
                 "updated_at": {
                     "description": "Last updated time of the knowledge base",
                     "type": "string",
@@ -23555,6 +24525,9 @@
                 "summary_model_id": {
                     "description": "SummaryModelID changes the summary model. nil means no change.",
                     "type": "string"
+                },
+                "update_threshold": {
+                    "type": "integer"
                 },
                 "wiki_config": {
                     "description": "Wiki configuration (only for wiki-enabled knowledge bases)",
@@ -25880,6 +26853,60 @@
                     "type": "string"
                 },
                 "temp_region": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.UpdateDecision": {
+            "type": "object",
+            "required": [
+                "action",
+                "items"
+            ],
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "retry",
+                        "cancel",
+                        "merge",
+                        "keep",
+                        "ignore",
+                        "redetect"
+                    ]
+                },
+                "items": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateSelection"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.UpdateSelection": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "source_id": {
+                    "type": "string"
+                },
+                "source_revision": {
+                    "type": "string"
+                },
+                "target_id": {
+                    "type": "string"
+                },
+                "target_revision": {
                     "type": "string"
                 }
             }
@@ -28462,6 +29489,245 @@
                 }
             }
         },
+        "internal_handler.DocumentActionResult": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string",
+                    "enum": [
+                        "has_history",
+                        "conflict",
+                        "unavailable",
+                        "invalid",
+                        "forbidden",
+                        "failed"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_handler.DocumentCandidate": {
+            "type": "object",
+            "properties": {
+                "file_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "string"
+                },
+                "similarity": {
+                    "type": "number"
+                },
+                "source_coverage": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "target_coverage": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handler.DocumentComparison": {
+            "type": "object",
+            "properties": {
+                "blocks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.DocumentBlock"
+                    }
+                },
+                "candidates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_handler.DocumentCandidate"
+                    }
+                },
+                "has_history": {
+                    "type": "boolean"
+                },
+                "source_edited": {
+                    "type": "boolean"
+                },
+                "source_name": {
+                    "type": "string"
+                },
+                "source_revision": {
+                    "type": "string"
+                },
+                "target_edited": {
+                    "type": "boolean"
+                },
+                "target_name": {
+                    "type": "string"
+                },
+                "target_revision": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handler.DocumentHistory": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "type": "string"
+                },
+                "current_name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "versions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.DocumentVersion"
+                    }
+                }
+            }
+        },
+        "internal_handler.DocumentUpdatePage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_handler.DocumentUpdateRow"
+                    }
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_handler.DocumentUpdateRow": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "type": "string"
+                },
+                "batch_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "detected_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "error_message": {
+                    "type": "string"
+                },
+                "file_name": {
+                    "type": "string"
+                },
+                "file_type": {
+                    "type": "string"
+                },
+                "folder_path": {
+                    "type": "string"
+                },
+                "has_blocks": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "match_type": {
+                    "type": "string",
+                    "enum": [
+                        "file",
+                        "text",
+                        "similar",
+                        "manual"
+                    ]
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "quick",
+                        "deep"
+                    ]
+                },
+                "processed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-nullable": true
+                },
+                "processor": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "similarity": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "source_revision": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "waiting",
+                        "running",
+                        "completed",
+                        "duplicate",
+                        "failed",
+                        "cancelled",
+                        "independent",
+                        "ignored",
+                        "merged",
+                        "superseded"
+                    ]
+                },
+                "target_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "target_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "threshold": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1
+                },
+                "updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            }
+        },
         "internal_handler.DuplicateKnowledgeBaseData": {
             "type": "object",
             "properties": {
@@ -29109,6 +30375,11 @@
                 "directly_granted": {
                     "type": "boolean"
                 },
+                "effective_update_threshold": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1
+                },
                 "embedding_model_id": {
                     "description": "ID of the embedding model. model.list returns the ids. Cannot change after the knowledge base has documents.",
                     "type": "string",
@@ -29251,6 +30522,9 @@
                         "wiki"
                     ],
                     "x-agent": true
+                },
+                "update_threshold": {
+                    "type": "integer"
                 },
                 "updated_at": {
                     "description": "Last updated time of the knowledge base",
@@ -30084,6 +31358,9 @@
                     "description": "Summary model. model.list returns the ids.",
                     "type": "string",
                     "x-agent": "summary_model_id"
+                },
+                "update_threshold": {
+                    "type": "integer"
                 },
                 "vlm_config": {
                     "description": "Image captions.",

@@ -573,6 +573,28 @@
                     </div>
                   </div>
 
+                  <div v-if="localFiles.length" v-show="activeSection === 'updates'" class="section">
+                    <div class="update-setting">
+                      <label>{{ t('updates.mode') }}</label>
+                      <t-radio-group v-model="detection.mode" variant="default-filled">
+                        <t-radio-button v-for="mode in ['off', 'quick', 'deep']" :key="mode" :value="mode">{{ t('updates.' + mode) }}</t-radio-button>
+                      </t-radio-group>
+                    </div>
+                    <template v-if="detection.mode !== 'off'">
+                      <div class="update-setting">
+                        <label>{{ t('updates.threshold') }}</label>
+                        <UpdateThreshold v-model="detection.threshold" :follow="t('updates.kb')" :inherited="kbInfo?.effective_update_threshold" />
+                      </div>
+                      <details v-if="fileExtensions.length > 1">
+                        <summary>{{ t('updates.byType') }}</summary>
+                        <div v-for="ext in fileExtensions" :key="ext" class="update-setting">
+                          <label>{{ ext.toUpperCase() }}</label>
+                          <UpdateThreshold v-model="detection.extensions[ext]" :follow="t('updates.batch')"
+                            :inherited="detection.threshold ?? kbInfo?.effective_update_threshold" />
+                        </div>
+                      </details>
+                    </template>
+                  </div>
                   <div v-show="activeSection === 'summary'" class="section" data-section="summary">
                     <div class="kb-settings-block">
                       <div class="section-header">
@@ -663,6 +685,8 @@
 </template>
 
 <script setup lang="ts">
+import UpdateThreshold from '@/components/UpdateThreshold.vue'
+import { extension, type DetectionOptions } from '../documentDetection'
 import { X as CloseIcon } from 'lucide-vue-next'
 import { ref, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -713,7 +737,7 @@ async function loadImageAttrSchema(kbId: string) {
   }
 }
 
-type ConfigSectionKey = 'tags' | 'parser' | 'chunking' | 'multimodal' | 'asr' | 'summary' | 'question' | 'graph'
+type ConfigSectionKey = 'updates' | 'tags' | 'parser' | 'chunking' | 'multimodal' | 'asr' | 'summary' | 'question' | 'graph'
 type IssueSectionKey = 'multimodal' | 'asr'
 
 interface ChunkingUIConfig {
@@ -820,6 +844,8 @@ const embeddingTakesImages = computed(() => {
   return !model || !!model.capabilities?.input?.includes('image')
 })
 const localFiles = ref<File[]>([])
+const detection = ref<DetectionOptions>({ mode: 'off', extensions: {} })
+const fileExtensions = computed(() => [...new Set(localFiles.value.map(file => extension(file.name)).filter(Boolean))])
 const localUrls = ref<string[]>([])
 const availableTags = ref<Array<{ id: string; name: string }>>([])
 const selectedTagIds = ref<string[]>([])
@@ -1099,6 +1125,7 @@ const navItems = computed(() => {
     t('knowledgeEditor.sidebar.asr'),
     issueSectionKeys.value.has('asr'),
   )
+  if (localFiles.value.length) push('updates', 'file-diff', t('updates.title'))
   push('summary', 'file', t('uploadConfirm.documentSummary'))
   push('question', 'chat', t('knowledgeEditor.advanced.questionGeneration.label'))
   if (isGraphSectionAvailable.value) {
@@ -1515,6 +1542,7 @@ watch(
   () => props.visible,
   (visible) => {
     if (!visible) return
+    detection.value = { mode: 'off', extensions: {} }
     localFiles.value = props.mode === 'file' ? [...(props.files || [])] : []
     localUrls.value = props.mode === 'file' ? [...(props.urls || [])] : []
     selectedTagIds.value = props.mode === 'reparse' ? [] : [...(props.tagIds || [])]
@@ -1667,6 +1695,7 @@ const handleConfirm = () => {
       processConfig,
       mode: 'file',
       tagIds: [...selectedTagIds.value],
+      detection: { ...detection.value, extensions: { ...detection.value.extensions } },
       files: [...localFiles.value],
       urls: [...localUrls.value],
       targetFolder: localTargetFolder.value,
@@ -1677,6 +1706,12 @@ const handleConfirm = () => {
 </script>
 
 <style lang="less" scoped>
+.update-setting > label { max-width: 100%; overflow-wrap: anywhere; }
+.update-setting :deep(.t-radio-group) { max-width: 100%; overflow-x: auto; }
+.update-setting :deep(.t-radio-button) { flex: none; }
+.update-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 0; border-bottom: 1px solid var(--td-component-stroke); }
+summary { cursor: pointer; margin-top: 16px; }
+
 // 图片属性面板（可观察属性 / OCR 触发条件 / 观察失败兜底）
 // 文案全部来自后端属性注册表（人话名 + 每个取值的含义），前端只做翻译覆盖，
 // 因此新增属性无需改这里。与知识库编辑器同款：铺在所在设置区里、不套独立底色块。

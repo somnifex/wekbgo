@@ -2096,6 +2096,75 @@ definitions:
           model.
         type: string
     type: object
+  github_com_somnifex_wekbgo_internal_types.DocumentBlock:
+    properties:
+      similarity:
+        type: number
+      source:
+        type: string
+      source_number:
+        type: integer
+      target:
+        type: string
+      target_number:
+        type: integer
+    type: object
+  github_com_somnifex_wekbgo_internal_types.DocumentDetection:
+    properties:
+      batch_id:
+        type: string
+      folder:
+        type: string
+      from:
+        type: string
+      item_id:
+        type: string
+      knowledge_ids:
+        items:
+          type: string
+        type: array
+      mode:
+        enum:
+        - "off"
+        - quick
+        - deep
+        type: string
+      note:
+        type: string
+      target_id:
+        type: string
+      target_revision:
+        type: string
+      threshold:
+        maximum: 100
+        minimum: 1
+        type: integer
+      to:
+        type: string
+    required:
+    - mode
+    type: object
+  github_com_somnifex_wekbgo_internal_types.DocumentVersion:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      file_name:
+        type: string
+      file_size:
+        type: integer
+      knowledge_base_id:
+        type: string
+      knowledge_id:
+        type: string
+      note:
+        type: string
+      source_id:
+        type: string
+      version_number:
+        type: integer
+    type: object
   github_com_somnifex_wekbgo_internal_types.EmbeddingParameters:
     properties:
       dimension:
@@ -3575,6 +3644,8 @@ definitions:
         - wiki
         type: string
         x-agent: true
+      update_threshold:
+        type: integer
       updated_at:
         description: Last updated time of the knowledge base
         type: string
@@ -3664,6 +3735,8 @@ definitions:
       summary_model_id:
         description: SummaryModelID changes the summary model. nil means no change.
         type: string
+      update_threshold:
+        type: integer
       wiki_config:
         allOf:
         - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiConfig'
@@ -5476,6 +5549,44 @@ definitions:
       temp_bucket_name:
         type: string
       temp_region:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types.UpdateDecision:
+    properties:
+      action:
+        enum:
+        - retry
+        - cancel
+        - merge
+        - keep
+        - ignore
+        - redetect
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateSelection'
+        maxItems: 100
+        minItems: 1
+        type: array
+    required:
+    - action
+    - items
+    type: object
+  github_com_somnifex_wekbgo_internal_types.UpdateSelection:
+    properties:
+      id:
+        type: string
+      note:
+        type: string
+      revision:
+        type: integer
+      source_id:
+        type: string
+      source_revision:
+        type: string
+      target_id:
+        type: string
+      target_revision:
         type: string
     type: object
   github_com_somnifex_wekbgo_internal_types.User:
@@ -7412,6 +7523,174 @@ definitions:
       supported:
         type: boolean
     type: object
+  internal_handler.DocumentActionResult:
+    properties:
+      error:
+        enum:
+        - has_history
+        - conflict
+        - unavailable
+        - invalid
+        - forbidden
+        - failed
+        type: string
+      id:
+        type: string
+      success:
+        type: boolean
+    type: object
+  internal_handler.DocumentCandidate:
+    properties:
+      file_name:
+        type: string
+      id:
+        type: string
+      revision:
+        type: string
+      similarity:
+        type: number
+      source_coverage:
+        type: number
+        x-nullable: true
+      target_coverage:
+        type: number
+        x-nullable: true
+      title:
+        type: string
+    type: object
+  internal_handler.DocumentComparison:
+    properties:
+      blocks:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.DocumentBlock'
+        type: array
+      candidates:
+        items:
+          $ref: '#/definitions/internal_handler.DocumentCandidate'
+        type: array
+      has_history:
+        type: boolean
+      source_edited:
+        type: boolean
+      source_name:
+        type: string
+      source_revision:
+        type: string
+      target_edited:
+        type: boolean
+      target_name:
+        type: string
+      target_revision:
+        type: string
+    type: object
+  internal_handler.DocumentHistory:
+    properties:
+      current:
+        type: string
+      current_name:
+        type: string
+      revision:
+        type: string
+      text:
+        type: string
+      total:
+        type: integer
+      versions:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.DocumentVersion'
+        type: array
+    type: object
+  internal_handler.DocumentUpdatePage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/internal_handler.DocumentUpdateRow'
+        type: array
+      pending:
+        type: integer
+      total:
+        type: integer
+    type: object
+  internal_handler.DocumentUpdateRow:
+    properties:
+      actor:
+        type: string
+      batch_id:
+        type: string
+      created_at:
+        format: date-time
+        type: string
+      detected_at:
+        format: date-time
+        type: string
+      error_message:
+        type: string
+      file_name:
+        type: string
+      file_type:
+        type: string
+      folder_path:
+        type: string
+      has_blocks:
+        type: boolean
+      id:
+        type: string
+      knowledge_id:
+        type: string
+      match_type:
+        enum:
+        - file
+        - text
+        - similar
+        - manual
+        type: string
+      mode:
+        enum:
+        - "off"
+        - quick
+        - deep
+        type: string
+      processed_at:
+        format: date-time
+        type: string
+        x-nullable: true
+      processor:
+        type: string
+      revision:
+        type: integer
+      similarity:
+        type: number
+        x-nullable: true
+      source_revision:
+        type: string
+      status:
+        enum:
+        - pending
+        - waiting
+        - running
+        - completed
+        - duplicate
+        - failed
+        - cancelled
+        - independent
+        - ignored
+        - merged
+        - superseded
+        type: string
+      target_id:
+        type: string
+        x-nullable: true
+      target_name:
+        type: string
+        x-nullable: true
+      threshold:
+        maximum: 100
+        minimum: 1
+        type: integer
+      updated_at:
+        format: date-time
+        type: string
+    type: object
   internal_handler.DuplicateKnowledgeBaseData:
     properties:
       knowledge_base:
@@ -7858,6 +8137,10 @@ definitions:
         x-agent: true
       directly_granted:
         type: boolean
+      effective_update_threshold:
+        maximum: 100
+        minimum: 1
+        type: integer
       embedding_model_id:
         description: ID of the embedding model. model.list returns the ids. Cannot
           change after the knowledge base has documents.
@@ -7975,6 +8258,8 @@ definitions:
         - wiki
         type: string
         x-agent: true
+      update_threshold:
+        type: integer
       updated_at:
         description: Last updated time of the knowledge base
         type: string
@@ -8566,6 +8851,8 @@ definitions:
         description: Summary model. model.list returns the ids.
         type: string
         x-agent: summary_model_id
+      update_threshold:
+        type: integer
       vlm_config:
         allOf:
         - $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.VLMConfig'
@@ -13574,6 +13861,276 @@ paths:
       summary: 查询知识库活动记录
       tags:
       - 审计日志
+  /knowledge-bases/{id}/document-updates:
+    get:
+      description: tab=summary 返回 pending 数量，其他视图返回 items 与 total。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 列表
+        enum:
+        - pending
+        - tasks
+        - history
+        - summary
+        in: query
+        name: tab
+        type: string
+      - in: query
+        name: actor
+        type: string
+      - in: query
+        name: batch_id
+        type: string
+      - in: query
+        name: detected_from
+        type: string
+      - in: query
+        name: detected_to
+        type: string
+      - in: query
+        name: extension
+        type: string
+      - in: query
+        name: folder
+        type: string
+      - in: query
+        name: from
+        type: string
+      - in: query
+        name: kind
+        type: string
+      - in: query
+        maximum: 100
+        minimum: 0
+        name: max
+        type: number
+      - in: query
+        maximum: 100
+        minimum: 0
+        name: min
+        type: number
+      - in: query
+        name: mode
+        type: string
+      - in: query
+        maximum: 1000000
+        minimum: 0
+        name: page
+        type: integer
+      - in: query
+        name: processor
+        type: string
+      - in: query
+        name: q
+        type: string
+      - in: query
+        maximum: 100
+        minimum: 0
+        name: size
+        type: integer
+      - in: query
+        name: status
+        type: string
+      - in: query
+        name: to
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.DocumentUpdatePage'
+              type: object
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 文档更新列表
+      tags:
+      - 知识管理
+  /knowledge-bases/{id}/document-updates/batch:
+    post:
+      description: 每批 1 至 100 项，归入仅支持单项。请逐项检查 success 与 error。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 操作
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateDecision'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/internal_handler.DocumentActionResult'
+                  type: array
+              type: object
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 处理文档更新
+      tags:
+      - 知识管理
+  /knowledge-bases/{id}/document-updates/compare:
+    get:
+      description: 仅深度检测命中且两侧修订未变时返回 blocks。其他情况只返回文档元数据和候选项。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文档
+        in: query
+        name: source
+        required: true
+        type: string
+      - description: 目标文档
+        in: query
+        name: target
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.DocumentComparison'
+              type: object
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: 文档已变更
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 获取归入信息和深度检测匹配的分块
+      tags:
+      - 知识管理
+  /knowledge-bases/{id}/document-updates/detect:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 检测范围
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.DocumentDetection'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  type: integer
+              type: object
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 检测文档
+      tags:
+      - 知识管理
   /knowledge-bases/{id}/duplicate:
     post:
       consumes:
@@ -14949,6 +15506,258 @@ paths:
         anyOf:
         - ingest
         scope: application
+  /knowledge-bases/{id}/knowledge/{knowledge_id}/versions:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文档 ID
+        in: path
+        name: knowledge_id
+        required: true
+        type: string
+      - default: 1
+        description: 页码，每页 20 个版本
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - description: 对比版本
+        in: query
+        name: number
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.DocumentHistory'
+              type: object
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 版本历史
+      tags:
+      - 知识管理
+    post:
+      consumes:
+      - multipart/form-data
+      description: 返回已接收的文档，后台完成解析和发布。相同批次及文件标识用于重试。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文档 ID
+        in: path
+        name: knowledge_id
+        required: true
+        type: string
+      - description: 文件
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: 当前修订
+        in: formData
+        name: target_revision
+        required: true
+        type: string
+      - description: 备注
+        in: formData
+        name: note
+        type: string
+      - description: 上传批次
+        in: formData
+        name: detection_batch_id
+        type: string
+      - description: 文件标识
+        in: formData
+        name: upload_item_id
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.Knowledge'
+              type: object
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: 版本冲突
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "507":
+          description: 存储空间不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 上传新版本
+      tags:
+      - 知识管理
+  /knowledge-bases/{id}/knowledge/{knowledge_id}/versions/{number}/download:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文档 ID
+        in: path
+        name: knowledge_id
+        required: true
+        type: string
+      - description: 版本号
+        in: path
+        name: number
+        required: true
+        type: integer
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 下载版本
+      tags:
+      - 知识管理
+  /knowledge-bases/{id}/knowledge/{knowledge_id}/versions/{number}/restore:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文档 ID
+        in: path
+        name: knowledge_id
+        required: true
+        type: string
+      - description: 版本号
+        in: path
+        name: number
+        required: true
+        type: integer
+      - description: 当前修订
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UpdateSelection'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  type: integer
+              type: object
+        "400":
+          description: 参数无效
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库或文档不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: 版本冲突
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 处理失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 恢复版本
+      tags:
+      - 知识管理
   /knowledge-bases/{id}/knowledge/batch-download:
     post:
       consumes:
@@ -15083,6 +15892,28 @@ paths:
       - description: 分类ID列表，逗号分隔
         in: formData
         name: tag_ids
+        type: string
+      - description: 文档更新检测
+        enum:
+        - "off"
+        - quick
+        - deep
+        in: formData
+        name: detection_mode
+        type: string
+      - description: 相似度阈值
+        in: formData
+        maximum: 100
+        minimum: 1
+        name: detection_threshold
+        type: integer
+      - description: 上传批次
+        in: formData
+        name: detection_batch_id
+        type: string
+      - description: 批次内文件标识
+        in: formData
+        name: upload_item_id
         type: string
       - description: 处理配置JSON（KnowledgeProcessOverrides）
         in: formData

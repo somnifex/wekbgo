@@ -306,6 +306,7 @@ export interface KnowledgeBaseStoreView {
 }
 
 export interface KnowledgeBaseInput {
+  update_threshold?: number | null;
   name: string;
   description?: string;
   type?: 'document' | 'faq' | 'wiki';

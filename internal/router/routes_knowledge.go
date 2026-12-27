@@ -37,6 +37,16 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 	// 知识库下的知识路由组（URL :id is the KB id）。Scoped API key 需要
 	// ingest 能力才能写内容，且仍受 KB 范围限制。
 	kb := g.apiKeyGroup(r.Group("/knowledge-bases/:id/knowledge"), apiKeyIngest(apiKeyPolicy()))
+	updates := g.apiKeyGroup(r.Group("/knowledge-bases/:id/document-updates"), apiKeyPolicy())
+	updates.GET("", g.KBAccessRead("id"), handler.ListDocumentUpdates)
+	updates.GET("/compare", g.KBAccessRead("id"), handler.CompareDocuments)
+	updates.POST("/detect", g.KBAccessWrite("id"), handler.DetectDocuments)
+	updates.POST("/batch", g.KBAccessRead("id"), handler.ResolveDocumentUpdates)
+	versions := kb.With(apiKeyPolicy())
+	versions.GET("/:knowledge_id/versions", g.KBAccessRead("id"), handler.ListDocumentVersions)
+	versions.POST("/:knowledge_id/versions", g.KBAccessWrite("id"), handler.UploadDocumentVersion)
+	versions.GET("/:knowledge_id/versions/:number/download", g.KBAccessRead("id"), handler.DownloadDocumentVersion)
+	versions.POST("/:knowledge_id/versions/:number/restore", g.KBAccessWrite("id"), handler.RestoreDocumentVersion)
 	kbRead := kb.With(apiKeyRetrieve(apiKeyPolicy()))
 	{
 		kb.POST("/file", g.KBAccessWrite("id"), handler.CreateKnowledgeFromFile)

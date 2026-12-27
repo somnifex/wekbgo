@@ -252,6 +252,7 @@ func RunAsynqServer(params AsynqTaskParams) *asynq.ServeMux {
 	mux.HandleFunc(types.TypeDataTableSummary, params.DataTableSummary.Handle)
 
 	// Register document processing handler
+	mux.HandleFunc(types.TypeDocumentDetection, params.KnowledgeService.ProcessDocumentDetection)
 	mux.HandleFunc(types.TypeDocumentProcess, params.KnowledgeService.ProcessDocument)
 
 	// Register manual knowledge processing handler (cleanup + re-indexing)

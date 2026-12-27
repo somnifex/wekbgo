@@ -57,6 +57,28 @@ func TestPostgresStandalone(t *testing.T) {
 	require.ErrorContains(t, err, "last knowledge base ownership")
 }
 
+func TestDocumentSchemaRejectsIncompleteInstall(t *testing.T) {
+	dsn := os.Getenv("WEKBGO_SCHEMA_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("requires a disposable PostgreSQL database")
+	}
+	require.NoError(t, PrepareSchema(dsn, true))
+	db, err := sql.Open("postgres", dsn)
+	require.NoError(t, err)
+	defer db.Close()
+	for _, statement := range []string{"DROP INDEX idx_document_exact", "ALTER TABLE chunks DISABLE TRIGGER document_features_edit", "ALTER TABLE knowledge_versions DROP COLUMN image_paths", "ALTER TABLE knowledge_update_candidates DROP COLUMN block_pairs"} {
+		t.Run(statement, func(t *testing.T) {
+			tx, err := db.Begin()
+			require.NoError(t, err)
+			defer tx.Rollback()
+			_, err = tx.Exec(statement)
+			require.NoError(t, err)
+			require.Error(t, verifyDocumentSchema(tx))
+		})
+	}
+	require.NoError(t, PrepareSchema(dsn, false))
+}
+
 func TestRejectUnrecognizedSchema(t *testing.T) {
 	dsn := os.Getenv("WEKBGO_SCHEMA_TEST_POSTGRES_DSN")
 	if dsn == "" {

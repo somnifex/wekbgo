@@ -52,7 +52,7 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	chunkIDs := make([]string, 0, len(chunks))
 	for _, chunk := range chunks {
 		knowledge := knowledgeMap[chunk.KnowledgeID]
-		if knowledge == nil || knowledge.ParseStatus == types.ParseStatusCancelled {
+		if knowledge == nil || knowledge.VersionStage || knowledge.ParseStatus == types.ParseStatusCancelled {
 			continue
 		}
 		candidates = append(candidates, chunk)
@@ -85,7 +85,7 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	allChunks = nil
 	for _, candidate := range candidates {
 		chunk := candidateMap[candidate.ChunkID]
-		if !s.isSearchableChunk(chunk) || chunkMap[candidate.ChunkID] != nil {
+		if !s.isSearchableChunk(chunk) || chunk.KnowledgeID != candidate.KnowledgeID || chunk.KnowledgeBaseID != knowledgeMap[candidate.KnowledgeID].KnowledgeBaseID || chunkMap[candidate.ChunkID] != nil {
 			continue
 		}
 		// A rerank score describes the scored revision. A changed chunk must

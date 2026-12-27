@@ -39,3 +39,12 @@ test('预览、下载和进度各自独立', () => {
   const progress = documentPermissions(['task.view'])
   assert.ok(!progress.preview && !progress.download && progress.task)
 })
+
+test('版本列表、正文对比与任务权限可以独立授予', () => {
+  const viewer = documentPermissions(['asset.view'])
+  assert.ok(viewer.view && !viewer.content && !viewer.edit)
+  const operator = documentPermissions(['asset.view', 'task.view', 'task.cancel'])
+  assert.ok(operator.view && operator.task && operator.cancel && !operator.edit)
+  const editor = documentPermissions(['content.edit', 'content.delete'])
+  assert.ok(!editor.content && !editor.view)
+})

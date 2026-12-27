@@ -22,6 +22,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
+	"gorm.io/gorm"
 )
 
 const kbTaskCleanupTimeout = 5 * time.Second
@@ -43,6 +44,7 @@ const kbDeleteTaskMaxRetry = 3
 
 // knowledgeBaseService implements the knowledge base service interface
 type knowledgeBaseService struct {
+	db        *gorm.DB
 	settings  interfaces.SystemSettingRepository
 	repo      interfaces.KnowledgeBaseRepository
 	kgRepo    interfaces.KnowledgeRepository
@@ -66,7 +68,7 @@ type knowledgeBaseService struct {
 }
 
 // NewKnowledgeBaseService creates a new knowledge base service
-func NewKnowledgeBaseService(settings interfaces.SystemSettingRepository,
+func NewKnowledgeBaseService(db *gorm.DB, settings interfaces.SystemSettingRepository,
 	repo interfaces.KnowledgeBaseRepository,
 	kgRepo interfaces.KnowledgeRepository,
 	chunkRepo interfaces.ChunkRepository,
@@ -88,6 +90,7 @@ func NewKnowledgeBaseService(settings interfaces.SystemSettingRepository,
 	wikiRepo interfaces.WikiPageRepository,
 ) interfaces.KnowledgeBaseService {
 	return &knowledgeBaseService{
+		db:        db,
 		settings:  settings,
 		repo:      repo,
 		kgRepo:    kgRepo,
@@ -136,6 +139,9 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 		kb.CreatorID = uid
 	}
 	kb.EnsureDefaults()
+	if err := validateUpdateThreshold(kb.Type, kb.UpdateThreshold); err != nil {
+		return nil, err
+	}
 	bindings := KBModelBindings{Vision: &kb.VLMConfig, Speech: &kb.ASRConfig}
 	// 允许先创建空库，稍后再绑定问答与向量模型。
 	if kb.SummaryModelID != "" {
@@ -504,6 +510,13 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		if config.WikiConfig != nil {
 			kb.WikiConfig = config.WikiConfig
 		}
+		if config.UpdateThresholdSet {
+			if err := validateUpdateThreshold(kb.Type, config.UpdateThreshold); err != nil {
+				return nil, err
+			}
+			kb.UpdateThresholdDirty = true
+			kb.UpdateThreshold = config.UpdateThreshold
+		}
 		if config.AutoTagConfig != nil {
 			config.AutoTagConfig.Normalize()
 			kb.AutoTagConfig = config.AutoTagConfig
@@ -790,7 +803,6 @@ func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id strin
 	storageBackendIDSnapshot = storageBackendID(kb.StorageBackendID)
 	storageProviderSnapshot = kb.GetStorageProvider()
 
-	// Step 1: Delete the knowledge base record first (mark as deleted)
 	logger.Infof(ctx, "Deleting knowledge base from database")
 	err = s.repo.DeleteKnowledgeBase(ctx, id)
 	if err != nil {
@@ -820,8 +832,7 @@ func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id strin
 	s.cleanupTasksForKnowledgeBase(kbCleanupCtx, id, nil, nil)
 	cancelKBCleanup()
 
-	// Step 1c: Stop and soft-delete all data sources bound to this KB so cron
-	// schedules and in-flight sync logs do not keep running against a deleted KB.
+	// Stop bound data sources so scheduled syncs cannot outlive the deleted knowledge base.
 	dataSourceIDs := s.deleteDataSourcesForKnowledgeBase(ctx, id)
 	if len(dataSourceIDs) > 0 {
 		dsCancelCtx, cancelDSCancel := context.WithTimeout(
@@ -831,7 +842,6 @@ func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id strin
 		cancelDSCancel()
 	}
 
-	// Step 2: Enqueue async task for heavy cleanup operations
 	payload := types.KBDeletePayload{
 
 		KnowledgeBaseID:  id,
@@ -924,7 +934,6 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 
 	logger.Infof(ctx, "Processing KB delete task for knowledge base: %s", kbID)
 
-	// Step 1: Get all knowledge entries in this knowledge base
 	logger.Infof(ctx, "Fetching all knowledge entries in knowledge base, ID: %s", kbID)
 	knowledgeList, err := s.kgRepo.ListKnowledgeByKnowledgeBaseID(ctx, kbID)
 	if err != nil {
@@ -947,7 +956,6 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 	// enqueued another downstream task before cancellation reached it.
 	s.cleanupTasksForKnowledgeBase(ctx, kbID, knowledgeIDs, payload.DataSourceIDs)
 
-	// Step 2: Delete all knowledge entries and their resources
 	if len(knowledgeList) > 0 {
 		logger.Infof(ctx, "Deleting all knowledge entries and their resources")
 
@@ -961,6 +969,11 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			imageInfoStrs = append(imageInfoStrs, ci.ImageInfo)
 		}
 		imageURLs := collectImageURLs(ctx, imageInfoStrs)
+		history, err := versionPaths(ctx, s.db, knowledgeIDs)
+		if err != nil {
+			return err
+		}
+		imageURLs = append(imageURLs, history...)
 		if s.resourceCatalog != nil {
 			refs, listErr := s.resourceCatalog.ListReferencesByOwner(ctx, types.ResourceOwnerKnowledge, knowledgeIDs...)
 			if listErr != nil {
@@ -968,7 +981,7 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			}
 			imageURLs = append(imageURLs, refs...)
 		}
-		fileServices, resolveErr := s.resolveKBDeleteFiles(ctx, payload, knowledgeList, imageURLs)
+		fileServices, resolveErr := s.storage().resolveKBDeleteFiles(ctx, payload, knowledgeList, imageURLs)
 		if resolveErr != nil {
 			return resolveErr
 		}
@@ -1010,7 +1023,7 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 
 		// 文件清理成功后才删除切片，保留图片路径供失败重试。
 		logger.Infof(ctx, "Deleting physical files and extracted images")
-		if err := s.deleteKBDeleteFiles(ctx, knowledgeIDs, fileServices); err != nil {
+		if err := s.storage().deleteKBDeleteFiles(ctx, knowledgeIDs, fileServices); err != nil {
 			return err
 		}
 		for _, knowledgeID := range knowledgeIDs {
@@ -1266,9 +1279,9 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		// Preserve VectorStoreID so the cloned KB lands on the same
 		// physical index. GORM `<-:create` permits the value at INSERT.
 		targetKB = &types.KnowledgeBase{
-			ID:          destinationID,
-			CreatorID:   creatorID,
-			Name:        sourceKB.Name,
+			ID:        destinationID,
+			CreatorID: creatorID,
+			Name:      sourceKB.Name, UpdateThreshold: sourceKB.UpdateThreshold,
 			Type:        sourceKB.Type,
 			Description: sourceKB.Description,
 
@@ -1445,4 +1458,11 @@ func cloneKnowledgeBaseConfiguration(sourceKB *types.KnowledgeBase) (*types.Know
 		return nil, err
 	}
 	return &targetKB, nil
+}
+
+func validateUpdateThreshold(kind string, v *int) error {
+	if v != nil && (kind != types.KnowledgeBaseTypeDocument || *v < 1 || *v > 100) {
+		return apperrors.NewBadRequestError("invalid document update threshold")
+	}
+	return nil
 }

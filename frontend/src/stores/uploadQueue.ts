@@ -1,3 +1,4 @@
+import type { DetectionFields } from '@/views/knowledge/documentDetection'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import {
   classifyUploadResult,
@@ -27,6 +28,7 @@ export interface UploadBatch {
 }
 
 export interface UploadPayload {
+  detection?: DetectionFields
   file: File
   /** Path-qualified name the backend splits into folder + file name. */
   fileName?: string

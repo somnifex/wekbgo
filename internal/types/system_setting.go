@@ -8,6 +8,11 @@ import (
 	"time"
 )
 
+const (
+	DocumentThresholdKey     = "document_update.default_threshold"
+	DefaultDocumentThreshold = 80
+)
+
 type SystemSetting struct {
 	ID    uint64 `gorm:"primaryKey"      json:"id"`
 	Key   string `gorm:"type:varchar(128);uniqueIndex;not null" json:"key"`

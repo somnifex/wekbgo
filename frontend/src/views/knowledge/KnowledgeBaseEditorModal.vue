@@ -543,6 +543,8 @@
           v-if="formData"
           :question-generation="formData.questionGenerationConfig"
           :auto-tag="formData.autoTagConfig"
+                    v-model:update-threshold="formData.updateThreshold"
+                    :inherited-threshold="formData.inheritedThreshold"
                     :profile-config="formData.profileConfig"
           :rag-enabled="formData.indexingStrategy?.vectorEnabled || formData.indexingStrategy?.keywordEnabled"
           :all-models="allModels"
@@ -979,6 +981,7 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       maxTags: 3,
       skipIfTagged: true
     },
+    updateThreshold: null,
     profileConfig: {
       enabled: false,
       modelId: '',
@@ -1148,6 +1151,8 @@ const loadKBData = async (
         // backend treats that as "skip", so mirror it here.
         skipIfTagged: kb.auto_tag_config?.skip_if_tagged ?? true
       },
+      updateThreshold: kb.update_threshold ?? null,
+      inheritedThreshold: kb.update_threshold == null ? kb.effective_update_threshold : undefined,
       profileConfig: {
         enabled: kb.profile_config?.enabled || false,
         modelId: kb.profile_config?.model_id || '',
@@ -1561,6 +1566,7 @@ const buildSubmitData = () => {
     skip_if_tagged: formData.value.autoTagConfig?.skipIfTagged ?? true
   }
 
+  if (!isFAQ.value) data.update_threshold = formData.value.updateThreshold ?? null
   data.profile_config = {
     enabled: formData.value.profileConfig?.enabled || false,
     model_id: formData.value.profileConfig?.modelId || '',

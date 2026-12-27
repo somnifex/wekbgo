@@ -357,6 +357,7 @@ export default {
       },
       gallerySources: { builtin: 'Basic information', system: 'Image analysis' },
       keyLabels: {
+        document_update: { default_threshold: 'Similarity threshold' },
         gallery: { policy: 'Gallery attribute policy' },
         storage: { quota_mb: "Storage limit (MiB)" },
         auth: {

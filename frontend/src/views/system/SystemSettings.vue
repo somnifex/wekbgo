@@ -5,7 +5,7 @@
         <h2>{{ t('system.globalSettings.title') }}</h2>
         <div id="system-users-actions" />
       </div>
-      <div v-if="activeSettingsSection !== 'other'" class="section-description">
+      <div v-if="activeSettingsSection !== 'other' && activeSettingsSection !== 'updates'" class="section-description">
         <p>{{ activeSectionDescription }}</p>
         <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '420px' }">
           <button type="button" class="hint-trigger" :aria-label="t('system.globalSettings.priorityHint.disclosure')">
@@ -76,7 +76,7 @@
                   :title="t('system.globalSettings.badgeOverrideTooltip')">{{ t('system.globalSettings.badgeOverride')
                   }}</t-tag>
               </div>
-              <p v-if="item.key !== 'auth.registration_mode' && item.key !== 'gallery.policy' && settingDescription(item)" class="desc">{{ settingDescription(item) }}</p>
+              <p v-if="item.key !== 'auth.registration_mode' && item.key !== 'gallery.policy' && item.key !== 'document_update.default_threshold' && settingDescription(item)" class="desc">{{ settingDescription(item) }}</p>
               <p v-if="item.key === 'auth.allow_all_users'" class="desc" role="status">
                 {{ t(allUsersAllowed ? 'system.globalSettings.confirm.available' : 'system.globalSettings.confirm.paused') }}
               </p>
@@ -99,7 +99,9 @@
             action close to the value it affects.
           -->
               <div class="setting-control-row">
-                <t-select v-if="hasEnum(item)" v-model="editValues[item.key]" :options="enumOptions(item)"
+                <UpdateThreshold v-if="item.key === 'document_update.default_threshold'" :model-value="Number(editValues[item.key])"
+                  :disabled="!!savingKey || !!pendingChange" @update:model-value="value => { editValues[item.key] = value; onChange(item) }" />
+                <t-select v-else-if="hasEnum(item)" v-model="editValues[item.key]" :options="enumOptions(item)"
                   :aria-label="keyLabel(item.key)" :disabled="!!savingKey || !!pendingChange" class="setting-input"
                   @change="onChange(item)" />
                 <t-switch v-else-if="item.value_type === 'bool'" v-model="editValues[item.key]"
@@ -182,7 +184,8 @@
 </template>
 
 <script setup lang="ts">
-import { CircleCheck, Ellipsis, Info, Lock, RefreshCw, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-vue-next'
+import UpdateThreshold from '@/components/UpdateThreshold.vue'
+import { FileDiff, CircleCheck, Ellipsis, Info, Lock, RefreshCw, Server, ShieldCheck, Users, type LucideIcon } from 'lucide-vue-next'
 import { ref, reactive, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -316,7 +319,7 @@ const savedKey = ref<string | null>(null)
 const saveAnnouncement = ref('')
 let savedKeyTimer: ReturnType<typeof setTimeout> | null = null
 
-type SettingsSection = 'users' | 'access' | 'runtime' | 'security' | 'other'
+type SettingsSection = 'users' | 'access' | 'runtime' | 'updates' | 'security' | 'other'
 
 // Product-oriented order, rather than the registry's alphabetical key order.
 // Unknown/out-of-band rows remain visible in a conditional "Other" tab so the
@@ -338,6 +341,7 @@ const SETTINGS_SECTION_KEYS: Record<Exclude<SettingsSection, 'other' | 'users'>,
     'asynq.wiki_concurrency',
     'model.max_concurrency',
   ],
+  updates: ['document_update.default_threshold'],
   security: ['ssrf.whitelist'],
 }
 
@@ -352,13 +356,19 @@ const sectionTabs = computed(() => {
     { key: 'access', icon: Lock, label: t('system.globalSettings.sections.access.title') },
     { key: 'users', icon: Users, label: t('system.globalSettings.userList.rowLabel') },
     { key: 'runtime', icon: Server, label: t('system.globalSettings.sections.runtime.title') },
+    { key: 'updates', icon: FileDiff, label: t('updates.title') },
     { key: 'security', icon: ShieldCheck, label: t('system.globalSettings.sections.security.title') },
   ]
   if (hasUnknownSettings.value) tabs.push({ key: 'other', icon: Ellipsis, label: t('system.globalSettings.sections.other.title') })
   return tabs
 })
 
-const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'runtime', 'security', 'other']
+const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'runtime', 'updates', 'security', 'other']
+
+watch(activeSettingsSection, async (panel) => {
+  await nextTick()
+  document.getElementById(`system-settings-tab-${panel}`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+})
 
 function panelFromQuery(): SettingsSection | null {
   const raw = Array.isArray(route.query.panel) ? route.query.panel[0] : route.query.panel

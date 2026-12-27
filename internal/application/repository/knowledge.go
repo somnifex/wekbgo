@@ -122,6 +122,7 @@ func (r *knowledgeRepository) ListKnowledgeProfileRows(
 }
 
 func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) *gorm.DB {
+	query = query.Where("NOT knowledges.version_stage")
 	if len(filter.TagIDs) > 0 {
 		query = query.Where(
 			"knowledges.id IN (SELECT knowledge_id FROM knowledge_tag_relations WHERE tag_id IN (?))",
@@ -261,7 +262,7 @@ func (r *knowledgeRepository) ListKnowledgeFolderCounts(
 	if err := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Select("folder_path AS folder_path, COUNT(*) AS count").
-		Where("knowledge_base_id = ? AND parse_status <> ?",
+		Where("knowledge_base_id = ? AND NOT version_stage AND parse_status <> ?",
 			kbID, types.ParseStatusDeleting).
 		Group("folder_path").
 		Find(&counts).Error; err != nil {
@@ -444,7 +445,7 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 		// .txt) available as separate knowledge items.
 		if params.FileHash != "" {
 			var knowledge types.Knowledge
-			duplicateQuery := query.Where("type = ? AND file_hash = ?", "file", params.FileHash)
+			duplicateQuery := query.Where("type = 'file' AND NOT version_stage AND coalesce(source_file_hash,file_hash) = ?", params.FileHash)
 			if params.FileType != "" {
 				duplicateQuery = duplicateQuery.Where("LOWER(file_type) = ?", strings.ToLower(params.FileType))
 			}
@@ -824,7 +825,7 @@ func (r *knowledgeRepository) CountKnowledgeByKnowledgeBaseID(
 	// mid-deletion are hidden there, so counting them here is what produced
 	// the "4 documents, 3 listed" ghost on the KB card (issues #3338/#3345).
 	err := r.db.WithContext(ctx).Model(&types.Knowledge{}).
-		Where("knowledge_base_id = ? AND parse_status <> ?",
+		Where("knowledge_base_id = ? AND NOT version_stage AND parse_status <> ?",
 			kbID, types.ParseStatusDeleting).
 		Count(&count).Error
 	return count, err
@@ -980,7 +981,7 @@ func (r *knowledgeRepository) SearchKnowledge(
 		Select("knowledges.*, knowledge_bases.name as knowledge_base_name").
 		Joins("JOIN knowledge_bases ON knowledge_bases.id = knowledges.knowledge_base_id").
 		Where("knowledge_bases.type = ?", types.KnowledgeBaseTypeDocument).
-		Where("knowledges.deleted_at IS NULL AND knowledge_bases.deleted_at IS NULL")
+		Where("knowledges.deleted_at IS NULL AND NOT knowledges.version_stage AND knowledge_bases.deleted_at IS NULL")
 
 	// If keyword is provided, filter by file_name or title (case-insensitive).
 	if keyword != "" {
@@ -1103,7 +1104,7 @@ func (r *knowledgeRepository) SearchKnowledgeInScopes(
 		Joins("JOIN knowledge_bases ON knowledge_bases.id = knowledges.knowledge_base_id").
 		Where("knowledges.knowledge_base_id IN ?", ids).
 		Where("knowledge_bases.type = ?", types.KnowledgeBaseTypeDocument).
-		Where("knowledges.deleted_at IS NULL AND knowledge_bases.deleted_at IS NULL")
+		Where("knowledges.deleted_at IS NULL AND NOT knowledges.version_stage AND knowledge_bases.deleted_at IS NULL")
 
 	if keyword != "" {
 		escaped := strings.ToLower(escapeLikeKeyword(keyword))

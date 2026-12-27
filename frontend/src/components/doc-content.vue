@@ -815,23 +815,19 @@ const handleMermaidClick = (e: Event) => {
   }
 };
 
-// 为 Mermaid 容器绑定点击全屏事件（绑定在 div 上，不是 SVG 上）
+// 在 Mermaid 容器上绑定全屏操作，重新渲染 SVG 后仍可点击。
 const bindMermaidClickEvents = () => {
   const renderRoot = getMarkdownRenderRoot();
   if (!renderRoot) {
-    console.log('[Mermaid] markdown render root is null');
     return;
   }
-  // 绑定在 .mermaid div 上，而不是 SVG 上
   const mermaidDivs = renderRoot.querySelectorAll('.mermaid');
-  console.log('[Mermaid] Found mermaid divs:', mermaidDivs.length);
-  mermaidDivs.forEach((div, index) => {
+  mermaidDivs.forEach((div) => {
     const divEl = div as HTMLElement;
     divEl.style.cursor = 'pointer';
     // 移除旧的事件监听器（避免重复绑定）
     divEl.removeEventListener('click', handleMermaidClick);
     divEl.addEventListener('click', handleMermaidClick);
-    console.log(`[Mermaid] Bound click event to div ${index}`);
   });
 };
 

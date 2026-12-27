@@ -2,9 +2,9 @@
 
 [API 手册](api.md) · [接入示例](integrations.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)
 
-共 27 组、296 个操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
+共 28 组、304 个操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
 
-[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（13）](#group-10) · [审计日志（2）](#group-11) · [检索（4）](#group-12) · [文档管理（30）](#group-13) · [知识库授权（3）](#group-14) · [标签（4）](#group-15) · [Wiki（22）](#group-16) · [MCP 端点（7）](#group-17) · [模型渠道（10）](#group-18) · [模型管理（15）](#group-19) · [文件存储（10）](#group-20) · [用户管理（7）](#group-21) · [系统设置（11）](#group-22) · [任务管理（7）](#group-23) · [服务账号（11）](#group-24) · [系统信息（9）](#group-25) · [收藏（3）](#group-26) · [向量存储（8）](#group-27)
+[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（13）](#group-10) · [审计日志（2）](#group-11) · [知识管理（8）](#group-12) · [检索（4）](#group-13) · [文档管理（30）](#group-14) · [知识库授权（3）](#group-15) · [标签（4）](#group-16) · [Wiki（22）](#group-17) · [MCP 端点（7）](#group-18) · [模型渠道（10）](#group-19) · [模型管理（15）](#group-20) · [文件存储（10）](#group-21) · [用户管理（7）](#group-22) · [系统设置（11）](#group-23) · [任务管理（7）](#group-24) · [服务账号（11）](#group-25) · [系统信息（9）](#group-26) · [收藏（3）](#group-27) · [向量存储（8）](#group-28)
 
 <a id="group-1"></a>
 
@@ -220,6 +220,21 @@
 
 <a id="group-12"></a>
 
+## 知识管理
+
+| 方法 | 路径 | 操作 | 凭据 | 密钥能力 |
+| --- | --- | --- | --- | --- |
+| `GET` | `/knowledge-bases/{id}/document-updates` | 文档更新列表 | 用户令牌 | — |
+| `POST` | `/knowledge-bases/{id}/document-updates/batch` | 处理文档更新 | 用户令牌 | — |
+| `GET` | `/knowledge-bases/{id}/document-updates/compare` | 获取归入信息和深度检测匹配的分块 | 用户令牌 | — |
+| `POST` | `/knowledge-bases/{id}/document-updates/detect` | 检测文档 | 用户令牌 | — |
+| `GET` | `/knowledge-bases/{id}/knowledge/{knowledge_id}/versions` | 版本历史 | 用户令牌 | — |
+| `POST` | `/knowledge-bases/{id}/knowledge/{knowledge_id}/versions` | 上传新版本 | 用户令牌 | — |
+| `GET` | `/knowledge-bases/{id}/knowledge/{knowledge_id}/versions/{number}/download` | 下载版本 | 用户令牌 | — |
+| `POST` | `/knowledge-bases/{id}/knowledge/{knowledge_id}/versions/{number}/restore` | 恢复版本 | 用户令牌 | — |
+
+<a id="group-13"></a>
+
 ## 检索
 
 | 方法 | 路径 | 操作 | 凭据 | 密钥能力 |
@@ -229,7 +244,7 @@
 | `POST` | `/knowledge-bases/{id}/hybrid-search` | 混合搜索 | 用户令牌或应用密钥 | retrieve |
 | `POST` | `/knowledge-search` | 跨知识库检索 | 用户令牌或应用密钥 | retrieve |
 
-<a id="group-13"></a>
+<a id="group-14"></a>
 
 ## 文档管理
 
@@ -266,7 +281,7 @@
 | `GET` | `/knowledge/{id}/spans` | 获取知识文档解析的 Span 树（含历史尝试） | 用户令牌或应用密钥 | retrieve |
 | `GET` | `/knowledge/{id}/stages` | 查询文档处理阶段 | 用户令牌或应用密钥 | retrieve |
 
-<a id="group-14"></a>
+<a id="group-15"></a>
 
 ## 知识库授权
 
@@ -276,7 +291,7 @@
 | `PUT` | `/knowledge-bases/{id}/permissions` | 使用当前版本更新知识库权限 | 用户令牌 | — |
 | `GET` | `/knowledge-bases/{id}/permissions/users` | 所有者按用户名查找可添加的成员 | 用户令牌 | — |
 
-<a id="group-15"></a>
+<a id="group-16"></a>
 
 ## 标签
 
@@ -287,7 +302,7 @@
 | `PUT` | `/knowledge-bases/{id}/tags/{tag_id}` | 更新标签 | 用户令牌或应用密钥 | ingest |
 | `DELETE` | `/knowledge-bases/{id}/tags/{tag_id}` | 删除标签 | 用户令牌或应用密钥 | ingest |
 
-<a id="group-16"></a>
+<a id="group-17"></a>
 
 ## Wiki
 
@@ -316,7 +331,7 @@
 | `GET` | `/knowledgebase/{kb_id}/wiki/stats` | 获取 Wiki 统计信息 | 用户令牌或应用密钥 | retrieve |
 | `POST` | `/wiki-search` | 跨知识库搜索 Wiki | 用户令牌或应用密钥 | retrieve |
 
-<a id="group-17"></a>
+<a id="group-18"></a>
 
 ## MCP 端点
 
@@ -330,7 +345,7 @@
 | `DELETE` | `/mcp-endpoints/{endpoint_id}` | 删除 MCP 端点 | 用户令牌 | — |
 | `POST` | `/mcp-endpoints/{endpoint_id}/rotate-token` | 轮换 MCP 端点令牌 | 用户令牌 | — |
 
-<a id="group-18"></a>
+<a id="group-19"></a>
 
 ## 模型渠道
 
@@ -347,7 +362,7 @@
 | `POST` | `/model-channels/{id}/models` | 批量添加模型 | 用户令牌或平台密钥 | manage_models |
 | `POST` | `/model-channels/{id}/test` | 检查渠道连接 | 用户令牌或平台密钥 | manage_models |
 
-<a id="group-19"></a>
+<a id="group-20"></a>
 
 ## 模型管理
 
@@ -369,7 +384,7 @@
 | `PUT` | `/system/admin/model-catalog` | 发布模型目录配置 | 用户令牌 | — |
 | `POST` | `/system/admin/model-catalog/preview` | 预览模型目录配置 | 用户令牌 | — |
 
-<a id="group-20"></a>
+<a id="group-21"></a>
 
 ## 文件存储
 
@@ -386,7 +401,7 @@
 | `PUT` | `/storage-backends/{id}/default` | 设置默认存储实例 | 用户令牌或平台密钥 | manage_storage_backends |
 | `POST` | `/storage-backends/{id}/test` | 测试存储实例或待保存的凭据 | 用户令牌或平台密钥 | manage_storage_backends |
 
-<a id="group-21"></a>
+<a id="group-22"></a>
 
 ## 用户管理
 
@@ -400,7 +415,7 @@
 | `POST` | `/system/admin/users/reset-password` | 重置用户密码 | 用户令牌 | — |
 | `POST` | `/system/admin/users/status` | 启用或停用用户 | 用户令牌 | — |
 
-<a id="group-22"></a>
+<a id="group-23"></a>
 
 ## 系统设置
 
@@ -418,7 +433,7 @@
 | `DELETE` | `/system/admin/settings/{key}` | 恢复环境变量或内置默认值 | 用户令牌或平台密钥 | system_settings_manage |
 | `GET` | `/system/admin/storage-usage` | 查询原件、衍生文件与索引用量（字节） | 用户令牌或平台密钥 | system_settings_read 或 system_settings_manage |
 
-<a id="group-23"></a>
+<a id="group-24"></a>
 
 ## 任务管理
 
@@ -432,7 +447,7 @@
 | `GET` | `/system/admin/runtime/queues/{queue}/tasks` | 查询队列任务与失败记录 | 用户令牌或平台密钥 | system_runtime_read 或 system_runtime_manage |
 | `POST` | `/system/admin/runtime/queues/{queue}/tasks/{task_id}/actions/{action}` | 执行队列任务操作 | 用户令牌或平台密钥 | system_runtime_manage |
 
-<a id="group-24"></a>
+<a id="group-25"></a>
 
 ## 服务账号
 
@@ -450,7 +465,7 @@
 | `POST` | `/system/admin/service-accounts/{id}/roles` | 分配服务账号角色 | 用户令牌 | — |
 | `DELETE` | `/system/admin/service-accounts/{id}/roles/{sa_role_id}` | 撤销服务账号角色 | 用户令牌 | — |
 
-<a id="group-25"></a>
+<a id="group-26"></a>
 
 ## 系统信息
 
@@ -466,7 +481,7 @@
 | `POST` | `/system/storage-engine-check` | 测试存储引擎连通性 | 用户令牌或平台密钥 | manage_vector_stores |
 | `GET` | `/system/storage-engine-status` | 获取存储引擎状态 | 用户令牌或平台密钥 | manage_vector_stores |
 
-<a id="group-26"></a>
+<a id="group-27"></a>
 
 ## 收藏
 
@@ -476,7 +491,7 @@
 | `POST` | `/user/favorites` | 收藏资源 | 用户令牌 | — |
 | `DELETE` | `/user/favorites/{type}/{id}` | 取消收藏 | 用户令牌 | — |
 
-<a id="group-27"></a>
+<a id="group-28"></a>
 
 ## 向量存储
 

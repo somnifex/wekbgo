@@ -21,6 +21,7 @@ export function buildKnowledgeBaseUpdate(data: KnowledgeBaseInput): KnowledgeBas
   config.question_generation_config = data.question_generation_config
   config.wiki_config = data.wiki_config
   config.auto_tag_config = data.auto_tag_config
+  if (data.update_threshold !== undefined) config.update_threshold = data.update_threshold
   config.profile_config = data.profile_config
   return update
 }

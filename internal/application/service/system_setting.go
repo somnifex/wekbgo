@@ -83,6 +83,7 @@ type settingSpec struct {
 // registry lists the settings accepted by Update. Mark startup-only settings
 // with RequiresRestart so the UI can warn operators before they save.
 var registry = map[string]settingSpec{
+	types.DocumentThresholdKey: {Type: "int", Default: int64(types.DefaultDocumentThreshold), Category: "document_update"},
 	// NOTE: file.max_size_mb is intentionally NOT registered. Although
 	// the Go upload handlers accept a runtime override via
 	// systemSettingSvc.GetInt, the actual upload limit is gated end-to-end
@@ -1175,6 +1176,13 @@ func encodeForType(declared string, rawValue any) (types.JSON, error) {
 //   - keep error messages user-facing (the handler surfaces them as the
 //     400 body verbatim).
 func validateRegistryEntry(key string, rawValue any) error {
+	if key == types.DocumentThresholdKey {
+		n, err := coerceToPositiveInt64(rawValue)
+		if err != nil || n < 1 || n > 100 {
+			return errors.New("invalid threshold")
+		}
+		return nil
+	}
 	switch key {
 	case "gallery.policy":
 		value, ok := rawValue.(string)

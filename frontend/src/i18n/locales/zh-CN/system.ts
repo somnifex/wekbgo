@@ -399,6 +399,7 @@ export default {
       },
       gallerySources: { builtin: '基本信息', system: '图片分析' },
       keyLabels: {
+        document_update: { default_threshold: '相似度阈值' },
         gallery: { policy: '图库属性策略' },
         storage: { quota_mb: "存储上限（MiB）" },
         model: {

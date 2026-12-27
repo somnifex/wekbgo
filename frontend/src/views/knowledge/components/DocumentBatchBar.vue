@@ -22,6 +22,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e: 'detect'): void;
   (e: 'cancel'): void;
   (e: 'delete'): void;
   (e: 'reparse'): void;
@@ -65,6 +66,9 @@ const folderPickerVisible = ref(false);
             </span>
           </t-tooltip>
 
+          <t-button v-if="permissions?.view && permissions.edit" theme="default" variant="text" :disabled="!count" @click="emit('detect')">
+            <AppIcon name="file-diff" />{{ t('updates.detect') }}
+          </t-button>
           <t-popconfirm v-if="permissions?.convert ?? canMutate" theme="warning" :content="t('knowledgeBase.confirmBatchReparseDocument', { count })"
             :confirm-btn="{ content: t('knowledgeBase.confirmBatchReparse'), theme: 'warning' }"
             :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('reparse')">

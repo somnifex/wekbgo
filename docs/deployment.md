@@ -8,7 +8,7 @@
 
 首次部署时，每套实例使用独立的空 PostgreSQL 数据库、队列、文件存储、索引和密钥。已有实例请先查阅[更新与回退](#更新与回退)。
 
-默认 `AUTO_INIT_DB=true`，应用在事务中执行内嵌的 [schema.sql](../internal/database/schema.sql)。后续启动校验数据库结构，遇到旧版结构会停止启动。若由运维预建表，在空库中执行同版本 SQL 后设置 `AUTO_INIT_DB=false`。
+默认 `AUTO_INIT_DB=true`。空库先执行 [schema.sql](../internal/database/schema.sql)，再安装[文档更新表](../internal/database/document_updates.sql)和[文档索引](../internal/database/document_update_indexes.sql)。现有兼容的 `standalone-v2` 库仅安装缺少的文档更新模块。应用在同一事务内串行安装和校验，无法识别的结构会阻止启动。运维预建空库时按上述顺序执行三份 SQL，再设置 `AUTO_INIT_DB=false`，应用只校验结构。
 
 > PostgreSQL 容器只在首次初始化数据目录时按 `DB_NAME` 创建数据库。使用已有 PostgreSQL 集群时，请先创建独立的空数据库，再配置连接。仅修改 `DB_NAME` 不会在现有数据卷中创建新库。
 
@@ -57,6 +57,23 @@ docker compose restart frontend
 从 v0.10.2 更新还包含 v0.10.3 的模型保存、连接探测和侧栏改动，请同时验证模型添加、渠道测试以及普通账号的知识库可见范围、置顶、切换和检索。
 
 从 v0.10.1 更新时，请按 [v0.10.2 更新说明](../CHANGELOG.md)同步更新前端和应用。v0.10.0 及更早版本的数据库结构不兼容，须按[独立部署说明](../CHANGELOG.md#部署与回退)另建实例，保留原服务和数据。
+
+### 首次启用文档更新
+
+升级前备份 PostgreSQL、文件存储和向量索引，并同时更新应用与前端。兼容的 v0.10.5 安装可直接升级。升级增加阈值、原件指纹和暂存标记，创建六张检测与版本业务表、一张维护表及相应触发器和索引。无需重新上传文档或重建整库向量。数据库需支持 `pg_trgm` 和 `uuid-ossp`。已有文件先登记待计算状态，首次检测按每批 32 份补齐正文特征。历史版本会占用原件存储和数据库空间，请一并纳入容量与备份计划。
+
+大库可在维护窗口先执行下列命令。将 `DATABASE_URL` 指向已备份的目标数据库。在单独的会话中并发创建文档表索引，避免在应用启动事务内长时间阻塞写入。
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f internal/database/document_updates.sql
+sed 's/^CREATE INDEX /CREATE INDEX CONCURRENTLY /' internal/database/document_update_indexes.sql | psql "$DATABASE_URL" -v ON_ERROR_STOP=1
+```
+
+并发索引语句需在事务外执行。若中断，请同时检查 `pg_index.indisvalid` 和 `indisready`，修复本次创建的无效索引后再启动。自动安装在验证通过后将 `wekbgo_schema.document_updates` 置为 2。手动安装后只读校验同时检查表结构，旧候选项需重新执行深度检测才能获得分块匹配结果。校验失败时排查缺失列、主外键、约束、触发器及索引，切勿手动改标记跳过检查。
+
+`knowledge_version_maintenance` 记录待清理分块和发布后的工作。进程重启后会继续处理已到期的记录。旧文档的原件指纹由后台从原文件补齐，读取失败会稍后重试。任务长时间等待时检查文档解析状态、维护队列和应用日志。深度检测显示「仅比较正文」时检查向量模型和索引。发布失败时先核对目标是否已更新，再决定重试或重新上传。
+
+回退程序前停止写入，等待任务结束并清理已取消的暂存件。旧程序无法识别暂存标记，回退前确认 `SELECT count(*) FROM knowledges WHERE version_stage AND deleted_at IS NULL` 为零，并确认 `knowledge_version_maintenance` 无待处理记录。保留新增表、列、历史原件与快照。要撤销已经发布的内容，请先恢复对应版本，或在停机状态下恢复同一时间点的整套备份。
 
 ## 首位系统管理员
 

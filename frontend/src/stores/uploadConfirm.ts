@@ -1,3 +1,4 @@
+import type { DetectionOptions } from '@/views/knowledge/documentDetection'
 import { defineStore } from 'pinia'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 
@@ -19,6 +20,7 @@ export interface UploadConfirmReparseSource {
 }
 
 export interface UploadConfirmResult {
+  detection?: DetectionOptions
   processConfig: KnowledgeProcessOverrides
   mode: UploadConfirmMode
   tagIds?: string[]

@@ -299,6 +299,9 @@ func finalizeIndexedKnowledgeState(
 	}
 
 	knowledge.EnableStatus = "enabled"
+	if knowledge.VersionStage {
+		knowledge.EnableStatus = "disabled"
+	}
 	knowledge.StorageSize = totalStorageSize
 	knowledge.ProcessedAt = &now
 	knowledge.UpdatedAt = now
@@ -617,6 +620,10 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 
 	var obsoleteImageSvc interfaces.FileService
 	if len(obsoleteImageURLs) > 0 {
+		obsoleteImageURLs, err = s.unarchivedImages(ctx, knowledge.ID, obsoleteImageURLs)
+		if err != nil {
+			return err
+		}
 		obsoleteImageSvc, err = s.resolveFileService(ctx, kb)
 		if err != nil {
 			return err
@@ -939,6 +946,10 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			if err = ctx.Err(); err != nil {
 				break
 			}
+			// 暂存件只预留配额。发布时用目标文档的新分块 ID 一次写入索引。
+			if knowledge.VersionStage {
+				break
+			}
 			err = retrieveEngine.BatchIndex(ctx, embeddingModel, buildIndexWindow(batch))
 			if err != nil {
 				break
@@ -985,9 +996,14 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				code, "batch index failed", err)
 			return nil
 		}
-		logger.GetLogger(ctx).Infof("processChunks batch index successfully, with %d index", len(textChunks))
+		written := len(textChunks)
+		if knowledge.VersionStage {
+			written = 0
+		} else {
+			logger.GetLogger(ctx).Infof("processChunks batch index successfully, with %d index", written)
+		}
 		s.endStage(ctx, knowledge.ID, types.StageEmbedding, types.JSONMap{
-			"vectors_written": len(textChunks),
+			"vectors_written": written,
 			"storage_bytes":   totalStorageSize,
 		})
 
@@ -3240,11 +3256,9 @@ func (s *knowledgeService) reparseKnowledge(
 		return existing, nil
 	}
 
-	// Step 2: Update knowledge status and metadata.
-	// Keep EnableStatus, EmbeddingModelID, StorageSize, Description and
-	// ProcessedAt describing the live indexed content during an in-place
-	// reparse (#5002); otherwise Graph Search, Agent QA document listings and
-	// vector-store cleanup lose sight of it before processChunks swaps it out.
+	// During an in-place reparse, keep EnableStatus, EmbeddingModelID, StorageSize,
+	// Description and ProcessedAt tied to live content until processChunks swaps it.
+	// Graph Search, Agent QA listings and vector cleanup rely on those values (#5002).
 	if !tasksDequeued && hasPreviousIndexedContent(existing) {
 		existing.ParseStatus = types.ParseStatusPending
 		existing.ErrorMessage = ""
@@ -3262,7 +3276,6 @@ func (s *knowledgeService) reparseKnowledge(
 		return nil, err
 	}
 
-	// Step 3: Trigger async re-parsing based on knowledge type
 	logger.Infof(ctx, "Knowledge status updated, scheduling async reparse, ID: %s, Type: %s", existing.ID, existing.Type)
 
 	// For file-based knowledge, enqueue document processing task
@@ -4280,7 +4293,6 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		}
 	}
 
-	// Step 1.5: ASR transcription for audio files
 	if convertResult != nil && convertResult.IsAudio && len(convertResult.AudioData) > 0 {
 		if !eff.ASRConfig.IsASREnabled() {
 			logger.Error(ctx, "Audio file detected but ASR is not configured")
@@ -4374,7 +4386,6 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	logger.Infof(ctx, "Document text normalization completed in %s (knowledge=%s input_bytes=%d output_bytes=%d)",
 		time.Since(normalizeStarted), knowledge.ID, len(parsedMarkdown), normalizedBytes)
 
-	// Step 2: Store images and update markdown references
 	var storedImages []docparser.StoredImage
 	var imageFileSvc interfaces.FileService
 	var inlineParseErr error
@@ -4445,8 +4456,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		sourceIndex = buildSourceIndex(parsedMarkdown, sourceBlocks, convertResult.MarkdownContent, storedImages)
 	}
 
-	// Step 3: Split into chunks using Go chunker. Line endings and inline
-	// HTML tables were normalized before image resolution above.
+	// Line endings and inline HTML tables were normalized before image resolution.
 	chunkCfg := buildSplitterConfigFromChunking(eff.ChunkingConfig)
 	chunkStarted := time.Now()
 
@@ -4505,7 +4515,6 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	logger.Infof(ctx, "Document chunking completed in %s (knowledge=%s input_bytes=%d chunks=%d)",
 		time.Since(chunkStarted), knowledge.ID, len(convertResult.MarkdownContent), len(chunks))
 
-	// Step 4: Process chunks (vectorize + index + enqueue async tasks)
 	return s.processChunks(ctx, kb, knowledge, chunks, processOpts)
 }
 
@@ -5052,10 +5061,15 @@ func (s *knowledgeService) decrMultimodalSlots(
 func (s *knowledgeService) enqueueKnowledgePostProcessTask(
 	ctx context.Context, knowledge *types.Knowledge,
 ) error {
+	return s.enqueueDocumentPostProcess(ctx, knowledge, false)
+}
+
+func (s *knowledgeService) enqueueDocumentPostProcess(ctx context.Context, knowledge *types.Knowledge, referencesOnly bool) error {
 	if s.task == nil {
 		return nil
 	}
 	payload := types.KnowledgePostProcessPayload{
+		RefreshReferencesOnly: referencesOnly,
 
 		KnowledgeID:     knowledge.ID,
 		KnowledgeBaseID: knowledge.KnowledgeBaseID,

@@ -30,7 +30,7 @@ func (s *knowledgeService) CreateKnowledgeFromFile(ctx context.Context,
 	processOverrides *types.KnowledgeProcessOverrides,
 ) (*types.Knowledge, error) {
 	return s.createKnowledgeFromFile(ctx, kbID, file, metadata, enableMultimodel, customFileName,
-		tagIDs, channel, processOverrides, nil)
+		tagIDs, channel, processOverrides, nil, nil)
 }
 
 func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
@@ -38,6 +38,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	customFileName string, tagIDs []string, channel string,
 	processOverrides *types.KnowledgeProcessOverrides,
 	replacement *knowledgeReplacement,
+	detection *types.DocumentDetection,
 ) (*types.Knowledge, error) {
 	logger.Info(ctx, "Start creating knowledge from file")
 
@@ -117,32 +118,6 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		checkParams.DataSourceID = metadata["datasource_id"]
 		checkParams.ExternalID = metadata["external_id"]
 	}
-	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, kbID, replacement, checkParams)
-	if err != nil {
-		logger.Errorf(ctx, "Failed to check knowledge existence: %v", err)
-		return nil, err
-	}
-	if exists {
-		logger.Infof(ctx, "File already exists: %s", fileName)
-		// Update creation time for existing knowledge
-		if err := s.repo.UpdateKnowledgeColumn(ctx, existingKnowledge.ID, "created_at", time.Now()); err != nil {
-			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
-			return nil, err
-		}
-		return existingKnowledge, types.NewDuplicateFileError(existingKnowledge)
-	}
-
-	// Convert metadata to JSON format if provided
-	var metadataJSON types.JSON
-	if metadata != nil {
-		metadataBytes, err := json.Marshal(metadata)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to marshal metadata: %v", err)
-			return nil, err
-		}
-		metadataJSON = types.JSON(metadataBytes)
-	}
-
 	// 验证文件名安全性
 	safeFilename, isValid := secutils.ValidateInput(fileName)
 	if !isValid {
@@ -159,6 +134,40 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 			return nil, werrors.NewValidationError("文件夹路径包含非法字符")
 		}
 		folderPath = types.NormalizeKnowledgeFolderPath(safeFolderPath)
+	}
+
+	var job *detectionTask
+	if detection != nil {
+		var existing *types.Knowledge
+		job, existing, err = s.prepareDetection(ctx, kb, *detection, safeFilename, folderPath, hash)
+		if err != nil || existing != nil {
+			return existing, err
+		}
+	}
+	exists, existingKnowledge, err := s.checkKnowledgeForCreation(ctx, kbID, replacement, checkParams)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to check knowledge existence: %v", err)
+		return nil, err
+	}
+	if exists && (detection == nil || detection.TargetID == "") {
+		if job != nil {
+			return s.createWithDetection(ctx, nil, job)
+		}
+		return existingKnowledge, types.NewDuplicateFileError(existingKnowledge)
+	}
+	if job != nil && job.TargetID != "" && job.FileHash == job.OriginalHash {
+		return nil, werrors.NewConflictError("identical version")
+	}
+
+	// Convert metadata to JSON format if provided
+	var metadataJSON types.JSON
+	if metadata != nil {
+		metadataBytes, err := json.Marshal(metadata)
+		if err != nil {
+			logger.Errorf(ctx, "Failed to marshal metadata: %v", err)
+			return nil, err
+		}
+		metadataJSON = types.JSON(metadataBytes)
 	}
 
 	eff, err := resolveFileImportProcessConfig(ctx, kb, getFileType(safeFilename), processOverrides, enableMultimodel)
@@ -180,6 +189,8 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		FileType:         getFileType(safeFilename),
 		FileSize:         file.Size,
 		FileHash:         hash,
+		SourceFileHash:   &hash,
+		VersionStage:     job != nil && job.TargetID != "",
 		ParseStatus:      "pending",
 		EnableStatus:     "disabled",
 		CreatedAt:        time.Now(),
@@ -210,7 +221,21 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 
 	// Save knowledge record to database after the file is safely stored.
 	logger.Info(ctx, "Saving knowledge record to database")
-	if err := s.persistKnowledgeForCreation(ctx, knowledge, replacement); err != nil {
+	if job != nil {
+		var prior *types.Knowledge
+		prior, err = s.createWithDetection(ctx, knowledge, job)
+		if prior != nil {
+			if prior.FilePath != filePath {
+				if cleanup := fileSvc.DeleteFile(context.WithoutCancel(ctx), filePath); cleanup != nil {
+					logger.Warnf(ctx, "duplicate temporary file: %v", cleanup)
+				}
+			}
+			return prior, err
+		}
+	} else {
+		err = s.persistKnowledgeForCreation(ctx, knowledge, replacement)
+	}
+	if err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge record, ID: %s, error: %v", knowledge.ID, err)
 		if replacement == nil || !replacement.keepFile {
 			if deleteErr := fileSvc.DeleteFile(context.WithoutCancel(ctx), filePath); deleteErr != nil {
@@ -226,6 +251,13 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		return nil, err
 	}
 
+	// 文件已入库。沿用原接口语义，解析投递失败由文档状态反馈。
+	_ = s.enqueueStoredFile(ctx, kb, knowledge, eff)
+	return knowledge, nil
+}
+
+func (s *knowledgeService) enqueueStoredFile(ctx context.Context, kb *types.KnowledgeBase, knowledge *types.Knowledge, eff types.EffectiveProcessConfig) error {
+	kbID, safeFilename, filePath := kb.ID, knowledge.FileName, knowledge.FilePath
 	// Enqueue document processing task to Asynq
 	logger.Info(ctx, "Enqueuing document processing task to Asynq")
 	enableMultimodelValue := eff.EnableMultimodel
@@ -261,7 +293,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 				"processing_status": "failed", "failure_stage": "enqueue",
 			})
 		// 即使入队失败，也返回knowledge，因为文件已保存
-		return knowledge, nil
+		return err
 	}
 
 	task := asynq.NewTask(
@@ -279,7 +311,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 				"processing_status": "failed", "failure_stage": "enqueue",
 			})
 		// 即使入队失败，也返回knowledge，因为文件已保存
-		return knowledge, nil
+		return err
 	}
 	recordKBActivity(ctx, s.audit, kbID, types.AuditActionKnowledgeCreated,
 		"knowledge", knowledge.ID, types.AuditOutcomeAccepted, map[string]any{
@@ -294,10 +326,12 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		knowledge.ID,
 	)
 
-	enqueueDataTableSummaryIfNeeded(ctx, s.task, knowledge.ID, safeFilename, getFileType(safeFilename), kb.SummaryModelID, kb.EmbeddingModelID)
+	if !knowledge.VersionStage {
+		enqueueDataTableSummaryIfNeeded(ctx, s.task, knowledge.ID, safeFilename, getFileType(safeFilename), kb.SummaryModelID, kb.EmbeddingModelID)
+	}
 
 	logger.Infof(ctx, "Knowledge from file created successfully, ID: %s", knowledge.ID)
-	return knowledge, nil
+	return nil
 }
 
 // CreateKnowledgeFromURL creates a knowledge entry from a URL source

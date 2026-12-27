@@ -144,6 +144,29 @@ Swagger 的 `security` 数组列出可选认证方式。`Bearer` 表示用户会
 | 移动文档 | `GET /knowledge/move/progress/{task_id}` |
 | 导入问答 | `GET /faq/import/progress/{task_id}` |
 
+### 文档更新与版本
+
+创建文档库时可传 `update_threshold`。PUT 使用 `config.update_threshold`，PATCH 使用顶层 `update_threshold`。更新时省略保留原值，`null` 恢复跟随系统，整数 1 到 100 为自定义值。库详情的 `effective_update_threshold` 返回生效值。系统设置键为 `document_update.default_threshold`，默认 80。该设置独立于检索阈值。普通文件上传的可选字段见[接入示例](integrations.md#文件上传与重复处理)。
+
+以下路径相对于 `/knowledge-bases/{id}`，仅接受用户令牌。文档限于同库、已解析完成的本地文件。
+
+| 请求 | 参数与结果 |
+| --- | --- |
+| `GET /document-updates` | `tab=pending`、`history`、`tasks` 返回 `items` 和 `total`。`summary` 返回 `pending` 数量。默认每页 20 项，`size` 最大 100。`from`、`to` 按上传时间过滤，`detected_from`、`detected_to` 按检测时间过滤。时间为 RFC 3339，含起点，不含终点。 |
+| `POST /document-updates/detect` | 例如 `{"mode":"quick","threshold":85,"folder":"产品","knowledge_ids":["文档ID"]}`。范围取交集，省略范围则扫描全库。最多指定 1000 个 ID。返回新增任务数。 |
+| `GET /document-updates/compare` | 传 `source` 和可选的 `target`，返回文档名、修订标识、人工修订状态及候选项。仅深度检测命中所选目标且两侧修订有效时返回 `blocks`，含两侧分块序号、文本和该组相似度。`has_history=true` 的来源不可归入。 |
+| `POST /document-updates/batch` | 传 `action` 和 `items`，如 `{"action":"keep","items":[{"id":"记录ID","revision":1}]}`。逐项读取 `success` 和失败时的 `error`。 |
+| `GET /knowledge/{knowledge_id}/versions` | `page` 从 1 开始，每页 20 个版本。返回 `versions`、`total`、`current_name` 和 `revision`。传 `number` 时另返回 `text` 和 `current`，用于左右对比。 |
+| `POST /knowledge/{knowledge_id}/versions` | 以 multipart 提交 `file`、`target_revision` 和可选的 `note`。重试同一文件时复用 `detection_batch_id` 与 `upload_item_id`，已发布的任务返回目标文档。接受后异步解析并发布，任务状态以检测任务列表为准。 |
+| `GET /knowledge/{knowledge_id}/versions/{number}/download` | 下载指定版本的原件。 |
+| `POST /knowledge/{knowledge_id}/versions/{number}/restore` | 传 `target_revision`，返回恢复后的新版本号。 |
+
+待处理列表的 `has_blocks` 表示首选目标是否有深度检测的匹配分块。切换目标后以返回的 `blocks` 为准。每篇文档最多均匀抽取 24 个去重后的有效片段，语义匹配线为余弦相似度 0.88。每个命中的来源片段展示最相近的目标片段，分块编号从 1 开始。双向覆盖率按各方命中的抽样片段字数占比计算。未命中分块时覆盖率为 `null`，不返回全文。历史版本按行比较，独立于更新检测。
+
+批量处理每次最多 100 项。`keep` 保留独立文档，`ignore` 忽略重复原件，`redetect` 重新检测正文，`retry` 和 `cancel` 针对任务。`merge` 只接受一项，需同时提交 `target_id` 和 `target_revision`。直接指定来源时使用 `source_id` 和 `source_revision` 代替建议的 `id` 和 `revision`。修订冲突时先刷新并重新对比。按[文档更新权限](permissions.md#文档更新权限)检查操作。批量接口收到 HTTP 200 后仍需逐项处理失败。`has_history` 表示来源已有历史，`conflict` 表示修订冲突，`unavailable` 表示文档或记录已失效，`forbidden` 表示权限不足，`invalid` 表示操作无效，`failed` 表示执行失败。处理记录中的 `target_name` 和 `similarity` 对应实际选择，手动归入没有评分时返回 `null`。深度检测的 `text_only` 表示仅使用正文，`partial_semantic` 表示部分候选的向量比较失败。
+
+原件下载按当前库授权，使用 `Content-Disposition` 提供文件名。版本历史不包含存储路径、原件指纹或快照二进制。上传响应沿用普通上传的字段可见性规则。
+
 ## 响应与错误
 
 先检查 HTTP 状态和 Content-Type，再按接口声明读取正文。常见成功结构为 `{"success":true,"data":...}`，部分操作只返回 `success` 或 `message`。认证、系统设置和任务接口可能直接返回对象，部分系统操作使用 `code`、`msg` 和 `data`。下载、重定向、HEAD 和无正文响应无需解析 JSON。

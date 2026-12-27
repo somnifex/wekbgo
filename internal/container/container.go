@@ -222,6 +222,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Invoke(startAuditLogRetention))
 	must(container.Provide(service.NewHousekeepingService))
 	must(container.Invoke(startHousekeepingService))
+	must(container.Invoke(startDocumentDetections))
 
 	// HTTP handlers
 	must(container.Provide(handler.NewAuditLogHandler))
@@ -1134,4 +1135,33 @@ func startAuditLogRetention(
 		runner.StopWithin(cleanupStepTimeout)
 		return nil
 	})
+}
+
+func startDocumentDetections(svc interfaces.KnowledgeService, cleaner interfaces.ResourceCleaner) {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				svc.DispatchDocumentDetections(ctx)
+			}
+		}
+	}()
+	go func() {
+		tick := time.NewTicker(30 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				svc.MaintainDocumentVersions(ctx)
+			}
+		}
+	}()
+	cleaner.RegisterWithName("DocumentDetections", func() error { cancel(); return nil })
 }

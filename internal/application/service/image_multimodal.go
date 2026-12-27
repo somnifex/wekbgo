@@ -265,6 +265,20 @@ func (s *ImageMultimodalService) processImage(
 	tracker SpanTracker,
 	out types.JSONMap,
 ) error {
+	staged := false
+	if s.knowledgeRepo != nil && payload.KnowledgeID != "" {
+		doc, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, payload.KnowledgeID)
+		if errors.Is(err, repository.ErrKnowledgeNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if doc == nil {
+			return nil
+		}
+		staged = doc.VersionStage
+	}
 	// Selected from the payload because a task in flight was enqueued for one
 	// pipeline and must not be re-routed by an edit made since; the id also
 	// lands on the trace, which reading image_info alone cannot do.
@@ -497,9 +511,9 @@ func (s *ImageMultimodalService) processImage(
 			c.ChunkType, c.ID, payload.ImageURL, len(c.Content))
 	}
 
-	// Index chunks so they can be retrieved
-	s.indexChunks(ctx, *payload, newChunks, imgBytes, out)
-	out[keyIndexed] = true
+	if s.indexChunks(ctx, *payload, newChunks, imgBytes, out, staged) {
+		out[keyIndexed] = true
+	}
 	// Only an image that reached this point with no verdict of its own is a
 	// plain success: a partial failure was already recorded by the OCR clause
 	// above, and overwriting it would hide the failure behind the content that
@@ -702,12 +716,12 @@ func isFinalAsynqAttempt(ctx context.Context) bool {
 // when the knowledge base opted in and its embedding model takes images.
 func (s *ImageMultimodalService) indexChunks(
 	ctx context.Context, payload types.ImageMultimodalPayload, chunks []*types.Chunk,
-	img []byte, out types.JSONMap,
-) {
+	img []byte, out types.JSONMap, staged bool,
+) bool {
 	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, payload.KnowledgeBaseID)
 	if err != nil || kb == nil {
 		logger.Warnf(ctx, "[ImageMultimodal] Failed to get KB for indexing: %v", err)
-		return
+		return false
 	}
 
 	// Skip vector/keyword indexing when the KB has no embedding-based pipeline enabled
@@ -729,20 +743,25 @@ func (s *ImageMultimodalService) indexChunks(
 				logger.Warnf(ctx, "[ImageMultimodal] Failed to update chunk %s status to indexed: %v", chunk.ID, uerr)
 			}
 		}
-		return
+		return true
 	}
 
 	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
 		logger.Warnf(ctx, "[ImageMultimodal] Failed to get embedding model for indexing: %v", err)
-		return
+		return false
 	}
 
+	if staged {
+		// 暂存时只保存图片块，发布时与其余分块一起建索引。
+		out["image_vector"] = s.indexImageVector(ctx, kb, payload, img, chunks, embeddingModel, nil)
+		return false
+	}
 	engine, err := retriever.CreateRetrieveEngineForKB(
 		ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
 	if err != nil {
 		logger.Warnf(ctx, "[ImageMultimodal] Failed to init retrieve engine: %v", err)
-		return
+		return false
 	}
 
 	indexInfoList := make([]*types.IndexInfo, 0, len(chunks))
@@ -763,7 +782,7 @@ func (s *ImageMultimodalService) indexChunks(
 
 	if err := engine.BatchIndex(ctx, embeddingModel, indexInfoList); err != nil {
 		logger.Errorf(ctx, "[ImageMultimodal] Failed to index multimodal chunks: %v", err)
-		return
+		return false
 	}
 
 	// Mark chunks as indexed.
@@ -787,6 +806,7 @@ func (s *ImageMultimodalService) indexChunks(
 	if status := s.indexImageVector(ctx, kb, payload, img, chunks, embeddingModel, engine); status != "" {
 		out["image_vector"] = status
 	}
+	return true
 }
 
 // indexImageVector embeds the image itself with a multimodal embedding model
@@ -836,24 +856,6 @@ func (s *ImageMultimodalService) indexImageVector(
 		return "skipped: no caption or OCR text"
 	}
 
-	prepared, err := imageprep.Prepare(img, imageModel.ImageLimits())
-	if err != nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Image %s not embeddable: %v", payload.ImageURL, err)
-		return "failed: " + err.Error()
-	}
-	vectors, err := imageModel.BatchEmbedImages(ctx, []embedding.Image{prepared})
-	if err != nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Image embedding failed for %s: %v", payload.ImageURL, err)
-		return "failed: " + err.Error()
-	}
-	if dims := model.GetDimensions(); dims > 0 && len(vectors[0]) != dims {
-		// The index is laid out for the text vectors' width; a vector of
-		// another would land in a different collection or be refused.
-		logger.Warnf(ctx, "[ImageMultimodal] Image vector for %s has %d dimensions, the index %d",
-			payload.ImageURL, len(vectors[0]), dims)
-		return fmt.Sprintf("failed: %d dimensions, index has %d", len(vectors[0]), dims)
-	}
-
 	now := time.Now()
 	chunk := &types.Chunk{
 		ID: uuid.New().String(),
@@ -871,6 +873,14 @@ func (s *ImageMultimodalService) indexImageVector(
 	}
 	if err := s.chunkService.GetRepository().CreateChunks(ctx, []*types.Chunk{chunk}); err != nil {
 		logger.Warnf(ctx, "[ImageMultimodal] Failed to create image vector chunk for %s: %v", payload.ImageURL, err)
+		return "failed: " + err.Error()
+	}
+	if engine == nil {
+		return "staged"
+	}
+	vectors, err := embedDocumentImage(ctx, model, imageModel, img)
+	if err != nil {
+		logger.Warnf(ctx, "[ImageMultimodal] Image embedding failed for %s: %v", payload.ImageURL, err)
 		return "failed: " + err.Error()
 	}
 	err = engine.BatchIndexVectors(ctx, model, []*types.IndexInfo{{

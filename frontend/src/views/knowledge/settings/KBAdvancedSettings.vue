@@ -6,6 +6,11 @@
     </div>
 
     <div class="settings-group">
+      <div v-if="!embedded" class="setting-row">
+        <div class="setting-info"><label>{{ $t('updates.threshold') }}</label></div>
+        <UpdateThreshold :model-value="updateThreshold" :inherited="inheritedThreshold" :follow="$t('updates.system')"
+          @update:model-value="v => emit('update:updateThreshold', v)" />
+      </div>
       <!-- Question Generation feature (only useful for RAG indexing) -->
       <template v-if="ragEnabled !== false">
       <div class="setting-row">
@@ -198,6 +203,7 @@
 </template>
 
 <script setup lang="ts">
+import UpdateThreshold from '@/components/UpdateThreshold.vue'
 import { ref, watch } from 'vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 
@@ -224,6 +230,8 @@ interface ProfileConfig {
 interface Props {
   questionGeneration?: QuestionGenerationConfig
   autoTag?: AutoTagConfig
+  updateThreshold?: number | null
+  inheritedThreshold?: number
   profileConfig?: ProfileConfig
   ragEnabled?: boolean
   allModels?: any[]
@@ -239,6 +247,7 @@ const emit = defineEmits<{
   addModel: []
   'update:questionGeneration': [value: QuestionGenerationConfig]
   'update:autoTag': [value: AutoTagConfig]
+  'update:updateThreshold': [value: number | null]
   'update:profileConfig': [value: ProfileConfig]
   'update:tableMetadataInstructions': [value: string]
 }>()

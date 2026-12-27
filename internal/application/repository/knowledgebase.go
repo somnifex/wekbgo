@@ -197,9 +197,11 @@ func (r *knowledgeBaseRepository) UpdateKnowledgeBase(ctx context.Context, kb *t
 	}
 	// 所有配置在同一条 UPDATE 中提交。并发删除后不允许 Save 回退成 INSERT，
 	// 也不覆盖由异步任务独立维护的画像。
-	result := r.db.WithContext(ctx).Model(kb).
-		Select("*").Omit("ID", "CreatorID", "CreatedAt", "DeletedAt", "GeneratedProfile", "VectorStoreID").
-		Updates(kb)
+	omit := []string{"ID", "CreatorID", "CreatedAt", "DeletedAt", "GeneratedProfile", "VectorStoreID"}
+	if !kb.UpdateThresholdDirty {
+		omit = append(omit, "UpdateThreshold")
+	}
+	result := r.db.WithContext(ctx).Model(kb).Select("*").Omit(omit...).Updates(kb)
 	if result.Error != nil {
 		return result.Error
 	}

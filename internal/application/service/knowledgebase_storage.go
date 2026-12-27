@@ -11,9 +11,13 @@ import (
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
 
+func (s *knowledgeBaseService) storage() knowledgeStorage {
+	return knowledgeStorage{resolver: s.storageResolver, catalog: s.resourceCatalog}
+}
+
 // resolveKBDeleteFiles 在删除索引与切片前固定文件的存储实例。
 // 资源与带实例的路径使用各自的绑定，普通路径只能使用软删除前的快照。
-func (s *knowledgeBaseService) resolveKBDeleteFiles(
+func (storage knowledgeStorage) resolveKBDeleteFiles(
 	ctx context.Context, payload types.KBDeletePayload, knowledge []*types.Knowledge, imageURLs []string,
 ) (map[string]interfaces.FileService, error) {
 	kb := &types.KnowledgeBase{ID: payload.KnowledgeBaseID}
@@ -21,7 +25,6 @@ func (s *knowledgeBaseService) resolveKBDeleteFiles(
 		kb.StorageBackendID = &id
 	}
 	kb.SetStorageProvider(payload.StorageProvider)
-	storage := knowledgeStorage{resolver: s.storageResolver, catalog: s.resourceCatalog}
 	files := make(map[string]interfaces.FileService, len(knowledge)+len(imageURLs))
 	add := func(path string) error {
 		if _, exists := files[path]; exists || path == "" {
@@ -29,11 +32,11 @@ func (s *knowledgeBaseService) resolveKBDeleteFiles(
 		}
 		_, resource := types.ParseResourcePath(path)
 		if resource {
-			if s.resourceCatalog == nil {
+			if storage.catalog == nil {
 				return fmt.Errorf("资源目录不可用")
 			}
-			resolve := s.resourceCatalog.Resolve
-			if bindings, ok := s.resourceCatalog.(interfaces.ResourceStorageBindingResolver); ok {
+			resolve := storage.catalog.Resolve
+			if bindings, ok := storage.catalog.(interfaces.ResourceStorageBindingResolver); ok {
 				resolve = bindings.ResolveStorageBinding
 			}
 			stored, err := resolve(ctx, path)
@@ -91,7 +94,7 @@ func (s *knowledgeBaseService) resolveKBDeleteFiles(
 
 // deleteKBDeleteFiles 释放原件与派生文件的知识引用，其他所有者仍在使用时保留文件。
 // 失败返回给任务重试。资源引用仅在清理事务成功时释放。
-func (s *knowledgeBaseService) deleteKBDeleteFiles(
+func (storage knowledgeStorage) deleteKBDeleteFiles(
 	ctx context.Context, knowledgeIDs []string, files map[string]interfaces.FileService,
 ) error {
 	for path, fileService := range files {
@@ -99,7 +102,7 @@ func (s *knowledgeBaseService) deleteKBDeleteFiles(
 			continue
 		}
 		if _, resource := types.ParseResourcePath(path); resource {
-			cleaner, ok := s.resourceCatalog.(interfaces.ResourceOwnerCleaner)
+			cleaner, ok := storage.catalog.(interfaces.ResourceOwnerCleaner)
 			if !ok {
 				return fmt.Errorf("资源目录不支持可重试清理")
 			}

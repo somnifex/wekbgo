@@ -399,6 +399,7 @@ export default {
       },
       gallerySources: { builtin: 'Основные сведения', system: 'Анализ изображений' },
       keyLabels: {
+        document_update: { default_threshold: 'Порог сходства' },
         gallery: { policy: 'Политика атрибутов галереи' },
         storage: { quota_mb: "Лимит хранилища (МиБ)" },
         model: {

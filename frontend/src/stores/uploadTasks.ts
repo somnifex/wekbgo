@@ -22,6 +22,7 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
       batch.kbId,
       {
         file: payload.file,
+        ...payload.detection,
         fileName: payload.fileName,
         tag_ids: batch.tagIds,
         process_config: batch.processConfig,

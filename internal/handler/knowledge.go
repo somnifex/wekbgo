@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
 	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/config"
@@ -190,9 +191,17 @@ func (h *KnowledgeHandler) handleDuplicateKnowledgeError(c *gin.Context,
 	if dupErr, ok := err.(*types.DuplicateKnowledgeError); ok {
 		ctx := c.Request.Context()
 		logger.Warnf(ctx, "Detected duplicate %s: %s", duplicateType, secutils.SanitizeForLog(dupErr.Error()))
+		message := "重复上传"
+		if knowledge != nil {
+			if allowed, err := access.CheckPolicy(ctx, knowledge.KnowledgeBaseID, policy.AssetView); err == nil && allowed {
+				message = dupErr.Error()
+			} else {
+				knowledge = nil
+			}
+		}
 		c.JSON(http.StatusConflict, gin.H{
 			"success": false,
-			"message": dupErr.Error(),
+			"message": message,
 			"data":    access.KnowledgeResponse(c.Request.Context(), knowledge), // knowledge contains the existing document
 			"code":    fmt.Sprintf("duplicate_%s", duplicateType),
 		})
@@ -309,6 +318,10 @@ func rebuildIndexMode(c *gin.Context) (string, error) {
 // @Param        channel           formData  string  false  "导入渠道"
 // @Param        enable_multimodel formData  bool    false  "启用多模态处理"
 // @Param        tag_ids       formData  string  false  "分类ID列表，逗号分隔"
+// @Param detection_mode formData string false "文档更新检测" Enums(off,quick,deep)
+// @Param detection_threshold formData int false "相似度阈值" minimum(1) maximum(100)
+// @Param detection_batch_id formData string false "上传批次"
+// @Param upload_item_id formData string false "批次内文件标识"
 // @Param        process_config    formData  string  false  "处理配置JSON（KnowledgeProcessOverrides）"
 // @Success      200               {object}  handler.DataResponse{data=types.Knowledge}  "创建的知识"
 // @Failure      400               {object}  handler.ErrorResponse         "请求参数错误"
@@ -444,7 +457,21 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	}
 
 	// Create knowledge entry from the file
-	knowledge, err := h.kgService.CreateKnowledgeFromFile(ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides)
+	var knowledge *types.Knowledge
+	d := types.DocumentDetection{Mode: c.PostForm("detection_mode"), BatchID: c.PostForm("detection_batch_id"), ItemID: c.PostForm("upload_item_id"), TargetID: c.Param("knowledge_id"), TargetRevision: c.PostForm("target_revision"), Note: c.PostForm("note")}
+	if raw, ok := c.GetPostForm("detection_threshold"); ok {
+		v, e := strconv.Atoi(raw)
+		if e != nil {
+			c.Error(errors.NewBadRequestError("相似度阈值无效"))
+			return
+		}
+		d.Threshold = &v
+	}
+	if metadata["datasource_id"] == "" || d.TargetID != "" {
+		knowledge, err = h.kgService.CreateDetectedFile(ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides, d)
+	} else {
+		knowledge, err = h.kgService.CreateKnowledgeFromFile(ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides)
+	}
 	// Check for duplicate knowledge error
 	if err != nil {
 		var quota *types.StorageQuotaExceededError
@@ -3430,7 +3457,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 	}
 	ids := make([]string, 0, len(knowledges))
 	for _, k := range knowledges {
-		if k == nil || strings.TrimSpace(k.ID) == "" {
+		if k == nil || k.VersionStage || strings.TrimSpace(k.ID) == "" {
 			continue
 		}
 		// Same admission rule as /knowledge/batch-reparse: fail visibly

@@ -399,6 +399,7 @@ export default {
       },
       gallerySources: { builtin: '기본 정보', system: '이미지 분석' },
       keyLabels: {
+        document_update: { default_threshold: '유사도 임계값' },
         gallery: { policy: '갤러리 속성 정책' },
         storage: { quota_mb: "저장 용량 한도(MiB)" },
         model: {

@@ -21,6 +21,21 @@ func permissionContext(store access.PermissionStore) gin.HandlerFunc {
 func routeAction(path, method string) policy.Action {
 	path = strings.TrimPrefix(path, "/api/v1")
 	switch {
+	case path == "/knowledge-bases/:id/document-updates/batch":
+		// 具体动作由 ResolveDocumentUpdates 根据请求体逐项鉴权。
+		return policy.AssetView
+	case strings.HasPrefix(path, "/knowledge-bases/:id/document-updates"):
+		if method == http.MethodGet {
+			return policy.AssetView
+		}
+		return policy.ContentEdit
+	case path == "/knowledge-bases/:id/knowledge/:knowledge_id/versions":
+		if method == http.MethodGet {
+			return policy.AssetView
+		}
+		return policy.AssetUpload
+	case path == "/knowledge-bases/:id/knowledge/:knowledge_id/versions/:number/restore":
+		return policy.ContentEdit
 	case strings.HasPrefix(path, "/initialization/"), strings.HasSuffix(path, "/profile/generate"):
 		return policy.KBConfigure
 	case path == "/knowledge-bases/:id/knowledge" && method == http.MethodDelete:

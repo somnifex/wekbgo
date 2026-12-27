@@ -121,9 +121,9 @@ func TestKBDeleteFilesUseSnapshottedInstance(t *testing.T) {
 
 		storageResolver: &knowledgeStorageResolver{services: map[string]interfaces.FileService{"instance-a": svcA, "instance-b": svcB}},
 	}
-	files, err := s.resolveKBDeleteFiles(ctx, types.KBDeletePayload{KnowledgeBaseID: "kb", StorageBackendID: "instance-a", StorageProvider: "local"}, []*types.Knowledge{{ID: "k1", KnowledgeBaseID: "kb", FilePath: path}}, nil)
+	files, err := s.storage().resolveKBDeleteFiles(ctx, types.KBDeletePayload{KnowledgeBaseID: "kb", StorageBackendID: "instance-a", StorageProvider: "local"}, []*types.Knowledge{{ID: "k1", KnowledgeBaseID: "kb", FilePath: path}}, nil)
 	require.NoError(t, err)
-	require.NoError(t, s.deleteKBDeleteFiles(ctx, []string{"k1"}, files))
+	require.NoError(t, s.storage().deleteKBDeleteFiles(ctx, []string{"k1"}, files))
 	_, err = os.Stat(filepath.Join(rootA, "7", "kb", "source.pdf"))
 	require.True(t, os.IsNotExist(err))
 	_, err = os.Stat(filepath.Join(rootB, "7", "kb", "source.pdf"))
@@ -131,7 +131,7 @@ func TestKBDeleteFilesUseSnapshottedInstance(t *testing.T) {
 }
 
 func TestKBDeleteFilesFailBeforeCleanupWhenSnapshotMissing(t *testing.T) {
-	_, err := (&knowledgeBaseService{}).resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{{ID: "k1", KnowledgeBaseID: "kb", FilePath: "local://7/kb/source.pdf"}}, nil)
+	_, err := (&knowledgeBaseService{}).storage().resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{{ID: "k1", KnowledgeBaseID: "kb", FilePath: "local://7/kb/source.pdf"}}, nil)
 	require.ErrorContains(t, err, "缺少知识库存储实例快照")
 }
 
@@ -169,7 +169,7 @@ func TestKBDeleteKeepsResourceClaimedByAnotherOwner(t *testing.T) {
 	catalog := &sharedResourceReleaseCatalog{remaining: 1}
 	fileService := &deleteTrackingFileService{}
 	service := &knowledgeBaseService{resourceCatalog: catalog}
-	require.NoError(t, service.deleteKBDeleteFiles(context.Background(), []string{"knowledge-being-deleted"}, map[string]interfaces.FileService{
+	require.NoError(t, service.storage().deleteKBDeleteFiles(context.Background(), []string{"knowledge-being-deleted"}, map[string]interfaces.FileService{
 		"resource://abcdefghijklmnopqrstuv": fileService,
 	}))
 	require.Equal(t, 1, catalog.releases)
@@ -180,7 +180,7 @@ func TestKBDeleteFileFailureIsRetryable(t *testing.T) {
 	wantErr := errors.New("object store unavailable")
 	fileService := &deleteTrackingFileService{err: wantErr}
 	service := &knowledgeBaseService{}
-	err := service.deleteKBDeleteFiles(context.Background(), []string{"knowledge-1"}, map[string]interfaces.FileService{
+	err := service.storage().deleteKBDeleteFiles(context.Background(), []string{"knowledge-1"}, map[string]interfaces.FileService{
 		"local://7/kb/source.pdf": fileService,
 	})
 	require.ErrorIs(t, err, wantErr)
@@ -190,20 +190,20 @@ func TestKBDeleteFilesCanRetryAfterResourceWasDeleted(t *testing.T) {
 	catalog := &knowledgeStorageCatalog{err: types.ErrStoredResourceNotFound}
 	service := &knowledgeBaseService{resourceCatalog: catalog}
 	const ref = "resource://abcdefghijklmnopqrstuv"
-	files, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{
+	files, err := service.storage().resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{
 		{ID: "k1", KnowledgeBaseID: "kb", FilePath: ref},
 	}, nil)
 	require.NoError(t, err)
 	require.Contains(t, files, ref)
 	require.Nil(t, files[ref])
-	require.NoError(t, service.deleteKBDeleteFiles(context.Background(), []string{"k1"}, files))
+	require.NoError(t, service.storage().deleteKBDeleteFiles(context.Background(), []string{"k1"}, files))
 }
 
 func TestKBDeleteFilesRejectIncompleteResourceBeforeStorage(t *testing.T) {
 	catalog := &knowledgeStorageCatalog{resource: &types.StoredResource{StorageBackendID: "other"}}
 	resolver := &knowledgeStorageResolver{}
 	service := &knowledgeBaseService{resourceCatalog: catalog, storageResolver: resolver}
-	_, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{
+	_, err := service.storage().resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb"}, []*types.Knowledge{
 		{ID: "k1", KnowledgeBaseID: "kb", FilePath: "resource://abcdefghijklmnopqrstuv"},
 	}, nil)
 	require.ErrorContains(t, err, "存储绑定不完整")
@@ -213,7 +213,7 @@ func TestKBDeleteFilesRejectIncompleteResourceBeforeStorage(t *testing.T) {
 func TestKBDeleteFilesRejectMismatchedKBBeforeStorage(t *testing.T) {
 	resolver := &knowledgeStorageResolver{}
 	service := &knowledgeBaseService{storageResolver: resolver}
-	_, err := service.resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb", StorageBackendID: "storage-7"}, []*types.Knowledge{
+	_, err := service.storage().resolveKBDeleteFiles(context.Background(), types.KBDeletePayload{KnowledgeBaseID: "kb", StorageBackendID: "storage-7"}, []*types.Knowledge{
 		{ID: "k1", KnowledgeBaseID: "different", FilePath: "local://99/other/source.pdf"},
 	}, nil)
 	require.ErrorContains(t, err, "所属范围不一致")

@@ -8,6 +8,7 @@ interface KnowledgeItem {
   title?: string;
   type?: string;
   parse_status?: string;
+  metadata?: { datasource_id?: string };
 }
 
 const props = defineProps<{
@@ -21,6 +22,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e: 'review', action: 'detect' | 'versions' | 'uploadVersion' | 'merge'): void;
   (e: 'download'): void;
   (e: 'edit'): void;
   (e: 'view-trace'): void;
@@ -53,6 +55,20 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     <span>{{ $t('common.download') }}</span>
   </div>
 
+  <template v-if="permissions?.view && item.type === 'file' && item.parse_status === 'completed' && !item.metadata?.datasource_id">
+    <button v-if="permissions?.upload && permissions.edit" class="doc-action-menu-item" @click.stop="emit('review', 'uploadVersion')">
+      <AppIcon class="icon" name="file-add" />{{ $t('updates.uploadVersion') }}
+    </button>
+    <button class="doc-action-menu-item" @click.stop="emit('review', 'versions')">
+      <AppIcon class="icon" name="file-clock" />{{ $t('updates.versions') }}
+    </button>
+    <button v-if="permissions?.edit" class="doc-action-menu-item" @click.stop="emit('review', 'detect')">
+      <AppIcon class="icon" name="file-diff" />{{ $t('updates.detect') }}
+    </button>
+    <button v-if="permissions?.edit && permissions.content && permissions.remove" class="doc-action-menu-item" @click.stop="emit('review', 'merge')">
+      <AppIcon class="icon" name="compare-documents" />{{ $t('updates.merge') }}
+    </button>
+  </template>
   <!-- 编辑文档 -->
   <div v-if="permissions?.edit !== false && item.type === 'manual'" class="doc-action-menu-item" @click.stop="emit('edit')">
     <AppIcon class="icon" name="edit" />
@@ -127,6 +143,7 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
 </template>
 
 <style scoped lang="less">
+button.doc-action-menu-item { width: 100%; background: transparent; border: 0; }
 .doc-action-menu-item {
   display: flex;
   align-items: center;

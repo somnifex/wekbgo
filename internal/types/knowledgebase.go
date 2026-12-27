@@ -57,6 +57,8 @@ const (
 
 // KnowledgeBase represents a knowledge base entity
 type KnowledgeBase struct {
+	UpdateThreshold      *int `json:"update_threshold"`
+	UpdateThresholdDirty bool `json:"-" gorm:"-"`
 	// Unique identifier of the knowledge base
 	ID string `yaml:"id"                      json:"id"                      gorm:"type:varchar(36);primaryKey" extensions:"x-agent=knowledge_base_id,x-agent-response"`
 	// Name of the knowledge base
@@ -128,6 +130,8 @@ type KnowledgeBase struct {
 
 // KnowledgeBaseConfig represents the knowledge base configuration
 type KnowledgeBaseConfig struct {
+	UpdateThreshold    *int `json:"update_threshold"`
+	UpdateThresholdSet bool `json:"-"`
 	// 未传分块配置时保留原有规则。
 	ChunkingConfig *ChunkingConfig `yaml:"chunking_config" json:"chunking_config,omitempty"`
 	// Image processing configuration.

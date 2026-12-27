@@ -527,12 +527,24 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	for _, k := range knowledgeList {
 		kbKnowledgeIDs[k.KnowledgeBaseID] = append(kbKnowledgeIDs[k.KnowledgeBaseID], k.ID)
 	}
+	archives := make(map[string]map[string]interfaces.FileService)
 	for kbID, ids := range kbKnowledgeIDs {
+		refs, err := versionPaths(ctx, s.db, ids)
+		if err != nil {
+			return err
+		}
+		if len(refs) > 0 {
+			kb := knowledgeBases[kbID]
+			payload := types.KBDeletePayload{KnowledgeBaseID: kbID, StorageBackendID: storageBackendID(kb.StorageBackendID), StorageProvider: kb.GetStorageProvider()}
+			archives[kbID], err = s.storage().resolveKBDeleteFiles(ctx, payload, nil, refs)
+			if err != nil {
+				return err
+			}
+		}
 		kbImageURLs[kbID] = mergeKnowledgeReleaseURLs(ctx, s.resourceCatalog, ids, kbImageURLs[kbID])
 	}
 
 	wg := errgroup.Group{}
-	// 2. Delete knowledge embeddings from vector store
 	wg.Go(func() error {
 
 		for _, group := range buildKnowledgeVectorDeleteGroups(knowledgeList, knowledgeBases) {
@@ -570,8 +582,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		return nil
 	})
 
-	// 3. Clean wiki pages before deleting chunks so cleanup can still identify
-	// which chunk_refs belonged to each source document.
+	// Wiki cleanup needs the source chunks to resolve chunk_refs before deletion.
 	for _, knowledge := range knowledgeList {
 		kb := knowledgeBases[knowledge.KnowledgeBaseID]
 		if kb != nil && kb.IsWikiEnabled() {
@@ -579,7 +590,6 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		}
 	}
 
-	// 4. Delete all chunks associated with this knowledge
 	wg.Go(func() error {
 		if err := s.chunkRepo.DeleteByKnowledgeList(ctx, ids); err != nil {
 			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete chunks failed")
@@ -612,11 +622,14 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 			logger.Warnf(ctx, "Failed to delete tag relations for knowledge %s: %v", knowledgeID, err)
 		}
 	}
-	// 6. Delete the knowledge rows FIRST, then drop their physical files. See
-	// Deferring file removal until the rows are
-	// gone avoids "file missing but row present" zombies that break reparse /
-	// re-delete when an earlier cleanup step failed (issue #2192). A failure below
-	// only orphans storage.
+	// 软删除触发器会移除历史路径，先按归档时的存储绑定释放引用，失败时可重试。
+	for kbID, files := range archives {
+		if err := s.storage().deleteKBDeleteFiles(ctx, kbKnowledgeIDs[kbID], files); err != nil {
+			return err
+		}
+	}
+	// Delete rows before removing non-archived files so failed deletes can be retried
+	// without leaving a live document that cannot be reparsed (issue #2192).
 	if !plan.rowsDeleted {
 		if err := s.repo.DeleteKnowledgeList(ctx, ids); err != nil {
 			return err
@@ -625,7 +638,15 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 
 	for _, knowledge := range knowledgeList {
 		if knowledge.FilePath != "" {
-			fSvc := kbFileServices[knowledge.KnowledgeBaseID]
+			kbID := knowledge.KnowledgeBaseID
+			if _, archived := archives[kbID][knowledge.FilePath]; archived {
+				continue
+			}
+			if s.storageResolver != nil && s.resourceCatalog != nil {
+				kbImageURLs[kbID] = append(kbImageURLs[kbID], knowledge.FilePath)
+				continue
+			}
+			fSvc := kbFileServices[kbID]
 			if err := fSvc.DeleteFile(ctx, knowledge.FilePath); err != nil {
 				logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete file failed")
 			}
@@ -636,6 +657,25 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		fSvc := kbFileServices[kbID]
 		if fSvc == nil {
 			logger.Warnf(ctx, "No file service for KB %s, skipping %d image deletions", kbID, len(urls))
+			continue
+		}
+		if s.storageResolver != nil && s.resourceCatalog != nil {
+			seen := map[string]bool{}
+			for _, ref := range urls {
+				if _, archived := archives[kbID][ref]; archived {
+					continue
+				}
+				if seen[ref] || !isStoredImageURL(ref) {
+					continue
+				}
+				seen[ref] = true
+				fs, err := s.resolveFileServiceForPath(ctx, knowledgeBases[kbID], ref)
+				if err != nil {
+					logger.Warnf(ctx, "resolve archived file: %v", err)
+					continue
+				}
+				deleteExtractedImages(ctx, fs, knowledgeResourceOwners(s.resourceCatalog, kbKnowledgeIDs[kbID]...), []string{ref})
+			}
 			continue
 		}
 		deleteExtractedImages(ctx, fSvc, knowledgeResourceOwners(s.resourceCatalog, kbKnowledgeIDs[kbID]...), urls)
@@ -739,6 +779,10 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	// Delete extracted images after chunks are deleted. The claims released
 	// here are re-taken by triggerManualProcessing, which always runs after
 	// this cleanup and re-binds whatever the new body still references.
+	imageURLs, err = s.unarchivedImages(ctx, knowledge.ID, imageURLs)
+	if err != nil {
+		return err
+	}
 	deleteExtractedImages(ctx, fileSvc, knowledgeResourceOwners(s.resourceCatalog, knowledge.ID), imageURLs)
 
 	namespace := types.NameSpace{KnowledgeBase: knowledge.KnowledgeBaseID, Knowledge: knowledge.ID}

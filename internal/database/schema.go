@@ -13,6 +13,12 @@ import (
 //go:embed schema.sql
 var schemaSQL string
 
+//go:embed document_updates.sql
+var documentUpdatesSQL string
+
+//go:embed document_update_indexes.sql
+var documentIndexesSQL string
+
 // inspectSchema 只接受空库或当前安装结构。PostgreSQL 扩展自带的对象不属于应用数据。
 func inspectSchema(tx *sql.Tx) (bool, error) {
 	var empty, marked bool
@@ -96,5 +102,57 @@ func PrepareSchema(dsn string, initialize bool) error {
 			return errors.New("missing WeKBGo schema after initialization")
 		}
 	}
+	var version int
+	if err := tx.QueryRow(`SELECT coalesce((to_jsonb(s)->>'document_updates')::int,0) FROM wekbgo_schema s`).Scan(&version); err != nil {
+		return err
+	}
+	if version < 0 || version > 2 {
+		return errors.New("unsupported document schema version")
+	}
+	if version < 2 && initialize {
+		for _, script := range []string{documentUpdatesSQL, documentIndexesSQL} {
+			if _, err := tx.Exec(script); err != nil {
+				return fmt.Errorf("install document updates: %w", err)
+			}
+		}
+	}
+	if err := verifyDocumentSchema(tx); err != nil {
+		return err
+	}
+	if version < 2 && initialize {
+		if _, err := tx.Exec("UPDATE wekbgo_schema SET document_updates=2"); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+// 自动安装和运维预建库共用检查，尤其要识别并发建索引中断留下的无效对象。
+func verifyDocumentSchema(tx *sql.Tx) error {
+	if _, err := tx.Exec(`SELECT image_paths,update_threshold,source_file_hash,version_stage,document_updates,target_name,target_score,hash_retry_at,block_pairs
+ FROM knowledge_versions,knowledge_bases,knowledges,wekbgo_schema,knowledge_update_items,knowledge_document_features,knowledge_update_candidates LIMIT 0`); err != nil {
+		return fmt.Errorf("document schema incomplete, run document_updates.sql and document_update_indexes.sql: %w", err)
+	}
+	var valid bool
+	err := tx.QueryRow(`WITH tables AS (SELECT unnest(ARRAY['knowledge_detection_batches'::regclass,'knowledge_detection_tasks'::regclass,'knowledge_document_features'::regclass,
+	 'knowledge_update_items'::regclass,'knowledge_update_candidates'::regclass,'knowledge_versions'::regclass,'knowledge_version_maintenance'::regclass]) AS id)
+ SELECT (SELECT count(*)=7 FROM pg_class WHERE oid IN (SELECT id FROM tables) AND relnamespace=current_schema()::regnamespace) AND (SELECT count(*) FILTER(WHERE contype='p')=7 AND count(*) FILTER(WHERE contype='f' AND convalidated)>=6 AND count(*) FILTER(WHERE contype='u')>=3 FROM pg_constraint WHERE conrelid IN (SELECT id FROM tables))
+	AND (SELECT count(*)=3 FROM pg_trigger WHERE tgfoid='document_feature_changed()'::regprocedure AND tgenabled IN ('O','A') AND tgrelid IN ('knowledges'::regclass,'chunks'::regclass) AND tgname IN ('document_features_change','document_features_edit','document_features_insert'))
+ AND NOT EXISTS (SELECT FROM unnest(ARRAY[
+ 'idx_detection_due','idx_detection_kb','idx_detection_document',
+ 'idx_document_exact','idx_document_signature','idx_update_pending',
+ 'idx_update_history','idx_update_open','idx_update_scores',
+ 'idx_update_pair','idx_version_source','idx_feature_hash_retry',
+ 'idx_version_maintenance_due','idx_detection_target','idx_feature_dirty',
+ 'idx_update_candidate_document','idx_detection_batch_items','idx_update_document',
+ 'idx_version_owner','idx_detection_upload','idx_detection_abandoned',
+ 'idx_update_submitting','idx_knowledge_source_file','idx_knowledge_scan',
+ 'idx_knowledge_filename']) AS expected(name) WHERE NOT EXISTS(SELECT FROM pg_index WHERE indexrelid=to_regclass(format('%I.%I',current_schema(),name)) AND indisvalid AND indisready AND (name<>'idx_update_open' OR indisunique)))`).Scan(&valid)
+	if err != nil {
+		return fmt.Errorf("verify document schema: %w", err)
+	}
+	if !valid {
+		return errors.New("document schema incomplete: check constraints, triggers and index validity")
+	}
+	return nil
 }

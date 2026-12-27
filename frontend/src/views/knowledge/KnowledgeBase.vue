@@ -45,6 +45,10 @@ import { knowledgeSpansPayloadHasTrace } from '@/utils/knowledgeTrace';
 import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
+import DocumentUpdates from './components/DocumentUpdates.vue';
+import DocumentReview from './components/DocumentReview.vue';
+import { updatesApi, type ReviewAction } from '@/api/knowledge-base/documentUpdates';
+import { newUploadBatch, detectionFields, type DetectionOptions } from './documentDetection';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
@@ -94,7 +98,7 @@ const kbLoading = ref(false);
 const docListLoading = ref(true);
 const isFAQ = computed(() => (kbInfo.value?.type || '') === 'faq');
 const isWiki = computed(() => !!kbInfo.value?.indexing_strategy?.wiki_enabled);
-const validTabs = ['documents', 'wiki', 'graph', 'gallery'] as const
+const validTabs = ['documents', 'updates', 'wiki', 'graph', 'gallery'] as const
 type KbTab = typeof validTabs[number]
 const initTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents'
 const activeKbTab = ref<KbTab>(initTab);
@@ -119,6 +123,7 @@ const kbViewTabs = computed(() => {
   const tabs: Array<{ key: KbTab; icon: string; label: string; tip: string; indexing?: boolean }> = [
     { key: 'documents', icon: 'file', label: t(`${w}.tabDocuments`), tip: t(`${w}.tabDocumentsTip`) },
   ]
+  if (canReview.value) tabs.push({ key: 'updates', icon: 'file-diff', label: t('updates.title'), tip: t('updates.title') })
   if (isWiki.value) {
     const indexing = wikiIsIndexing.value
     tabs.push(
@@ -263,6 +268,37 @@ const goToParserSettings = () => {
 
 const docPermissions = computed(() => documentPermissions(kbInfo.value?.allowed_actions));
 const canEdit = computed(() => docPermissions.value.edit);
+const canReview = computed(() => !isFAQ.value && docPermissions.value.view && (canEdit.value || docPermissions.value.task))
+const pendingCount = ref(0)
+const showDetectionTasks = ref(false)
+function openDetectionTasks() {
+  showDetectionTasks.value = true
+  activeKbTab.value = 'updates'
+}
+watch(activeKbTab, tab => { if (tab !== 'updates') showDetectionTasks.value = false })
+const review = ref<InstanceType<typeof DocumentReview>>()
+async function refreshPending() {
+  const id = kbId.value
+  if (!id || !canReview.value || !canEdit.value || document.hidden) return
+  try {
+    const response = await updatesApi.list(id, { tab: 'summary' })
+    if (id === kbId.value && canReview.value && canEdit.value) pendingCount.value = response.data.pending
+  } catch {
+    // 后台刷新失败时保留上一次计数，等待下轮轮询。
+  }
+}
+watch([kbId, canReview, canEdit], (_, __, onCleanup) => {
+  pendingCount.value = 0
+  if (!canReview.value || !canEdit.value) return
+  void refreshPending()
+  const timer = setInterval(refreshPending, 30000)
+  onCleanup(() => clearInterval(timer))
+}, { immediate: true })
+function reviewChanged() {
+  void refreshPending()
+  void loadKnowledgeList()
+}
+
 const canManage = computed(() => !!kbInfo.value?.allowed_actions?.includes('kb.configure'));
 const canUpload = computed(() => docPermissions.value.upload);
 const canMutateKnowledge = computed(() => docPermissions.value.remove);
@@ -1791,6 +1827,7 @@ const uploadTasksStore = useUploadTasksStore();
 const enqueueUploads = (
   files: File[],
   options: {
+    detection?: DetectionOptions;
     processConfig?: KnowledgeProcessOverrides;
     tagIds?: string[];
     /** Destination folder confirmed in the upload dialog; '' is the root. */
@@ -1800,13 +1837,14 @@ const enqueueUploads = (
   const targetKbId = kbId.value;
   if (!targetKbId || files.length === 0) return;
   const targetFolder = options.targetFolder || ROOT_FOLDER_PATH;
+  const batch = newUploadBatch();
   uploadTasksStore.enqueue({
     kbId: targetKbId,
     kbName: kbInfo.value?.name || '',
     targetFolder,
     tagIds: options.tagIds,
     processConfig: options.processConfig,
-    uploads: files.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
+    uploads: files.map(file => ({ file, detection: detectionFields(file.name, batch, options.detection), fileName: buildUploadFileName(file, targetFolder) })),
   });
 };
 
@@ -1867,6 +1905,7 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
 
   if (files.length > 0) {
     enqueueUploads(files, {
+      detection: result.detection,
       processConfig,
       tagIds,
       targetFolder: result.targetFolder || ROOT_FOLDER_PATH,
@@ -2342,10 +2381,11 @@ const downloadKnowledge = async (item: KnowledgeCard) => {
 
 // Bridge card-view actions back to existing per-card handlers.
 const handleCardAction = (
-  action: 'download' | 'edit' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
+  action: ReviewAction | 'download' | 'edit' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
   item: KnowledgeCard,
 ) => {
   const idx = (cardList.value || []).findIndex((i: KnowledgeCard) => i.id === item.id);
+  if (action === 'versions' || action === 'uploadVersion' || action === 'detect' || action === 'merge') return review.value?.open(action, [item.id]);
   if (action === 'download') return downloadKnowledge(item);
   if (action === 'edit') return handleManualEdit(idx, item);
   if (action === 'reparse') {
@@ -2361,10 +2401,11 @@ const handleCardAction = (
 
 // Bridge list-view actions back to existing per-card handlers.
 const handleListAction = (
-  action: 'download' | 'edit' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
+  action: ReviewAction | 'download' | 'edit' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'delete' | 'view-trace' | 'batch-manage',
   item: KnowledgeCard,
 ) => {
   const idx = (cardList.value || []).findIndex((i: KnowledgeCard) => i.id === item.id);
+  if (action === 'versions' || action === 'uploadVersion' || action === 'detect' || action === 'merge') return review.value?.open(action, [item.id]);
   if (action === 'download') return downloadKnowledge(item);
   if (action === 'edit') return handleManualEdit(idx, item);
   if (action === 'reparse') return confirmRebuildKnowledge(idx, item);
@@ -2449,6 +2490,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                     <t-loading v-if="tab.indexing" size="small" class="kb-view-tab__indicator" />
                     <AppIcon v-else :name="tab.icon" size="16px" />
                     <span>{{ tab.label }}</span>
+                    <t-badge v-if="tab.key === 'updates' && pendingCount" :count="pendingCount" :max-count="99" />
                   </button>
                 </t-tooltip>
               </div>
@@ -2485,20 +2527,24 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
       </div>
 
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
-      <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
-        <WikiBrowser v-if="kbId" :key="kbId" :can-delete="docPermissions.remove" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
+      <div v-if="isWiki && (shownKbTab === 'wiki' || shownKbTab === 'graph')" class="wiki-main-area">
+        <WikiBrowser v-if="kbId" :key="kbId" :can-delete="docPermissions.remove" :knowledge-base-id="kbId" :view="shownKbTab === 'graph' ? 'graph' : 'browser'"
           :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange"
           @view-graph="onViewWikiInGraph" />
       </div>
 
       <!-- Image Gallery (4th tab) -->
-      <ImageGallery v-if="activeKbTab === 'gallery' && kbId && kbInfo" :key="kbId + ':' + docPermissions.preview"
+      <ImageGallery v-if="shownKbTab === 'gallery' && kbId && kbInfo" :key="kbId + ':' + docPermissions.preview"
         :knowledge-base-id="kbId" :can-edit="canEdit" :can-preview="docPermissions.preview"
         :can-download="docPermissions.download" @open-source-doc="openSourceDoc" />
 
       <!-- wiki/graph tabs only exist on wiki KBs; a stale tab (?tab= or one
            carried over from a previous KB) falls back to documents. -->
-      <template v-if="activeKbTab === 'documents' || (!isWiki && activeKbTab !== 'gallery')">
+      <DocumentReview v-if="kbId && !isFAQ && shownKbTab === 'documents'" ref="review" :key="'review-' + kbId" :kb-id="kbId" :kb="kbInfo" :folders="folderOptions"
+        @changed="reviewChanged" @tasks="openDetectionTasks" />
+      <DocumentUpdates v-if="shownKbTab === 'updates' && kbId" :show-tasks="showDetectionTasks" :key="kbId + ':' + canEdit + ':' + docPermissions.task" :kb-id="kbId" :kb="kbInfo" :folders="folderOptions"
+        @changed="reviewChanged" />
+      <template v-if="shownKbTab === 'documents'">
         <div class="knowledge-main">
           <KbFolderTree v-if="showFolderTree && !folderTreeCollapsed" :tree="folderTree" :selected-path="selectedFolderPath"
             :loading="folderTreeLoading" :can-edit="canEdit" :root-label="kbInfo?.name"
@@ -2766,7 +2812,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                   :can-download="canDownloadKnowledge" :can-mutate="canMutateKnowledge" :permissions="docPermissions"
                   :visible="batchMode || selectedIds.size > 0"
                   :show-move-to-folder="canEdit" :folder-options="folderOptions"
-                  @cancel="handleBatchCancel" @delete="confirmBatchDelete" @reparse="confirmBatchReparse"
+                  @detect="review?.open('detect', [...selectedIds])" @cancel="handleBatchCancel" @delete="confirmBatchDelete" @reparse="confirmBatchReparse"
                   @batch-tag="handleBatchTag" @download="handleBatchDownload" @select-loaded="toggleSelectAll(true)"
                   @move-to-folder="(path: string) => moveKnowledgeIntoFolder(Array.from(selectedIds), path)">
                 </DocumentBatchBar>
