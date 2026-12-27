@@ -21,7 +21,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 已有可用实例的用户可直接从[首次检索](docs/getting-started.md)开始，或查看[团队授权](docs/permissions.md)和[常见问题](docs/deployment.md#故障排查)。
 
 > [!IMPORTANT]
-> 首次安装请使用独立的空 PostgreSQL 数据库。从 v0.10.3 [更新到 v0.10.4](docs/deployment.md#更新与回退)可保留现有数据和授权。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
+> 首次安装请使用独立的空 PostgreSQL 数据库。从 v0.10.3 或 v0.10.4 [更新到 v0.10.5](docs/deployment.md#更新与回退)可保留现有数据和授权。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/knowledge-bases-dark.png">
