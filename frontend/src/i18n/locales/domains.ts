@@ -54,6 +54,7 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   authStore: 'auth',
   initialization: 'auth',
   userProfile: 'auth',
+  myAccess: 'auth',
   platformApiKeys: 'auth',
 
   // chat, mentions, artifacts & local browser preview

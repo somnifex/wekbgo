@@ -312,6 +312,63 @@ export function revokeUserRole(userId: string, userRoleId: string) {
   return del<Envelope<unknown>>(`/api/v1/iam/users/${encodeURIComponent(userId)}/roles/${encodeURIComponent(userRoleId)}`)
 }
 
+export type MyAccessLevel = 'read' | 'write' | 'manage' | 'full' | 'custom'
+export type MyAccessOrigin = 'role' | 'direct' | 'owner' | 'all_users' | 'system_admin'
+export interface MyRole {
+  role_id: string
+  role_code: string
+  role_name: string
+  role_kind: RoleKind
+  status: 'active' | 'pending' | 'disabled' | 'expired'
+  starts_at: string | null
+  expires_at: string | null
+  knowledge_base_count: number
+}
+export interface MyAccessSummary {
+  evaluated_at: string
+  is_system_admin: boolean
+  roles: MyRole[]
+  knowledge_base_stats: Record<MyAccessLevel | 'total', number>
+}
+export interface MyKBSource {
+  type: MyAccessOrigin
+  role_id?: string
+  actions: string[]
+  expires_at: string | null
+}
+export interface MyKBAccess {
+  kb_id: string
+  kb_name: string
+  is_owner: boolean
+  level: MyAccessLevel
+  limited: boolean
+  allowed_actions: string[]
+  sources: MyKBSource[]
+}
+export interface MyKBPage extends MyAccessSummary {
+  total: number
+  page: number
+  page_size: number
+  all_actions: string[]
+  items: MyKBAccess[]
+}
+export interface MyKBFilter {
+  page: number
+  page_size: number
+  keyword: string
+  level: MyAccessLevel | ''
+  source: MyAccessOrigin | 'assigned' | ''
+  role_id: string
+}
+
+export function getMyAccessSummary() {
+  return get<Envelope<MyAccessSummary>>('/api/v1/me/access-summary')
+}
+
+export function listMyKBPermissions(params: MyKBFilter) {
+  return get<Envelope<MyKBPage>>('/api/v1/me/knowledge-base-permissions', { params })
+}
+
 export function listMyRoles() {
   return get<Envelope<UserRoleView[]>>('/api/v1/me/roles')
 }

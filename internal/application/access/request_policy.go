@@ -230,6 +230,10 @@ func resolveSnapshotForContext(ctx context.Context, db *gorm.DB, store Permissio
 }
 
 func (p *requestPolicy) evaluateWithSnapshot(ctx context.Context, snap kbSnapshot, action policy.Action) (policy.Decision, error) {
+	return p.evaluateAt(ctx, snap, action, time.Time{})
+}
+
+func (p *requestPolicy) evaluateAt(ctx context.Context, snap kbSnapshot, action policy.Action, now time.Time) (policy.Decision, error) {
 	caller := types.CallerFromContext(ctx)
 	actor := policy.Actor{Subject: policy.Subject{Kind: policy.User, ID: caller.UserID}, Active: true}
 	r := policy.Resource{Kind: policy.KnowledgeBase, ID: snap.meta.KBID, State: policy.Active, Published: snap.meta.Published}
@@ -253,7 +257,7 @@ func (p *requestPolicy) evaluateWithSnapshot(ctx context.Context, snap kbSnapsho
 	case principal.Type != types.PrincipalWebUser || principal.ID != caller.UserID:
 		actor.Active = false
 	}
-	decision, err := policy.Evaluate(ctx, grants(snap.grants), policy.Request{Actor: actor, Resource: r, Action: action}, time.Time{})
+	decision, err := policy.Evaluate(ctx, grants(snap.grants), policy.Request{Actor: actor, Resource: r, Action: action}, now)
 	if err != nil || !decision.Allowed || !key || principal.ActingVia == "" {
 		return decision, err
 	}
@@ -268,7 +272,7 @@ func (p *requestPolicy) evaluateWithSnapshot(ctx context.Context, snap kbSnapsho
 	if err != nil {
 		return policy.Decision{}, err
 	}
-	return p.evaluateWithSnapshot(userCtx, userSnap, action)
+	return p.evaluateAt(userCtx, userSnap, action, now)
 }
 
 // CheckPolicy 按本次请求的主体和目标库动作判定。

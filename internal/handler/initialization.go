@@ -74,7 +74,7 @@ func NewInitializationHandler(
 	}
 }
 
-// KBModelConfigRequest 知识库模型配置请求（简化版，只传模型ID）
+// KBModelConfigRequest 指定知识库使用的模型及可选的处理和存储配置。
 type KBModelConfigRequest struct {
 	LLMModelID       string `json:"llmModelId"       binding:"required"`
 	EmbeddingModelID string `json:"embeddingModelId"` // optional when RAG indexing is disabled
@@ -110,13 +110,14 @@ type KBModelConfigRequest struct {
 		TableMetadataInstructions *string   `json:"tableMetadataInstructions,omitempty"`
 	} `json:"documentSplitting"`
 
-	// 多模态配置（仅模型相关；存储引擎在 storageProvider 中配置）
+	// 多模态开关独立于存储实例绑定。
 	Multimodal struct {
 		Enabled *bool `json:"enabled"`
 	} `json:"multimodal"`
 
-	// 存储引擎选择（"local" | "minio" | "cos"），影响文档上传与文档内图片存储，参数从全局设置读取
-	StorageProvider  string `json:"storageProvider"`
+	// 可选的存储类型。填写时须与目标实例匹配。仅传类型时校验已绑定实例，未绑定则返回 400。
+	StorageProvider string `json:"storageProvider"`
+	// 存储实例 ID。首次绑定或切换时必填，实例须已启用且类型在部署允许范围内。已有文件的知识库须先迁移存储。
 	StorageBackendID string `json:"storageBackendId"`
 
 	// 知识图谱配置
@@ -143,9 +144,11 @@ type InitializationRequest struct {
 	LLMModelID       string `json:"llmModelId" binding:"required"`
 	EmbeddingModelID string `json:"embeddingModelId" binding:"required"`
 	Multimodal       struct {
-		Enabled          bool   `json:"enabled"`
-		ModelID          string `json:"modelId"`
-		StorageType      string `json:"storageType"`
+		Enabled bool   `json:"enabled"`
+		ModelID string `json:"modelId"`
+		// 可选的存储类型。填写时须与目标实例匹配。仅传类型时校验已绑定实例，未绑定则返回 400。
+		StorageType string `json:"storageType"`
+		// 存储实例 ID。首次绑定或切换时必填，实例须已启用且类型在部署允许范围内。已有文件的知识库须先迁移存储。
 		StorageBackendID string `json:"storageBackendId"`
 	} `json:"multimodal"`
 
@@ -179,7 +182,7 @@ type InitializationRequest struct {
 // UpdateKBConfig godoc
 // @Summary      更新知识库配置
 // @Tags 初始化与模型测试
-// @Description  根据知识库ID更新模型和分块配置
+// @Description  更新知识库的模型、分块和存储等配置。storageBackendId 和 storageProvider 均为空时保留原绑定。网页用户可通过 GET /storage-backends/options 查询可选实例。
 // @Accept       json
 // @Produce      json
 // @Param        kbId     path      string               true  "知识库ID"
@@ -472,13 +475,14 @@ func (h *InitializationHandler) applyKBStorageBinding(
 // InitializeByKB godoc
 // @Summary      初始化知识库配置
 // @Tags 初始化与模型测试
-// @Description  根据知识库ID执行完整配置更新
+// @Description  初始化知识库配置。multimodal.storageBackendId 和 multimodal.storageType 均为空时保留原绑定。关闭多模态不会解除绑定。
 // @Accept       json
 // @Produce      json
 // @Param        kbId     path      string  true  "知识库ID"
 // @Param        request  body      handler.InitializationRequest  true  "初始化请求"
 // @Success      200      {object}  handler.DataMessageResponse{data=initializationResult}  "初始化成功"
 // @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
+// @Failure      404      {object}  handler.ErrorResponse         "知识库不存在"
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"application","anyOf":["manage_kbs"]}

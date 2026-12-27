@@ -914,21 +914,8 @@ const kbFileAccess = computed<ProtectedFileAccessContext>(() => ({
 const pages = ref<WikiPage[]>([])
 const selectedPage = ref<WikiPage | null>(null)
 
-// Per-type pagination state for the sidebar. 4万-page wikis used to load
-// the entire page list into `pages.value` at startup (50 pages of 500 =
-// 25k rows of JSON fetched even when the user only wants to glance at
-// one type). Instead we now keep one bucket per page_type and lazy-load
-// them on demand:
-//
-//   * Each bucket tracks loaded items, next page cursor, total count
-//     (from the backend), and whether a fetch is currently in flight.
-//   * Tabs (summary/entity/concept/…) only request their bucket when
-//     the user expands that group, and more items are pulled when the
-//     virtualized scroller nears the bottom.
-//
-// `pages.value` is still kept and contains the union of all loaded
-// items, purely as a fallback lookup table for `slugDisplayName()` and
-// similar "I saw this title somewhere" paths.
+// The sidebar tracks pagination, totals and pending requests per page type.
+// Only loaded pages enter the shared lookup used by slugDisplayName and title updates.
 interface PageTypeBucket {
   items: WikiPage[]
   nextPage: number   // page cursor for the next fetch, 1-based
@@ -1356,10 +1343,8 @@ const groupedPages = computed(() => {
   return out
 })
 
-// hasContentPages is the sidebar's empty-state gate. The old version
-// looked at `contentPages.length === 0`, which forced a full load to
-// decide whether the wiki was truly empty. Now we check bucket totals
-// reported by the backend — zero everywhere means no content pages.
+// hasContentPages is true when any type has pages or category paths.
+// Backend totals let the sidebar decide this without loading every page.
 const hasContentPages = computed(() => {
   for (const bucket of Object.values(pagesByType.value)) {
     if (bucket.total > 0 || bucket.categoryPaths.length > 0) return true
@@ -2994,16 +2979,9 @@ onUnmounted(() => {
   }
 })
 
-// loadPages is the sidebar's top-level initialization. It wires up the
-// empty buckets (so groupedPages produces stable group slots even
-// before any fetch completes), pulls the pinned system pages, and then
-// kicks off the first page of each content type bucket in parallel —
-// cheap because each bucket caps at WIKI_SIDEBAR_PAGE_SIZE rows.
-//
-// Historically this function looped listWikiPages({page:1..50}) and
-// accumulated up to 25k rows in `pages.value`. On a 4万-page KB that
-// was multiple seconds of network + serialization + O(n) group
-// computation before the user saw anything.
+// Create all sidebar groups before fetching the index to keep their positions stable.
+// Load the first page and categories per type in parallel across types, limiting
+// startup work on large wikis to the first batch of each type.
 async function loadPages() {
   loading.value = true
   try {

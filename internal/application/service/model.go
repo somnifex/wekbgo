@@ -218,8 +218,8 @@ func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 			m.Status = "disabled"
 		}
 	}
-	// GetModelByID is left alone: its result is written back by UpdateModel,
-	// and this overlay must never be persisted.
+	// Apply defaults only to list results. The editor must not persist this overlay
+	// when saving the model returned by GetModelForEdit.
 	if settings := readSetting[types.DefaultSettings](ctx, s.settings, ModelDefaultsKey); settings != nil {
 		settings.ApplyModelDefaults(models)
 	}

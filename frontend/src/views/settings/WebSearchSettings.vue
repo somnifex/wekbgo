@@ -720,11 +720,8 @@ const onProviderCardClick = (event: Event, entity: WebSearchProviderEntity) => {
 }
 
 const getProviderOptions = (_entity: WebSearchProviderEntity) => {
-  // Web search providers carry external API credentials; the backend
-  // gates every mutation/test behind Admin+ (RegisterWebSearchProviderRoutes).
-  // Hide the action menu entirely for non-Admins so they don't trip 403s.
-  // 测试连接已挪到编辑抽屉的 footer，不再放在外层菜单里 — 单一入口减少
-  // 用户疑惑（"为什么有两个测试入口，结果一样吗？"）。
+  // 供应商配置可能包含外部凭据，仅向系统管理员展示编辑和删除菜单。
+  // 连接测试统一从配置抽屉发起。
   if (!authStore.isSystemAdmin) {
     return []
   }

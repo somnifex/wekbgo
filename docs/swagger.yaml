@@ -6700,6 +6700,151 @@ definitions:
       username:
         type: string
     type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.MyAccessSummary:
+    properties:
+      evaluated_at:
+        description: 本次查询用于判断授权有效期的时间。
+        format: date-time
+        type: string
+      is_system_admin:
+        description: 当前账号的系统管理员身份，独立于角色分配。
+        type: boolean
+      knowledge_base_stats:
+        additionalProperties:
+          type: integer
+        description: 筛选前的可见知识库统计。total 为去重总数，read、write、manage、full、custom 分别统计各等级。
+        type: object
+      roles:
+        description: 本人的角色分配，包含未生效、已过期和已停用的记录。
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.MyRole'
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.MyKBAccess:
+    properties:
+      allowed_actions:
+        description: 当前用户在本库获准的全部操作。跨库操作还需校验其他涉及的知识库。
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action'
+        type: array
+      is_owner:
+        type: boolean
+      kb_id:
+        type: string
+      kb_name:
+        type: string
+      level:
+        description: 展示等级，依次为只读、读写、管理、所有、自定义。所有包含转让知识库的权限。
+        enum:
+        - read
+        - write
+        - manage
+        - full
+        - custom
+        type: string
+      limited:
+        description: 只读、读写或管理等级缺少对应角色模板中的部分操作时为 true。
+        type: boolean
+      sources:
+        description: 所有实际授予权限的来源，保留重叠授权。
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.MyKBSource'
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.MyKBPage:
+    properties:
+      all_actions:
+        description: 全部知识库操作，用于对照已获和未获权限。
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action'
+        type: array
+      evaluated_at:
+        description: 本次查询用于判断授权有效期的时间。
+        format: date-time
+        type: string
+      is_system_admin:
+        description: 当前账号的系统管理员身份，独立于角色分配。
+        type: boolean
+      items:
+        description: 当前页的知识库权限明细。无匹配时返回空数组。
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.MyKBAccess'
+        type: array
+      knowledge_base_stats:
+        additionalProperties:
+          type: integer
+        description: 筛选前的可见知识库统计。total 为去重总数，read、write、manage、full、custom 分别统计各等级。
+        type: object
+      page:
+        type: integer
+      page_size:
+        type: integer
+      roles:
+        description: 本人的角色分配，包含未生效、已过期和已停用的记录。
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.MyRole'
+        type: array
+      total:
+        description: 筛选后、分页前的知识库总数。
+        type: integer
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.MyKBSource:
+    properties:
+      actions:
+        description: 该来源授予的有效操作，同一操作可以由多个来源授予。
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_access_policy.Action'
+        type: array
+      expires_at:
+        description: 来源到期时间。角色授权取角色分配与库内授权中较早的到期时间。为空时无固定期限。
+        format: date-time
+        type: string
+        x-nullable: true
+      role_id:
+        description: 仅角色授权返回此字段，对应本次响应中 roles 的 role_id。
+        type: string
+      type:
+        description: 依次为角色授权、用户直接授权、所有者、全员可见、系统管理员。
+        enum:
+        - role
+        - direct
+        - owner
+        - all_users
+        - system_admin
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types_interfaces.MyRole:
+    properties:
+      expires_at:
+        description: 分配到期时间。为空时无固定期限。
+        format: date-time
+        type: string
+        x-nullable: true
+      knowledge_base_count:
+        description: 该角色贡献至少一项有效权限的可见知识库数。不同角色的计数可能重叠。
+        type: integer
+      role_code:
+        type: string
+      role_id:
+        type: string
+      role_kind:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RoleKind'
+      role_name:
+        type: string
+      starts_at:
+        description: 分配生效时间。为空时自分配时生效。
+        format: date-time
+        type: string
+        x-nullable: true
+      status:
+        description: 角色分配状态，依次为生效中、未生效、已过期、已停用。
+        enum:
+        - active
+        - pending
+        - expired
+        - disabled
+        type: string
+    type: object
   github_com_somnifex_wekbgo_internal_types_interfaces.RoleDetail:
     properties:
       assignable_to_key:
@@ -7049,6 +7194,11 @@ definitions:
         type: string
       updated_at:
         description: Chunk last update time
+        type: string
+    type: object
+  internal_handler.AuthErrorResponse:
+    properties:
+      error:
         type: string
     type: object
   internal_handler.AutoFixResponse:
@@ -7494,8 +7644,10 @@ definitions:
           modelId:
             type: string
           storageBackendId:
+            description: 存储实例 ID。首次绑定或切换时必填，实例须已启用且类型在部署允许范围内。已有文件的知识库须先迁移存储。
             type: string
           storageType:
+            description: 可选的存储类型。填写时须与目标实例匹配。仅传类型时校验已绑定实例，未绑定则返回 400。
             type: string
         type: object
       nodeExtract:
@@ -7598,7 +7750,7 @@ definitions:
       llmModelId:
         type: string
       multimodal:
-        description: 多模态配置（仅模型相关；存储引擎在 storageProvider 中配置）
+        description: 多模态开关独立于存储实例绑定。
         properties:
           enabled:
             type: boolean
@@ -7638,9 +7790,10 @@ definitions:
             type: integer
         type: object
       storageBackendId:
+        description: 存储实例 ID。首次绑定或切换时必填，实例须已启用且类型在部署允许范围内。已有文件的知识库须先迁移存储。
         type: string
       storageProvider:
-        description: 存储引擎选择（"local" | "minio" | "cos"），影响文档上传与文档内图片存储，参数从全局设置读取
+        description: 可选的存储类型。填写时须与目标实例匹配。仅传类型时校验已绑定实例，未绑定则返回 400。
         type: string
       vlm_config:
         properties:
@@ -12713,7 +12866,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: 根据知识库ID更新模型和分块配置
+      description: 更新知识库的模型、分块和存储等配置。storageBackendId 和 storageProvider 均为空时保留原绑定。网页用户可通过
+        GET /storage-backends/options 查询可选实例。
       parameters:
       - description: 知识库ID
         in: path
@@ -12896,7 +13050,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: 根据知识库ID执行完整配置更新
+      description: 初始化知识库配置。multimodal.storageBackendId 和 multimodal.storageType 均为空时保留原绑定。关闭多模态不会解除绑定。
       parameters:
       - description: 知识库ID
         in: path
@@ -12923,6 +13077,10 @@ paths:
               type: object
         "400":
           description: 请求参数错误
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库不存在
           schema:
             $ref: '#/definitions/internal_handler.ErrorResponse'
       security:
@@ -17968,6 +18126,42 @@ paths:
       summary: 获取 MCP 端点工具目录
       tags:
       - MCP 端点
+  /me/access-summary:
+    get:
+      description: 仅限本人网页登录会话。返回未撤销且角色未删除的分配记录、系统管理员身份和可见知识库统计。未生效、已过期和已停用的分配不贡献权限。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Cache-Control:
+              description: no-store
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.MyAccessSummary'
+              type: object
+        "401":
+          description: 未登录或凭据无效
+          schema:
+            $ref: '#/definitions/internal_handler.AuthErrorResponse'
+        "403":
+          description: 不允许通过 API Key 查询本人权限
+          schema:
+            $ref: '#/definitions/internal_handler.AuthErrorResponse'
+        "500":
+          description: 权限查询失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 查看本人当前角色与知识库权限统计
+      tags:
+      - 角色与授权
   /me/api-keys:
     get:
       produces:
@@ -18094,6 +18288,90 @@ paths:
       security:
       - Bearer: []
       summary: 预览个人凭证权限
+      tags:
+      - 角色与授权
+  /me/knowledge-base-permissions:
+    get:
+      description: 仅限本人网页登录会话。先合并各来源的有效权限，再按条件筛选和分页。筛选角色或来源后，匹配的知识库仍返回全部有效来源。结果按创建时间和知识库
+        ID 降序排列。
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 20
+        description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: page_size
+        type: integer
+      - description: 知识库名称子串，忽略大小写和首尾空白
+        in: query
+        name: keyword
+        type: string
+      - description: 合并后的权限等级，依次为只读、读写、管理、所有、自定义
+        enum:
+        - read
+        - write
+        - manage
+        - full
+        - custom
+        in: query
+        name: level
+        type: string
+      - description: 授权来源。assigned 匹配含角色授权、用户直接授权或所有者身份的知识库
+        enum:
+        - role
+        - direct
+        - owner
+        - all_users
+        - system_admin
+        - assigned
+        in: query
+        name: source
+        type: string
+      - description: 对该库有实际授权的本人角色 ID。source 须为空、role 或 assigned。无匹配时返回空列表
+        in: query
+        name: role_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Cache-Control:
+              description: no-store
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types_interfaces.MyKBPage'
+              type: object
+        "400":
+          description: 分页参数或筛选条件无效，或角色与来源条件冲突
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录或凭据无效
+          schema:
+            $ref: '#/definitions/internal_handler.AuthErrorResponse'
+        "403":
+          description: 不允许通过 API Key 查询本人权限
+          schema:
+            $ref: '#/definitions/internal_handler.AuthErrorResponse'
+        "500":
+          description: 权限查询失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      summary: 查看本人可见知识库的权限及来源
       tags:
       - 角色与授权
   /me/roles:

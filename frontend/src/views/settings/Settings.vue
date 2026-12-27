@@ -119,7 +119,7 @@
         <!-- 用户信息（账户基础信息：ID / 用户名 / 邮箱 / 注册时间）。
            用户的基本信息不该跟 owner 权限绑定。 -->
         <div v-if="currentSection === 'userprofile'" class="section">
-          <UserProfile />
+          <UserProfile :key="authStore.currentUserId" />
         </div>
 
         <!-- 发布集成 -->

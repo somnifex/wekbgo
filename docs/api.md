@@ -65,6 +65,20 @@ Swagger 的 `security` 数组列出可选认证方式。`Bearer` 表示用户会
 2. 访问令牌过期后，向 `POST /auth/refresh` 发送 `{"refreshToken":"<刷新令牌>"}`。用响应顶层的 `access_token` 和 `refresh_token` 一起替换旧值。并发请求共享同一次刷新结果。
 3. 刷新失败时重新登录。结束会话调用 `POST /auth/logout` 并清除客户端凭据。`POST /auth/me/close` 会注销账号，切勿用作登出。
 
+## 查看本人权限
+
+两个接口仅接受网页登录令牌，服务端根据会话确定用户，响应禁止缓存。`GET /me/access-summary` 返回判定时间、系统管理员身份、未撤销的角色分配和可见知识库分级统计。`GET /me/knowledge-base-permissions` 同时返回本次查询的概览、动作目录和分页明细。
+
+| 查询参数 | 说明 |
+| --- | --- |
+| `page`、`page_size` | 从第 1 页开始，默认每页 20 条，最多 100 条 |
+| `keyword` | 按知识库名称进行不区分大小写的子串匹配 |
+| `level` | `read`、`write`、`manage`、`full`、`custom`，见[等级规则](permissions.md#查看我的权限) |
+| `source` | `role`、`direct`、`owner`、`all_users`、`system_admin`。`assigned` 匹配含角色授权、直接授权或所有者身份的库 |
+| `role_id` | 仅筛选该角色实际贡献权限的库。可省略来源或搭配 `role`、`assigned`。无匹配时返回空列表 |
+
+例如，`GET /me/knowledge-base-permissions?level=write&source=role` 列出角色参与授权且最终等级为读写的库。`total` 为匹配库数，`knowledge_base_stats` 为筛选前统计。每个库的 `allowed_actions` 包含全部有效动作，`sources` 按来源保留重叠动作。角色来源通过同一响应的 `roles` 解析。`expires_at` 为空表示无固定到期时间。各次请求独立计算，以 `evaluated_at` 为准。
+
 ## 读取、检索与写入
 
 [可直接执行的 Bash 示例](integrations.md#使用个人-api-key-检索文档)涵盖读库、查询和上传。下面列出接入过程中需要区分的请求与结果。

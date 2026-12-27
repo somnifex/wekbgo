@@ -445,9 +445,7 @@ const canTestConnection = computed(() => {
   return true
 })
 
-// Per-store dropdown options. env 来源由 .env 写入，UI 不允许 edit / delete；
-// 测试连接已挪到编辑抽屉的 footer，外层菜单不再露出"测试"项。env 来源没有
-// 编辑/删除入口 → 整个 dropdown 都不需要展示。
+// 环境变量配置的存储只读，隐藏编辑和删除菜单。连接测试位于配置抽屉。
 const storeActionsFor = (store: VectorStoreEntity) => {
   if (store.source === 'env') return []
   return [
@@ -691,7 +689,6 @@ const onDrawerConfirm = async () => {
 }
 
 const handleAction = (action: { value: string }, store: VectorStoreEntity) => {
-  // test 已挪到抽屉，外层菜单不再处理 'test' 值。
   if (action.value === 'edit') {
     editStore(store)
   } else if (action.value === 'delete') {
@@ -1026,7 +1023,6 @@ onMounted(async () => {
   gap: 8px;
 }
 
-// ---- inline alert（替代之前的 .immutable-notice 大块横幅） ----
 .inline-alert {
   display: flex;
   align-items: center;
@@ -1056,7 +1052,6 @@ onMounted(async () => {
   }
 }
 
-// ---- 编辑模式只读字段列表（保持原有视觉，但去掉外框，紧贴 alert 下方）----
 .readonly-fields {
   padding: 10px 12px;
   background: var(--td-bg-color-secondarycontainer);

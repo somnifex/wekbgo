@@ -155,6 +155,8 @@ type IAMSummary struct {
 }
 
 type IAMService interface {
+	MyAccessSummary(context.Context) (*MyAccessSummary, error)
+	ListMyKBPermissions(context.Context, MyKBFilter) (*MyKBPage, error)
 	PermissionCatalog(ctx context.Context) ([]policy.ActionDefinition, error)
 	MyIAMSummary(ctx context.Context) (*IAMSummary, error)
 	ListRoles(ctx context.Context, kind string, status string, keyword string) ([]RoleDetail, error)

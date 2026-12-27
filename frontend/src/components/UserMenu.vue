@@ -184,10 +184,7 @@ const handleLogout = async () => {
   router.push('/login')
 }
 
-// 校准用户信息：本次会话已经用 /auth/me 校准过（main.ts 启动、登录流程）
-// 就直接复用 store；只有自动初始化等没走过 /auth/me 的路径才会真的发请求。
-
-// 这里不再手写一份字段拷贝。
+// ensureAuthMe 复用当前会话已校准的账号信息，避免首屏重复请求。
 const loadUserInfo = async () => {
   try {
     await authStore.ensureAuthMe()

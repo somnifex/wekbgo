@@ -2135,12 +2135,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
   }
 }
 
-/* Drawer widths are now driven by the `:size` prop on each <t-drawer>
-   (see mainDrawerSize / timelineDrawerSize in <script>). CSS rules with
-   !important were removed because they fought each other across the
-   scoped/non-scoped boundary and had no clean specificity ordering in
-   dev mode (Vite injects scoped <style> tags later than non-scoped,
-   inverting prod). Inline width via the prop is unambiguous. */
+/* Keep drawer widths on the size prop so scoped and global styles cannot
+   override mainDrawerWidth or timelineDrawerWidth through CSS injection order. */
 
 // 代码块样式
 :deep(.code-block-wrapper) {
@@ -3172,13 +3168,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
 }
 </style>
 
-<!-- Non-scoped padding/background overrides for the secondary drawer.
-     Width is now controlled via the :size prop on <t-drawer> (see
-     timelineDrawerSize in <script>) — that puts width on element.style
-     rather than fighting !important CSS rules. We only keep these
-     non-scoped rules because TDesign's default body padding and
-     content background need to be flushed for the timeline to fill
-     edge-to-edge. -->
+<!-- Global overrides remove the default body padding and set the background
+     so the timeline fills the secondary drawer. -->
 <style lang="less">
 .t-drawer.doc-main-drawer {
   .t-drawer__header {

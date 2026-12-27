@@ -44,10 +44,12 @@ func RegisterIAMRoutes(
 			iam.GET("/audit-log", iamHandler.ListIAMAuditLog)
 		}
 
-		// Personal self-service role listing and credential scope preview (web session).
+		// Web sessions can inspect their own roles, knowledge base access and credential scope.
 		me := r.Group("/me")
 		{
 			me.GET("/roles", iamHandler.ListMyRoles)
+			me.GET("/access-summary", iamHandler.MyAccessSummary)
+			me.GET("/knowledge-base-permissions", iamHandler.ListMyKBPermissions)
 			me.POST("/credential-scope/preview", iamHandler.PreviewMyCredentialScope)
 		}
 	}

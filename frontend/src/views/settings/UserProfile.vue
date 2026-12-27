@@ -1,17 +1,14 @@
 <template>
   <div class="user-profile">
-    <div class="section-header">
+    <div v-if="pane === 'profile'" class="section-header">
       <h2>{{ $t('userProfile.title') }}</h2>
-      <p class="section-description">{{ $t('userProfile.description') }}</p>
     </div>
 
-    <!-- Loading -->
     <div v-if="loading" class="loading-inline">
       <t-loading size="small" />
       <span>{{ $t('userProfile.loadingInfo') }}</span>
     </div>
 
-    <!-- Error -->
     <div v-else-if="error" class="error-inline">
       <t-alert theme="error" :message="error">
         <template #operation>
@@ -20,61 +17,22 @@
       </t-alert>
     </div>
 
-    <!-- Content -->
     <div v-else class="settings-group">
-      <!-- 用户 ID -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('userProfile.userIdLabel') }}</label>
-          <p class="desc">{{ $t('userProfile.userIdDescription') }}</p>
+      <template v-if="pane === 'profile'">
+        <div v-for="field in fields" :key="field.label" class="setting-row">
+          <div class="setting-info"><span class="setting-label">{{ field.label }}</span></div>
+          <div class="setting-control">
+            <t-tag v-if="field.admin" theme="primary" variant="light">{{ t('myAccess.system_admin') }}</t-tag>
+            <span class="info-value">{{ field.value || '—' }}</span>
+          </div>
         </div>
-        <div class="setting-control">
-          <span class="info-value">{{ userInfo?.id || '-' }}</span>
-        </div>
-      </div>
+      </template>
+      <MyAccessPanel v-model:pane="pane" v-model:admin="profileAdmin" />
 
-      <!-- 用户名 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('userProfile.usernameLabel') }}</label>
-          <p class="desc">{{ $t('userProfile.usernameDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ userInfo?.username || '-' }}</span>
-        </div>
-      </div>
-
-      <!-- 邮箱 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('userProfile.emailLabel') }}</label>
-          <p class="desc">{{ $t('userProfile.emailDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ userInfo?.email || '-' }}</span>
-        </div>
-      </div>
-
-      <!-- 注册时间 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('userProfile.createdAtLabel') }}</label>
-          <p class="desc">{{ $t('userProfile.createdAtDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ formatDate(userInfo?.created_at) }}</span>
-        </div>
-      </div>
-
-      <!-- 修改密码：与其它 setting-row 同款只读行 + 编辑入口，表单进原地 popup -->
-      <div class="setting-row">
+      <div v-if="pane === 'profile'" class="setting-row">
         <div class="setting-info">
           <label>{{ $t('userProfile.changePassword.label') }}</label>
-          <p class="desc">
-            {{ oidcOnlyLogin
-              ? $t('userProfile.changePassword.oidcOnlyDescription')
-              : $t('userProfile.changePassword.description') }}
-          </p>
+          <p v-if="oidcOnlyLogin" class="desc">{{ t('userProfile.changePassword.oidcOnlyDescription') }}</p>
         </div>
         <div class="setting-control">
           <template v-if="oidcOnlyLogin">
@@ -165,10 +123,9 @@
           </template>
         </div>
       </div>
-      <div class="setting-row">
+      <div v-if="pane === 'profile'" class="setting-row">
         <div class="setting-info">
           <label>{{ t('userProfile.close.title') }}</label>
-          <p class="desc">{{ t('userProfile.close.warning') }}</p>
         </div>
         <t-button theme="danger" variant="outline" @click="closing = true">{{ t('userProfile.close.title') }}</t-button>
       </div>
@@ -217,6 +174,7 @@
 </template>
 
 <script setup lang="ts">
+import MyAccessPanel from './components/MyAccessPanel.vue'
 import { Pencil } from 'lucide-vue-next'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -235,13 +193,17 @@ import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 import { listKeys } from '@/api/keys'
 import { useI18n } from 'vue-i18n'
+import { consumeClosureCallback } from '@/utils/accountClosure'
+import { getApiBaseUrl } from '@/utils/api-base'
 import { newPasswordRules } from '@/utils/passwordPolicy'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 
+const pane = ref<'profile' | 'roles' | 'libraries'>('profile')
 const userInfo = ref<UserInfo | null>(null)
+const profileAdmin = ref(false)
 const complexPasswordEnabled = ref(false)
 const loading = ref(true)
 const error = ref('')
@@ -269,12 +231,8 @@ const oidcOnlyLogin = computed(
 )
 
 watch(passwordPopupVisible, (open) => {
-  if (!open) {
-    resetPasswordForm()
-    return
-  }
   resetPasswordForm()
-  void loadPasswordPolicy()
+  if (open) void loadPasswordPolicy()
 })
 
 const passwordRules = computed<Record<string, FormRule[]>>(() => ({
@@ -306,6 +264,7 @@ const loadInfo = async () => {
     const resp = await getCurrentUser()
     if ((resp as any).success && resp.data) {
       userInfo.value = resp.data.user
+      profileAdmin.value = resp.data.user.is_system_admin === true
     } else {
       error.value = resp.message || t('userProfile.loadFailed')
     }
@@ -333,6 +292,13 @@ const formatDate = (dateStr: string | undefined) => {
   }
 }
 
+const fields = computed(() => [
+  { label: t('userProfile.userIdLabel'), value: userInfo.value?.id },
+  { label: t('userProfile.usernameLabel'), value: userInfo.value?.username, admin: profileAdmin.value },
+  { label: t('userProfile.emailLabel'), value: userInfo.value?.email },
+  { label: t('userProfile.createdAtLabel'), value: formatDate(userInfo.value?.created_at) },
+])
+
 const resetPasswordForm = () => {
   passwordForm.oldPassword = ''
   passwordForm.newPassword = ''
@@ -345,6 +311,8 @@ const closePasswordPopup = () => {
   passwordPopupVisible.value = false
   resetPasswordForm()
 }
+
+watch(pane, closePasswordPopup)
 
 const submitPasswordChange = async () => {
   if (passwordSubmitting.value) return
@@ -381,9 +349,6 @@ const submitPasswordChange = async () => {
     passwordSubmitting.value = false
   }
 }
-
-import { consumeClosureCallback } from '@/utils/accountClosure'
-import { getApiBaseUrl } from '@/utils/api-base'
 
 const uiStore = useUIStore()
 const capabilities = useDeploymentCapabilitiesStore()
@@ -469,6 +434,7 @@ onMounted(async () => {
 
 .section-header {
   .settings-section-header();
+  margin-bottom: 12px;
 }
 
 .loading-inline {
@@ -493,14 +459,22 @@ onMounted(async () => {
 
 .setting-row {
   .setting-row();
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
 }
 
 .setting-info {
   .setting-info();
+  overflow-wrap: anywhere;
+  .setting-label, label { margin: 0; }
 }
 
 .setting-control {
   .setting-control();
+  min-width: 0;
+  max-width: 68%;
+  flex-wrap: wrap;
 
   .info-value {
     font-size: var(--app-text-base);

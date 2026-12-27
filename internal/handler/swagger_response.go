@@ -2,6 +2,11 @@ package handler
 
 import "github.com/somnifex/wekbgo/internal/errors"
 
+// AuthErrorResponse 对应认证和密钥访问控制中间件直接返回的错误。
+type AuthErrorResponse struct {
+	Error string `json:"error"`
+}
+
 // ErrorResponse 对应 ErrorHandler 包装后的业务错误。
 type ErrorResponse struct {
 	Success bool            `json:"success" example:"false"`

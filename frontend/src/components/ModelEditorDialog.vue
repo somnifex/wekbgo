@@ -1205,7 +1205,6 @@ const handleConfirm = async () => {
   }
 }
 
-// 组件卸载时清理定时器
 onUnmounted(() => {
   window.removeEventListener('keydown', handleSaveEscape, true)
   invalidateConnectionTest(false)
@@ -1309,9 +1308,7 @@ const handleCancel = () => {
     color: var(--td-text-color-primary);
   }
 
-  // 选中态与下面的「模型来源」分段一致：白底 + 主题色描边 + 主题色文字。
-  // 原先还铺了一层 10% 的主题色底，五个按钮里那一块是整屏最重的色块，而且
-  // 和下拉里刚去掉的整行绿底是同一个毛病。
+  // 使用容器底色和主题色描边，选中态随明暗主题切换。
   &.is-active {
     border-color: var(--td-brand-color);
     background: var(--td-bg-color-container);

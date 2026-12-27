@@ -1838,9 +1838,7 @@ watch(() => chatResources.allModels, (list) => {
 .kb-multimodal-settings .setting-row.image-panel-flush {
   border-bottom: none;
 }
-// 折叠标题：收起时仍能读到这一段是什么、为什么有它。
-// 属性字典的小标题。它现在活在面板的「附加说明」折叠区里，自己不再折叠，
-// 所以没有指针与展开语义 —— 折叠由面板统一负责。
+// 属性字典由附加说明面板统一折叠，标题本身不可交互。
 .image-attr-heading {
   label {
     font-weight: 500;

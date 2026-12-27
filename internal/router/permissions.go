@@ -42,6 +42,8 @@ func routeAction(path, method string) policy.Action {
 			return policy.MemberView
 		}
 		return policy.MemberManage
+	case path == "/me/access-summary", path == "/me/knowledge-base-permissions":
+		return policy.KBView
 	case strings.HasSuffix(path, "/pin"), path == "/knowledge-bases", strings.HasSuffix(path, "/move-targets"):
 		return policy.KBView
 	case path == "/knowledge-bases/:id":

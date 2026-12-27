@@ -10,6 +10,8 @@ func TestPermissionRoutes(t *testing.T) {
 		method, path string
 		want         policy.Action
 	}{
+		{"GET", "/me/access-summary", policy.KBView},
+		{"GET", "/me/knowledge-base-permissions", policy.KBView},
 		{"GET", "/knowledge-bases/:id/files", policy.AssetPreview},
 		{"GET", "/knowledge-bases/:id/files/download", policy.AssetDownload},
 		{"GET", "/knowledge/:id/preview", policy.AssetPreview}, {"GET", "/knowledge/:id/download", policy.AssetDownload},

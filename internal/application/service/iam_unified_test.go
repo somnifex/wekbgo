@@ -26,7 +26,7 @@ func setupUnifiedIAMTestDB(t *testing.T) *gorm.DB {
 
 	ddls := []string{
 		`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, email TEXT, is_active BOOLEAN DEFAULT 1, is_system_admin BOOLEAN DEFAULT 0, deleted_at DATETIME)`,
-		`CREATE TABLE knowledge_bases (id TEXT PRIMARY KEY, name TEXT, description TEXT, creator_id TEXT, created_at DATETIME, updated_at DATETIME, deleted_at DATETIME)`,
+		`CREATE TABLE knowledge_bases (id TEXT PRIMARY KEY, is_temporary BOOLEAN NOT NULL DEFAULT 0, name TEXT, description TEXT, creator_id TEXT, created_at DATETIME, updated_at DATETIME, deleted_at DATETIME)`,
 		`CREATE TABLE kb_permissions (kb_id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 1, visibility TEXT NOT NULL DEFAULT 'restricted', published BOOLEAN NOT NULL DEFAULT 0, updated_at DATETIME)`,
 		`CREATE TABLE kb_owners (kb_id TEXT NOT NULL, user_id TEXT NOT NULL, granted_by TEXT, created_at DATETIME, PRIMARY KEY (kb_id, user_id))`,
 		`CREATE TABLE roles (id TEXT PRIMARY KEY, code TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', assignable_to_key BOOLEAN NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at DATETIME, updated_at DATETIME, deleted_at DATETIME)`,
@@ -80,7 +80,7 @@ func TestIAMDelegationCeilingScopeAndSelfEscalation(t *testing.T) {
 	iamSvc := NewIAMService(db, nil)
 	adminCtx := webUserCtx("admin", true)
 
-	// 系统管理员创建一个次级 IAM 角色：允许管理角色和用户角色，但仅能委派 kb.read 和 search.execute，且仅能管理 alice 与 kb-1
+	// 部门管理员仅可转授 kb.view 和 search.execute，用户和知识库范围限于 alice 和 kb-1。
 	subIAMRole, err := iamSvc.CreateRole(adminCtx, interfaces.CreateRoleRequest{
 		Code:            "dept_iam",
 		Name:            "部门权限管理员",
@@ -297,7 +297,7 @@ func TestServiceAccountIAMKeyAndPersonalCredentialsRevocation(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, token)
 
-	// 验证裁剪生效：允许 search.execute，但拒绝 document.write
+	// 裁剪后的 API Key 允许 search.execute，拒绝 content.edit。
 	store := access.PermissionStore{DB: db}
 	keyCallCtx := types.WithCaller(context.Background(), types.Caller{})
 	keyCallCtx = types.WithPrincipal(keyCallCtx, types.Principal{Type: types.PrincipalApplication, ID: "1"})

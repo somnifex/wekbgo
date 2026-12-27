@@ -354,6 +354,60 @@ func (h *IAMHandler) ListMyRoles(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": items})
 }
 
+// @Summary 查看本人当前角色与知识库权限统计
+// @Tags 角色与授权
+// @Description 仅限本人网页登录会话。返回未撤销且角色未删除的分配记录、系统管理员身份和可见知识库统计。未生效、已过期和已停用的分配不贡献权限。
+// @Produce json
+// @Success 200 {object} DataResponse{data=interfaces.MyAccessSummary}
+// @Header 200 {string} Cache-Control "no-store"
+// @Failure 401 {object} AuthErrorResponse "未登录或凭据无效"
+// @Failure 403 {object} AuthErrorResponse "不允许通过 API Key 查询本人权限"
+// @Failure 500 {object} ErrorResponse "权限查询失败"
+// @Security Bearer
+// @Router /me/access-summary [get]
+func (h *IAMHandler) MyAccessSummary(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	data, err := h.iamService.MyAccessSummary(c.Request.Context())
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
+}
+
+// @Summary 查看本人可见知识库的权限及来源
+// @Tags 角色与授权
+// @Description 仅限本人网页登录会话。先合并各来源的有效权限，再按条件筛选和分页。筛选角色或来源后，匹配的知识库仍返回全部有效来源。结果按创建时间和知识库 ID 降序排列。
+// @Produce json
+// @Param page query int false "页码" default(1) minimum(1)
+// @Param page_size query int false "每页条数" default(20) minimum(1) maximum(100)
+// @Param keyword query string false "知识库名称子串，忽略大小写和首尾空白"
+// @Param level query string false "合并后的权限等级，依次为只读、读写、管理、所有、自定义" Enums(read,write,manage,full,custom)
+// @Param source query string false "授权来源。assigned 匹配含角色授权、用户直接授权或所有者身份的知识库" Enums(role,direct,owner,all_users,system_admin,assigned)
+// @Param role_id query string false "对该库有实际授权的本人角色 ID。source 须为空、role 或 assigned。无匹配时返回空列表"
+// @Success 200 {object} DataResponse{data=interfaces.MyKBPage}
+// @Header 200 {string} Cache-Control "no-store"
+// @Failure 400 {object} ErrorResponse "分页参数或筛选条件无效，或角色与来源条件冲突"
+// @Failure 401 {object} AuthErrorResponse "未登录或凭据无效"
+// @Failure 403 {object} AuthErrorResponse "不允许通过 API Key 查询本人权限"
+// @Failure 500 {object} ErrorResponse "权限查询失败"
+// @Security Bearer
+// @Router /me/knowledge-base-permissions [get]
+func (h *IAMHandler) ListMyKBPermissions(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	var f interfaces.MyKBFilter
+	if err := c.ShouldBindQuery(&f); err != nil {
+		c.Error(apperrors.NewBadRequestError("invalid permission filters"))
+		return
+	}
+	data, err := h.iamService.ListMyKBPermissions(c.Request.Context(), f)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
+}
+
 // @Summary 预览个人凭证权限
 // @Tags 角色与授权
 // @Produce json

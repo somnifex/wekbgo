@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -167,6 +168,67 @@ func loadKBOwnerIDs(db *gorm.DB, kbID string) ([]string, error) {
 	return owners, nil
 }
 
+type userGrantRow struct {
+	KBID        string     `gorm:"column:kb_id"`
+	ID          string     `gorm:"column:id"`
+	Permissions []byte     `gorm:"column:permissions"`
+	StartsAt    *time.Time `gorm:"column:starts_at"`
+	ExpiresAt   *time.Time `gorm:"column:expires_at"`
+}
+type roleBindingRow struct {
+	KBID          string     `gorm:"column:kb_id"`
+	UserRoleID    string     `gorm:"column:user_role_id"`
+	RoleID        string     `gorm:"column:role_id"`
+	URStartsAt    *time.Time `gorm:"column:ur_starts_at"`
+	URExpiresAt   *time.Time `gorm:"column:ur_expires_at"`
+	GrantID       string     `gorm:"column:grant_id"`
+	Mode          string     `gorm:"column:mode"`
+	Permissions   []byte     `gorm:"column:permissions"`
+	GrantStartsAt *time.Time `gorm:"column:grant_starts_at"`
+	GrantExpires  *time.Time `gorm:"column:grant_expires_at"`
+}
+
+type userGrants struct {
+	direct   map[string][]userGrantRow
+	bindings map[string][]roleBindingRow
+	actions  map[string][]policy.Action
+}
+
+// kbID 为空时批量读取本人的全部绑定，组装时仍逐库、逐角色求交集。
+func loadUserGrants(db *gorm.DB, userID, kbID string) (userGrants, error) {
+	result := userGrants{direct: make(map[string][]userGrantRow), bindings: make(map[string][]roleBindingRow)}
+	direct := db.Table("kb_user_grants").Select("kb_id,id,permissions,starts_at,expires_at").Where("user_id = ?", userID)
+	roles := db.Table("user_roles ur").Select(`krg.kb_id, ur.id AS user_role_id, ur.role_id AS role_id,
+		       ur.starts_at AS ur_starts_at, ur.expires_at AS ur_expires_at,
+		       krg.id AS grant_id, krg.mode AS mode, krg.permissions AS permissions,
+		       krg.starts_at AS grant_starts_at, krg.expires_at AS grant_expires_at`).
+		Joins("JOIN roles r ON r.id = ur.role_id AND r.status = 'active' AND r.deleted_at IS NULL").
+		Joins("JOIN kb_role_grants krg ON krg.role_id = ur.role_id").Where("ur.user_id = ? AND ur.revoked_at IS NULL", userID)
+	if kbID != "" {
+		direct = direct.Where("kb_id = ?", kbID)
+		roles = roles.Where("krg.kb_id = ?", kbID)
+	}
+	var d []userGrantRow
+	if err := direct.Find(&d).Error; err != nil {
+		return result, err
+	}
+	for _, r := range d {
+		result.direct[r.KBID] = append(result.direct[r.KBID], r)
+	}
+	var bindings []roleBindingRow
+	if err := roles.Find(&bindings).Error; err != nil {
+		return result, err
+	}
+	ids := map[string]bool{}
+	for _, r := range bindings {
+		result.bindings[r.KBID] = append(result.bindings[r.KBID], r)
+		ids[r.RoleID] = true
+	}
+	var err error
+	result.actions, err = loadRoleKBActions(db, slices.Collect(maps.Keys(ids)), false, false)
+	return result, err
+}
+
 func resolveUserKBGrants(
 	ctx context.Context,
 	db *gorm.DB,
@@ -180,7 +242,22 @@ func resolveUserKBGrants(
 	if err != nil {
 		return snap, err
 	}
+	rows, err := loadUserGrants(db, userID, meta.KBID)
+	if err != nil {
+		return snap, err
+	}
 	snap.hasAnyOwner = len(owners) > 0
+	snap.isOwner = slices.Contains(owners, userID)
+	allowAll := meta.Visibility == "all_users" && snap.hasAnyOwner && store.AllUsersEnabled(ctx)
+	return rows.assemble(snap, userID, isSystemAdmin, allowAll, time.Now()), nil
+}
+
+func (r roleBindingRow) sourceID() string {
+	return "user_role:" + r.UserRoleID + ":kb_grant:" + r.GrantID
+}
+
+func (rows userGrants) assemble(snap kbSnapshot, userID string, isSystemAdmin, allowAll bool, now time.Time) kbSnapshot {
+	meta := snap.meta
 	subj := policy.Subject{Kind: policy.User, ID: userID}
 	scope := policy.Scope{Mode: policy.Selected, IDs: []string{meta.KBID}}
 
@@ -198,8 +275,7 @@ func resolveUserKBGrants(
 	}
 
 	// 2. Direct KB owner.
-	if slices.Contains(owners, userID) {
-		snap.isOwner = true
+	if snap.isOwner {
 		snap.grants = append(snap.grants, policy.Grant{
 			Source:       policy.KnowledgeOwner,
 			SourceID:     "kb_owner:" + meta.KBID,
@@ -212,7 +288,7 @@ func resolveUserKBGrants(
 	}
 
 	// 3. All-users visibility (only when at least one owner exists and all-users is enabled).
-	if meta.Visibility == "all_users" && snap.hasAnyOwner && store.AllUsersEnabled(ctx) {
+	if meta.Visibility == "all_users" && snap.hasAnyOwner && allowAll {
 		snap.grants = append(snap.grants, policy.Grant{
 			Source:       policy.RoleBinding,
 			SourceID:     "all_users",
@@ -225,21 +301,7 @@ func resolveUserKBGrants(
 	}
 
 	// 4. Direct per-KB user grant.
-	type userGrantRow struct {
-		ID          string     `gorm:"column:id"`
-		Permissions []byte     `gorm:"column:permissions"`
-		StartsAt    *time.Time `gorm:"column:starts_at"`
-		ExpiresAt   *time.Time `gorm:"column:expires_at"`
-	}
-	var directRows []userGrantRow
-	if err := db.Table("kb_user_grants").
-		Select("id, permissions, starts_at, expires_at").
-		Where("kb_id = ? AND user_id = ?", meta.KBID, userID).
-		Find(&directRows).Error; err != nil {
-		return snap, err
-	}
-	now := time.Now()
-	for _, row := range directRows {
+	for _, row := range rows.direct[meta.KBID] {
 		actions := filterKBActions(parseJSONActions(row.Permissions), false, false)
 		if len(actions) == 0 {
 			continue
@@ -262,66 +324,30 @@ func resolveUserKBGrants(
 	}
 
 	// 5. Role-based grants (user_roles + active roles + kb_role_grants).
-	type roleBindingRow struct {
-		UserRoleID    string     `gorm:"column:user_role_id"`
-		RoleID        string     `gorm:"column:role_id"`
-		URStartsAt    *time.Time `gorm:"column:ur_starts_at"`
-		URExpiresAt   *time.Time `gorm:"column:ur_expires_at"`
-		GrantID       string     `gorm:"column:grant_id"`
-		Mode          string     `gorm:"column:mode"`
-		Permissions   []byte     `gorm:"column:permissions"`
-		GrantStartsAt *time.Time `gorm:"column:grant_starts_at"`
-		GrantExpires  *time.Time `gorm:"column:grant_expires_at"`
-	}
-	var roleRows []roleBindingRow
-	if err := db.Raw(`
-		SELECT ur.id AS user_role_id, ur.role_id AS role_id,
-		       ur.starts_at AS ur_starts_at, ur.expires_at AS ur_expires_at,
-		       krg.id AS grant_id, krg.mode AS mode, krg.permissions AS permissions,
-		       krg.starts_at AS grant_starts_at, krg.expires_at AS grant_expires_at
-		FROM user_roles ur
-		JOIN roles r ON r.id = ur.role_id AND r.status = 'active' AND r.deleted_at IS NULL
-		JOIN kb_role_grants krg ON krg.role_id = ur.role_id AND krg.kb_id = ?
-		WHERE ur.user_id = ? AND ur.revoked_at IS NULL
-	`, meta.KBID, userID).Scan(&roleRows).Error; err != nil {
-		return snap, err
-	}
-	if len(roleRows) > 0 {
-		roleIDs := make([]string, 0, len(roleRows))
-		for _, r := range roleRows {
-			if !slices.Contains(roleIDs, r.RoleID) {
-				roleIDs = append(roleIDs, r.RoleID)
-			}
+	for _, r := range rows.bindings[meta.KBID] {
+		actions := rows.actions[r.RoleID]
+		if r.Mode == string(types.GrantModeRestricted) {
+			actions = intersectActions(actions, parseJSONActions(r.Permissions))
+		} else if r.Mode != string(types.GrantModeInherit) {
+			continue
 		}
-		rolePerms, err := loadRoleKBActions(db, roleIDs, false, false)
-		if err != nil {
-			return snap, err
+		if len(actions) == 0 {
+			continue
 		}
-		for _, r := range roleRows {
-			actions := rolePerms[r.RoleID]
-			if r.Mode == string(types.GrantModeRestricted) {
-				actions = intersectActions(actions, parseJSONActions(r.Permissions))
-			} else if r.Mode != string(types.GrantModeInherit) {
-				continue
-			}
-			if len(actions) == 0 {
-				continue
-			}
-			start, end, valid := mergeWindow(r.URStartsAt, r.URExpiresAt, r.GrantStartsAt, r.GrantExpires)
-			snap.grants = append(snap.grants, policy.Grant{
-				Source:       policy.RoleBinding,
-				SourceID:     "user_role:" + r.UserRoleID + ":kb_grant:" + r.GrantID,
-				Subject:      subj,
-				ResourceKind: policy.KnowledgeBase,
-				Scope:        scope,
-				Actions:      actions,
-				Active:       valid,
-				StartsAt:     start,
-				ExpiresAt:    end,
-			})
-		}
+		start, end, valid := mergeWindow(r.URStartsAt, r.URExpiresAt, r.GrantStartsAt, r.GrantExpires)
+		snap.grants = append(snap.grants, policy.Grant{
+			Source:       policy.RoleBinding,
+			SourceID:     r.sourceID(),
+			Subject:      subj,
+			ResourceKind: policy.KnowledgeBase,
+			Scope:        scope,
+			Actions:      actions,
+			Active:       valid,
+			StartsAt:     start,
+			ExpiresAt:    end,
+		})
 	}
-	return snap, nil
+	return snap
 }
 
 func resolveAPIKeyKBGrants(
