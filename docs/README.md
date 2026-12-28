@@ -16,7 +16,7 @@
 | 使用知识库 | [建库与首次检索](getting-started.md) · [MinerU Compatible](deployment.md#mineru-compatible) · [切换与收藏](getting-started.md#切换与收藏知识库) · [切换主题](getting-started.md#切换主题) · [图库设置](getting-started.md#图库设置) |
 | 团队协作 | [分配权限](permissions.md#给团队分配权限) · [选择角色模板](permissions.md#选择角色模板) · [核对权限变更](permissions.md#核对权限变更) · [可见范围与发布](permissions.md#可见范围与发布) · [交接与注销](permissions.md#交接与注销) |
 | 接入应用 | [授权给应用](permissions.md#给应用和-mcp-客户端授权) · [可见知识库与个人收藏](api.md#获取可见知识库) · [REST API 示例](integrations.md) · [代用户调用](integrations.md#应用代用户调用) · [MCP 客户端](integrations.md#连接-mcp-客户端) |
-| 运行维护 | [端口与服务](deployment.md#端口与服务) · [子路径部署](deployment.md#子路径部署) · [备份与恢复](deployment.md#备份与恢复) · [故障排查](deployment.md#故障排查) |
+| 运行维护 | [端口与服务](deployment.md#端口与服务) · [解析服务并发](deployment.md#查看解析服务并发) · [子路径部署](deployment.md#子路径部署) · [备份与恢复](deployment.md#备份与恢复) · [故障排查](deployment.md#故障排查) |
 | 切换版本 | [更新与回退](deployment.md#更新与回退) · [只读预检](deployment.md#只读预检) · [Redis 命名卷迁移](deployment.md#redis-命名卷迁移) · [从 v0.10.0 及更早版本迁移](../CHANGELOG.md#部署与回退) · [发布前检查](../CONTRIBUTING.md#发布前检查) |
 
 默认部署可直接打开 [WeKBGo 使用指南](http://localhost:18080/help.html)。使用子路径部署时，请保留站点前缀，例如 `/wekbgo/help.html`。

@@ -60,10 +60,13 @@ docker compose config --quiet
 docker compose up -d --build
 docker compose ps
 curl -fsS http://localhost:18081/health
-curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:18080/
+frontend=http://localhost:18080
+for path in / /brand/theme.css /brand/theme.js /brand/icon.svg /config.js /tdesign-icons/0.4.1/fonts/index.js; do
+  curl -fsS -o /dev/null -w '%{http_code} %{content_type} %{url_effective}\n' "$frontend$path" || break
+done
 ```
 
-后端预期返回 `{"status":"ok"}`，前端首页返回 200。首次构建和依赖初始化可能需要几分钟。如果后端尚未就绪，请查看[服务状态检查](#服务状态检查)。
+后端预期返回 `{"status":"ok"}`。将 `frontend` 替换为实际访问地址，确认首页和所有静态资源均返回 200，且 CSS、脚本、图标没有返回 HTML。若主题或图标返回 403，检查容器内 Nginx 工作进程能否读取 `/usr/share/nginx/html` 下的文件。首次构建和依赖初始化可能需要几分钟。如果后端尚未就绪，请查看[服务状态检查](#服务状态检查)。
 
 ## 模型目录
 
@@ -81,6 +84,8 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:18080/
 4. 核对模型数量和已有渠道的实际调用，尤其是上下文、思考等级、嵌入维度和语音协议。未收录的模型使用厂商默认值和实例显式参数。新导入的模板只使用文件中声明的模型参数。需要回退时同时还原升级前的数据库与配置。
 
 ## 更新与回退
+
+**从 v0.10.11 升级到 v0.10.12** 无需迁移数据库或更改配置。重建应用和前端镜像后，按[启动与检查](#启动与检查)核对静态资源。镜像只调整随包文件的权限。默认 Compose 会挂载宿主机的 `config/config.yaml`，请单独确认容器内的 `appuser` 可读取该文件。回退时按[使用 Compose 更新与回退](#使用-compose-更新与回退)恢复原镜像。
 
 **从 v0.10.10 升级到 v0.10.11** 无需迁移数据库。同步更新应用和前端镜像，按需配置 [MinerU Compatible](#mineru-compatible)。已有知识库保持原有路由。若已启用新渠道，回退前先将使用它的知识库和会话文档解析规则切回旧引擎，等待在途任务结束，再按下文恢复旧镜像。
 
@@ -214,6 +219,10 @@ Compose 端口映射未限定为回环地址。请按环境限制入站访问，
 
 每个非空页面先做版面检测，再按区域识别，复杂文档会产生多次模型调用。表格优先解析 OTSL 和 TSV，结构不完整时只重试当前区域，最多追加两次识别。若网关省略结构标记，仅在原图网格和识别文本可核对时再重建。跨页合并要求紧邻的物理页、相同表头、边界对齐和连续序号或递增时间。跨行跨列的复杂表格按原页保留。无法可靠还原的表格或公式以裁剪图保留，标记待复核。
 
+### 查看解析服务并发
+
+系统管理员可在「设置 → 任务队列 → 模型与解析服务并发占用」查看后台调用。以 MinerU Compatible 为例，解析服务按引擎和服务地址限流，视觉模型按模型 ID 单独限流。两行反映不同处理阶段，同一份文档可能触发多次模型调用，不能将两行相加来估算文档数。多个地址使用同一引擎时，悬停名称可查看完整标识。
+
 ### Redis 命名卷迁移
 
 新部署会自动创建 `redis-data` 命名卷并挂载到 Redis 的 `/data`。升级现有部署时，先从仓库根目录运行只读检查：
@@ -284,7 +293,7 @@ docker compose logs --tail=100 doris-fe doris-be
 docker compose exec doris-fe mysql -uroot -h127.0.0.1 -P9030 -e 'SHOW BACKENDS'
 ```
 
-官方 FE 镜像的初始堆和最大堆均为 8 GiB。小内存环境需预先评估资源。本次 WSL 测试限制 FE 为 1,800 MiB，在 `fe.conf` 中保留其余 JVM 参数，将堆改为 `-Xms256m -Xmx1024m`。镜像内 JDK 读取 cgroup v2 报错时，测试额外使用 `-XX:-UseContainerSupport -XX:ActiveProcessorCount=2`。BE 限制为 2,400 MiB，默认批量下构建 768 维 ANN 索引曾申请 4 GiB 内存。将 `ann_index_build_chunk_size` 调至 2048 后写入成功。通过 BE 接口临时调整的参数重启后需重新设置，长期使用请写入 `be.conf` 并按实际负载验证。
+官方 FE 镜像的初始堆和最大堆均为 8 GiB。小内存环境需预先评估资源。一组 WSL 测试将 FE 内存上限设为 1,800 MiB，在 `fe.conf` 中保留其余 JVM 参数，将堆改为 `-Xms256m -Xmx1024m`。镜像内 JDK 读取 cgroup v2 报错时，测试额外使用 `-XX:-UseContainerSupport -XX:ActiveProcessorCount=2`。BE 限制为 2,400 MiB，默认批量下构建 768 维 ANN 索引曾申请 4 GiB 内存。将 `ann_index_build_chunk_size` 调至 2048 后写入成功。通过 BE 接口临时调整的参数重启后需重新设置，长期使用请写入 `be.conf` 并按实际负载验证。
 
 外接 Doris 时保持内置模板和 `DORIS_SUBNET_PREFIX` 关闭，按集群实际配置填写地址和端口。只将受信任的 FE 与可能接收导入重定向的 BE 地址加入白名单。
 
