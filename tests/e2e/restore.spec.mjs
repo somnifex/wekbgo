@@ -65,13 +65,22 @@ if (process.env.E2E_RESTORE_STACK) test('主库、原件、检索、图谱、读
   const { doc } = state
   await verifySearch(api, kb, doc, station)
   const graph = async () => (await api('POST', base + '/graph-search', { query: '松林' })).data
-  const result = await graph()
-  expect(result.entities.map(row => row.name).sort()).toEqual(['东港', '松林站'])
-  expect(result.source_chunks).toHaveLength(1)
-  const [chunk] = result.source_chunks
-  expect(chunk).toMatchObject({ knowledge_id: doc, content: station })
-  for (const entity of result.entities) expect(entity).toMatchObject({ knowledge_id: doc, source_chunk_ids: [chunk.id] })
-  expect(result.relationships).toEqual([expect.objectContaining({ type: '位于', source_chunk_ids: [chunk.id] })])
+  const verifyGraph = async (id, text) => {
+    const result = await graph()
+    expect(result.entities.map(row => row.name).sort()).toEqual(['东港', '松林站'])
+    const from = result.entities.find(row => row.name === '松林站')
+    const to = result.entities.find(row => row.name === '东港')
+    expect([...from.attributes].sort()).toEqual(['第"6"站', '编号"600"'].sort())
+    expect(result.source_chunks).toHaveLength(1)
+    const [source] = result.source_chunks
+    expect(source).toMatchObject({ knowledge_id: id, content: text })
+    for (const entity of result.entities) expect(entity).toMatchObject({ knowledge_id: id, source_chunk_ids: [source.id] })
+    expect(result.relationships).toEqual([expect.objectContaining({
+      source_id: from.id, target_id: to.id, type: '位于', source_chunk_ids: [source.id],
+    })])
+    return source
+  }
+  const chunk = await verifyGraph(doc, station)
   const { token } = await api('POST', '/auth/login', reader)
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
   const download = id => fetch(origin + '/api/v1/knowledge/' + id + '/download', { headers })
@@ -107,4 +116,12 @@ if (process.env.E2E_RESTORE_STACK) test('主库、原件、检索、图谱、读
   const hits = await api('POST', base + '/hybrid-search', { query_text: station, match_count: 4 })
   expect(hits.data ?? []).toEqual([])
   await verifySearch(api, other, state.queued, waiting)
+
+  // Exercise a new extraction, not just reads from the restored Neo4j volume.
+  const revised = station + '，站点编号为600'
+  const replacement = await upload(api, kb, revised)
+  expect(replacement).not.toBe(doc)
+  await verifySearch(api, kb, replacement, revised)
+  const fresh = await verifyGraph(replacement, revised)
+  expect(fresh.id).not.toBe(chunk.id)
 })

@@ -80,8 +80,10 @@ createServer(async (req, res) => {
     })
   }
   if (model === 'graph-restore' && path.endsWith('/chat/completions')) {
-    const content = JSON.stringify([{ entity: '松林站' }, { entity: '东港' },
-      { entity1: '松林站', relation: '位于', entity2: '东港' }])
+    // Deliberately malformed inner quotes in both a scalar and an array value.
+    const content = `[{"entity":"松林站","entity_attributes":"第"6"站"},
+      {"entity":"松林站","entity_attributes":["编号"600"","第\\"6\\"站"]},
+      {"entity":"东港"},{"entity1":"松林站","relation":"位于","entity2":"东港"}]`
     return reply(200, { choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] })
   }
   if (model === 'auto-tag' && path.endsWith('/chat/completions')) {
