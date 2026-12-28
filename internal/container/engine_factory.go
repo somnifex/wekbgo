@@ -382,12 +382,16 @@ func buildMilvusClientConfig(cc types.ConnectionConfig) milvusclient.ClientConfi
 }
 
 func createWeaviateEngine(ctx context.Context, store types.VectorStore) (interfaces.RetrieveEngineService, error) {
-	client, _, err := service.OpenWeaviate(ctx, store.ConnectionConfig, true)
+	client, _, cleanup, err := service.OpenWeaviate(ctx, store.ConnectionConfig)
 	if err != nil {
 		return nil, err
 	}
 	repo := weaviateRepo.NewWeaviateRetrieveEngineRepository(client, &store.IndexConfig)
-	return retriever.NewKVHybridRetrieveEngine(repo, types.WeaviateRetrieverEngineType), nil
+	engine := retriever.NewKVHybridRetrieveEngine(repo, types.WeaviateRetrieverEngineType)
+	return &managedEngine{engine, func() error {
+		cleanup()
+		return nil
+	}}, nil
 }
 
 // createDorisEngine 创建 Apache Doris 检索引擎服务。

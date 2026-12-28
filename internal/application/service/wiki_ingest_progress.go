@@ -30,7 +30,35 @@ type wikiWork struct {
 	reserved                         sync.Once
 	reserveErr                       error
 	called, waiting, failed, settled atomic.Bool
+	lockDeferred                     atomic.Bool
+	failureMu                        sync.Mutex
+	failureReason                    string
 }
+
+func (w *wikiWork) noteFailure(err error) {
+	reason := "wiki_generation_failed"
+	if errors.Is(err, errRewriteBudget) {
+		reason = "wiki_rewrite_budget_exceeded"
+	} else if errors.Is(err, errWikiContributionContentMissing) {
+		reason = "wiki_contribution_content_missing"
+	}
+	w.failureMu.Lock()
+	if w.failureReason == "" || reason == "wiki_rewrite_budget_exceeded" ||
+		(reason == "wiki_contribution_content_missing" && w.failureReason == "wiki_generation_failed") {
+		w.failureReason = reason
+	}
+	w.failureMu.Unlock()
+}
+
+func (w *wikiWork) resultFailureReason() string {
+	w.failureMu.Lock()
+	defer w.failureMu.Unlock()
+	if w.failureReason != "" {
+		return w.failureReason
+	}
+	return "wiki_generation_failed"
+}
+
 type wikiMapped struct {
 	Doc     *docIngestResult
 	Updates []SlugUpdate
@@ -72,7 +100,7 @@ func newWikiRun(s *wikiIngestService, ops []WikiPendingOp) *wikiRun {
 	r := &wikiRun{store: store, docs: map[string]*wikiWork{}}
 	for _, op := range ops {
 		if store != nil && len(op.claims) > 0 {
-			r.docs[op.KnowledgeID] = &wikiWork{op: op, store: store}
+			r.docs[op.KnowledgeID] = &wikiWork{op: op, store: store, plan: types.WikiIngestPlan{KnowledgeBaseID: op.claims[len(op.claims)-1].ScopeID}}
 		}
 	}
 	return r
@@ -176,6 +204,7 @@ func (q *wikiRequest) transaction(ctx context.Context, fn func(*gorm.DB) error) 
 
 var errWikiBudget = errors.New("wiki generation attempt limit reached")
 var errRewriteBudget = errors.New("wiki rewrite exceeds input budget")
+var errWikiContributionContentMissing = errors.New("wiki contribution content is missing")
 var errWikiProviderAuth = errors.New("wiki model authorization failed")
 
 func (q *wikiRequest) before(ctx context.Context, purpose string, msgs []chat.Message) error {
@@ -220,6 +249,9 @@ func (q *wikiRequest) before(ctx context.Context, purpose string, msgs []chat.Me
 		}
 	}
 	return q.transaction(ctx, func(tx *gorm.DB) error {
+		if err := checkWikiAutomaticGeneration(tx, q.docs[0].plan.KnowledgeBaseID); err != nil {
+			return err
+		}
 		for _, w := range q.docs {
 			if w.op.Op != WikiOpIngest {
 				continue
@@ -364,6 +396,12 @@ func (r *wikiRun) page(ctx context.Context, slug string, updates []SlugUpdate) (
 		}
 	}
 	hooks := repo.WikiPageCommit{Before: func(tx *gorm.DB) error {
+		manualCleanup, _ := tx.Statement.Context.Value(wikiManualCleanupKey{}).(bool)
+		if len(q.docs) > 0 && !manualCleanup {
+			if err := checkWikiAutomaticGeneration(tx, q.docs[0].plan.KnowledgeBaseID); err != nil {
+				return err
+			}
+		}
 		for _, w := range q.docs {
 			if err := w.lock(tx, true); err != nil {
 				return err
@@ -491,6 +529,7 @@ func (w *wikiWork) settle(ctx context.Context, kb string, failed bool) error {
 		}
 		wait := failed && w.waiting.Load() && !w.failed.Load() && !w.called.Load() && plan.PendingOpID > 0 && plan.LockWaits < 18
 		if wait {
+			w.lockDeferred.Store(true)
 			if err := tx.Model(&plan).Update("lock_waits", gorm.Expr("lock_waits+1")).Error; err != nil {
 				return err
 			}
@@ -516,14 +555,27 @@ func (w *wikiWork) settle(ctx context.Context, kb string, failed bool) error {
 			}
 			if failed {
 				status = "failed"
-				reason = "wiki_generation_failed"
+				reason = w.resultFailureReason()
 			}
 			if err := repo.PersistWikiResult(tx, plan, status, reason, failures); err != nil {
 				return err
 			}
 		}
+		attempt := op.Attempt
+		if plan.PendingOpID > 0 {
+			attempt = plan.SourceAttempt
+		}
 		if !retry && failed {
-			dl := types.TaskDeadLetter{TaskType: wikiTaskType, Scope: wikiTaskScope, ScopeID: kb, RelatedID: op.KnowledgeID, Payload: canonical.Payload, LastError: "wiki_generation_failed", FailCount: failures, FailedAt: time.Now().UTC()}
+			payload := canonical.Payload
+			if attempt != op.Attempt {
+				op.Attempt = attempt
+				raw, err := json.Marshal(op)
+				if err != nil {
+					return err
+				}
+				payload = raw
+			}
+			dl := types.TaskDeadLetter{TaskType: wikiTaskType, Scope: wikiTaskScope, ScopeID: kb, RelatedID: op.KnowledgeID, Payload: payload, LastError: w.resultFailureReason(), FailCount: failures, FailedAt: time.Now().UTC()}
 			if err := tx.Create(&dl).Error; err != nil {
 				return err
 			}
@@ -539,7 +591,7 @@ func (w *wikiWork) settle(ctx context.Context, kb string, failed bool) error {
 			}
 		}
 		if !retry && op.Op == WikiOpIngest && !op.ManualRetry {
-			return repo.ReleaseWikiSlot(tx, kb, op.KnowledgeID, op.Attempt)
+			return repo.ReleaseWikiSlot(tx, kb, op.KnowledgeID, attempt)
 		}
 		return nil
 	})

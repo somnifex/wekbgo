@@ -75,9 +75,9 @@ try {
   const probe = (host, alive, database = 'wekbgo', httpStatus = '0') => spawnSync('sh', ['-c',
     'curl() { [ "$2" = "http://127.0.0.1:8040/api/health" ] || return 1; return "$HTTP_STATUS"; }\n' +
     'mysql() { [ "$4" = "--database=wekbgo" ] && [ "$7" = "SHOW BACKENDS" ] || return 1; ' +
-    'printf "Host\\tLastHeartbeat\\tAlive\\tOther\\n%s\\t2026-01-01 00:00:00\\t%s\\ttrue\\n" "$HOST" "$ALIVE"; }\n' + health,
+    'printf "Host\\tHeartbeatPort\\tLastHeartbeat\\tAlive\\n%s\\t%s\\t2026-01-01 00:00:00\\t%s\\n" "$HOST" "$BE_PORT" "$ALIVE"; }\n' + health,
   ], { cwd, env: { PATH: process.env.PATH, HOST: host, ALIVE: alive, BE_ADDR: be.environment.BE_ADDR,
-    DORIS_DATABASE: database, HTTP_STATUS: httpStatus } }).status
+    BE_PORT: '9050', DORIS_DATABASE: database, HTTP_STATUS: httpStatus } }).status
   assert.equal(probe(ip(be), 'true'), 0)
   assert.equal(probe(ip(be), 'false'), 1)
   assert.equal(probe(ip(fe), 'true'), 1)
@@ -88,8 +88,9 @@ try {
   }
   const external = template.replace(/^  postgres:\n[\s\S]*?(?=^  redis:)/m, '').replace(/^      postgres:\n        condition: service_healthy$/m, '')
   assert(!render(external, env.replace('DB_HOST=postgres', 'DB_HOST=db.example.test')).postgres)
-  const light = external.replace(/^  redis:\n[\s\S]*?(?=^  # 可选服务)/m, '').replace(/^      redis:\n        condition: service_started$/m, '').replace('# - sqlite-data:/data/db', '- sqlite-data:/data/db')
+  const light = external.replace(/^  redis:\n[\s\S]*?(?=^  # 可选服务)/m, '').replace(/^      redis:\n        condition: service_healthy$/m, '').replace('# - sqlite-data:/data/db', '- sqlite-data:/data/db')
   const local = env.replace('DB_DRIVER=postgres', 'DB_DRIVER=sqlite').replace('REDIS_ADDR=redis:6379', 'REDIS_ADDR=')
+    .replace('STREAM_MANAGER_TYPE=redis', 'STREAM_MANAGER_TYPE=memory')
     .replace(/^DB_PASSWORD=.*$/m, '')
   const sqlite = render(light, local)
   assert(!sqlite.redis && !sqlite.postgres)
@@ -110,12 +111,19 @@ try {
     const result = spawnSync('bash', ['scripts/check-env.sh'], {
       cwd, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME },
     })
-    assert.equal(result.status, failures.length ? 1 : 0)
+    assert.equal(result.status, failures.length ? 1 : 0, result.stderr || result.stdout || 'check-env failed without output')
     for (const failure of failures) assert(result.stderr.includes(failure), failure)
     assert(!(result.stdout + result.stderr).includes('fixture-private'))
   }
   checkEnv(template, env)
   checkEnv(light, local)
+  const implicitRedis = env.replace(/^REDIS_ADDR=.*$/m, '')
+  checkEnv(template, implicitRedis)
+  checkEnv(template, implicitRedis.replace('STREAM_MANAGER_TYPE=redis', 'STREAM_MANAGER_TYPE=memory'), ['STREAM_MANAGER_TYPE'])
+  checkEnv(light, local.replace('STREAM_MANAGER_TYPE=memory', 'STREAM_MANAGER_TYPE=redis'), ['STREAM_MANAGER_TYPE'])
+  const implicitStream = local.replace(/^STREAM_MANAGER_TYPE=.*$/m, '')
+  checkEnv(light, implicitStream)
+  assert.equal(render(light, implicitStream).app.environment.STREAM_MANAGER_TYPE, '')
   const enableSettings = prefix => env.replace(/^# ([A-Z][A-Z0-9_]*=)/gm, (line, key) =>
     key.startsWith(prefix.toUpperCase() + '_') ? key : line)
   for (const service of ['minio', 'neo4j', 'milvus', 'weaviate']) {

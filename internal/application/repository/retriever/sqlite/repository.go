@@ -351,6 +351,9 @@ func (r *sqliteRepository) ReplaceChunkIndices(ctx context.Context, chunkIDs []s
 		existingIDs := make([]uint, 0, len(candidates))
 		for _, c := range candidates {
 			if _, ok := positions[sourceKey{id: c.SourceID, typ: c.SourceType}]; ok || slices.Contains(chunkIDs, c.ChunkID) {
+				if len(chunkIDs) > 0 && c.Dimension > 0 && c.Dimension != rows[0].Dimension {
+					return errors.New("cannot rebuild an index with a different embedding dimension")
+				}
 				existing = append(existing, c)
 				existingIDs = append(existingIDs, c.ID)
 			}

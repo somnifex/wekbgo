@@ -477,6 +477,11 @@ func (h *WikiPageHandler) GetPage(c *gin.Context) {
 		return
 	}
 
+	page, err = h.wikiService.FilterReadablePage(c.Request.Context(), kbID, page)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 	titles := make(map[string]string, len(page.InLinks))
 	// Bound SQL parameters while resolving every backlink, including pages
 	// outside the sidebar's paginated window.

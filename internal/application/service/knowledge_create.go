@@ -89,6 +89,9 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		logger.Error(ctx, "Invalid file type")
 		return nil, ErrInvalidFileType
 	}
+	if err := ValidateNewProcessSettings(processOverrides); err != nil {
+		return nil, err
+	}
 
 	// Fresh imports keep JSON validation in the HTTP upload handler (IM needs
 	// a failed row for asynchronous parse errors). Replacement entry points
@@ -173,9 +176,6 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		metadataJSON = types.JSON(metadataBytes)
 	}
 
-	if err := ValidateNewProcessSettings(processOverrides); err != nil {
-		return nil, err
-	}
 	eff, err := resolveFileImportProcessConfig(ctx, kb, getFileType(safeFilename), processOverrides, enableMultimodel)
 	if err != nil {
 		return nil, err
@@ -340,10 +340,8 @@ func (s *knowledgeService) enqueueStoredFile(ctx context.Context, kb *types.Know
 	return nil
 }
 
-// CreateKnowledgeFromURL creates a knowledge entry from a URL source
-// tagID is optional - when provided, the knowledge will be assigned to the specified tag/category.
-// isFileURL reports whether the given URL should be treated as a direct file download.
-// Priority: URL path has a known file extension first, then fall back to user-provided fileName/fileType hints.
+// isFileURL reports whether a URL should be downloaded as a file.
+// A supported path extension takes precedence over fileName and fileType hints.
 func isFileURL(rawURL, fileName, fileType string) bool {
 	u, err := url.Parse(rawURL)
 	if err == nil {
@@ -412,6 +410,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	// Check if URL already exists in the knowledge base
 
 	if err := validateKnowledgeNames(title); err != nil {
+		return nil, err
+	}
+	if err := ValidateNewProcessSettings(processOverrides); err != nil {
 		return nil, err
 	}
 	fileHash := calculateStr(url)
@@ -583,6 +584,9 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 ) (*types.Knowledge, error) {
 	logger.Info(ctx, "Start creating knowledge from file URL")
 	logger.Infof(ctx, "Knowledge base ID: %s, file URL: %s", kbID, fileURL)
+	if err := ValidateNewProcessSettings(processOverrides); err != nil {
+		return nil, err
+	}
 
 	// Get knowledge base configuration
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
@@ -692,9 +696,6 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		knowledge.Title = displayName
 	}
 
-	if err := ValidateNewProcessSettings(processOverrides); err != nil {
-		return nil, err
-	}
 	eff, err := resolveFileImportProcessConfig(ctx, kb, fileType, processOverrides, enableMultimodel)
 	if err != nil {
 		return nil, err

@@ -193,6 +193,9 @@ func TestBatchSaveKeepsOldRowWhenInsertFails(t *testing.T) {
 	require.NoError(t, repository.db.Exec(`CREATE TRIGGER reject_boom BEFORE INSERT ON lite_embeddings
 		WHEN NEW.content = 'boom' BEGIN SELECT RAISE(ABORT, 'rejected'); END`).Error)
 	edited := *info
+	require.ErrorContains(t, repository.ReplaceChunkIndices(t.Context(), []string{info.ChunkID}, []*types.IndexInfo{&edited}, map[string]any{
+		"embedding": map[string][]float32{edited.SourceID: {0, 1, 0}},
+	}), "different embedding dimension")
 	edited.Content = "boom"
 	require.Error(t, repository.BatchSave(context.Background(), []*types.IndexInfo{&edited}, map[string]any{
 		"embedding": map[string][]float32{edited.SourceID: {0, 1}},

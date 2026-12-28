@@ -332,11 +332,9 @@ const (
 	ResponseTypeInstallPrompt ResponseType = "install_prompt"
 )
 
-// StreamResponse stream response
-// FinishReasonIncomplete marks a stream that broke before the provider sent a
-// finish reason (read error, timeout, stall). Whatever content and tool calls
-// were collected are a partial response: callers must not treat them as a
-// completed turn.
+// FinishReasonIncomplete marks an interrupted stream or a provider error.
+// Collected content and tool calls are partial and must not be treated as
+// a completed turn.
 const FinishReasonIncomplete = "incomplete"
 
 // StreamEndedEarlyError is what a consumer reports for an answer that arrived
@@ -345,9 +343,17 @@ const FinishReasonIncomplete = "incomplete"
 const StreamEndedEarlyError = "the model's response ended before it finished (connection interrupted)"
 
 type StreamResponse struct {
+	// OutputStarted also covers tool fragments omitted from an incomplete result.
+	OutputStarted       bool                   `json:"-"`
 	ID                  string                 `json:"id"`
 	ResponseType        ResponseType           `json:"response_type"`
 	Content             string                 `json:"content"`
+	ErrorClass          string                 `json:"error_class,omitempty"`
+	ErrorStatus         int                    `json:"error_status,omitempty"`
+	ErrorProviderStatus any                    `json:"error_provider_status,omitempty"`
+	ErrorCode           any                    `json:"error_code,omitempty"`
+	ErrorType           string                 `json:"error_type,omitempty"`
+	ErrorParam          any                    `json:"error_param,omitempty"`
 	Done                bool                   `json:"done"`
 	KnowledgeReferences References             `json:"knowledge_references,omitempty"`
 	SessionID           string                 `json:"session_id,omitempty"`

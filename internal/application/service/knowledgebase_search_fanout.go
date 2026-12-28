@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"os"
 	"strconv"
 	"sync"
@@ -16,52 +16,102 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// Default fan-out limits. Tuned for current production sizing: at most 4
-// stores per request and 30s per group, matching engine_factory.go defaults.
+// Multi-store searches run up to four groups concurrently, with a default
+// timeout of 30 seconds per group.
 const (
 	defaultMultiStoreRetrieveTimeout = 30 * time.Second
 	defaultMultiStoreFanoutLimit     = 4
 )
 
-// retrieveFromStores executes Retrieve per storeGroup with bounded
-// concurrency and a per-group timeout. When >1 group is present AND the
-// collected results span >1 engine type, the normalizer rescales vector
-// scores into [0, 1] before fusion.
+type storeFailure struct {
+	storeID string
+	reason  string
+}
+
+type fanoutReport struct {
+	failedStores []storeFailure
+}
+
+func (r *fanoutReport) add(storeID, reason string) {
+	for _, failure := range r.failedStores {
+		if failure.storeID == storeID {
+			return
+		}
+	}
+	r.failedStores = append(r.failedStores, storeFailure{storeID: storeID, reason: reason})
+}
+
+func (r *fanoutReport) merge(other fanoutReport) {
+	for _, failure := range other.failedStores {
+		r.add(failure.storeID, failure.reason)
+	}
+}
+
+func (r fanoutReport) record(ctx context.Context) {
+	for _, failure := range r.failedStores {
+		types.ReportRetrievalStoreFailure(ctx, failure.storeID)
+	}
+}
+
+func storeFailureReason(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	default:
+		return "unavailable"
+	}
+}
+
+// retrieveFromStores retrieves and validates each group's results and records
+// store failures in the request report. A single group uses the caller's
+// context directly. Multiple groups run with bounded concurrency and a
+// per-group timeout. Mixed-engine results are normalized before fusion.
 //
-// One failed group does not cancel its siblings. A successful empty
-// response is still a successful retrieval. Parent cancellation takes priority.
+// A failed group does not cancel its siblings. An empty successful response
+// counts as success. If every group fails, retrieval returns an unavailable
+// error. Parent cancellation takes priority.
 //
-// Fast path: len(groups) == 1 → returns the single engine's Retrieve
-// directly with zero fan-out overhead. This is the dominant case today
-// because every existing KB has vector_store_id = NULL.
-//
-// Concurrency cap: g.SetLimit(defaultMultiStoreFanoutLimit) bounds
-// per-request fan-out concurrency. NOTE: this caps application-level
-// goroutine count but does NOT set MaxOpenConns on the shared gorm pool
-// (unlimited for Postgres unless DB_MAX_OPEN_CONNS is set). Operators
-// should set DB_MAX_OPEN_CONNS per their PG max_connections budget.
+// The concurrency limit does not configure the shared GORM connection pool.
+// Size DB_MAX_OPEN_CONNS against the PostgreSQL max_connections budget.
 func (s *knowledgeBaseService) retrieveFromStores(
 	ctx context.Context,
 	groups []*storeGroup,
 	normalizer retriever.ScoreNormalizer,
 ) ([]*types.RetrieveResult, error) {
+	results, report, err := s.retrieveFromStoresWithReport(ctx, groups, normalizer)
+	report.record(ctx)
+	return results, err
+}
+
+func (s *knowledgeBaseService) retrieveFromStoresWithReport(
+	ctx context.Context,
+	groups []*storeGroup,
+	normalizer retriever.ScoreNormalizer,
+) ([]*types.RetrieveResult, fanoutReport, error) {
+	var report fanoutReport
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return nil, report, ctx.Err()
 	}
 	if len(groups) == 0 {
-		return nil, nil
+		return nil, report, nil
 	}
-	run := func(ctx context.Context, group *storeGroup) ([]*types.RetrieveResult, error) {
+	run := func(ctx context.Context, group *storeGroup) ([]*types.RetrieveResult, fanoutReport, error) {
 		local := *group
 		local.validateHits = s.currentHits
 		return retrieveGroup(ctx, &local)
 	}
 	if len(groups) == 1 {
-		out, err := run(ctx, groups[0])
+		out, groupReport, err := run(ctx, groups[0])
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, report, ctx.Err()
 		}
-		return out, err
+		if err != nil {
+			groupReport.add(groups[0].StoreID, storeFailureReason(err))
+			return nil, groupReport, apperrors.NewVectorStoreUnavailableError("vector retrieval unavailable")
+		}
+		return out, groupReport, nil
 	}
 
 	timeout := multiStoreRetrieveTimeout()
@@ -85,28 +135,30 @@ func (s *knowledgeBaseService) retrieveFromStores(
 			}
 			gcCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
-			res, err := run(gcCtx, grp)
+			res, groupReport, err := run(gcCtx, grp)
+			mu.Lock()
+			defer mu.Unlock()
+			report.merge(groupReport)
 			if err != nil {
+				report.add(grp.StoreID, storeFailureReason(err))
 				logger.WarnWithFields(ctx, logger.Fields{
-
 					"kb_count":   len(grp.KBIDs),
 					"store_kind": storeKindLabel(grp.StoreID),
-				}, fmt.Sprintf("multi-store retrieve failed: %v", err))
-				return fmt.Errorf("store group retrieve: %w", err)
+					"reason":     storeFailureReason(err),
+				}, "multi-store retrieve failed")
+				return nil
 			}
-			mu.Lock()
 			successes++
 			all = append(all, res...)
-			mu.Unlock()
 			return nil
 		})
 	}
 	_ = g.Wait()
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return nil, fanoutReport{}, ctx.Err()
 	}
 	if successes == 0 {
-		return nil, apperrors.NewVectorStoreUnavailableError("vector retrieval unavailable")
+		return nil, report, apperrors.NewVectorStoreUnavailableError("vector retrieval unavailable")
 	}
 
 	// Apply normalizer only when results span >1 distinct engine type.
@@ -132,19 +184,23 @@ func (s *knowledgeBaseService) retrieveFromStores(
 			}
 		}
 	}
-	return all, nil
+	if ctx.Err() != nil {
+		return nil, fanoutReport{}, ctx.Err()
+	}
+	return all, report, nil
 }
 
 // retrieveGroup verifies and refills each pool before applying image rules.
-func retrieveGroup(ctx context.Context, g *storeGroup) ([]*types.RetrieveResult, error) {
+func retrieveGroup(ctx context.Context, g *storeGroup) ([]*types.RetrieveResult, fanoutReport, error) {
 	params := paramsWithTopK(g)
 	res, err := retrieveObservedImagePool(ctx, g, params, "initial")
-	res, err = retainPartialResults(ctx, g, res, err)
+	res, report, err := retainPartialResults(ctx, g, res, err)
 	if err != nil {
-		return nil, err
+		return nil, report, err
 	}
+	g.reportFailure = func(err error) { report.add(g.StoreID, storeFailureReason(err)) }
 	if err := validateAndRefill(ctx, g, params, res); err != nil {
-		return nil, err
+		return nil, report, err
 	}
 	for _, rr := range res {
 		if rr != nil {
@@ -154,7 +210,7 @@ func retrieveGroup(ctx context.Context, g *storeGroup) ([]*types.RetrieveResult,
 		}
 	}
 	filterImageHits(res, g)
-	return res, nil
+	return res, report, ctx.Err()
 }
 
 // retainPartialResults keeps results that arrive together with an error.
@@ -163,39 +219,42 @@ func retrieveGroup(ctx context.Context, g *storeGroup) ([]*types.RetrieveResult,
 // retriever leg or collection fails but other retrievals succeed. Dropping the
 // results would turn a degraded store into a total search failure and lose the
 // evidence that was retrieved; returning them without a trace would let callers
-// treat an incomplete answer as complete. So the failure is logged at WARN —
-// this is the closest consumer that still knows the store group — and the
-// results are returned with a nil error. Failures with no results remain fatal.
+// treat an incomplete answer as complete. The report retains the failure while
+// the results remain usable. Failures with no results remain fatal.
 func retainPartialResults(
 	ctx context.Context, g *storeGroup, res []*types.RetrieveResult, err error,
-) ([]*types.RetrieveResult, error) {
-	if err == nil || len(res) == 0 {
-		return res, err
+) ([]*types.RetrieveResult, fanoutReport, error) {
+	var report fanoutReport
+	if ctx.Err() != nil {
+		return nil, report, ctx.Err()
 	}
+	if err == nil {
+		for _, rr := range res {
+			if rr != nil && rr.Error != nil {
+				err = rr.Error
+				break
+			}
+		}
+	}
+	if err == nil || len(res) == 0 {
+		return res, report, err
+	}
+	report.add(g.StoreID, storeFailureReason(err))
 	logger.WarnWithFields(ctx, logger.Fields{
-
 		"kb_count":    len(g.KBIDs),
 		"store_kind":  storeKindLabel(g.StoreID),
 		"result_sets": len(res),
-	}, fmt.Sprintf("retrieve returned partial results: %v", err))
-	return res, nil
+		"reason":      storeFailureReason(err),
+	}, "retrieve returned partial results")
+	return res, report, nil
 }
 
-// paramsWithTopK builds a fresh []RetrieveParams for a group. BaseParams
-// stay immutable; only TopK is overridden. This isolates iterative FAQ's
-// TopK mutation from the goroutines that read params inside Retrieve,
-// so no aliasing assumption is required for the outer slice (and -race
-// will not flag this path).
+// paramsWithTopK copies BaseParams into a fresh slice so iterative FAQ
+// retries can change retrieval depth without mutating in-flight requests.
+// Image recall may also widen the document vector pool and lower its threshold.
 //
-// The value-copy of each RetrieveParams shallow-copies its reference
-// fields (Embedding, KnowledgeBaseIDs, TagIDs, KnowledgeIDs,
-// AdditionalParams). All fan-out goroutines from a single
-// retrieveFromStores call therefore share the same backing arrays for
-// those fields. Every retriever implementation today treats them as
-// read-only, so this is safe — but the immutability of reference
-// fields is a caller contract. If a future retriever ever mutates
-// Embedding in-place (e.g. to L2-normalize), -race will surface the
-// regression.
+// Reference fields are shallow-copied. Retrievers must treat shared slices
+// and maps as read-only, including the embedding used by concurrent searches.
 func paramsWithTopK(g *storeGroup) []types.RetrieveParams {
 	out := make([]types.RetrieveParams, len(g.BaseParams))
 	for i, p := range g.BaseParams {

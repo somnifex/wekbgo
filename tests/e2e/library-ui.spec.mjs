@@ -345,7 +345,7 @@ test('打开原件前不加载，预览 DOCX 和 Markdown 代码与图表', asyn
   await capture(page, 'markdown')
 })
 
-test('链接附件显示为网页，来源筛选以 URL 查询', async ({ page, library }) => {
+test('链接附件显示 URL 导入，来源筛选以 URL 查询', async ({ page, library }) => {
   const { draft, open, path } = library
   await draft('在线资料')
   // 合成链接附件，避免请求第三方网址。
@@ -363,7 +363,7 @@ test('链接附件显示为网页，来源筛选以 URL 查询', async ({ page, 
     await route.fulfill({ response, json: body })
   })
   await open()
-  await expect(page.locator('.row-source')).toHaveText(['网页', '飞书', '上传'])
+  await expect(page.locator('.row-source')).toHaveText(['URL 导入', '飞书', '上传'])
   await page.locator('.doc-filter-toggle[aria-controls="document-filters"]').click()
   await page.locator('.doc-filter-field').filter({ hasText: '来源' }).locator('.t-select').click()
   const filtered = page.waitForResponse(r => r.url().includes(path + '/knowledge?') && new URL(r.url()).searchParams.get('source') === 'url')

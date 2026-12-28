@@ -1,7 +1,9 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"testing"
 	"time"
@@ -9,9 +11,11 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/application/repository"
+	filesvc "github.com/somnifex/wekbgo/internal/application/service/file"
 	werrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/infrastructure/chunker"
 	"github.com/somnifex/wekbgo/internal/types"
+	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
 )
 
@@ -64,6 +68,37 @@ func TestStoredProcessOptions(t *testing.T) {
 			require.Equal(t, original, string(k.Metadata))
 		}
 		k.Metadata = types.JSON(original)
+	}
+}
+
+func TestInvalidUploadLeavesNoDetectionBatch(t *testing.T) {
+	db := recoverySQLite(t)
+	kb := &types.KnowledgeBase{ID: "kb", StorageBackendID: ptrStorageBackendID("store")}
+	s := knowledgeService{db: db, kbService: updateKBStub{kb: kb}, repo: repository.NewKnowledgeRepository(db),
+		storageResolver: &knowledgeStorageResolver{services: map[string]interfaces.FileService{"store": filesvc.NewLocalFileService(t.TempDir(), "")}}}
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	part, err := writer.CreateFormFile("file", "invalid.txt")
+	require.NoError(t, err)
+	_, err = part.Write([]byte("test"))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	form, err := multipart.NewReader(&buf, writer.Boundary()).ReadForm(1024)
+	require.NoError(t, err)
+	defer form.RemoveAll()
+	for _, size := range []int{-1, 99, 10001} {
+		cfg := &types.KnowledgeProcessOverrides{ChunkingConfig: &types.ChunkingConfigOverride{ChunkSize: &size}}
+		_, err := s.CreateDetectedFile(t.Context(), kb.ID, form.File["file"][0], nil, nil, "", nil, "", cfg,
+			types.DocumentDetection{BatchID: "invalid", ItemID: "item", Mode: "quick"})
+		var badRequest *werrors.AppError
+		require.ErrorAs(t, err, &badRequest)
+		require.Equal(t, http.StatusBadRequest, badRequest.HTTPCode)
+		require.EqualError(t, err, ValidateChunkSize(size).Error())
+	}
+	for _, table := range []string{"knowledge_detection_batches", "knowledge_detection_tasks"} {
+		var count int64
+		require.NoError(t, db.Table(table).Count(&count).Error)
+		require.Zero(t, count, table)
 	}
 }
 

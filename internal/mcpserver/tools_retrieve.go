@@ -197,6 +197,7 @@ func (s *Server) handleSearchKnowledge(ctx context.Context, req mcp.CallToolRequ
 func (s *Server) runSearchKnowledgeWithFilter(
 	ctx context.Context, targets types.SearchTargets, query, mode string, limit int, pattern *regexp.Regexp,
 ) (*mcp.CallToolResult, error) {
+	ctx, report := types.WithRetrievalReport(ctx)
 	tool := kbtools.NewSearchKnowledgeTool(
 		s.kbService, s.knowledgeService, s.chunkService, targets, nil, s.cfg,
 	)
@@ -213,6 +214,20 @@ func (s *Server) runSearchKnowledgeWithFilter(
 	}
 	args, _ := json.Marshal(callArgs)
 	res, execErr := tool.Execute(ctx, args)
+	if ctx.Err() != nil {
+		return mcp.NewToolResultError("knowledge search canceled"), nil
+	}
+	if res != nil && res.Success {
+		var meta types.RetrievalMeta
+		report.Apply(&meta)
+		if meta.Partial {
+			if res.Data == nil {
+				res.Data = make(map[string]interface{})
+			}
+			res.Data["meta"] = meta
+			res.Output += "\nRetrieval is incomplete because one or more stores failed."
+		}
+	}
 	return toolResultFromAgentTool(res, execErr), nil
 }
 

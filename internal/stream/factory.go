@@ -20,11 +20,18 @@ const (
 func NewStreamManager() (interfaces.StreamManager, error) {
 	addr := strings.TrimSpace(os.Getenv("REDIS_ADDR"))
 	if addr == "" {
-		return NewMemoryStreamManager(), nil
+		switch strings.TrimSpace(os.Getenv("STREAM_MANAGER_TYPE")) {
+		case "", TypeMemory:
+			return NewMemoryStreamManager(), nil
+		case TypeRedis:
+			return nil, fmt.Errorf("STREAM_MANAGER_TYPE=redis requires REDIS_ADDR")
+		default:
+			return nil, fmt.Errorf("unsupported STREAM_MANAGER_TYPE")
+		}
 	}
 	switch strings.TrimSpace(os.Getenv("STREAM_MANAGER_TYPE")) {
 	case TypeMemory:
-		return NewMemoryStreamManager(), nil
+		return nil, fmt.Errorf("STREAM_MANAGER_TYPE=memory requires an empty REDIS_ADDR")
 	case TypeRedis, "":
 		db, err := strconv.Atoi(os.Getenv("REDIS_DB"))
 		if err != nil {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -72,6 +73,7 @@ type StreamAssembler struct {
 // send is abandoned the assembler stays aborted so the remaining chunks of
 // this stream are dropped rather than retried one by one.
 func (a *StreamAssembler) emit(ch chan<- types.StreamResponse, resp types.StreamResponse) bool {
+	resp.OutputStarted = a.firstToolCallSeen || a.firstContentSeen || a.firstReasoningSeen
 	if a.aborted {
 		return false
 	}
@@ -184,6 +186,10 @@ func (a *StreamAssembler) doneData() map[string]interface{} {
 // downstream consumer sees exactly what it saw before the protocol split.
 func (a *StreamAssembler) Process(ch chan<- types.StreamResponse, d Delta) {
 	isDone := d.FinishReason != ""
+	errorClass := ""
+	if d.FinishReason == types.FinishReasonIncomplete {
+		errorClass = StreamErrorTransient
+	}
 	if isDone {
 		a.LastFinishReason = d.FinishReason
 	}
@@ -203,8 +209,8 @@ func (a *StreamAssembler) Process(ch chan<- types.StreamResponse, d Delta) {
 		if !a.firstReasoningSeen {
 			a.firstReasoningSeen = true
 			logger.Infof(a.ctx, "[LLM Stream] First reasoning chunk at protocol layer "+
-				"(len=%d, preview=%q, elapsed_ms=%d)",
-				len(d.Reasoning), TruncateForDebug(d.Reasoning, 80), a.elapsedMs())
+				"(len=%d, elapsed_ms=%d)",
+				len(d.Reasoning), a.elapsedMs())
 		}
 		a.Emit(ch, d.Reasoning)
 	}
@@ -213,8 +219,8 @@ func (a *StreamAssembler) Process(ch chan<- types.StreamResponse, d Delta) {
 		if !a.firstContentSeen {
 			a.firstContentSeen = true
 			logger.Infof(a.ctx, "[LLM Stream] First content chunk at protocol layer "+
-				"(len=%d, preview=%q, tool_call_seen=%t, thinking_seen=%t, elapsed_ms=%d)",
-				len(d.Content), TruncateForDebug(d.Content, 80),
+				"(len=%d, tool_call_seen=%t, thinking_seen=%t, elapsed_ms=%d)",
+				len(d.Content),
 				a.firstToolCallSeen, a.firstReasoningSeen, a.elapsedMs())
 		}
 		a.Finish(ch)
@@ -224,6 +230,7 @@ func (a *StreamAssembler) Process(ch chan<- types.StreamResponse, d Delta) {
 			Done:         isDone,
 			ToolCalls:    a.OrderedToolCalls(),
 			FinishReason: d.FinishReason,
+			ErrorClass:   errorClass,
 		})
 	}
 
@@ -233,6 +240,7 @@ func (a *StreamAssembler) Process(ch chan<- types.StreamResponse, d Delta) {
 			Done:         true,
 			ToolCalls:    a.OrderedToolCalls(),
 			FinishReason: d.FinishReason,
+			ErrorClass:   errorClass,
 		})
 	}
 
@@ -245,6 +253,7 @@ func (a *StreamAssembler) Process(ch chan<- types.StreamResponse, d Delta) {
 			ResponseType: types.ResponseTypeAnswer,
 			Done:         true,
 			FinishReason: d.FinishReason,
+			ErrorClass:   errorClass,
 		})
 	}
 }
@@ -269,6 +278,10 @@ func (a *StreamAssembler) Finish(ch chan<- types.StreamResponse) {
 // End emits the closing chunk once the vendor stream is exhausted. It logs
 // usage and carries the assembled tool calls, usage and reasoning artifacts.
 func (a *StreamAssembler) End(ch chan<- types.StreamResponse) {
+	errorClass := ""
+	if a.LastFinishReason == types.FinishReasonIncomplete {
+		errorClass = StreamErrorTransient
+	}
 	a.Finish(ch)
 	if body, ok := a.ctx.Value(streamMeterKey{}).(*meteredBody); ok {
 		FinishResponse(body, a.Usage, a.LastFinishReason, 0)
@@ -280,6 +293,7 @@ func (a *StreamAssembler) End(ch chan<- types.StreamResponse) {
 		ToolCalls:    a.OrderedToolCalls(),
 		Usage:        a.Usage,
 		FinishReason: a.LastFinishReason,
+		ErrorClass:   errorClass,
 		Data:         a.doneData(),
 	})
 }
@@ -299,15 +313,36 @@ func (a *StreamAssembler) EndAtEOF(ch chan<- types.StreamResponse) {
 
 // Fail emits the error chunk for a broken stream.
 func (a *StreamAssembler) Fail(ch chan<- types.StreamResponse, err error) {
-	logger.Errorf(a.ctx, "Stream read error: %T (tool_calls_assembled=%d)", err, len(a.toolCallMap))
+	details := StreamErrorDetails{}
+	var provider *StreamErrorDetails
+	if errors.As(err, &provider) {
+		details = *provider
+	}
+	a.FailWithDetails(ch, details, err)
+}
+
+// FailWithDetails emits provider metadata before the protocol-specific error
+// has been flattened to a message.
+func (a *StreamAssembler) FailWithDetails(ch chan<- types.StreamResponse, details StreamErrorDetails, cause error) {
+	message := details.Error()
+	if cause != nil {
+		message = cause.Error()
+	}
+	logger.Errorf(a.ctx, "Stream read error: %T (tool_calls_assembled=%d)", cause, len(a.toolCallMap))
 	a.Finish(ch)
 	a.emit(ch, types.StreamResponse{
-		ResponseType: types.ResponseTypeError,
-		Content:      err.Error(),
-		Done:         true,
-		ToolCalls:    a.OrderedToolCalls(),
-		Usage:        a.Usage,
-		FinishReason: types.FinishReasonIncomplete,
+		ResponseType:        types.ResponseTypeError,
+		Content:             message,
+		ErrorClass:          ClassifyStreamError(details, cause),
+		ErrorStatus:         details.StatusCode(),
+		ErrorProviderStatus: details.Status,
+		ErrorCode:           details.Code,
+		ErrorType:           details.Type,
+		ErrorParam:          details.Param,
+		Done:                true,
+		ToolCalls:           a.OrderedToolCalls(),
+		Usage:               a.Usage,
+		FinishReason:        types.FinishReasonIncomplete,
 	})
 }
 

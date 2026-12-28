@@ -153,27 +153,62 @@ func (s *wikiIngestService) wikiSegmentCandidates(ctx context.Context, model cha
 	return entities, concepts, items, nil
 }
 func wikiLimitPages(entities, concepts []extractedItem, limit int) ([]extractedItem, []extractedItem, []string, bool) {
-	seen := map[string]bool{}
-	var extra []string
-	take := func(items []extractedItem) []extractedItem {
-		sort.SliceStable(items, func(i, j int) bool { return items[i].Slug < items[j].Slug })
-		var selected []extractedItem
+	type candidate struct {
+		item   extractedItem
+		entity bool
+	}
+	seen := make(map[string]bool)
+	order := make([]candidate, 0, len(entities)+len(concepts))
+	add := func(items []extractedItem, entity bool) {
 		for _, item := range items {
 			if item.Slug == "" || item.Name == "" || seen[item.Slug] {
 				continue
 			}
 			seen[item.Slug] = true
-			if limit > 0 && len(seen) >= limit {
-				extra = append(extra, item.Slug)
-				continue
-			}
-			selected = append(selected, item)
+			order = append(order, candidate{item: item, entity: entity})
 		}
-		return selected
 	}
-	e := take(entities)
-	c := take(concepts)
-	return e, c, extra, len(extra) > 0
+	// Entity wins over a duplicate concept slug, preserving the old precedence,
+	// but both kinds participate in one globally sorted candidate list.
+	add(entities, true)
+	add(concepts, false)
+	sort.SliceStable(order, func(i, j int) bool { return order[i].item.Slug < order[j].item.Slug })
+
+	selectedCount := len(order)
+	if limit > 0 {
+		// MaxPagesPerIngest includes the summary page, which is always emitted.
+		selectedCount = limit - 1
+		if selectedCount < 0 {
+			selectedCount = 0
+		}
+		if selectedCount > len(order) {
+			selectedCount = len(order)
+		}
+	}
+	selectedSlugs := make(map[string]bool, selectedCount)
+	selectedEntities := make([]extractedItem, 0, selectedCount)
+	selectedConcepts := make([]extractedItem, 0, selectedCount)
+	for i, c := range order {
+		if i < selectedCount {
+			selectedSlugs[c.item.Slug] = true
+			if c.entity {
+				selectedEntities = append(selectedEntities, c.item)
+			} else {
+				selectedConcepts = append(selectedConcepts, c.item)
+			}
+		}
+	}
+	extra := make([]string, 0)
+	extraSeen := make(map[string]bool)
+	for i := selectedCount; i < len(order); i++ {
+		slug := order[i].item.Slug
+		if selectedSlugs[slug] || extraSeen[slug] {
+			continue
+		}
+		extraSeen[slug] = true
+		extra = append(extra, slug)
+	}
+	return selectedEntities, selectedConcepts, extra, len(extra) > 0
 }
 func (s *wikiIngestService) wikiSummary(ctx context.Context, model chat.Chat, parts []string, data map[string]string) (string, error) {
 	budget := wikiSegmentBudget(model)

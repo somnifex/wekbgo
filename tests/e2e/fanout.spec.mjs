@@ -50,5 +50,13 @@ if (peer) test('两个 Qdrant 实例并行召回与超时恢复 ' + phase, async
   }
   const expected = phase === 'partial' ? [rows[0].doc] : rows.map(row => row.doc)
   expect(result.data.map(hit => hit.knowledge_id).sort()).toEqual(expected.sort())
-  expect((await search('深海沉积物')).data ?? []).toEqual([])
+  const empty = await search('深海沉积物')
+  expect(empty.data ?? []).toEqual([])
+  for (const response of [result, empty]) {
+    if (phase === 'partial') {
+      expect(response.meta).toEqual({ partial: true, failed_store_count: 1, incomplete_reason: 'store_failure' })
+    } else {
+      expect(response.meta).toBeUndefined()
+    }
+  }
 })

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hibiken/asynq"
+	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/application/service/retriever"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
@@ -218,9 +219,8 @@ func (s *knowledgeService) cleanupWikiReferences(
 
 	var cleanupErr error
 
-	// (1) Tombstone + scrub pending ingest — must happen first so any
-	// wiki_ingest task that wakes up between here and the retract enqueue
-	// below sees "knowledge gone" and bails out.
+	// Write the tombstone and clear pending ingest before enqueueing the
+	// retract so a concurrent ingest can detect the deleted knowledge.
 	if s.redisClient != nil {
 		key := WikiDeletedTombstoneKey(kbID, knowledgeID)
 		if err := s.redisClient.Set(ctx, key, "1", wikiDeletedTTL).Err(); err != nil {
@@ -234,12 +234,8 @@ func (s *knowledgeService) cleanupWikiReferences(
 		}
 	}
 
-	// Pull title/summary from the knowledge itself — do NOT read them from
-	// existing wiki pages. In the race window wiki pages may not exist yet,
-	// and even when they do their "summary" is the LLM-extracted one which
-	// we're about to invalidate anyway. The knowledge row still has the
-	// original Title/FileName/Description, which is what the retract prompt
-	// actually wants.
+	// Use the knowledge row for the retract title and fallback summary.
+	// Wiki pages may not exist yet when deletion races with ingestion.
 	docTitle := knowledge.Title
 	if docTitle == "" {
 		docTitle = knowledge.FileName
@@ -249,8 +245,8 @@ func (s *knowledgeService) cleanupWikiReferences(
 	}
 	docSummary := knowledge.Description
 
-	// (2) Immediate reconciliation for pages already present. If ingest
-	// hasn't run yet this simply finds nothing; that's fine — see (3).
+	// An empty page list can mean ingestion has not finished yet.
+	// Enqueue the retract even when no pages currently reference the document.
 	pages, err := s.wikiRepo.ListBySourceRef(ctx, kbID, knowledgeID)
 	if err != nil {
 		logger.Warnf(ctx, "wiki cleanup: failed to list pages by source ref %s: %v", knowledgeID, err)
@@ -293,26 +289,11 @@ func (s *knowledgeService) cleanupWikiReferences(
 			continue
 		}
 
-		remaining := removeSourceRef(page.SourceRefs, knowledgeID)
-
-		writeCtx := types.WithWikiPageWriteSnapshot(ctx, page)
-		if len(remaining) == 0 && page.LastEditSource != types.WikiEditSourceUser && page.LastEditSource != types.WikiEditSourceRevert {
-			if err := s.wikiService.DeletePage(writeCtx, kbID, page.Slug); err != nil {
-				logger.Warnf(ctx, "wiki cleanup: failed to delete page %s: %v", page.Slug, err)
-				cleanupErr = errors.Join(cleanupErr, err)
-			} else {
-				deletedSlugs = append(deletedSlugs, page.Slug)
-			}
-		} else {
-			page.SourceRefs = remaining
-			page.ChunkRefs = removeChunkRefs(page.ChunkRefs, sourceChunkRefs)
-			if page.ContributionVersion > 0 {
-				writeCtx = wikiRemoveContribution(writeCtx, knowledgeID)
-			}
-			if err := s.wikiService.UpdatePageMeta(writeCtx, page); err != nil {
-				logger.Warnf(ctx, "wiki cleanup: failed to update source refs for page %s: %v", page.Slug, err)
-				cleanupErr = errors.Join(cleanupErr, err)
-			}
+		deleted, err := s.cleanupWikiPageBySnapshot(ctx, kbID, knowledgeID, sourceChunkRefs, page.ID, page.Slug)
+		if err != nil {
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("wiki cleanup %s: %w", page.ID, err))
+		} else if deleted {
+			deletedSlugs = append(deletedSlugs, page.Slug)
 		}
 	}
 
@@ -322,6 +303,45 @@ func (s *knowledgeService) cleanupWikiReferences(
 	}
 
 	return cleanupErr
+}
+
+func (s *knowledgeService) cleanupWikiPageBySnapshot(
+	ctx context.Context, kbID, knowledgeID string, sourceChunkRefs map[string]bool, pageID, pageSlug string,
+) (bool, error) {
+	for attempt := 1; ; attempt++ {
+		page, err := s.wikiService.GetPageByIDForMaintenance(ctx, pageID)
+		if errors.Is(err, repository.ErrWikiPageNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if page == nil || page.KnowledgeBaseID != kbID || page.Slug != pageSlug || page.PageType == types.WikiPageTypeIndex {
+			return false, nil
+		}
+		writeCtx := types.WithWikiPageWriteSnapshot(ctx, page)
+		remaining := removeSourceRef(page.SourceRefs, knowledgeID)
+		deleting := len(remaining) == 0 && page.LastEditSource != types.WikiEditSourceUser && page.LastEditSource != types.WikiEditSourceRevert
+		if deleting {
+			err = s.wikiService.DeletePage(writeCtx, kbID, pageSlug)
+		} else {
+			page.SourceRefs = remaining
+			page.ChunkRefs = removeChunkRefs(page.ChunkRefs, sourceChunkRefs)
+			if page.ContributionVersion > 0 {
+				writeCtx = wikiRemoveContribution(writeCtx, knowledgeID)
+			}
+			err = s.wikiService.UpdatePageMeta(writeCtx, page)
+		}
+		if errors.Is(err, repository.ErrWikiPageNotFound) {
+			return false, nil
+		}
+		if !errors.Is(err, repository.ErrWikiPageConflict) || attempt >= wikiPageConflictMaxAttempts {
+			return deleting && err == nil, err
+		}
+		if err := waitWikiPageConflictRetry(ctx, attempt); err != nil {
+			return false, err
+		}
+	}
 }
 
 func (s *knowledgeService) wikiChunkRefsForKnowledge(ctx context.Context, knowledge *types.Knowledge) map[string]bool {

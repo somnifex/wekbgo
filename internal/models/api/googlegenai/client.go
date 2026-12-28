@@ -134,6 +134,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 func (c *Client) ChatStream(
 	ctx context.Context, messages []api.Message, opts *api.Options,
 ) (<-chan types.StreamResponse, error) {
+	streamCtx := ctx
 	ctx, cancel := api.WithLLMTimeout(ctx, api.DefaultStreamTimeout)
 
 	resp, data, err := c.send(ctx, messages, opts, true)
@@ -161,7 +162,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(api.WithStreamMeter(ctx, resp.Body), resp.Body, ch, dumper)
+		c.processStream(api.WithStreamMeter(streamCtx, resp.Body), resp.Body, ch, dumper)
 	}()
 	return ch, nil
 }
@@ -203,12 +204,8 @@ type rawResponse struct {
 	PromptFeedback *struct {
 		BlockReason string `json:"blockReason,omitempty"`
 	} `json:"promptFeedback,omitempty"`
-	UsageMetadata *rawUsage `json:"usageMetadata,omitempty"`
-	Error         *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-		Status  string `json:"status"`
-	} `json:"error,omitempty"`
+	UsageMetadata *rawUsage               `json:"usageMetadata,omitempty"`
+	Error         *api.StreamErrorDetails `json:"error,omitempty"`
 }
 
 func (c *Client) usage(u rawUsage) types.TokenUsage {
@@ -378,8 +375,8 @@ func (c *Client) processStream(
 			assembler.Fail(ch, fmt.Errorf("decode stream chunk: %w", err))
 			return
 		}
-		if env.Error != nil && env.Error.Message != "" {
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", env.Error.Message))
+		if env.Error != nil {
+			assembler.Fail(ch, env.Error)
 			return
 		}
 		if env.UsageMetadata != nil {

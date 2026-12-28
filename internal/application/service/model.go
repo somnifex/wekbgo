@@ -289,6 +289,17 @@ func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) erro
 	if existingModel == nil {
 		return ErrModelNotFound
 	}
+	// Check before taking the channel lock: SQLite can have a single connection.
+	oldDim := existingModel.Parameters.EmbeddingParameters.Dimension
+	if existingModel.Type == types.ModelTypeEmbedding && oldDim > 0 && model.Parameters.EmbeddingParameters.Dimension != oldDim {
+		count, err := s.kbRepo.CountByModelID(ctx, existingModel.ID)
+		if err != nil {
+			return err
+		}
+		if count > 0 {
+			return apperrors.NewConflictError("cannot change the embedding dimension of a model in use by a knowledge base")
+		}
+	}
 	return s.channels.WithLock(ctx, model.ChannelID, func(c *types.ModelChannel, _ interfaces.ModelChannelRepository, repo interfaces.ModelRepository) error {
 		if existingModel.ChannelID != c.ID && c.Status != "active" {
 			return apperrors.NewConflictError("channel disabled")

@@ -4,7 +4,7 @@ import { expect } from '@playwright/test'
 
 const localPort = process.env.E2E_LOCAL_PORT
 if (!localPort) loadEnvFile(new URL('.env.e2e', import.meta.url))
-export const origin = 'http://127.0.0.1:' + (localPort ? Number(localPort) : 28080)
+export const origin = 'http://127.0.0.1:' + (localPort ? Number(localPort) : Number(process.env.E2E_UI_PORT || 28080))
 export const mockOrigin = localPort ? 'http://127.0.0.1:' + Number(process.env.E2E_MOCK_PORT) : 'http://mock-model:8080'
 export const user = { email: 'admin@example.test', password: process.env.E2E_PASSWORD.slice(0, 18) + 'Aa1!' }
 export const unique = prefix => prefix + '-' + randomUUID().slice(0, 8)
@@ -34,7 +34,7 @@ export async function checkIndex(kbIDs, expected, fields, immediate = false) {
 
 export function embeddingGate() {
   const name = unique('pause')
-  const url = (localPort ? mockOrigin : 'http://127.0.0.1:28082') + '/' + name + '/gate'
+  const url = (localPort ? mockOrigin : 'http://127.0.0.1:' + Number(process.env.E2E_MOCK_PORT || 28082)) + '/' + name + '/gate'
   const gate = async method => (await fetch(url, { method })).json()
   return { name, gate }
 }

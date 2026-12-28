@@ -56,29 +56,38 @@ function requireBundledService(name, address) {
     const host = address?.replace(/^\w+:\/\//, '').split(/[/:]/)[0]
     if (host === name && !services.has(name)) fail('请先启用 Compose 中的 ' + name + ' 服务或配置外部地址')
 }
-if (env.STORAGE_TYPE === 'minio') requireBundledService('minio', env.MINIO_ENDPOINT || 'minio:9000')
+const storageType = env.STORAGE_TYPE?.trim() || 'local'
+if (storageType === 'minio') requireBundledService('minio', env.MINIO_ENDPOINT || 'minio:9000')
 if (env.NEO4J_ENABLE?.toLowerCase() === 'true') requireBundledService('neo4j', env.NEO4J_URI || 'bolt://neo4j:7687')
-const required = ['DB_DRIVER', 'JWT_SECRET', 'SYSTEM_AES_KEY', 'STORAGE_TYPE']
-const primary = env.DB_DRIVER?.trim()
+const required = ['JWT_SECRET', 'SYSTEM_AES_KEY']
+const primary = env.DB_DRIVER?.trim() || 'postgres'
 if (primary === 'postgres') {
-    required.push('DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME')
     const mode = env.DB_SSLMODE || 'disable'
     if (!['disable', 'require', 'verify-ca', 'verify-full'].includes(mode)) fail('DB_SSLMODE 无效')
     if (mode !== 'disable' && env.PGSSLROOTCERT) {
         const source = env.PGSSLROOTCERT === '/run/pg/ca.pem' ? './certs/root.crt' : env.PGSSLROOTCERT
         try { readFileSync(source) } catch { fail('请核对 PGSSLROOTCERT 及证书的宿主机挂载路径') }
     }
-} else if (primary === 'sqlite') required.push('DB_PATH')
+} else if (primary === 'sqlite') {
+    const path = env.DB_PATH?.trim() || '/data/db/wekbgo.db'
+    if (!path) fail('DB_PATH 无效')
+}
 else fail('DB_DRIVER 仅支持 postgres 或 sqlite')
 const storage = {
     local: ['LOCAL_STORAGE_BASE_DIR'], minio: ['MINIO_ENDPOINT','MINIO_BUCKET_NAME','MINIO_ACCESS_KEY_ID','MINIO_SECRET_ACCESS_KEY'],
     s3: ['S3_REGION','S3_BUCKET_NAME'], tos: ['TOS_ENDPOINT','TOS_REGION','TOS_ACCESS_KEY','TOS_SECRET_KEY','TOS_BUCKET_NAME'],
     cos: ['COS_BUCKET_NAME','COS_REGION'], oss: ['OSS_ENDPOINT','OSS_BUCKET_NAME'], obs: ['OBS_ENDPOINT','OBS_BUCKET_NAME'],
 }
-if (!Object.hasOwn(storage,env.STORAGE_TYPE)) fail('STORAGE_TYPE 无效')
-else required.push(...storage[env.STORAGE_TYPE])
+if (!Object.hasOwn(storage,storageType)) fail('STORAGE_TYPE 无效')
+else if (storageType === 'local') {
+    const baseDir = env.LOCAL_STORAGE_BASE_DIR?.trim() || '/data/files'
+    if (!baseDir) fail('LOCAL_STORAGE_BASE_DIR 无效')
+} else required.push(...storage[storageType])
 if (env.NEO4J_ENABLE?.toLowerCase() === 'true') required.push('NEO4J_URI','NEO4J_USERNAME','NEO4J_PASSWORD')
-if (env.REDIS_ADDR?.trim() && !['', 'memory','redis'].includes(env.STREAM_MANAGER_TYPE || '')) fail('STREAM_MANAGER_TYPE 无效')
+const redisAddr = (env.REDIS_ADDR ?? 'redis:6379').trim()
+const streamType = env.STREAM_MANAGER_TYPE?.trim() || ''
+if (!redisAddr && !['', 'memory'].includes(streamType)) fail('无 REDIS_ADDR 时 STREAM_MANAGER_TYPE 仅支持空值或 memory')
+if (redisAddr && !['', 'redis'].includes(streamType)) fail('配置 REDIS_ADDR 时 STREAM_MANAGER_TYPE 仅支持空值或 redis')
 const engines = {
     postgres: [], sqlite: [], elasticsearch_v7: ['ELASTICSEARCH_ADDR'], elasticsearch_v8: ['ELASTICSEARCH_ADDR'],
     opensearch: ['OPENSEARCH_ADDR'], qdrant: ['QDRANT_HOST'], milvus: ['MILVUS_ADDRESS'],

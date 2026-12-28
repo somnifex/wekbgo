@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/somnifex/wekbgo/internal/database"
 	"github.com/somnifex/wekbgo/internal/logger"
@@ -22,6 +25,220 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
+
+type fallbackStreamChat struct {
+	frames        []types.StreamResponse
+	err           error
+	calls         int
+	cancel        context.CancelFunc
+	waitForCancel bool
+}
+
+func (*fallbackStreamChat) GetModelID() string   { return "fake" }
+func (*fallbackStreamChat) GetModelName() string { return "fake" }
+func (*fallbackStreamChat) Chat(context.Context, []chat.Message, *chat.ChatOptions) (*types.ChatResponse, error) {
+	return nil, errors.New("unexpected non-stream call")
+}
+
+func (c *fallbackStreamChat) ChatStream(ctx context.Context, _ []chat.Message, _ *chat.ChatOptions) (<-chan types.StreamResponse, error) {
+	c.calls++
+	if c.cancel != nil {
+		c.cancel()
+	}
+	if c.err != nil {
+		return nil, c.err
+	}
+	ch := make(chan types.StreamResponse, len(c.frames))
+	for _, frame := range c.frames {
+		ch <- frame
+	}
+	if c.waitForCancel {
+		go func() { <-ctx.Done(); close(ch) }()
+	} else {
+		close(ch)
+	}
+	return ch, nil
+}
+
+func TestModelStreamFallback(t *testing.T) {
+	db := recoverySQLite(t)
+	ledger := governance.New(db)
+	policy, err := ledger.Policy(t.Context())
+	require.NoError(t, err)
+	failure := func(class string, status int) types.StreamResponse {
+		return types.StreamResponse{ResponseType: types.ResponseTypeError, Content: "neutral error", Done: true, FinishReason: types.FinishReasonIncomplete, ErrorClass: class, ErrorStatus: status}
+	}
+	rate := failure(api.StreamErrorRateLimit, 429)
+	permanent := failure(api.StreamErrorPermanent, 401)
+	invalid := failure(api.StreamErrorPermanent, 422)
+	canceled := failure(api.StreamErrorCanceled, 0)
+	timeout := failure(api.StreamErrorTransient, 0)
+	budget := failure(api.StreamErrorPermanent, 429)
+	budget.ErrorCode = "insufficient_quota"
+	incomplete := types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Done: true, FinishReason: types.FinishReasonIncomplete, ErrorClass: api.StreamErrorTransient}
+	toolError := rate
+	toolError.ToolCalls = []types.LLMToolCall{{ID: "tool", Function: types.FunctionCall{Name: "search"}}}
+	hiddenTool := incomplete
+	hiddenTool.OutputStarted = true
+	answer := types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: "partial"}
+	thinking := types.StreamResponse{ResponseType: types.ResponseTypeThinking, Content: "partial"}
+	tool := types.StreamResponse{ResponseType: types.ResponseTypeToolCall, Data: map[string]any{"tool_call_id": "tool"}}
+	for _, tc := range []struct {
+		name     string
+		frames   []types.StreamResponse
+		err      error
+		fallback bool
+		failures int
+	}{
+		{"first_auth", []types.StreamResponse{permanent}, nil, false, 0},
+		{"first_invalid_request", []types.StreamResponse{invalid}, nil, false, 0},
+		{"first_rate_limit", []types.StreamResponse{rate}, nil, true, 1},
+		{"first_timeout", []types.StreamResponse{timeout}, nil, true, 1},
+		{"first_incomplete", []types.StreamResponse{incomplete}, nil, true, 1},
+		{"first_empty_eof", nil, nil, true, 1},
+		{"first_canceled", []types.StreamResponse{canceled}, nil, false, 0},
+		{"first_budget", []types.StreamResponse{budget}, nil, false, 0},
+		{"first_unknown", []types.StreamResponse{failure("", 0)}, nil, false, 0},
+		{"tool_error_pinned", []types.StreamResponse{toolError}, nil, false, 1},
+		{"hidden_tool_pinned", []types.StreamResponse{hiddenTool}, nil, false, 1},
+		{"answer_then_rate_limit", []types.StreamResponse{answer, rate}, nil, false, 1},
+		{"thinking_then_rate_limit", []types.StreamResponse{thinking, rate}, nil, false, 1},
+		{"tool_then_rate_limit", []types.StreamResponse{tool, rate}, nil, false, 1},
+		{"answer_then_incomplete", []types.StreamResponse{answer, incomplete}, nil, false, 1},
+		{"answer_then_eof", []types.StreamResponse{answer}, nil, false, 1},
+		{"answer_then_auth", []types.StreamResponse{answer, permanent}, nil, false, 0},
+		{"answer_then_canceled", []types.StreamResponse{answer, canceled}, nil, false, 0},
+		{"answer_then_budget", []types.StreamResponse{answer, budget}, nil, false, 0},
+		{"http_auth", nil, &api.HTTPError{StatusCode: 401}, false, 0},
+		{"http_rate_limit", nil, &api.HTTPError{StatusCode: 429}, true, 1},
+		{"http_budget", nil, &api.HTTPError{StatusCode: 429, Body: `{"error":{"code":"insufficient_quota"}}`}, false, 0},
+		{"budget_interception", nil, fmt.Errorf("wrapped: %w", api.ErrBudget), false, 0},
+		{"canceled_request", nil, context.Canceled, false, 0},
+		{"timeout_request", nil, context.DeadlineExceeded, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			primary := &fallbackStreamChat{frames: tc.frames, err: tc.err}
+			secondary := &fallbackStreamChat{frames: []types.StreamResponse{{ResponseType: types.ResponseTypeAnswer, Content: "fallback", Done: true, FinishReason: "stop"}}}
+			clients := []*fallbackStreamChat{primary, secondary}
+			index := 0
+			next := func() (modelChoice, error) {
+				if index == len(clients) {
+					return modelChoice{}, nil
+				}
+				id := fmt.Sprintf("%s-%d", tc.name, index)
+				permit, err := ledger.Allow(t.Context(), policy, id, id)
+				client := clients[index]
+				index++
+				return modelChoice{client: client, permit: permit}, err
+			}
+			stream, err := chatStreamWithFallback(t.Context(), nil, nil, next)
+			if tc.err != nil && !tc.fallback {
+				require.ErrorIs(t, err, tc.err)
+			} else {
+				require.NoError(t, err)
+			}
+			var got []types.StreamResponse
+			if stream != nil {
+				for frame := range stream {
+					got = append(got, frame)
+				}
+			}
+			require.Equal(t, 1, primary.calls)
+			if tc.fallback {
+				require.Equal(t, 1, secondary.calls)
+				require.Equal(t, secondary.frames, got)
+			} else {
+				require.Zero(t, secondary.calls)
+				require.Equal(t, tc.frames, got)
+			}
+			var state struct{ Failures int }
+			require.NoError(t, db.Table("model_circuits").Where("model_id=?", tc.name+"-0").Take(&state).Error)
+			require.Equal(t, tc.failures, state.Failures)
+		})
+	}
+}
+
+func TestModelStreamFallbackCancellation(t *testing.T) {
+	for _, afterOutput := range []bool{false, true} {
+		t.Run(fmt.Sprint(afterOutput), func(t *testing.T) {
+			db := recoverySQLite(t)
+			ledger := governance.New(db)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			policy, err := ledger.Policy(ctx)
+			require.NoError(t, err)
+			permit, err := ledger.Allow(ctx, policy, "primary", "primary")
+			require.NoError(t, err)
+			primary := &fallbackStreamChat{cancel: cancel}
+			if afterOutput {
+				primary = &fallbackStreamChat{frames: []types.StreamResponse{{ResponseType: types.ResponseTypeAnswer, Content: "partial"}}, waitForCancel: true}
+			}
+			choices := 0
+			stream, err := chatStreamWithFallback(ctx, nil, nil, func() (modelChoice, error) { choices++; return modelChoice{client: primary, permit: permit}, nil })
+			if afterOutput {
+				require.NoError(t, err)
+				require.Equal(t, "partial", (<-stream).Content)
+				cancel()
+				for range stream {
+				}
+			} else {
+				require.ErrorIs(t, err, context.Canceled)
+			}
+			require.Equal(t, 1, choices)
+			var failures int
+			require.NoError(t, db.Table("model_circuits").Select("failures").Where("model_id=?", "primary").Scan(&failures).Error)
+			require.Zero(t, failures)
+		})
+	}
+}
+
+func TestModelStreamFallbackHalfOpen(t *testing.T) {
+	db := recoverySQLite(t)
+	ledger := governance.New(db)
+	ctx := t.Context()
+	policy, err := ledger.Policy(ctx)
+	require.NoError(t, err)
+	permit, err := ledger.Allow(ctx, policy, "primary", "primary")
+	require.NoError(t, err)
+	require.NoError(t, permit.Complete(ctx, true))
+	require.NoError(t, db.Exec("UPDATE model_circuits SET blocked_until=? WHERE model_id=?", time.Now().Add(-time.Minute).Unix(), "primary").Error)
+	var probes atomic.Int32
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			permit, err := ledger.Allow(ctx, policy, "primary", "primary")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if permit != nil {
+				probes.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	require.EqualValues(t, 1, probes.Load())
+}
+
+func TestModelStreamFallbackKeepsLastErrorMetadata(t *testing.T) {
+	frame := types.StreamResponse{ResponseType: types.ResponseTypeError, ErrorClass: api.StreamErrorRateLimit, Content: "neutral", ErrorCode: "rate_limit_exceeded", ErrorType: "rate_limit_error", ErrorParam: "model", ErrorProviderStatus: 429}
+	client := &fallbackStreamChat{frames: []types.StreamResponse{frame}}
+	index := 0
+	_, err := chatStreamWithFallback(t.Context(), nil, nil, func() (modelChoice, error) {
+		index++
+		if index == 1 {
+			return modelChoice{client: client}, nil
+		}
+		return modelChoice{}, nil
+	})
+	var provider *api.StreamErrorDetails
+	require.True(t, errors.As(err, &provider))
+	require.Equal(t, frame.ErrorCode, provider.Code)
+	require.Equal(t, frame.ErrorType, provider.Type)
+	require.Equal(t, frame.ErrorParam, provider.Param)
+}
 
 type fallbackRepo struct {
 	interfaces.ModelRepository

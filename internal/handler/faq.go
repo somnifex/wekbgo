@@ -394,14 +394,14 @@ func (h *FAQHandler) DeleteEntries(c *gin.Context) {
 // @Produce      json
 // @Param        id       path      string                true  "知识库ID"
 // @Param        request  body      types.FAQSearchRequest  true  "搜索请求"
-// @Success      200      {object}  handler.DataResponse{data=[]types.FAQEntry}  "搜索结果"
+// @Success      200      {object}  handler.FAQSearchResponse  "搜索结果；部分召回失败时包含 meta"
 // @Failure      400      {object}  handler.ErrorResponse         "请求参数错误"
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"application","anyOf":["retrieve"]}
 // @Router       /knowledge-bases/{id}/faq/search [post]
 func (h *FAQHandler) SearchFAQ(c *gin.Context) {
-	ctx := c.Request.Context()
+	ctx, report := types.WithRetrievalReport(c.Request.Context())
 	kbID := secutils.SanitizeForLog(c.Param("id"))
 
 	var req types.FAQSearchRequest
@@ -418,16 +418,32 @@ func (h *FAQHandler) SearchFAQ(c *gin.Context) {
 		req.MatchCount = 200
 	}
 	entries, err := h.knowledgeService.SearchFAQEntries(ctx, kbID, &req)
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    entries,
-	})
+	response := FAQSearchResponse{
+		Success: true,
+		Data:    entries,
+	}
+	var meta types.RetrievalMeta
+	report.Apply(&meta)
+	if meta.Partial {
+		response.Meta = &meta
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+// FAQSearchResponse preserves the FAQ entries envelope and reports incomplete recall.
+type FAQSearchResponse struct {
+	Success bool                 `json:"success"`
+	Data    []*types.FAQEntry    `json:"data"`
+	Meta    *types.RetrievalMeta `json:"meta,omitempty"`
 }
 
 // ExportEntries godoc

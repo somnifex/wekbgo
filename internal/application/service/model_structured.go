@@ -4,9 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/somnifex/wekbgo/internal/models/api"
+)
+
+var unsupportedFormatMessage = regexp.MustCompile(
+	`(?i)\b(?:unsupported|unknown|unrecognized|does not support)` +
+		`(?: (?:parameter|field|argument))?[: '"\x60]+response_format\b` +
+		`|\bresponse_format['"\x60 ]+(?:is )?(?:not supported|unsupported)\b`,
 )
 
 func responseFormatUnsupported(err error) bool {
@@ -14,16 +21,25 @@ func responseFormatUnsupported(err error) bool {
 	if !errors.As(err, &h) || h.StatusCode != http.StatusBadRequest && h.StatusCode != http.StatusUnprocessableEntity {
 		return false
 	}
-	body := strings.ToLower(h.Body)
-	if !strings.Contains(body, "response_format") {
-		return false
+	var body struct {
+		Error struct {
+			Param   string `json:"param"`
+			Code    any    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
 	}
-	for _, code := range []string{"unsupported_parameter", "unknown_parameter", "unsupported_value", "not supported", "does not support", "unrecognized request argument", "unsupported response_format", "not permitted"} {
-		if strings.Contains(body, code) {
+	if json.Unmarshal([]byte(h.Body), &body) == nil {
+		if body.Error.Param != "" && body.Error.Param != "response_format" {
+			return false
+		}
+		if body.Error.Param == "response_format" && body.Error.Code == "unsupported_parameter" {
 			return true
 		}
+		if body.Error.Message != "" {
+			return unsupportedFormatMessage.MatchString(body.Error.Message)
+		}
 	}
-	return false
+	return unsupportedFormatMessage.MatchString(h.Body)
 }
 
 // Escape only paired inner quotes in an object string value. Keys, array

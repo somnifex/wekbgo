@@ -218,6 +218,8 @@ type KnowledgeService interface {
 	ProcessKnowledgeListDelete(ctx context.Context, t *asynq.Task) error
 	// ProcessKnowledgeListReparse handles Asynq knowledge list reparse tasks
 	ProcessKnowledgeListReparse(ctx context.Context, t *asynq.Task) error
+	ValidateKnowledgeReembed(ctx context.Context, kb *types.KnowledgeBase) error
+
 	// ProcessKnowledgeListReembed handles Asynq knowledge list re-embed tasks
 	ProcessKnowledgeListReembed(ctx context.Context, t *asynq.Task) error
 	// GetKBCloneProgress retrieves the progress of a knowledge base clone task

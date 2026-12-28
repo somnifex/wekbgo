@@ -57,7 +57,17 @@ func resolveRerankModelID(
 func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 	id string,
 	params types.SearchParams,
-) (*types.RetrievalResult, error) {
+) (retrieval *types.RetrievalResult, err error) {
+	ctx, report := types.WithRetrievalReport(ctx)
+	defer func() {
+		if ctx.Err() != nil {
+			retrieval, err = nil, ctx.Err()
+			return
+		}
+		if retrieval != nil {
+			report.Apply(&retrieval.Meta)
+		}
+	}()
 	if !params.Rerank.IsEnabled() {
 		results, err := s.HybridSearch(ctx, id, params)
 		if err != nil {

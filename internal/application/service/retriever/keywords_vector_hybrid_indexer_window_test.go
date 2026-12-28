@@ -233,7 +233,8 @@ func (m *rebuildModel) BatchEmbedWithPool(_ context.Context, _ embedding.Embedde
 
 type rebuildRepository struct {
 	windowRepository
-	deletions [][]string
+	deletions    [][]string
+	replacements int
 }
 
 func (r *rebuildRepository) DeleteByChunkIDList(_ context.Context, ids []string, _ int, _ string) error {
@@ -241,7 +242,28 @@ func (r *rebuildRepository) DeleteByChunkIDList(_ context.Context, ids []string,
 	return nil
 }
 
-func TestRebuildChunkIndicesBeforeDeletion(t *testing.T) {
+func (r *rebuildRepository) ReplaceChunkIndices(ctx context.Context, _ []string, rows []*types.IndexInfo, params map[string]any) error {
+	r.replacements++
+	return r.windowRepository.BatchSave(ctx, rows, params)
+}
+
+type unsupportedRebuildRepository struct {
+	saveOnlyRepository
+	deletions int
+	saves     int
+}
+
+func (r *unsupportedRebuildRepository) DeleteByChunkIDList(context.Context, []string, int, string) error {
+	r.deletions++
+	return nil
+}
+
+func (r *unsupportedRebuildRepository) BatchSave(context.Context, []*types.IndexInfo, map[string]any) error {
+	r.saves++
+	return nil
+}
+
+func TestRebuildChunkIndicesPreparesBeforeReplacement(t *testing.T) {
 	model := &rebuildModel{reject: true}
 	repo := &rebuildRepository{windowRepository: windowRepository{seen: map[string]bool{}}}
 	engine := &CompositeRetrieveEngine{engineInfos: []*engineInfo{{
@@ -260,13 +282,58 @@ func TestRebuildChunkIndicesBeforeDeletion(t *testing.T) {
 	require.Equal(t, []int{200, 1}, model.calls)
 	require.Empty(t, repo.deletions)
 	require.Zero(t, repo.saved)
+	require.Zero(t, repo.replacements)
 	model.reject = false
 	require.NoError(t, rebuild(rows))
-	require.Equal(t, [][]string{ids}, repo.deletions)
+	require.Empty(t, repo.deletions)
+	require.Equal(t, 1, repo.replacements)
 	require.Equal(t, len(rows), repo.saved)
 	// Disabling all inputs must remove stale rows without requesting a vector.
 	require.NoError(t, rebuild(nil))
-	require.Equal(t, [][]string{ids, ids}, repo.deletions)
+	require.Equal(t, 2, repo.replacements)
 	require.Equal(t, []int{200, 1, 200, 1}, model.calls)
 	require.Equal(t, len(rows), repo.saved)
+}
+
+func TestRebuildChunkIndicesRejectsUnsupportedEngineBeforeAnyWork(t *testing.T) {
+	unsupported := &unsupportedRebuildRepository{}
+	engine := &CompositeRetrieveEngine{engineInfos: []*engineInfo{{
+		retrieveEngine: NewKVHybridRetrieveEngine(unsupported, types.TencentVectorDBRetrieverEngineType),
+		retrieverType:  []types.RetrieverType{types.VectorRetrieverType},
+	}}}
+	model := &rebuildModel{}
+	err := engine.RebuildChunkIndices(t.Context(), model, []string{"chunk"}, windowRows(1), types.KnowledgeTypeFAQ)
+	require.ErrorIs(t, err, ErrChunkIndexRebuildUnsupported)
+	require.ErrorContains(t, err, string(types.TencentVectorDBRetrieverEngineType))
+	require.Zero(t, model.calls)
+	require.Zero(t, unsupported.deletions)
+	require.Zero(t, unsupported.saves)
+
+	// Ordinary indexing on an external engine remains available.
+	require.NoError(t, engine.BatchIndex(t.Context(), &rebuildModel{}, windowRows(1)))
+	require.Equal(t, 1, unsupported.saves)
+}
+
+func TestRebuildChunkIndicesPrechecksEveryEngineBeforeMutation(t *testing.T) {
+	supportedRepo := &rebuildRepository{windowRepository: windowRepository{seen: map[string]bool{}}}
+	unsupportedRepo := &unsupportedRebuildRepository{}
+	engine := &CompositeRetrieveEngine{engineInfos: []*engineInfo{
+		{
+			retrieveEngine: NewKVHybridRetrieveEngine(supportedRepo, types.PostgresRetrieverEngineType),
+			retrieverType:  []types.RetrieverType{types.VectorRetrieverType},
+		},
+		{
+			retrieveEngine: NewKVHybridRetrieveEngine(unsupportedRepo, types.ElasticsearchRetrieverEngineType),
+			retrieverType:  []types.RetrieverType{types.VectorRetrieverType},
+		},
+	}}
+	model := &rebuildModel{}
+	err := engine.RebuildChunkIndices(t.Context(), model, []string{"chunk"}, windowRows(1), types.KnowledgeTypeFAQ)
+	require.ErrorIs(t, err, ErrChunkIndexRebuildUnsupported)
+	require.ErrorContains(t, err, string(types.ElasticsearchRetrieverEngineType))
+	require.Zero(t, model.calls)
+	require.Zero(t, supportedRepo.replacements)
+	require.Zero(t, supportedRepo.saved)
+	require.Zero(t, unsupportedRepo.deletions)
+	require.Zero(t, unsupportedRepo.saves)
 }

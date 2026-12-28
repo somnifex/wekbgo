@@ -868,6 +868,38 @@ func seenLinkKey(kbID, slug string) string {
 	return kbID + "\x00" + slug
 }
 
+func wikiLinkSummaryReadable(original, readable *types.WikiPage) bool {
+	if original == nil || readable == nil {
+		return false
+	}
+	if len(original.SourceRefs) == 0 && len(original.Contributions) == 0 {
+		return true
+	}
+	allowed := make(map[string]bool, len(readable.SourceRefs))
+	for _, ref := range readable.SourceRefs {
+		if id := types.WikiSourceKnowledgeID(ref); id != "" {
+			allowed[id] = true
+		}
+	}
+	for _, contribution := range readable.Contributions {
+		if contribution.KnowledgeID != "" {
+			allowed[contribution.KnowledgeID] = true
+		}
+	}
+	for _, ref := range original.SourceRefs {
+		id := types.WikiSourceKnowledgeID(ref)
+		if id == "" || !allowed[id] {
+			return false
+		}
+	}
+	for _, contribution := range original.Contributions {
+		if contribution.KnowledgeID == "" || !allowed[contribution.KnowledgeID] {
+			return false
+		}
+	}
+	return true
+}
+
 func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 	var params struct {
 		Slug  any `json:"slug"`
@@ -908,6 +940,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 				continue
 			}
 			var linkPage *types.WikiPage
+			linkSummaryReadable := true
 			if limited {
 				// Only verified neighbours may enter scoped output or routing metadata.
 				if i >= wikiMaxLinkSummaries {
@@ -917,6 +950,12 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 				if err != nil || p == nil {
 					continue
 				}
+				originalPage := p
+				p, err = t.wikiService.FilterReadablePage(ctx, kbID, p)
+				if err != nil || p == nil || (p.KnowledgeBaseID != "" && p.KnowledgeBaseID != kbID) {
+					continue
+				}
+				linkSummaryReadable = wikiLinkSummaryReadable(originalPage, p)
 				if ok, err := WikiPageInScope(ctx, p, scope, t.knowledgeService); err != nil || !ok {
 					continue
 				}
@@ -944,10 +983,15 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 			if linkPage == nil {
 				p, err := t.wikiService.GetPageBySlug(ctx, kbID, s)
 				if err == nil && p != nil && (p.KnowledgeBaseID == "" || p.KnowledgeBaseID == kbID) {
-					linkPage = p
+					originalPage := p
+					filtered, filterErr := t.wikiService.FilterReadablePage(ctx, kbID, p)
+					if filterErr == nil && filtered != nil && (filtered.KnowledgeBaseID == "" || filtered.KnowledgeBaseID == kbID) {
+						linkPage = filtered
+						linkSummaryReadable = wikiLinkSummaryReadable(originalPage, filtered)
+					}
 				}
 			}
-			if linkPage == nil || linkPage.Summary == "" {
+			if linkPage == nil || linkPage.Summary == "" || !linkSummaryReadable {
 				descs = append(descs, fmt.Sprintf("[[%s]]", s))
 				continue
 			}
@@ -1049,6 +1093,14 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 					continue
 				}
 				if page == nil {
+					continue
+				}
+				page, err = t.wikiService.FilterReadablePage(ctx, kbID, page)
+				if err != nil || page == nil {
+					lookupFailed[slug] = true
+					if err != nil {
+						errs = append(errs, fmt.Sprintf("Failed to filter Wiki page '%s' in KB %s: %v", slug, kbID, err))
+					}
 					continue
 				}
 				if page.KnowledgeBaseID != "" && page.KnowledgeBaseID != kbID {

@@ -3428,7 +3428,7 @@ type RebuildIndexRequest struct {
 // @Failure      400  {object}  handler.ErrorResponse       "请求参数错误"
 // @Failure      403  {object}  handler.ErrorResponse       "权限不足"
 // @Failure      404  {object}  handler.ErrorResponse       "知识库不存在"
-// @Failure      409  {object}  handler.ErrorResponse       "有文档正在迁移中"
+// @Failure      409  {object}  handler.ErrorResponse       "有文档正在迁移中，或检索引擎不支持原子重建"
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"application","anyOf":["ingest"]}
@@ -3440,7 +3440,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 
-	_, _, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+	kb, _, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -3455,6 +3455,12 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	if mode == types.RebuildIndexModeReembed {
+		if err := h.kgService.ValidateKnowledgeReembed(ctx, kb); err != nil {
+			_ = c.Error(err)
+			return
+		}
+	}
 
 	knowledges, err := h.kgService.ListKnowledgeByKnowledgeBaseID(ctx, kbID)
 	if err != nil {

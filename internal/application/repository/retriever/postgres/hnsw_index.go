@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -28,7 +29,7 @@ func hnswIndexName(dimension int) string {
 // AUTO_INIT_DB=false means the schema is managed outside the app, and that
 // covers this DDL as well.
 func autoHNSWIndexEnabled() bool {
-	return os.Getenv("AUTO_INIT_DB") != "false"
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("AUTO_INIT_DB")), "false")
 }
 
 // ensureHNSWIndex schedules, once per dimension per process, a background

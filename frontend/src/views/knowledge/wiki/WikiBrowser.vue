@@ -1575,12 +1575,8 @@ const graphDrawerCanBloom = computed(() => {
   return status.hidden > 0
 })
 
-// graphFrontierCount powers the legend's "Grow frontier (N)" button. It
-// counts nodes on the current ego canvas that the user can still expand
-// outward from — matches the filter used by growFrontier() itself so
-// the button count can never disagree with what the click actually
-// expands. Hidden when 0 so the button disappears once the local
-// neighborhood is fully explored (or only Index/Log super-nodes remain).
+// Count frontier candidates using the center from the graph metadata.
+// The legend hides the batch expansion action when the count is zero.
 const graphFrontierCount = computed(() => {
   const data = graphData.value
   if (!data || data.meta?.mode !== 'ego') return 0
@@ -3652,9 +3648,8 @@ function mergeGraphData(
     nodes,
     edges,
     meta: {
-      // Meta from the latest ego response describes the most recent
-      // bloom, but we keep the overview denominator so the truncation
-      // hint still reflects the KB-wide total.
+      // Keep the incoming response metadata and recompute the node and
+      // familiar-page counts for the merged graph.
       ...incoming.meta,
       returned: nodes.length,
       familiar_count: familiarCount || undefined,
@@ -3727,13 +3722,9 @@ function isFrontierCandidate(
   return (node.link_count || 0) > visibleDegree
 }
 
-// growFrontier is the "one-click expand everything" operator. It finds
-// every visible node that currently has an expansion ring (visible < link_count,
-// not the ego center, not an Index/Log super-node), fires parallel ego
-// fetches for them, merges all responses together and repaints the canvas
-// preserving layout. This is the batch cousin of loadBloomNeighbors —
-// one click grows the canvas along every branch instead of 100 individual
-// click-by-click iterations.
+// Expand eligible branches of the ego graph in one batch, excluding the
+// center and index pages. Merge successful responses while preserving
+// the existing layout.
 async function growFrontier() {
   if (!graphData.value) return
   if (graphMode.value !== 'ego') {
@@ -3764,10 +3755,8 @@ async function growFrontier() {
   const current = beginGraphRequest()
   graphLoading.value = true
   try {
-    // Concurrency-limited fan-out. We collect responses in order of
-    // completion (doesn't matter — merge is commutative on the edge /
-    // node sets) and ignore individual failures so one slow/broken node
-    // doesn't sink the whole batch.
+    // Limit concurrent requests and collect successful responses in
+    // completion order. A failed request does not discard the other results.
     const responses: WikiGraphData[] = []
     let cursor = 0
     async function worker() {
@@ -3797,8 +3786,8 @@ async function growFrontier() {
 
     if (!current() || responses.length === 0) return
 
-    // All new arrivals belong to a single bloom generation — the user
-    // performed one logical action, so LRU should evict them together.
+    // A batch expansion is one user action, so all new nodes share a
+    // generation. Eviction removes only enough eligible nodes to meet the cap.
     bloomCurrentGeneration += 1
     const gen = bloomCurrentGeneration
     let merged = graphData.value
@@ -3813,6 +3802,7 @@ async function growFrontier() {
 
     graphData.value = merged
     await nextTick()
+    if (!current()) return
     // Place each new node near an existing neighbor, retaining the old layout.
     renderGraph({ preserveLayout: true })
   } finally {

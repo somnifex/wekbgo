@@ -191,6 +191,18 @@ func (g *pgRepository) BatchSave(
 // ReplaceChunkIndices keeps the previous index visible until the entire window commits.
 func (g *pgRepository) ReplaceChunkIndices(ctx context.Context, ids []string, infos []*types.IndexInfo, params map[string]any) error {
 	err := g.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if len(infos) > 0 {
+			dimension := toDBVectorEmbedding(infos[0], params).Dimension
+			var existing []int
+			if err := tx.Model(&pgVector{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("chunk_id IN ?", ids).Pluck("dimension", &existing).Error; err != nil {
+				return err
+			}
+			for _, old := range existing {
+				if old > 0 && old != dimension {
+					return errors.New("cannot rebuild an index with a different embedding dimension")
+				}
+			}
+		}
 		if err := tx.Where("chunk_id IN ?", ids).Delete(&pgVector{}).Error; err != nil {
 			return err
 		}

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
-import { createRenderer, nextTick } from 'vue'
+import { createRenderer, nextTick, watch } from 'vue'
 
 const require = createRequire(import.meta.url)
 const filename = fileURLToPath(new URL('./WikiBrowser.vue', import.meta.url))
@@ -51,6 +51,7 @@ async function fixture(canEdit = false, view: 'browser' | 'graph' = 'browser') {
   runInNewContext(compiled, {
     exports, console: { error: (...args: unknown[]) => errors.push(args) },
     setTimeout, clearTimeout, setInterval, clearInterval,
+    ResizeObserver: class { observe() {} disconnect() {} },
     localStorage: { getItem: () => null, setItem() {} },
     require(name: string) {
       if (name === 'vue' || name === 'marked') return require(name)
@@ -450,6 +451,29 @@ test('leaving a graph invalidates its pending neighbours and drawer', async () =
     assert.equal(f.vm.graphDrawerPage.slug, 'second')
     assert.equal(f.vm.graphData, null)
     assert.equal(f.vm.graphLoading, false)
+  } finally { f.close() }
+})
+
+test('批量展开合并后切换图谱，不重绘新会话的画布', async () => {
+  const f = await fixture(false, 'graph')
+  try {
+    f.vm.graphMode = 'ego'
+    f.vm.graphCenter = 'center'
+    f.vm.graphData = { nodes: [{ slug: 'branch', page_type: 'concept', link_count: 2 }], edges: [] }
+    f.api.getWikiGraph = async () => ({ nodes: [{ slug: 'next', page_type: 'concept' }], edges: [] })
+    const canvas = { innerHTML: 'next-session' }
+    let switched = false
+    const stop = watch(() => f.vm.graphData, data => {
+      if (!data?.nodes.some((n: any) => n.slug === 'next')) return
+      f.vm.leaveGraph()
+      f.vm.graphRef = canvas
+      switched = true
+    }, { flush: 'post' })
+    try {
+      await f.vm.growFrontier()
+      assert.equal(switched, true)
+      assert.equal(canvas.innerHTML, 'next-session')
+    } finally { stop() }
   } finally { f.close() }
 })
 

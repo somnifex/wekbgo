@@ -25,6 +25,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/infrastructure/docparser"
 	tools "github.com/somnifex/wekbgo/internal/kbtools"
 	"github.com/somnifex/wekbgo/internal/logger"
+	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/asr"
 	"github.com/somnifex/wekbgo/internal/models/chat"
 	"github.com/somnifex/wekbgo/internal/models/embedding"
@@ -1355,20 +1356,20 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 		summary, err = summaryModel.Chat(modelCtx, messages, &fallback)
 	}
 	if err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Errorf("GetSummary failed")
+		logger.GetLogger(ctx).WithField("error", modelapi.ErrorLogSummary(err)).Errorf("GetSummary failed")
 		return nil, err
 	}
 	content, err := validateStructuredSummaryDocument(summary)
 	if err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Warnf("GetSummary returned no usable content")
+		logger.GetLogger(ctx).WithField("error", modelapi.ErrorLogSummary(err)).Warnf("GetSummary returned no usable content")
 		return nil, err
 	}
 	result, err := parseDocumentSummaryOutput(content)
 	if err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Warnf("GetSummary returned unusable content")
+		logger.GetLogger(ctx).WithField("error", modelapi.ErrorLogSummary(err)).Warnf("GetSummary returned unusable content")
 		return nil, err
 	}
-	logger.GetLogger(ctx).WithField("summary", result.Summary).
+	logger.GetLogger(ctx).WithField("summary_chars", len([]rune(result.Summary))).
 		WithField("has_profile", result.Profile != nil).Infof("GetSummary success")
 	return result, nil
 }
@@ -1504,7 +1505,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 			return
 		}
 		if summaryErr != nil {
-			s.failPostprocessSubspan(ctx, span, "SUMMARY_FAILED", summaryErr.Error(), summaryErr)
+			s.failPostprocessSubspan(ctx, span, "SUMMARY_FAILED", modelapi.ErrorLogSummary(summaryErr), nil)
 		} else {
 			s.endPostprocessSubspan(ctx, span, summaryOut)
 		}
@@ -1592,7 +1593,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	summaryMetadataVersion := string(knowledge.CustomMetadata)
 	handleRetryableSummaryFailure := func(generationErr error) error {
 		summaryErr = generationErr
-		summaryOut["error"] = previewText(generationErr.Error(), 500)
+		summaryOut["error"] = modelapi.ErrorLogSummary(generationErr)
 		summaryOut["error_type"] = fmt.Sprintf("%T", generationErr)
 
 		if summaryTaskWillRetry(ctx) {
@@ -1642,20 +1643,14 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	// retry budget and terminal first-chunk fallback as LLM request failures.
 	chatModel, err := s.modelService.GetChatModel(ctx, kb.SummaryModelID)
 	if err != nil {
-		logger.Errorf(ctx, "Failed to get chat model: %v", err)
+		logger.Errorf(ctx, "Failed to get chat model: %s", modelapi.ErrorLogSummary(err))
 		return handleRetryableSummaryFailure(fmt.Errorf("get chat model: %w", err))
 	}
 
-	// Generate summary
 	summaryResult, err := s.getSummary(ctx, chatModel, knowledge, textChunks)
 	if err != nil {
-		logger.Errorf(ctx, "Failed to generate summary for knowledge %s: %v", payload.KnowledgeID, err)
-		// Surface the underlying LLM/IO error on the span so the trace UI
-		// can explain "why did this stage take 60s and then fall back?"
-		// without forcing the operator to grep worker logs. We also capture
-		// the error type to disambiguate timeouts from upstream HTTP errors
-		// (deadline exceeded vs unexpected EOF vs 5xx, etc.).
-		summaryOut["error"] = previewText(err.Error(), 500)
+		logger.Errorf(ctx, "Failed to generate summary for knowledge %s: %s", payload.KnowledgeID, modelapi.ErrorLogSummary(err))
+		summaryOut["error"] = modelapi.ErrorLogSummary(err)
 		summaryOut["error_type"] = fmt.Sprintf("%T", err)
 		// For the insufficient-content case (scanned PDF without OCR, etc.)
 		// we deliberately do NOT fall back to the first chunk's raw content,
@@ -1702,11 +1697,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	knowledge.UpdatedAt = time.Now()
 	summaryOut["summary_chars"] = len([]rune(summary))
 	summaryOut["has_profile"] = summaryResult.Profile != nil
-	// Preview the generated summary on the span output so the trace
-	// viewer can show "this is what the LLM produced" at a glance,
-	// without hopping to the knowledge-detail page. Capped to keep
-	// span rows compact.
-	summaryOut["summary_preview"] = previewText(summary, 240)
+
 	if err := save(); err != nil {
 		logger.Errorf(ctx, "Failed to update knowledge description: %v", err)
 		summaryErr = err

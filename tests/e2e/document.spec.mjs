@@ -28,6 +28,8 @@ test('文档解析选项校验、按原配置重新解析与更新分块设置',
   const file = new FormData()
   file.append('file', new File(['文档分块、解析和检索流程。'.repeat(80)], unique('doc') + '.txt', { type: 'text/plain' }))
   file.append('process_config', JSON.stringify(options))
+  file.append('detection_batch_id', unique('batch'))
+  file.append('upload_item_id', unique('item'))
   const { data: doc } = await api('POST', library + '/file', file)
   const path = '/knowledge/' + doc.id
   const check = async expected => {
@@ -45,7 +47,19 @@ test('文档解析选项校验、按原配置重新解析与更新分块设置',
   expect(before.length).toBeGreaterThan(0)
   const versions = '/knowledge-bases/' + kb.id + '/knowledge/' + doc.id + '/versions'
   const history = (await api('GET', versions)).data
-  const metadata = (await api('GET', path)).data.metadata
+  const saved = (await api('GET', path)).data
+  const metadata = saved.metadata
+  const invalid = { chunking_config: { chunk_size: 99 } }
+  file.set('process_config', JSON.stringify(invalid))
+  await api('POST', library + '/file', file, 400)
+  file.set('detection_batch_id', unique('invalid-batch'))
+  await api('POST', library + '/file', file, 400)
+  for (const suffix of ['/station', '/station.txt']) {
+    await api('POST', library + '/url', { url: mockOrigin + suffix, process_config: invalid }, 400)
+  }
+  expect((await api('GET', path)).data.updated_at).toBe(saved.updated_at)
+  expect((await api('GET', library + '?page=1&page_size=10')).total).toBe(1)
+  expect((await api('GET', versions)).data).toEqual(history)
   for (const process_config of [
     { chunking_config: { chunk_size: -1 } },
     { chunking_config: { chunk_size: 99 } },

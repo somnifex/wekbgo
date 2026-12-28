@@ -21,18 +21,55 @@ import (
 
 type searchKBStub struct {
 	interfaces.KnowledgeBaseService
-	searched bool
-	params   types.SearchParams
-	primary  string
+	searched     bool
+	params       types.SearchParams
+	primary      string
+	failedStores []string
 }
 
 func (s *searchKBStub) GetKnowledgeBaseByID(_ context.Context, id string) (*types.KnowledgeBase, error) {
 	return &types.KnowledgeBase{ID: id}, nil
 }
 
-func (s *searchKBStub) HybridSearch(_ context.Context, id string, params types.SearchParams) ([]*types.SearchResult, error) {
+func (s *searchKBStub) HybridSearch(ctx context.Context, id string, params types.SearchParams) ([]*types.SearchResult, error) {
 	s.primary, s.params, s.searched = id, params, true
+	for _, store := range s.failedStores {
+		types.ReportRetrievalStoreFailure(ctx, store)
+	}
 	return []*types.SearchResult{{ID: "chunk", KnowledgeID: "doc"}}, nil
+}
+
+func (s *searchKBStub) HybridSearchWithRerank(ctx context.Context, id string, params types.SearchParams) (*types.RetrievalResult, error) {
+	results, err := s.HybridSearch(ctx, id, params)
+	return &types.RetrievalResult{Results: results, Meta: types.RetrievalMeta{
+		Rerank: &types.RerankDiagnostics{Outcome: types.RerankOutcomeOK, Applied: true},
+	}}, err
+}
+
+func TestHybridSearchPartialMetadata(t *testing.T) {
+	for _, rerank := range []bool{false, true} {
+		stub := &searchKBStub{failedStores: []string{"private-a", "private-a", "private-b"}}
+		h := &KnowledgeBaseHandler{service: stub}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequestWithContext(knowledgeRequest(t, "one"), http.MethodPost, "/knowledge-search", nil)
+		req := types.SearchParams{QueryText: "hello"}
+		if rerank {
+			req.Rerank = &types.RerankOptions{}
+		}
+		h.runHybridSearch(c, "one", req)
+		require.Empty(t, c.Errors)
+		require.Equal(t, http.StatusOK, w.Code)
+		require.NotContains(t, w.Body.String(), "private-")
+		var response HybridSearchResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+		require.Len(t, response.Data, 1)
+		require.NotNil(t, response.Meta)
+		require.True(t, response.Meta.Partial)
+		require.Equal(t, 2, response.Meta.FailedStoreCount)
+		require.Equal(t, "store_failure", response.Meta.IncompleteReason)
+		require.Equal(t, rerank, response.Meta.Rerank != nil)
+	}
 }
 
 func TestKnowledgeSearch(t *testing.T) {
@@ -69,6 +106,7 @@ func TestKnowledgeSearch(t *testing.T) {
 			var response HybridSearchResponse
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
 			require.True(t, response.Success)
+			require.NotContains(t, w.Body.String(), `"meta"`)
 			require.Len(t, response.Data, 1)
 			require.Equal(t, "chunk", response.Data[0].ID)
 		})

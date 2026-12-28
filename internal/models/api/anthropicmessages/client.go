@@ -141,6 +141,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 func (c *Client) ChatStream(
 	ctx context.Context, messages []api.Message, opts *api.Options,
 ) (<-chan types.StreamResponse, error) {
+	streamCtx := ctx
 	ctx, cancel := api.WithLLMTimeout(ctx, api.DefaultStreamTimeout)
 	resp, err := c.send(ctx, messages, opts, true)
 	if err != nil {
@@ -163,7 +164,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(api.WithStreamMeter(ctx, resp.body), resp.body, ch, dumper)
+		c.processStream(api.WithStreamMeter(streamCtx, resp.body), resp.body, ch, dumper)
 	}()
 	return ch, nil
 }
@@ -189,14 +190,11 @@ type responseBlock struct {
 }
 
 type response struct {
-	Type       string          `json:"type"`
-	Content    []responseBlock `json:"content"`
-	StopReason string          `json:"stop_reason"`
-	Usage      usageBlock      `json:"usage"`
-	Error      *struct {
-		Type    string `json:"type"`
-		Message string `json:"message"`
-	} `json:"error,omitempty"`
+	Type       string                  `json:"type"`
+	Content    []responseBlock         `json:"content"`
+	StopReason string                  `json:"stop_reason"`
+	Usage      usageBlock              `json:"usage"`
+	Error      *api.StreamErrorDetails `json:"error,omitempty"`
 }
 
 type streamEvent struct {
@@ -214,11 +212,8 @@ type streamEvent struct {
 		StopReason  string `json:"stop_reason"`
 		PartialJSON string `json:"partial_json"`
 	} `json:"delta,omitempty"`
-	Usage *usageBlock `json:"usage,omitempty"`
-	Error *struct {
-		Type    string `json:"type"`
-		Message string `json:"message"`
-	} `json:"error,omitempty"`
+	Usage *usageBlock             `json:"usage,omitempty"`
+	Error *api.StreamErrorDetails `json:"error,omitempty"`
 }
 
 func (c *Client) usageFrom(u usageBlock) types.TokenUsage {
@@ -546,8 +541,8 @@ func (c *Client) processStream(
 			assembler.Fail(ch, fmt.Errorf("decode SSE response: %w", err))
 			return
 		}
-		if ev.Error != nil && ev.Error.Message != "" {
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", ev.Error.Message))
+		if ev.Error != nil {
+			assembler.Fail(ch, ev.Error)
 			return
 		}
 		delta := c.consume(state, ev)

@@ -4911,6 +4911,19 @@ definitions:
     type: object
   github_com_somnifex_wekbgo_internal_types.RetrievalMeta:
     properties:
+      failed_store_count:
+        description: FailedStoreCount counts distinct failed or degraded stores, not
+          retriever legs.
+        type: integer
+      incomplete_reason:
+        description: IncompleteReason is a fixed reason code and never contains backend
+          details.
+        type: string
+      partial:
+        description: |-
+          Partial means one or more requested stores returned incomplete results
+          or could not be resolved or searched. A successful zero-hit search is complete.
+        type: boolean
       rerank:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RerankDiagnostics'
     type: object
@@ -7937,6 +7950,17 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  internal_handler.FAQSearchResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.FAQEntry'
+        type: array
+      meta:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalMeta'
+      success:
+        type: boolean
     type: object
   internal_handler.FabriTagResponse:
     properties:
@@ -15076,16 +15100,9 @@ paths:
       - application/json
       responses:
         "200":
-          description: 搜索结果
+          description: 搜索结果；部分召回失败时包含 meta
           schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  items:
-                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.FAQEntry'
-                  type: array
-              type: object
+            $ref: '#/definitions/internal_handler.FAQSearchResponse'
         "400":
           description: 请求参数错误
           schema:
@@ -16657,7 +16674,7 @@ paths:
           schema:
             $ref: '#/definitions/internal_handler.ErrorResponse'
         "409":
-          description: 有文档正在迁移中
+          description: 有文档正在迁移中，或检索引擎不支持原子重建
           schema:
             $ref: '#/definitions/internal_handler.ErrorResponse'
       security:
@@ -20215,6 +20232,10 @@ paths:
               type: object
         "404":
           description: 模型不存在
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: 模型配置冲突，已被知识库引用的向量模型不能更改维度
           schema:
             $ref: '#/definitions/internal_handler.ErrorResponse'
       security:

@@ -447,25 +447,43 @@ func EnrichContentWithImageInfo(content string, imageInfoJSON string) string {
 		}
 	}
 
-	matches := MarkdownImageRegex.FindAllStringSubmatch(content, -1)
+	// Locate every occurrence against the original content, then splice from
+	// right to left. Sequential Replace calls repeatedly rewrite the first
+	// identical Markdown image and can rescan text injected by an earlier match.
+	type injection struct {
+		start, end int
+		text       string
+	}
+	matches := MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1)
+	injections := make([]injection, 0, len(matches))
 	processedURLs := make(map[string]bool)
-
 	for _, match := range matches {
-		if len(match) < 3 {
+		if len(match) < 6 || match[4] < 0 {
 			continue
 		}
-		imgURL := match[2]
+		imgURL := content[match[4]:match[5]]
 		processedURLs[imgURL] = true
-
 		imgInfo, found := imageInfoMap[imgURL]
+		if found && imgInfo != nil {
+			if imgInfo.URL != "" {
+				processedURLs[imgInfo.URL] = true
+			}
+			if imgInfo.OriginalURL != "" {
+				processedURLs[imgInfo.OriginalURL] = true
+			}
+		}
 		var b strings.Builder
 		b.WriteString(fmt.Sprintf("<image url=\"%s\">\n", imgURL))
-		b.WriteString(fmt.Sprintf("<image_original>%s</image_original>\n", match[0]))
+		b.WriteString(fmt.Sprintf("<image_original>%s</image_original>\n", content[match[0]:match[1]]))
 		if found && imgInfo != nil {
 			b.WriteString(BuildImageInfoXML(imgInfo))
 		}
 		b.WriteString("</image>")
-		content = strings.Replace(content, match[0], b.String(), 1)
+		injections = append(injections, injection{start: match[0], end: match[1], text: b.String()})
+	}
+	for i := len(injections) - 1; i >= 0; i-- {
+		inj := injections[i]
+		content = content[:inj.start] + inj.text + content[inj.end:]
 	}
 
 	var extras []string

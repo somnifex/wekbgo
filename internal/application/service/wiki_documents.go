@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"time"
 
@@ -31,13 +34,182 @@ func (s *DocumentProgressService) legacyWikiFailureSQL() string {
 // Resolve active jobs before historical results. Filter before pagination and
 // never expose the stored plan or the model input in a list response.
 func (s *DocumentProgressService) WikiDocuments(ctx context.Context, kb, status string, page, size int) (*types.WikiDocuments, error) {
+	var out *types.WikiDocuments
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		reader := *s
+		reader.db = tx
+		var err error
+		out, err = reader.wikiDocumentsInSnapshot(ctx, kb, status, page, size)
+		return err
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+const wikiDocumentsBatchSize = 300
+
+type wikiDocumentCandidate struct {
+	ID              string
+	KnowledgeBaseID string
+	FileHash        string
+	FilePath        string
+	HasArchive      bool
+}
+
+func (s *DocumentProgressService) wikiDocumentsInSnapshot(ctx context.Context, kb, status string, page, size int) (*types.WikiDocuments, error) {
 	out := &types.WikiDocuments{Documents: []types.WikiDocument{}}
-	base := s.query(ctx, DocumentProgressFilter{KnowledgeBaseID: kb, Status: "all"}).Where("NOT k.version_stage").
-		Joins("LEFT JOIN task_pending_ops job ON job.id=(SELECT MAX(p.id) FROM task_pending_ops p WHERE "+s.pendingSQL()+")").
+	var candidates []wikiDocumentCandidate
+	if err := s.query(ctx, DocumentProgressFilter{KnowledgeBaseID: kb, Status: "all"}).
+		Where("NOT k.version_stage").
+		Select(`k.id,k.knowledge_base_id,k.file_hash,k.file_path,EXISTS (SELECT 1 FROM wiki_ingest_results wr
+ WHERE wr.knowledge_id=k.id AND wr.knowledge_base_id=k.knowledge_base_id AND wr.source_attempt=` + documentAttemptSQL + ` AND wr.source_revision<>'') AS has_archive`).
+		Find(&candidates).Error; err != nil {
+		return nil, err
+	}
+	if len(candidates) == 0 {
+		return out, nil
+	}
+
+	archivedCandidates := make([]wikiDocumentCandidate, 0)
+	for _, candidate := range candidates {
+		if candidate.HasArchive {
+			archivedCandidates = append(archivedCandidates, candidate)
+		}
+	}
+	revisions, err := s.wikiDocumentRevisions(ctx, archivedCandidates)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]types.WikiDocument, 0, len(candidates))
+	for start := 0; start < len(candidates); start += wikiDocumentsBatchSize {
+		end := min(start+wikiDocumentsBatchSize, len(candidates))
+		ids := make([]string, 0, end-start)
+		valid := make([][]any, 0, end-start)
+		for _, candidate := range candidates[start:end] {
+			ids = append(ids, candidate.ID)
+			if rev := revisions[candidate.ID]; rev != "" {
+				valid = append(valid, []any{candidate.ID, rev})
+			}
+		}
+		batch, err := s.wikiDocumentRows(ctx, kb, ids, valid)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, batch...)
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].KnowledgeID < rows[j].KnowledgeID })
+	for _, row := range rows {
+		if row.WikiStatus == "partial" || row.WikiStatus == "failed" {
+			out.FailedTotal++
+		}
+		if status == "" || row.WikiStatus == status {
+			out.Documents = append(out.Documents, row)
+		}
+	}
+	out.Total = int64(len(out.Documents))
+	start := (page - 1) * size
+	if start < 0 {
+		start = 0
+	}
+	if start >= len(out.Documents) {
+		out.Documents = []types.WikiDocument{}
+		return out, nil
+	}
+	end := len(out.Documents)
+	if size >= 0 && start+size < end {
+		end = start + size
+	}
+	out.Documents = out.Documents[start:end]
+	return out, nil
+}
+
+func (s *DocumentProgressService) wikiDocumentRevisions(ctx context.Context, candidates []wikiDocumentCandidate) (map[string]string, error) {
+	revisions := make(map[string]string, len(candidates))
+	if len(candidates) == 0 {
+		return revisions, nil
+	}
+	if s.db.Dialector.Name() != "sqlite" {
+		for start := 0; start < len(candidates); start += wikiDocumentsBatchSize {
+			end := min(start+wikiDocumentsBatchSize, len(candidates))
+			ids := make([]string, 0, end-start)
+			for _, candidate := range candidates[start:end] {
+				ids = append(ids, candidate.ID)
+			}
+			var rows []struct {
+				KnowledgeID string
+				Revision    string
+			}
+			err := s.db.WithContext(ctx).Table("knowledges k").
+				Select(`k.id AS knowledge_id, md5(COALESCE(k.file_hash,'') || '/' || COALESCE(k.file_path,'') || COALESCE(string_agg(c.id || ':' || c.content_revision || ':' || c.is_enabled || ':' || extract(epoch FROM c.updated_at)::text, ',' ORDER BY c.id),'')) AS revision`).
+				Joins("LEFT JOIN chunks c ON c.knowledge_id=k.id AND c.knowledge_base_id=k.knowledge_base_id AND c.deleted_at IS NULL").
+				Where("k.id IN ?", ids).Group("k.id,k.file_hash,k.file_path").Scan(&rows).Error
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range rows {
+				revisions[row.KnowledgeID] = row.Revision
+			}
+		}
+		return revisions, nil
+	}
+
+	type revisionChunk struct {
+		KnowledgeID     string
+		ID              string
+		ContentRevision int
+		IsEnabled       bool
+		UpdatedAt       time.Time
+	}
+	for start := 0; start < len(candidates); start += wikiDocumentsBatchSize {
+		end := min(start+wikiDocumentsBatchSize, len(candidates))
+		ids := make([]string, 0, end-start)
+		for _, candidate := range candidates[start:end] {
+			ids = append(ids, candidate.ID)
+		}
+		var chunks []revisionChunk
+		if err := s.db.WithContext(ctx).Model(&types.Chunk{}).
+			Select("chunks.knowledge_id,chunks.id,chunks.content_revision,chunks.is_enabled,chunks.updated_at").
+			Joins("JOIN knowledges k ON k.id=chunks.knowledge_id AND k.knowledge_base_id=chunks.knowledge_base_id").
+			Where("chunks.knowledge_id IN ?", ids).Order("chunks.knowledge_id,chunks.id").Find(&chunks).Error; err != nil {
+			return nil, err
+		}
+		grouped := make(map[string][]revisionChunk)
+		for _, chunk := range chunks {
+			grouped[chunk.KnowledgeID] = append(grouped[chunk.KnowledgeID], chunk)
+		}
+		// Keep this encoding identical to documentRevision's SQLite branch.
+		for _, candidate := range candidates[start:end] {
+			h := sha256.New()
+			fmt.Fprintf(h, "%q/%q", candidate.FileHash, candidate.FilePath)
+			for _, chunk := range grouped[candidate.ID] {
+				fmt.Fprintf(h, "/%q:%d:%t:%s", chunk.ID, chunk.ContentRevision, chunk.IsEnabled, chunk.UpdatedAt.UTC().Format(time.RFC3339Nano))
+			}
+			revisions[candidate.ID] = fmt.Sprintf("%x", h.Sum(nil))
+		}
+	}
+	return revisions, nil
+}
+
+func (s *DocumentProgressService) wikiDocumentRows(ctx context.Context, kb string, ids []string, validArchives [][]any) ([]types.WikiDocument, error) {
+	base := s.query(ctx, DocumentProgressFilter{KnowledgeBaseID: kb, Status: "all"}).Where("NOT k.version_stage").Where("k.id IN ?", ids).
+		Joins("LEFT JOIN task_pending_ops job ON job.id=(SELECT MAX(p.id) FROM task_pending_ops p WHERE " + s.pendingSQL() + ")").
 		Joins("LEFT JOIN wiki_ingest_plans wp ON wp.pending_op_id=job.id").
-		Joins(`LEFT JOIN (SELECT pending_op_id,COUNT(*) AS total,SUM(CASE WHEN handed_off THEN 1 ELSE 0 END) AS done,SUM(CASE WHEN attempts>1 THEN attempts-1 ELSE 0 END) AS retries FROM wiki_ingest_page_progress GROUP BY pending_op_id) pg ON pg.pending_op_id=job.id`).
-		Joins(`LEFT JOIN (SELECT *,ROW_NUMBER() OVER (PARTITION BY knowledge_base_id,knowledge_id,source_attempt ORDER BY updated_at DESC,source_revision) AS rn FROM wiki_ingest_results WHERE knowledge_base_id=?) wr ON wr.knowledge_id=k.id AND wr.knowledge_base_id=k.knowledge_base_id AND wr.source_attempt=`+documentAttemptSQL+" AND wr.rn=1", kb).
-		Joins("LEFT JOIN task_dead_letters legacy ON job.id IS NULL AND wr.knowledge_id IS NULL AND legacy.id=("+s.legacyWikiFailureSQL()+")").
+		Joins(`LEFT JOIN (SELECT pending_op_id,COUNT(*) AS total,SUM(CASE WHEN applied OR handed_off THEN 1 ELSE 0 END) AS done,SUM(CASE WHEN attempts>1 THEN attempts-1 ELSE 0 END) AS retries FROM wiki_ingest_page_progress GROUP BY pending_op_id) pg ON pg.pending_op_id=job.id`)
+	archiveJoin := `LEFT JOIN wiki_ingest_results wr ON wr.knowledge_id=k.id AND wr.knowledge_base_id=k.knowledge_base_id AND wr.source_attempt=` + documentAttemptSQL
+	var archiveArgs []any
+	if len(validArchives) == 0 {
+		archiveJoin += ` AND 1=0`
+	} else {
+		archiveJoin += ` AND (wr.knowledge_id,wr.source_revision) IN ?`
+		archiveArgs = append(archiveArgs, validArchives)
+	}
+	base = base.Joins(archiveJoin, archiveArgs...).
+		Joins(`LEFT JOIN task_dead_letters legacy ON job.id IS NULL AND wr.knowledge_id IS NULL
+ AND NOT EXISTS (SELECT 1 FROM wiki_ingest_results archived WHERE archived.knowledge_base_id=k.knowledge_base_id
+   AND archived.knowledge_id=k.id AND archived.source_attempt=`+documentAttemptSQL+`)
+ AND legacy.id=(`+s.legacyWikiFailureSQL()+`)`).
 		Select(`k.id AS knowledge_id,COALESCE(NULLIF(k.title,''),k.file_name,'') AS title,k.parse_status,
  CASE WHEN job.claimed_at>=? THEN 'running' WHEN job.id IS NOT NULL THEN 'pending' WHEN legacy.id IS NOT NULL THEN 'failed' ELSE COALESCE(wr.wiki_status,'not_started') END AS wiki_status,
  wr.updated_at AS wiki_updated_at,
@@ -49,21 +221,11 @@ func (s *DocumentProgressService) WikiDocuments(ctx context.Context, kb, status 
    legacy.id IS NOT NULL OR (job.id IS NULL AND wr.snapshot<>'' AND wr.wiki_status IN ('partial','failed')) OR
    (job.claimed_at IS NULL AND job.enqueued_at<? AND wp.format_version=1 AND CAST(`+s.jsonText("job.payload", "manual_retry")+` AS TEXT) IN ('true','1'))
  ) THEN TRUE ELSE FALSE END AS can_retry`, time.Now().UTC().Add(-WikiClaimStaleAfter()), time.Now().UTC().Add(-wikiIngestDelay))
-	query := func() *gorm.DB { return s.db.WithContext(ctx).Table("(?) AS docs", base) }
-	if err := query().Where("wiki_status IN ('partial','failed')").Count(&out.FailedTotal).Error; err != nil {
+	var rows []types.WikiDocument
+	if err := base.Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	q := query()
-	if status != "" {
-		q = q.Where("wiki_status=?", status)
-	}
-	if err := q.Count(&out.Total).Error; err != nil {
-		return nil, err
-	}
-	if err := q.Order("knowledge_id").Offset((page - 1) * size).Limit(size).Scan(&out.Documents).Error; err != nil {
-		return nil, err
-	}
-	return out, nil
+	return rows, nil
 }
 
 func (s *DocumentProgressService) RetryWikiDocuments(ctx context.Context, kb string, ids []string, registry interfaces.RetrieveEngineRegistry, stores retriever.StoreAvailability) (int, error) {
@@ -124,11 +286,23 @@ func restoreWikiDocument(tx *gorm.DB, kb, id string) error {
 	if count != 1 {
 		return ErrWikiRetryUnavailable
 	}
-	if err := tx.Model(&types.Chunk{}).Where("knowledge_id=? AND knowledge_base_id=? AND is_enabled AND index_status='ready' AND chunk_type IN ?", id, kb, []string{"text", "image_ocr", ""}).Count(&count).Error; err != nil {
+	trim := "BTRIM(content, ?)"
+	if tx.Dialector.Name() == "sqlite" {
+		trim = "TRIM(content, ?)"
+	}
+	if err := tx.Model(&types.Chunk{}).Where("knowledge_id=? AND knowledge_base_id=? AND is_enabled AND index_status='ready' AND chunk_type IN ?", id, kb, []string{"text", "image_ocr", ""}).
+		Where(trim+" <> ''", " \t\r\n\v\f\u00a0\u3000").Limit(1).Count(&count).Error; err != nil {
 		return err
 	}
 	if count == 0 {
-		return ErrWikiRetryUnavailable
+		return fmt.Errorf("%w: no non-empty ready body chunks", ErrWikiRetryUnavailable)
+	}
+	var unfinished int64
+	if err := tx.Model(&types.Chunk{}).Where("knowledge_id=? AND knowledge_base_id=? AND index_status <> 'ready'", id, kb).Count(&unfinished).Error; err != nil {
+		return err
+	}
+	if unfinished > 0 {
+		return fmt.Errorf("%w: source chunks are not fully indexed", ErrWikiRetryUnavailable)
 	}
 	var pending []types.TaskPendingOp
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -201,13 +375,13 @@ func restoreWikiDocument(tx *gorm.DB, kb, id string) error {
 func wikiRetrySnapshot(tx *gorm.DB, kb, id string, attempt int, rev string) (types.WikiRecoverySnapshot, error) {
 	var snap types.WikiRecoverySnapshot
 	var result types.WikiIngestResult
-	res := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("knowledge_base_id=? AND knowledge_id=? AND source_attempt=?", kb, id, attempt).
-		Order("updated_at DESC,source_revision").Limit(1).Find(&result)
+	res := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("knowledge_base_id=? AND knowledge_id=? AND source_attempt=? AND source_revision=?", kb, id, attempt, rev).
+		Limit(1).Find(&result)
 	if res.Error != nil {
 		return snap, res.Error
 	}
 	if res.RowsAffected != 0 {
-		if result.SourceRevision != rev || (result.WikiStatus != "failed" && result.WikiStatus != "partial") || json.Unmarshal([]byte(result.Snapshot), &snap) != nil {
+		if (result.WikiStatus != "failed" && result.WikiStatus != "partial") || json.Unmarshal([]byte(result.Snapshot), &snap) != nil {
 			return snap, ErrWikiRetryUnavailable
 		}
 		return snap, nil
@@ -215,6 +389,7 @@ func wikiRetrySnapshot(tx *gorm.DB, kb, id string, attempt int, rev string) (typ
 	var legacy types.TaskDeadLetter
 	query := NewDocumentProgressService(tx, nil).legacyWikiFailureSQL()
 	res = tx.Table("knowledges k").Select("legacy.payload").Joins("JOIN task_dead_letters legacy ON legacy.id=("+query+")").
+		Where("NOT EXISTS (SELECT 1 FROM wiki_ingest_results WHERE knowledge_base_id=? AND knowledge_id=? AND source_attempt=?)", kb, id, attempt).
 		Where("k.id=? AND k.knowledge_base_id=?", id, kb).Limit(1).Scan(&legacy)
 	if res.Error != nil {
 		return snap, res.Error

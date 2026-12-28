@@ -341,6 +341,29 @@ func (s *wikiPageService) UpdatePageMeta(ctx context.Context, page *types.WikiPa
 	return s.repo.UpdateMeta(ctx, page)
 }
 
+func (s *wikiPageService) WritePageContributions(
+	ctx context.Context, page *types.WikiPage, rows []types.WikiPageContribution, exists bool,
+) error {
+	if page == nil {
+		return errors.New("wiki: page is required for contribution write")
+	}
+	if !exists {
+		if err := s.prepareWikiPageForCreate(ctx, page); err != nil {
+			return err
+		}
+	} else {
+		if _, guarded := types.WikiPageWriteSnapshotFromContext(ctx); !guarded {
+			ctx = types.WithWikiPageWriteSnapshot(ctx, page)
+		}
+		if err := s.applyFolderToPage(ctx, page); err != nil {
+			return err
+		}
+		normalizeWikiHierarchy(page)
+	}
+	page.UpdatedAt = time.Now()
+	return s.repo.WriteContributions(ctx, page, rows, exists)
+}
+
 // UpdateAutoLinkedContent persists content produced by machine-only link
 // decorators (cross-link injection / dead-link cleanup) without bumping
 // `version`. Out-links are re-parsed from the new body and bidirectional
@@ -507,9 +530,17 @@ func (s *wikiPageService) GetPageByID(ctx context.Context, id string) (*types.Wi
 	return page, nil
 }
 
+func (s *wikiPageService) GetPageByIDForMaintenance(ctx context.Context, id string) (*types.WikiPage, error) {
+	return s.repo.GetByID(ctx, id)
+}
+
 // ListPages lists wiki pages with optional filtering and pagination
 func (s *wikiPageService) ListPages(ctx context.Context, req *types.WikiPageListRequest) (*types.WikiPageListResponse, error) {
 	pages, total, err := s.repo.List(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	pages, err = s.filterReadablePages(ctx, pages)
 	if err != nil {
 		return nil, err
 	}
@@ -542,9 +573,18 @@ func (s *wikiPageService) ListPages(ctx context.Context, req *types.WikiPageList
 
 // DeletePage soft-deletes a wiki page
 func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug string) error {
-	page, err := s.repo.GetBySlug(ctx, kbID, slug)
+	var page *types.WikiPage
+	var err error
+	if expected, guarded := types.WikiPageWriteSnapshotFromContext(ctx); guarded {
+		page, err = s.repo.GetByID(ctx, expected.ID)
+	} else {
+		page, err = s.repo.GetBySlug(ctx, kbID, slug)
+	}
 	if err != nil {
 		return err
+	}
+	if page.KnowledgeBaseID != kbID || page.Slug != slug {
+		return repository.ErrWikiPageConflict
 	}
 
 	if expected, ok := types.WikiPageWriteSnapshotFromContext(ctx); ok && !types.WikiPageWriteSnapshotMatches(expected, page) {
@@ -740,6 +780,10 @@ func (s *wikiPageService) GetGraph(ctx context.Context, req *types.WikiGraphRequ
 	}
 
 	pages, err := s.repo.ListAll(ctx, req.KnowledgeBaseID)
+	if err != nil {
+		return nil, err
+	}
+	pages, err = s.filterReadablePages(ctx, pages)
 	if err != nil {
 		return nil, err
 	}
@@ -1135,6 +1179,10 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 	if err != nil {
 		return nil, err
 	}
+	recentPages, err = s.filterReadablePages(ctx, recentPages)
+	if err != nil {
+		return nil, err
+	}
 
 	var pendingTasks int64
 	var pendingIssues int64
@@ -1322,14 +1370,22 @@ func (s *wikiPageService) CountByType(ctx context.Context, kbID string) (map[str
 
 // SearchPages performs full-text search over wiki pages
 func (s *wikiPageService) SearchPages(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error) {
-	return s.repo.Search(ctx, kbID, query, limit)
+	pages, err := s.repo.Search(ctx, kbID, query, limit)
+	if err != nil {
+		return nil, err
+	}
+	return s.filterReadablePages(ctx, pages)
 }
 
 // SearchPagesLiteral treats the query as literal text on every database.
 func (s *wikiPageService) SearchPagesLiteral(
 	ctx context.Context, kbID string, query string, limit int,
 ) ([]*types.WikiPage, error) {
-	return s.repo.SearchLiteral(ctx, kbID, query, limit)
+	pages, err := s.repo.SearchLiteral(ctx, kbID, query, limit)
+	if err != nil {
+		return nil, err
+	}
+	return s.filterReadablePages(ctx, pages)
 }
 
 func (s *wikiPageService) SearchPagesAcross(
@@ -1400,7 +1456,7 @@ func (s *wikiPageService) SearchPagesAcross(
 	if pages == nil {
 		return []*types.WikiPage{}, nil
 	}
-	return pages, nil
+	return s.filterReadablePages(ctx, pages)
 }
 
 func uniqueNonEmptyWikiSearchKBIDs(ids []string) []string {

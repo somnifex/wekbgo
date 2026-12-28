@@ -36,6 +36,10 @@ type WikiPageService interface {
 	// ref changes driven by internal reconciliation.
 	UpdatePageMeta(ctx context.Context, page *types.WikiPage) error
 
+	// WritePageContributions atomically stores page source metadata and its
+	// per-document contributions, preserving ingest commit hooks.
+	WritePageContributions(ctx context.Context, page *types.WikiPage, rows []types.WikiPageContribution, exists bool) error
+
 	// UpdateAutoLinkedContent persists content changes that come from
 	// machine-only link decoration — cross-link injection and dead-link
 	// cleanup — without bumping `version`. Out-links are re-parsed from the
@@ -57,6 +61,12 @@ type WikiPageService interface {
 
 	// GetPageByID retrieves a wiki page by its unique ID.
 	GetPageByID(ctx context.Context, id string) (*types.WikiPage, error)
+
+	// GetPageByIDForMaintenance returns the raw stored snapshot for guarded writes.
+	GetPageByIDForMaintenance(ctx context.Context, id string) (*types.WikiPage, error)
+
+	// FilterReadablePage returns a detached response with only readable sources.
+	FilterReadablePage(ctx context.Context, kbID string, page *types.WikiPage) (*types.WikiPage, error)
 
 	// ListPages lists wiki pages with optional filtering and pagination.
 	ListPages(ctx context.Context, req *types.WikiPageListRequest) (*types.WikiPageListResponse, error)
@@ -273,6 +283,12 @@ type WikiPageRepository interface {
 
 	// UpdateMeta 更新状态、来源等元数据，不修改反链或版本；旧页面快照不得覆盖新的反链。
 	UpdateMeta(ctx context.Context, page *types.WikiPage) error
+
+	// WriteContributions atomically writes page metadata and per-source rows.
+	WriteContributions(ctx context.Context, page *types.WikiPage, rows []types.WikiPageContribution, exists bool) error
+
+	// FilterReadablePages projects current valid source metadata without writes.
+	FilterReadablePages(ctx context.Context, pages []*types.WikiPage) error
 
 	// AddInLink 在数据库当前数组上原子添加反链；已有反链、缺失或已删除目标均不产生写入。
 	AddInLink(ctx context.Context, kbID, targetSlug, sourceSlug string) error

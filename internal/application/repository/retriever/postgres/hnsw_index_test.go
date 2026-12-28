@@ -131,13 +131,15 @@ func TestEnsureHNSWIndexSchedulesOncePerDimension(t *testing.T) {
 }
 
 func TestEnsureHNSWIndexStaysOutWhenSchemaIsManagedOutside(t *testing.T) {
-	t.Setenv("AUTO_INIT_DB", "false")
-	repo, _ := newHNSWTestRepo(t)
-	wait := recordBuilds(repo)
-
-	repo.ensureHNSWIndex(2560)
-
-	require.Empty(t, wait(t, 0))
+	for _, setting := range []string{"false", "FALSE", " false ", " False "} {
+		t.Run(setting, func(t *testing.T) {
+			t.Setenv("AUTO_INIT_DB", setting)
+			repo, _ := newHNSWTestRepo(t)
+			wait := recordBuilds(repo)
+			repo.ensureHNSWIndex(2560)
+			require.Empty(t, wait(t, 0))
+		})
+	}
 }
 
 func TestCreateHNSWIndexBuildsWhenMissing(t *testing.T) {

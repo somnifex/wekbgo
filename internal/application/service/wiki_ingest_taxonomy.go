@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/somnifex/wekbgo/internal/logger"
+	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/chat"
 	"github.com/somnifex/wekbgo/internal/types"
 )
@@ -62,6 +63,10 @@ func (s *wikiIngestService) planBatchTaxonomy(
 
 	result := make(map[string][]string, len(items))
 	for start := 0; start < len(items); start += wikiTaxonomyPlanChunkSize {
+		if err := ctx.Err(); err != nil {
+			logger.Warnf(ctx, "wiki ingest: taxonomy planning stopped after %d/%d items: %v", start, len(items), err)
+			break
+		}
 		end := start + wikiTaxonomyPlanChunkSize
 		if end > len(items) {
 			end = len(items)
@@ -85,7 +90,7 @@ func (s *wikiIngestService) planBatchTaxonomy(
 			"Language":         lang,
 		})
 		if err != nil {
-			logger.Warnf(ctx, "wiki ingest: taxonomy plan call failed (%d items): %v", len(chunk), err)
+			logger.Warnf(ctx, "wiki ingest: taxonomy plan call failed (%d items): %s", len(chunk), modelapi.ErrorLogSummary(err))
 			continue
 		}
 
@@ -178,7 +183,7 @@ func (s *wikiIngestService) selectRelevantFolders(
 
 	embedder, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
-		logger.Warnf(ctx, "wiki ingest: taxonomy plan embed model unavailable, feeding all folders: %v", err)
+		logger.Warnf(ctx, "wiki ingest: taxonomy plan embed model unavailable, feeding all folders: %s", modelapi.ErrorLogSummary(err))
 		return capFolders(pool, wikiTaxonomyPromptMaxPaths)
 	}
 
@@ -198,12 +203,12 @@ func (s *wikiIngestService) selectRelevantFolders(
 	// (#3390).
 	folderVecs, err := embedder.BatchEmbedWithPool(ctx, embedder, folderTexts)
 	if err != nil {
-		logger.Warnf(ctx, "wiki ingest: taxonomy plan folder embed failed, feeding all folders: %v", err)
+		logger.Warnf(ctx, "wiki ingest: taxonomy plan folder embed failed, feeding all folders: %s", modelapi.ErrorLogSummary(err))
 		return capFolders(pool, wikiTaxonomyPromptMaxPaths)
 	}
 	itemVecs, err := embedder.BatchEmbedWithPool(ctx, embedder, itemTexts)
 	if err != nil {
-		logger.Warnf(ctx, "wiki ingest: taxonomy plan item embed failed, feeding all folders: %v", err)
+		logger.Warnf(ctx, "wiki ingest: taxonomy plan item embed failed, feeding all folders: %s", modelapi.ErrorLogSummary(err))
 		return capFolders(pool, wikiTaxonomyPromptMaxPaths)
 	}
 

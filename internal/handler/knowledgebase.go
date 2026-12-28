@@ -276,8 +276,8 @@ type KnowledgeBaseView struct {
 	VectorStoreStatus     string `json:"vector_store_status,omitempty"`
 }
 
-// HybridSearchResponse is the hybrid-search body. meta is set only when the
-// request enabled rerank.
+// HybridSearchResponse includes meta for rerank diagnostics or partial retrieval.
+// Complete searches without rerank omit meta for compatibility.
 type HybridSearchResponse struct {
 	Success bool                  `json:"success" example:"true"`
 	Data    []*types.SearchResult `json:"data"`
@@ -405,7 +405,7 @@ func (h *KnowledgeBaseHandler) HybridSearch(c *gin.Context) {
 }
 
 func (h *KnowledgeBaseHandler) runHybridSearch(c *gin.Context, id string, req types.SearchParams) {
-	ctx := c.Request.Context()
+	ctx, report := types.WithRetrievalReport(c.Request.Context())
 	// Resolve before retrieving so a typo or a rejected scope costs nothing.
 	kbIDs := req.KnowledgeBaseIDs
 	if len(kbIDs) == 0 {
@@ -420,11 +420,14 @@ func (h *KnowledgeBaseHandler) runHybridSearch(c *gin.Context, id string, req ty
 
 	var retrieval *types.RetrievalResult
 	if req.Rerank != nil {
-		retrieval, err = h.service.HybridSearchWithRerank(c.Request.Context(), id, req)
+		retrieval, err = h.service.HybridSearchWithRerank(ctx, id, req)
 	} else {
 		var results []*types.SearchResult
-		results, err = h.service.HybridSearch(c.Request.Context(), id, req)
+		results, err = h.service.HybridSearch(ctx, id, req)
 		retrieval = &types.RetrievalResult{Results: results}
+	}
+	if ctx.Err() != nil {
+		err = ctx.Err()
 	}
 	if err != nil {
 		// Service-layer typed AppErrors (e.g. ErrVectorStoreBindingInvalid,
@@ -443,12 +446,12 @@ func (h *KnowledgeBaseHandler) runHybridSearch(c *gin.Context, id string, req ty
 
 	logger.Infof(ctx, "Hybrid search completed, knowledge base ID: %s, result count: %d",
 		secutils.SanitizeForLog(id), len(retrieval.Results))
-	ctx = c.Request.Context()
+	report.Apply(&retrieval.Meta)
 	response := gin.H{
 		"success": true,
 		"data":    rewriter.CopyReferences(ctx, retrieval.Results),
 	}
-	if retrieval.Meta.Rerank != nil {
+	if retrieval.Meta.Rerank != nil || retrieval.Meta.Partial {
 		response["meta"] = retrieval.Meta
 	}
 	c.JSON(http.StatusOK, response)

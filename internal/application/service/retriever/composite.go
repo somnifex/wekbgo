@@ -263,6 +263,10 @@ type chunkIndexReplacer interface {
 	ReplaceChunkIndices(context.Context, []string, []*types.IndexInfo, map[string]any) error
 }
 
+// ErrChunkIndexRebuildUnsupported indicates that an engine cannot atomically
+// replace a chunk's index entries.
+var ErrChunkIndexRebuildUnsupported = errors.New("chunk index rebuild is unsupported by this retriever engine")
+
 func (e *engineInfo) chunkIndexReplacer() chunkIndexReplacer {
 	hybrid, ok := e.retrieveEngine.(*KeywordsVectorHybridRetrieveEngineService)
 	if !ok {
@@ -272,11 +276,28 @@ func (e *engineInfo) chunkIndexReplacer() chunkIndexReplacer {
 	return repo
 }
 
+// ValidateChunkIndexRebuild is checked at admission and again by the worker.
+func (c *CompositeRetrieveEngine) ValidateChunkIndexRebuild() error {
+	if len(c.engineInfos) == 0 {
+		return ErrChunkIndexRebuildUnsupported
+	}
+	for _, info := range c.engineInfos {
+		if info.chunkIndexReplacer() == nil {
+			return fmt.Errorf("%w: retriever %s does not support atomic replacement; use the external engine's maintenance tools after backing up its existing index",
+				ErrChunkIndexRebuildUnsupported, info.retrieveEngine.EngineType())
+		}
+	}
+	return nil
+}
+
 // RebuildChunkIndices prepares a whole chunk window before changing any store.
 // Failed model calls therefore leave both keyword and vector retrieval available.
 func (c *CompositeRetrieveEngine) RebuildChunkIndices(ctx context.Context, model embedding.Embedder, ids []string, rows []*types.IndexInfo, kind string) error {
 	if len(ids) == 0 {
 		return nil
+	}
+	if err := c.ValidateChunkIndexRebuild(); err != nil {
+		return err
 	}
 	rows = common.Deduplicate(func(row *types.IndexInfo) string { return row.SourceID }, rows...)
 	var vectors [][]float32
@@ -307,25 +328,14 @@ func (c *CompositeRetrieveEngine) RebuildChunkIndices(ctx context.Context, model
 			return err
 		}
 		vector := slices.Contains(e.retrieverType, types.VectorRetrieverType)
-		if repo := e.chunkIndexReplacer(); repo != nil {
-			bySource := make(map[string][]float32, len(vectors))
-			if vector {
-				for i, row := range rows {
-					bySource[row.SourceID] = vectors[i]
-				}
-			}
-			return repo.ReplaceChunkIndices(ctx, ids, rows, map[string]any{"embedding": bySource})
-		}
-		// External engines may use server-generated row IDs. Keep their existing
-		// delete and insert protocol, with all model calls finished beforehand.
-		if err := e.retrieveEngine.DeleteByChunkIDList(ctx, ids, model.GetDimensions(), kind); err != nil {
-			return err
-		}
-		embedder := model
+		repo := e.chunkIndexReplacer()
+		bySource := make(map[string][]float32, len(vectors))
 		if vector {
-			embedder = &precomputedEmbedder{Embedder: model, vectors: vectors}
+			for i, row := range rows {
+				bySource[row.SourceID] = vectors[i]
+			}
 		}
-		return e.retrieveEngine.BatchIndex(ctx, embedder, rows, e.retrieverType)
+		return repo.ReplaceChunkIndices(ctx, ids, rows, map[string]any{"embedding": bySource})
 	})
 }
 

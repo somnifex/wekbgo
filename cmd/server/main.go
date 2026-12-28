@@ -23,6 +23,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"net/http"
 	"os"
@@ -37,6 +39,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/envfile"
 	"github.com/somnifex/wekbgo/internal/handler"
 	"github.com/somnifex/wekbgo/internal/logger"
+	"github.com/somnifex/wekbgo/internal/preflight"
 	"github.com/somnifex/wekbgo/internal/router"
 	"github.com/somnifex/wekbgo/internal/runtime"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
@@ -55,7 +58,9 @@ func main() {
 	// Dotenv loading happens after the logger package initialized, so
 	// re-apply file-based LOG_LEVEL / LOG_PATH (mirrors cmd/desktop).
 	logger.ConfigureFromEnv()
-	// Set Gin mode
+	if handled, code := runPreflightArgs(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	if os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	} else {
@@ -73,14 +78,12 @@ func main() {
 	}
 	runtime.MarkServerStarted()
 
-	// Build dependency injection container
 	c := container.BuildContainer(runtime.GetContainer())
 
 	// One-shot bootstrap hooks (e.g. promote env-named user to system
 	// admin). Best-effort: never aborts startup — see bootstrap.go.
 	runStartupBootstrap(c)
 
-	// Run application
 	err := c.Invoke(func(
 		cfg *config.Config,
 		router *gin.Engine,
@@ -89,7 +92,6 @@ func main() {
 		systemSettingSvc interfaces.SystemSettingService,
 		modelCatalogSvc *service.ModelCatalogService,
 	) error {
-		// Create HTTP server
 		server := &http.Server{
 			Handler:           router,
 			ReadHeaderTimeout: 10 * time.Second,
@@ -172,4 +174,29 @@ func main() {
 		})
 		logger.Fatalf(context.Background(), "Failed to run application: %v", err)
 	}
+}
+
+func runPreflightArgs(args []string) (bool, int) {
+	if len(args) == 0 || args[0] != "--preflight" {
+		return false, 0
+	}
+	flags := flag.NewFlagSet("preflight", flag.ContinueOnError)
+	flags.SetOutput(os.Stderr)
+	reportOnly := flags.Bool("report-only", false, "print warnings and exit successfully")
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
+		if err == nil {
+			fmt.Fprintln(os.Stderr, "unexpected preflight arguments")
+		}
+		return true, 2
+	}
+	report, err := preflight.Run(context.Background(), *reportOnly)
+	if encodeErr := json.NewEncoder(os.Stdout).Encode(report); encodeErr != nil {
+		fmt.Fprintln(os.Stderr, "cannot write preflight report")
+		return true, 1
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return true, 1
+	}
+	return true, 0
 }

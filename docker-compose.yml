@@ -75,7 +75,7 @@ services:
       - DB_USER=${DB_USER:-postgres}
       - DB_PASSWORD=${DB_PASSWORD:-postgres123!@#}
       - DB_NAME=${DB_NAME:-wekbgo}
-      - STREAM_MANAGER_TYPE=${STREAM_MANAGER_TYPE:-redis}
+      - STREAM_MANAGER_TYPE=${STREAM_MANAGER_TYPE:-}
       - REDIS_ADDR=${REDIS_ADDR-redis:6379}
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis123!@#}
       - REDIS_DB=${REDIS_DB:-1}
@@ -105,12 +105,13 @@ services:
         condition: service_completed_successfully
       # 无 Redis 模式同时移除此依赖与 redis 服务。
       redis:
-        condition: service_started
+        condition: service_healthy
       # SQLite 或外置 PostgreSQL 同时移除此依赖与 postgres 服务。
       postgres:
         condition: service_healthy
       docreader:
         condition: service_healthy
+      # 启用 Doris 时取消注释，确保应用等待 BE 注册并通过整组健康检查。
       # doris-be: {condition: service_healthy}
     networks:
       - wekbgo-network
@@ -202,6 +203,16 @@ services:
     image: redis:7.0-alpine
     container_name: wekbgo-redis
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis123!@#}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123!@#}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
     restart: unless-stopped
     networks:
       - wekbgo-network
@@ -324,8 +335,8 @@ services:
   #       - >-
   #         curl -fsS http://127.0.0.1:8040/api/health >/dev/null &&
   #         mysql -uroot -hdoris-fe -P9030 --database="$$DORIS_DATABASE" -B -e 'SHOW BACKENDS' |
-  #         awk -F '\t' -v host="$${BE_ADDR%:*}" 'NR==1 {for(i=1;i<=NF;i++) col[$$i]=i; next}
-  #         $$col["Host"]==host && $$col["Alive"]=="true" {ok=1} END {exit !ok}'
+  #         awk -F '\t' -v host="$${BE_ADDR%:*}" -v port="$${BE_ADDR##*:}" 'NR==1 {for(i=1;i<=NF;i++) col[$$i]=i; next}
+  #         $$col["Host"]==host && $$col["HeartbeatPort"]==port && $$col["Alive"]=="true" {ok=1} END {exit !ok}'
   #     start_period: 120s
   #     interval: 15s
   #     timeout: 5s
@@ -363,6 +374,7 @@ networks:
 
 volumes:
   postgres-data:
+  redis-data:
   data-files:
   docreader-auth:
   sqlite-data:

@@ -171,6 +171,10 @@ func TestRebuildRollback(t *testing.T) {
 		require.NoError(t, repo.db.Table("embeddings").Order("source_id").Pluck("content", &got).Error)
 		require.Equal(t, want, got)
 	}
+	require.ErrorContains(t, repo.ReplaceChunkIndices(ctx, ids, []*types.IndexInfo{row}, map[string]any{
+		"embedding": map[string][]float32{"faq": {0, 1, 0}},
+	}), "different embedding dimension")
+	read("old", "old")
 	row.Content = "rejected"
 	require.Error(t, repo.ReplaceChunkIndices(ctx, ids, []*types.IndexInfo{row}, params))
 	read("old", "old")

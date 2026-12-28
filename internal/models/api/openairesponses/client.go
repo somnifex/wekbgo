@@ -101,6 +101,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 func (c *Client) ChatStream(
 	ctx context.Context, messages []api.Message, opts *api.Options,
 ) (<-chan types.StreamResponse, error) {
+	streamCtx := ctx
 	ctx, cancel := api.WithLLMTimeout(ctx, api.DefaultStreamTimeout)
 
 	resp, data, err := c.send(ctx, messages, opts, true)
@@ -128,7 +129,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(api.WithStreamMeter(ctx, resp.Body), resp.Body, ch, dumper)
+		c.processStream(api.WithStreamMeter(streamCtx, resp.Body), resp.Body, ch, dumper)
 	}()
 	return ch, nil
 }
@@ -175,10 +176,7 @@ func (u rawUsage) toTokenUsage() types.TokenUsage {
 	return out
 }
 
-type rawError struct {
-	Code    any    `json:"code,omitempty"`
-	Message string `json:"message"`
-}
+type rawError = api.StreamErrorDetails
 
 type rawResponse struct {
 	ID                string `json:"id,omitempty"`
@@ -339,9 +337,13 @@ type rawStreamEvent struct {
 	SummaryIndex int             `json:"summary_index,omitempty"`
 	Item         json.RawMessage `json:"item,omitempty"`
 	Response     *rawResponse    `json:"response,omitempty"`
-	// Message/Code are set on the top-level "error" event.
-	Message string `json:"message,omitempty"`
-	Code    any    `json:"code,omitempty"`
+	// An "error" event may carry details at the top level or in a nested
+	// error object. The nested object takes precedence when present.
+	Message string    `json:"message,omitempty"`
+	Code    any       `json:"code,omitempty"`
+	Param   any       `json:"param,omitempty"`
+	Status  any       `json:"status,omitempty"`
+	Error   *rawError `json:"error,omitempty"`
 }
 
 // streamState tracks the function_call items seen so far so argument deltas
@@ -413,12 +415,9 @@ func (c *Client) processStream(
 
 		var ev rawStreamEvent
 		if err := json.Unmarshal(event.Data, &ev); err != nil {
-			// An event whose *type* we do not know is routine and the switch
-			// below already ignores it. A payload that is not JSON at all is
-			// not: it is a truncated frame or a gateway error page, i.e. a
-			// hole in the answer. Skipping it runs the loop to EOF, which the
-			// caller cannot tell from a complete reply and then stores as the
-			// model's answer. Fail, as the Completions loop does.
+			// Unknown event types can be ignored, but a malformed payload may
+			// be a truncated frame or a gateway error page. Report it before
+			// a later terminal event can conceal the missing output.
 			assembler.Fail(ch, fmt.Errorf("decode stream chunk: %w", err))
 			return
 		}
@@ -486,14 +485,18 @@ func (c *Client) processStream(
 			c.completeStream(ch, assembler, st, ev.Response, ev.Type == "response.incomplete")
 			return
 		case "response.failed":
-			msg := "response failed"
-			if ev.Response != nil && ev.Response.Error != nil && ev.Response.Error.Message != "" {
-				msg = ev.Response.Error.Message
+			details := &api.StreamErrorDetails{Message: "response failed"}
+			if ev.Response != nil && ev.Response.Error != nil {
+				details = ev.Response.Error
 			}
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", msg))
+			assembler.Fail(ch, details)
 			return
 		case "error":
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", orDefault(ev.Message, "unknown error")))
+			details := &api.StreamErrorDetails{Message: ev.Message, Code: ev.Code, Type: ev.Type, Param: ev.Param, Status: ev.Status}
+			if ev.Error != nil {
+				details = ev.Error
+			}
+			assembler.Fail(ch, details)
 			return
 		}
 	}

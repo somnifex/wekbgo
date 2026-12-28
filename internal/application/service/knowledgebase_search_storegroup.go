@@ -21,10 +21,11 @@ import (
 const storeResolveBudget = 12 * time.Second
 
 type storeGroup struct {
-	validateHits func(context.Context, []string, []*types.IndexWithScore) ([]*types.IndexWithScore, error)
-	// StoreID is the bound VectorStore UUID, or "" for the env-store group
-	// (KBs with VectorStoreID = NULL). Never echo this in user-facing
-	// errors; use secutils.SanitizeForLog when emitting in structured logs.
+	validateHits  func(context.Context, []string, []*types.IndexWithScore) ([]*types.IndexWithScore, error)
+	reportFailure func(error)
+	// StoreID is the bound VectorStore UUID, or "" for the env-store group.
+	// Keep the identity private. Use storeKindLabel in retrieval logs and
+	// omit the UUID from user-facing errors and diagnostics.
 	StoreID string
 
 	// KBIDs are the knowledge base IDs in this group. The caller MUST have
@@ -61,6 +62,13 @@ func (g *storeGroup) imageRecall() bool {
 	return len(g.ImageKBIDs) > 0
 }
 
+func vectorStoreKey(kb *types.KnowledgeBase) string {
+	if kb.HasVectorStore() {
+		return *kb.VectorStoreID
+	}
+	return ""
+}
+
 func (s *knowledgeBaseService) resolveStoreGroups(
 	ctx context.Context,
 	primary *types.KnowledgeBase,
@@ -68,16 +76,25 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 	params types.SearchParams,
 	matchCount int,
 ) ([]*storeGroup, error) {
+	groups, report, err := s.resolveStoreGroupsWithReport(ctx, primary, kbs, params, matchCount)
+	report.record(ctx)
+	return groups, err
+}
+
+func (s *knowledgeBaseService) resolveStoreGroupsWithReport(
+	ctx context.Context,
+	primary *types.KnowledgeBase,
+	kbs []*types.KnowledgeBase,
+	params types.SearchParams,
+	matchCount int,
+) ([]*storeGroup, fanoutReport, error) {
+	var report fanoutReport
 	type partitionKey struct {
 		storeID string
 	}
 	buckets := make(map[partitionKey][]*types.KnowledgeBase)
 	for _, kb := range kbs {
-		sid := ""
-		if kb.HasVectorStore() {
-			sid = *kb.VectorStoreID
-		}
-		key := partitionKey{storeID: sid}
+		key := partitionKey{storeID: vectorStoreKey(kb)}
 		buckets[key] = append(buckets[key], kb)
 	}
 
@@ -91,10 +108,13 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 	defer cancelResolve()
 
 	groups := make([]*storeGroup, 0, len(buckets))
-	var unavailable error
 	for key, groupKBs := range buckets {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, fanoutReport{}, ctx.Err()
+		}
+		if resolveCtx.Err() != nil {
+			report.add(key.storeID, "timeout")
+			continue
 		}
 		var storeIDPtr *string
 		if key.storeID != "" {
@@ -105,21 +125,29 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 			resolveCtx, s.retrieveEngine, s.ownership, storeIDPtr)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil, ctx.Err()
+				return nil, fanoutReport{}, ctx.Err()
 			}
 			classified := classifyFactoryError(ctx, err, key.storeID)
 			// A slow or offline store may degrade a multi-store search. Access
 			// and configuration errors must still fail the whole request.
-			if errors.Is(err, retriever.ErrVectorStoreUnavailable) || errors.Is(err, context.DeadlineExceeded) {
-				unavailable = classified
+			if errors.Is(err, retriever.ErrVectorStoreUnavailable) || errors.Is(err, retriever.ErrVectorStoreNotFound) ||
+				errors.Is(err, context.DeadlineExceeded) {
+				report.add(key.storeID, storeFailureReason(err))
 				continue
 			}
-			return nil, classified
+			return nil, report, classified
 		}
 		baseParams, err := s.buildRetrievalParams(
 			ctx, engine, primary, groupKBs, params, matchCount)
 		if err != nil {
-			return nil, fmt.Errorf("build store-group params: %w", err)
+			if ctx.Err() != nil {
+				return nil, fanoutReport{}, ctx.Err()
+			}
+			return nil, report, fmt.Errorf("build store-group params: %w", err)
+		}
+		// A group with no matching pipeline is not a successful empty search.
+		if len(baseParams) == 0 {
+			continue
 		}
 		ids := make([]string, len(groupKBs))
 		for i, kb := range groupKBs {
@@ -134,24 +162,24 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 			TopK:       matchCount,
 		})
 	}
-	if len(groups) == 0 && unavailable != nil {
-		return nil, unavailable
+	if ctx.Err() != nil {
+		return nil, fanoutReport{}, ctx.Err()
 	}
-	return groups, nil
+	if len(groups) == 0 && len(report.failedStores) > 0 {
+		return nil, report, apperrors.NewVectorStoreUnavailableError("vector store is currently unavailable")
+	}
+	return groups, report, nil
 }
 
 // classifyFactoryError translates retriever sentinels into typed AppErrors
-// without leaking the store UUID into the user-facing message. The UUID is
-// recorded in the structured log only, sanitized via SanitizeForLog to
-// defeat log-injection through CR/LF in store IDs.
+// without leaking store identities, connection details or provider errors.
 func classifyFactoryError(
 	ctx context.Context, err error, storeID string,
 ) error {
 	logger.WarnWithFields(ctx, logger.Fields{
-
-		"store_id": secutils.SanitizeForLog(storeID),
-		"reason":   "resolve store engine",
-	}, err.Error())
+		"store_kind": storeKindLabel(storeID),
+		"reason":     storeFailureReason(err),
+	}, "resolve store engine failed")
 	switch {
 	case errors.Is(err, retriever.ErrVectorStoreForbidden):
 		return apperrors.NewVectorStoreBindingInvalidError(
@@ -170,7 +198,10 @@ func classifyFactoryError(
 		return apperrors.NewVectorStoreUnavailableError(
 			"vector store is currently unavailable")
 	default:
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return apperrors.NewVectorStoreUnavailableError("vector store is currently unavailable")
 	}
 }
 

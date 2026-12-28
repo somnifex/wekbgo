@@ -149,6 +149,7 @@ func checkWikiSharedTransaction(t *testing.T, db *gorm.DB) {
 	pending := repository.NewTaskPendingOpsRepository(db)
 	stale := time.Now().Add(-time.Hour)
 	run, updates := createSharedWikiPage(t, db)
+	t.Run("create_and_filter_contributions", func(t *testing.T) { checkNewWikiContributions(t, db) })
 	t.Run("replace_and_withdraw_one_source", func(t *testing.T) { checkWikiContributionIsolation(t, db) })
 	require.NoError(t, run.release(ctx))
 	run = resumeSharedWikiPage(t, db, updates)
@@ -195,6 +196,62 @@ func checkWikiSharedTransaction(t *testing.T, db *gorm.DB) {
 		checkWikiRetryDelivery(t, tx, kb)
 		return nil
 	}))
+}
+
+func checkNewWikiContributions(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.SavePoint("new_contributions").Error)
+	defer func() { require.NoError(t, db.RollbackTo("new_contributions").Error) }()
+	ctx := t.Context()
+	const kb, slug = sharedWikiKB, "concept/new-hub"
+	pages := repository.NewWikiPageRepository(db)
+	svc := &wikiIngestService{
+		wikiService:  NewWikiPageService(pages, nil, nil, nil, nil),
+		knowledgeSvc: &knowledgeService{repo: repository.NewKnowledgeRepository(db)},
+		chunkRepo:    repository.NewChunkRepository(db),
+	}
+	updates := []SlugUpdate{}
+	for _, id := range []string{"wiki-first", "wiki-second"} {
+		u := SlugUpdate{Slug: slug, Type: "concept", KnowledgeID: id, SourceRef: id + "|旧标题", DocTitle: "旧标题",
+			DocSummary: "说明" + id, SourceChunks: []string{id}}
+		u.Item.Name = "共享概念"
+		updates = append(updates, u)
+	}
+	t.Setenv("WEKBGO_WIKI_HUB_MAX_SOURCES", "2")
+	model := &wikiScriptedModel{}
+	var result *types.WikiPage
+	failedCtx := repository.WithWikiPageCommit(ctx, repository.WikiPageCommit{After: func(*gorm.DB, *types.WikiPage) error { return errWikiTestWrite }})
+	_, _, _, _, err := svc.reduceSlugUpdatesOnce(failedCtx, model, kb, slug, updates, svc.newWikiBatchContext(kb, nil), &result)
+	require.ErrorIs(t, err, errWikiTestWrite)
+	var n int64
+	require.NoError(t, db.Model(&types.WikiPageContribution{}).Where("page_id=?", result.ID).Count(&n).Error)
+	require.Zero(t, n)
+	_, err = pages.GetBySlug(ctx, kb, slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
+	changed, _, _, _, err := svc.reduceSlugUpdatesOnce(ctx, model, kb, slug, updates, svc.newWikiBatchContext(kb, nil), &result)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Empty(t, model.formats)
+	page, err := svc.wikiService.GetPageBySlug(ctx, kb, slug)
+	require.NoError(t, err)
+	require.Empty(t, page.Content)
+	require.Len(t, page.Contributions, 2)
+	require.ElementsMatch(t, []string{"wiki-first", "wiki-second"}, page.ChunkRefs)
+	require.NoError(t, db.Exec("UPDATE knowledges SET title='当前标题' WHERE id='wiki-second'").Error)
+	for _, change := range []string{"enable_status='disabled'", "enable_status='enabled',version_stage=true", "version_stage=false,deleted_at=CURRENT_TIMESTAMP"} {
+		require.NoError(t, db.Exec("UPDATE knowledges SET "+change+" WHERE id='wiki-first'").Error)
+		filtered, err := svc.wikiService.FilterReadablePage(ctx, kb, page)
+		require.NoError(t, err)
+		require.Equal(t, types.StringArray{"wiki-second|当前标题"}, filtered.SourceRefs)
+		require.Equal(t, types.StringArray{"wiki-second"}, filtered.ChunkRefs)
+		require.Len(t, filtered.Contributions, 1)
+		require.Equal(t, "当前标题", filtered.Contributions[0].Title)
+		raw, err := json.Marshal(filtered)
+		require.NoError(t, err)
+		require.NotContains(t, string(raw), "wiki-first")
+		require.NotContains(t, string(raw), "旧标题")
+		require.Len(t, page.SourceRefs, 2)
+	}
 }
 
 func checkWikiContributionIsolation(t *testing.T, db *gorm.DB) {
@@ -336,16 +393,26 @@ func checkWikiRetryDelivery(t *testing.T, db *gorm.DB, kb string) {
 	require.Zero(t, replacement.PagesTotal)
 	require.NoError(t, db.RollbackTo("before_version").Error)
 	require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES('other-wiki','other','','')").Error)
-	for _, change := range []string{
-		"UPDATE knowledges SET knowledge_base_id='other-wiki' WHERE id='wiki-second'",
-		"UPDATE knowledges SET version_stage=true WHERE id='wiki-second'",
-		"UPDATE chunks SET content_revision=content_revision+1 WHERE knowledge_id='wiki-second'",
-		"UPDATE chunks SET index_status='pending' WHERE knowledge_id='wiki-second'",
+	for _, tc := range []struct{ query, reason string }{
+		{"UPDATE knowledges SET knowledge_base_id='other-wiki' WHERE id='wiki-second'", ""},
+		{"UPDATE knowledges SET version_stage=true WHERE id='wiki-second'", ""},
+		{"UPDATE chunks SET content_revision=content_revision+1 WHERE knowledge_id='wiki-second'", ""},
+		{"UPDATE chunks SET index_status='pending' WHERE knowledge_id='wiki-second'", "no non-empty ready body chunks"},
+		{"UPDATE chunks SET content=' \t\n\u3000' WHERE knowledge_id='wiki-second'", "no non-empty ready body chunks"},
+		{
+			`INSERT INTO chunks(id,knowledge_base_id,knowledge_id,chunk_type,content,chunk_index,start_at,end_at,seq_id,is_enabled,index_status)
+ VALUES('wiki-extra','wiki-shared-test','wiki-second','text','extra',1,2,7,910003,true,'pending')`,
+			"source chunks are not fully indexed",
+		},
 	} {
 		require.NoError(t, db.SavePoint("before_change").Error)
-		require.NoError(t, db.Exec(change).Error)
+		require.NoError(t, db.Exec(tc.query).Error)
 		n, err := retry("wiki-first", "wiki-second")
-		require.Error(t, err, change)
+		require.Error(t, err, tc.query)
+		if tc.reason != "" {
+			require.ErrorIs(t, err, ErrWikiRetryUnavailable)
+			require.ErrorContains(t, err, tc.reason)
+		}
 		require.Zero(t, n)
 		var count int64
 		require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("scope_id=?", kb).Count(&count).Error)
@@ -426,6 +493,49 @@ func TestWikiUnknownPlanVersion(t *testing.T) {
 	require.Equal(t, "preserve", plan.Payload)
 }
 
+func TestWikiPausedRetractsOnlyDiscardManualPages(t *testing.T) {
+	db := recoverySQLite(t)
+	ctx := t.Context()
+	pages := repository.NewWikiPageRepository(db)
+	svc := &wikiIngestService{pendingRepo: repository.NewTaskPendingOpsRepository(db), wikiService: NewWikiPageService(pages, nil, nil, nil, nil)}
+	for _, id := range []string{"pipeline", "user", "revert", "hub"} {
+		page := &types.WikiPage{ID: id, KnowledgeBaseID: "kb", Slug: "concept/" + id, Title: id, PageType: "concept", Version: 1,
+			LastEditSource: id, SourceRefs: types.StringArray{id + "|资料"}, Status: types.WikiPageStatusPublished}
+		if id == "hub" {
+			page.LastEditSource = types.WikiEditSourceUser
+			page.ContributionVersion = 1
+		}
+		require.NoError(t, pages.Create(ctx, page))
+	}
+	var rows []types.TaskPendingOp
+	add := func(key, page string) {
+		op := WikiRetractPayload{KnowledgeID: key, KnowledgeBaseID: "kb"}
+		if page != "" {
+			op.PageIDs = map[string]string{"concept/" + page: page}
+		}
+		raw, err := json.Marshal(op)
+		require.NoError(t, err)
+		rows = append(rows, types.TaskPendingOp{TaskType: wikiTaskType, Scope: wikiTaskScope, ScopeID: "kb", DedupKey: key, Op: WikiOpRetract, Payload: raw})
+	}
+	for range 500 {
+		add("retained", "pipeline")
+	}
+	add("user", "user")
+	add("revert", "revert")
+	add("hub", "hub")
+	add("pipeline", "")
+	add("claimed", "user")
+	now := time.Now().UTC()
+	rows[len(rows)-1].ClaimedAt = &now
+	add("claimed", "user")
+	require.NoError(t, db.CreateInBatches(rows, 50).Error)
+	require.NoError(t, svc.discardUnsafeManualRetracts(ctx, "kb"))
+	var remaining []string
+	require.NoError(t, db.Model(&types.TaskPendingOp{}).Order("id").Pluck("dedup_key", &remaining).Error)
+	require.Len(t, remaining, 504)
+	require.Equal(t, []string{"hub", "pipeline", "claimed", "claimed"}, remaining[500:])
+}
+
 func TestWikiDrainAcrossBatch(t *testing.T) {
 	db := recoverySQLite(t)
 	require.NoError(t, db.Exec("UPDATE knowledges SET pending_subtasks_count=2 WHERE id='doc'").Error)
@@ -477,8 +587,8 @@ func checkWikiHandoff(t *testing.T, db *gorm.DB, run *wikiRun, updates []SlugUpd
 		require.NoError(t, run.docs[u.KnowledgeID].settle(t.Context(), sharedWikiKB, false))
 	}
 	var n int64
-	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("task_type=? AND op=? AND dedup_key=?", wikiFinalizeTaskType, wikiFinalizeOpSlug, "concept/shared").Count(&n).Error)
+	require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("scope_id=? AND task_type=? AND op=? AND dedup_key=?", sharedWikiKB, wikiFinalizeTaskType, wikiFinalizeOpSlug, "concept/shared").Count(&n).Error)
 	require.EqualValues(t, 1, n)
-	require.NoError(t, db.Model(&types.WikiIngestResult{}).Where("pages_done=1 AND wiki_status='completed'").Count(&n).Error)
+	require.NoError(t, db.Model(&types.WikiIngestResult{}).Where("knowledge_base_id=? AND pages_done=1 AND wiki_status='completed'", sharedWikiKB).Count(&n).Error)
 	require.EqualValues(t, 2, n)
 }

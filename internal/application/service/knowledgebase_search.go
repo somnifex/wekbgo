@@ -240,22 +240,17 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 		return nil, apperrors.NewNotFoundError("knowledge base not found")
 	}
 
-	// Over-retrieval (existing rule, preserved): 5x per-KB matchCount,
-	// floored at DefaultRetrievalTopK, capped at maxRetrievalPoolSize across
-	// the whole search.
+	// Retrieve five times MatchCount per KB, with a per-KB floor of
+	// DefaultRetrievalTopK and a total cap of maxRetrievalPoolSize.
 	matchCount := max(params.MatchCount*5, types.DefaultRetrievalTopK) * len(searchKBIDs)
 	if matchCount > maxRetrievalPoolSize {
 		matchCount = maxRetrievalPoolSize
 	}
 
-	// Compute the query embedding once before fan-out and propagate via
-	// params.QueryEmbedding. Without this, each storeGroup's
-	// buildRetrievalParams would re-embed the same query text — for N
-	// stores that means N API calls of identical input.
-	//
-	// Skip when params already carries an embedding (e.g. the agent
-	// pre-computed it) or when the primary KB has no vector indexing
-	// configured.
+	// Share one query embedding across store groups to avoid duplicate model calls.
+	// Prefer the primary KB's model, falling back to the first eligible vector KB.
+	// Skip embedding when a vector is supplied, vector matching is disabled,
+	// or no KB has a configured embedding model for vector retrieval.
 	embeddingKB := kb
 	if !hasEmbeddingModel(embeddingKB) {
 		embeddingKB = nil
@@ -278,10 +273,10 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	if len(groups) == 0 || allBaseParamsEmpty(groups) {
-		// Wiki-only / graph-only fan-out: every KB is non-retrievable.
-		// Preserve the existing "return empty rather than error" contract
-		// so agent tools that combine multiple KB scopes degrade gracefully.
+	if len(groups) == 0 {
+		// No pipeline matches the requested retrieval modes. Return an empty
+		// result for callers combining different KB scopes. Store resolution
+		// failures without a usable group have already returned an error.
 		logger.Infof(ctx, "No retrievable indexing pipelines across %d KBs", len(kbs))
 		return nil, nil
 	}
@@ -379,17 +374,12 @@ func hasEmbeddingModel(kb *types.KnowledgeBase) bool {
 	return kb != nil && kb.IsVectorEnabled() && kb.EmbeddingModelID != ""
 }
 
-// pickPrimary returns the KB whose ID matches id, or nil if id is not in
-// scope. Callers map a nil result to NotFound; there is intentionally no
-// kbs[0] fallback because it would mask caller bugs and could leak an
-// unintended KB's embedding-model identity into the search path.
+// pickPrimary returns the KB matching id, or nil if id is outside the scope.
+// Callers return NotFound for a missing primary. Falling back to kbs[0]
+// could hide caller errors and expose another KB's embedding-model identity.
 //
-// The primary KB drives the embedding model and FAQ-type decisions for
-// buildRetrievalParams. If the caller selects a wiki-only / graph-only
-// KB as primary, the multi-KB search is implicitly demoted to
-// keyword-only retrieval — vector retrieval is skipped because
-// primary.IsVectorEnabled() is false. Callers that mix vector-enabled
-// and non-vector KBs should pass a vector-enabled KB as id.
+// A primary without a vector model does not disable vector retrieval for
+// other eligible KBs. Each KB's type determines its index routing.
 func pickPrimary(kbs []*types.KnowledgeBase, id string) *types.KnowledgeBase {
 	for _, kb := range kbs {
 		if kb.ID == id {
@@ -397,20 +387,6 @@ func pickPrimary(kbs []*types.KnowledgeBase, id string) *types.KnowledgeBase {
 		}
 	}
 	return nil
-}
-
-// allBaseParamsEmpty reports whether every store group has an empty
-// BaseParams slice. True only when every KB in scope is wiki-only or
-// graph-only with neither vector nor keyword indexing — HybridSearch then
-// returns nil so callers that combine searchable + non-searchable KBs
-// (agent tools, chat pipeline) degrade gracefully.
-func allBaseParamsEmpty(groups []*storeGroup) bool {
-	for _, g := range groups {
-		if len(g.BaseParams) > 0 {
-			return false
-		}
-	}
-	return true
 }
 
 // totalHits counts the IndexWithScore entries across a slice of retrieve

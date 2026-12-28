@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -897,6 +898,50 @@ func (s *knowledgeService) UpdateFAQEntryTagBatch(ctx context.Context, kbID stri
 	return s.UpdateFAQEntryFieldsBatch(ctx, kbID, req)
 }
 
+// Search each priority separately so a higher score cannot crowd out a first-priority hit.
+func searchFAQPriorities(ctx context.Context, kb *types.KnowledgeBase, first, second []string,
+	search func([]string) ([]*types.SearchResult, error),
+) ([]*types.SearchResult, error) {
+	var results [2][]*types.SearchResult
+	var failures [2]error
+	var wg sync.WaitGroup
+	for i, tags := range [][]string{first, second} {
+		if len(tags) != 0 {
+			wg.Go(func() { results[i], failures[i] = search(tags) })
+		}
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for i, err := range failures {
+		if err == nil {
+			continue
+		}
+		var app *werrors.AppError
+		unavailable := errors.Is(err, context.DeadlineExceeded)
+		if errors.As(err, &app) {
+			unavailable = app.Code == werrors.ErrVectorStoreUnavailable
+		}
+		if !unavailable || len(first) == 0 || len(second) == 0 || failures[1-i] != nil {
+			return nil, err
+		}
+		results[i] = nil
+		types.ReportRetrievalStoreFailure(ctx, vectorStoreKey(kb))
+	}
+	seen := make(map[string]struct{})
+	var merged []*types.SearchResult
+	for _, hits := range results {
+		for _, hit := range hits {
+			if _, ok := seen[hit.ID]; !ok {
+				seen[hit.ID] = struct{}{}
+				merged = append(merged, hit)
+			}
+		}
+	}
+	return merged, nil
+}
+
 // SearchFAQEntries searches FAQ entries using hybrid search.
 func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 	kbID string, req *types.FAQSearchRequest,
@@ -959,9 +1004,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 	}
 
 	// Build priority tag sets for sorting (using UUID)
-	hasFirstPriority := len(firstPriorityTagUUIDs) > 0
-	hasSecondPriority := len(secondPriorityTagUUIDs) > 0
-	hasPriorityFilter := hasFirstPriority || hasSecondPriority
+	hasPriorityFilter := len(firstPriorityTagUUIDs)+len(secondPriorityTagUUIDs) > 0
 
 	firstPrioritySet := make(map[string]struct{}, len(firstPriorityTagUUIDs))
 	for _, tagID := range firstPriorityTagUUIDs {
@@ -972,65 +1015,14 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		secondPrioritySet[tagID] = struct{}{}
 	}
 
-	// Perform separate searches for each priority level to ensure FirstPriority results
-	// are not crowded out by higher-scoring SecondPriority results in TopK truncation
 	var searchResults []*types.SearchResult
-
 	if hasPriorityFilter {
-		// Use goroutines to search both priority levels concurrently
-		var (
-			firstResults  []*types.SearchResult
-			secondResults []*types.SearchResult
-			firstErr      error
-			secondErr     error
-			wg            sync.WaitGroup
-		)
-
-		if hasFirstPriority {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				firstResults, firstErr = search(firstPriorityTagUUIDs)
-			}()
-		}
-
-		if hasSecondPriority {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				secondResults, secondErr = search(secondPriorityTagUUIDs)
-			}()
-		}
-
-		wg.Wait()
-
-		// Check errors
-		if firstErr != nil {
-			return nil, firstErr
-		}
-		if secondErr != nil {
-			return nil, secondErr
-		}
-
-		// Merge results: FirstPriority first, then SecondPriority (deduplicated)
-		seenChunkIDs := make(map[string]struct{})
-		for _, result := range firstResults {
-			if _, exists := seenChunkIDs[result.ID]; !exists {
-				seenChunkIDs[result.ID] = struct{}{}
-				searchResults = append(searchResults, result)
-			}
-		}
-		for _, result := range secondResults {
-			if _, exists := seenChunkIDs[result.ID]; !exists {
-				seenChunkIDs[result.ID] = struct{}{}
-				searchResults = append(searchResults, result)
-			}
-		}
+		searchResults, err = searchFAQPriorities(ctx, kb, firstPriorityTagUUIDs, secondPriorityTagUUIDs, search)
 	} else {
 		searchResults, err = search(nil)
-		if err != nil {
-			return nil, err
-		}
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	if len(searchResults) == 0 {

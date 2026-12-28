@@ -10,6 +10,7 @@ import (
 	"github.com/hibiken/asynq"
 
 	"github.com/somnifex/wekbgo/internal/application/service/retriever"
+	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/models/embedding"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -18,6 +19,17 @@ import (
 
 // reembedWindow limits memory use and the delay between reading chunks and publishing their index.
 const reembedWindow = 100
+
+func (s *knowledgeService) ValidateKnowledgeReembed(ctx context.Context, kb *types.KnowledgeBase) error {
+	engine, err := retriever.CreateRetrieveEngineForKB(ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
+	if err != nil {
+		return classifyFactoryError(ctx, err, vectorStoreKey(kb))
+	}
+	if err := engine.ValidateChunkIndexRebuild(); err != nil {
+		return apperrors.NewConflictError("atomic re-embedding requires PostgreSQL or SQLite; back up the existing index and use the external engine's maintenance tools")
+	}
+	return nil
+}
 
 // ProcessKnowledgeListReembed rebuilds the index entries of a list of
 // knowledge from the chunks and generated questions stored in the database.
@@ -46,9 +58,22 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 		}
 	}
 	logger.Infof(ctx, "Knowledge list re-embed task finished: %d knowledge, %d failed", len(ids), len(failures))
-	// Re-embedding is idempotent, so a failed task is left for asynq to retry
-	// as a whole instead of being marked non-retryable.
-	return errors.Join(failures...)
+	// Re-embedding is idempotent, so asynq can retry the whole batch.
+	// Skip retries only when every failure reports unsupported index rebuilding.
+	return knowledgeReembedTaskError(failures)
+}
+
+func knowledgeReembedTaskError(failures []error) error {
+	taskErr := errors.Join(failures...)
+	if taskErr == nil || !errors.Is(taskErr, retriever.ErrChunkIndexRebuildUnsupported) {
+		return taskErr
+	}
+	for _, failure := range failures {
+		if !errors.Is(failure, retriever.ErrChunkIndexRebuildUnsupported) {
+			return taskErr
+		}
+	}
+	return fmt.Errorf("%w: %w", asynq.SkipRetry, taskErr)
 }
 
 // reembedKnowledge rebuilds the index entries of one knowledge.

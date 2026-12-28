@@ -10,6 +10,7 @@ import (
 
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/modelcontext"
+	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/chat"
 	"github.com/somnifex/wekbgo/internal/searchutil"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -291,14 +292,14 @@ func (s *wikiIngestService) classifyChunkCitations(
 				"Language":       lang,
 			})
 			if err != nil {
-				logger.Warnf(ectx, "wiki ingest: citation batch %d failed: %v", batchIdx, err)
+				logger.Warnf(ectx, "wiki ingest: citation batch %d failed: %s", batchIdx, modelapi.ErrorLogSummary(err))
 				return nil // don't abort peer batches
 			}
 			raw = cleanLLMJSON(raw)
 
 			var parsed citationBatchResult
 			if jerr := json.Unmarshal([]byte(raw), &parsed); jerr != nil {
-				logger.Warnf(ectx, "wiki ingest: citation batch %d parse failed: %v\nRaw: %s", batchIdx, jerr, raw)
+				logger.Warnf(ectx, "wiki ingest: citation batch %d parse failed: %T json_bytes=%d", batchIdx, jerr, len(raw))
 				return nil
 			}
 
@@ -318,7 +319,7 @@ func (s *wikiIngestService) classifyChunkCitations(
 				for _, handle := range handleList {
 					realID, known := batch.handles.Resolve(handle)
 					if !known {
-						logger.Warnf(ectx, "wiki ingest: citation batch %d referenced unknown chunk handle %q for slug %s", batchIdx, handle, slug)
+						logger.Warnf(ectx, "wiki ingest: citation batch %d referenced unknown chunk handle", batchIdx)
 						continue
 					}
 					set[realID] = true

@@ -2,7 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,8 +15,192 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
+
+func TestWikiDocumentsCurrentRevision(t *testing.T) {
+	t.Run("sqlite", func(t *testing.T) {
+		db, closeDB, err := database.OpenSQLite(filepath.Join(t.TempDir(), "wiki.db"), false, true, &gorm.Config{})
+		require.NoError(t, err)
+		defer closeDB()
+		checkWikiDocumentsCurrentRevision(t, db)
+	})
+	t.Run("postgres", func(t *testing.T) {
+		dsn := os.Getenv("WEKBGO_DOCUMENT_TEST_POSTGRES_DSN")
+		if dsn == "" {
+			t.Skip("requires initialized disposable PostgreSQL")
+		}
+		db, err := gorm.Open(postgres.Open(dsn))
+		require.NoError(t, err)
+		pool, err := db.DB()
+		require.NoError(t, err)
+		defer pool.Close()
+		tx := db.Begin()
+		require.NoError(t, tx.Error)
+		defer tx.Rollback()
+		checkWikiDocumentsCurrentRevision(t, tx)
+	})
+}
+
+func checkWikiDocumentsCurrentRevision(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	ctx := t.Context()
+	const kb, otherKB = "k074-documents", "k074-other"
+	for _, id := range []string{kb, otherKB, "k074-deleted-kb"} {
+		require.NoError(t, db.Exec(`INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id,indexing_strategy)
+ VALUES(?,?,'','',?)`, id, id, `{"wiki_enabled":true}`).Error)
+	}
+	ids := []string{"a-stale", "b-failed", "c-partial", "d-no-revision", "e-old-attempt", "f-other-archive", "g-pending", "h-empty", "i-completed", "z-staged", "z-deleted", "z-other-kb", "z-deleted-kb", "z-faq"}
+	revisions := make(map[string]string)
+	for i, suffix := range ids {
+		id := "k074-" + suffix
+		docKB := kb
+		if suffix == "z-other-kb" {
+			docKB = otherKB
+		} else if suffix == "z-deleted-kb" {
+			docKB = "k074-deleted-kb"
+		}
+		require.NoError(t, db.Exec(`INSERT INTO knowledges(id,knowledge_base_id,type,title,source,parse_status,file_hash,file_path)
+ VALUES(?,?,'file',?,'file','completed',?,?)`, id, docKB, id, `hash/"`+id, "/docs/"+id).Error)
+		require.NoError(t, db.Create(&types.KnowledgeProcessingSpan{KnowledgeID: id, Attempt: 1, SpanID: id, Name: "parse", Status: "done"}).Error)
+		if suffix != "h-empty" {
+			for j := 1; j >= 0; j-- {
+				require.NoError(t, db.Exec(`INSERT INTO chunks(id,knowledge_base_id,knowledge_id,content,chunk_index,start_at,end_at,seq_id,is_enabled,content_revision,updated_at)
+ VALUES(?,?,?,'content',?,0,7,?,?,?,?)`, fmt.Sprintf("%s-%d", id, j), docKB, id, j, 740000+i*2+j, j == 0, j, time.Date(2026, 12, 28, 1, 2, 3, 123456000, time.UTC)).Error)
+			}
+		}
+		var doc types.Knowledge
+		require.NoError(t, db.Where("id=?", id).Take(&doc).Error)
+		revision, err := documentRevision(db, &doc)
+		require.NoError(t, err)
+		revisions[id] = revision
+	}
+	archive := func(id, archiveKB, revision, status string, attempt int, updatedAt time.Time) {
+		t.Helper()
+		require.NoError(t, db.Create(&types.WikiIngestResult{KnowledgeBaseID: archiveKB, KnowledgeID: "k074-" + id, SourceAttempt: attempt, SourceRevision: revision, WikiStatus: status,
+			Attempts: 2, FailCount: 3, ModelCalls: 4, ReportedCalls: 3, Tokens: 100, PageRetries: 1, PagesDone: 1, PagesTotal: 2, LastError: "archived failure", Snapshot: "private recovery snapshot", UpdatedAt: updatedAt}).Error)
+	}
+	now := time.Now().UTC()
+	archive("a-stale", kb, revisions["k074-a-stale"], "failed", 1, now)
+	require.NoError(t, db.Exec("UPDATE chunks SET content_revision=content_revision+1 WHERE knowledge_id=?", "k074-a-stale").Error)
+	// Even a newer legacy dead letter must not revive an invalidated archive.
+	require.NoError(t, db.Create(&types.TaskDeadLetter{TaskType: wikiTaskType, Scope: wikiTaskScope, ScopeID: kb, RelatedID: "k074-a-stale",
+		Payload: []byte(`{"op":"ingest","knowledge_id":"k074-a-stale","attempt":1}`), FailedAt: now.Add(time.Hour), FailCount: 5}).Error)
+	archive("b-failed", kb, "older-revision", "partial", 1, now.Add(time.Hour))
+	archive("b-failed", kb, revisions["k074-b-failed"], "failed", 1, now)
+	archive("c-partial", kb, "older-revision", "failed", 1, now.Add(-time.Hour))
+	archive("c-partial", kb, revisions["k074-c-partial"], "partial", 1, now)
+	archive("d-no-revision", kb, "", "failed", 1, now)
+	archive("e-old-attempt", kb, revisions["k074-e-old-attempt"], "failed", 0, now)
+	archive("f-other-archive", otherKB, revisions["k074-f-other-archive"], "failed", 1, now)
+	archive("g-pending", kb, "old-revision", "failed", 1, now)
+	archive("i-completed", kb, revisions["k074-i-completed"], "completed", 1, now)
+	for _, id := range []string{"z-staged", "z-deleted", "z-faq"} {
+		archive(id, kb, revisions["k074-"+id], "failed", 1, now)
+	}
+	require.NoError(t, db.Exec("UPDATE knowledges SET version_stage=true WHERE id='k074-z-staged'").Error)
+	require.NoError(t, db.Exec("UPDATE knowledges SET deleted_at=? WHERE id='k074-z-deleted'", now).Error)
+	require.NoError(t, db.Exec("UPDATE knowledges SET type='faq' WHERE id='k074-z-faq'").Error)
+	require.NoError(t, db.Exec("UPDATE knowledge_bases SET deleted_at=? WHERE id='k074-deleted-kb'", now).Error)
+	payload := []byte(`{"op":"ingest","knowledge_id":"k074-g-pending","attempt":1}`)
+	for range 2 {
+		job := types.TaskPendingOp{TaskType: wikiTaskType, Scope: wikiTaskScope, ScopeID: kb, DedupKey: "k074-g-pending", Op: WikiOpIngest, Payload: payload, EnqueuedAt: now}
+		require.NoError(t, db.Create(&job).Error)
+		require.NoError(t, db.Create(&types.WikiIngestPlan{PendingOpID: job.ID, KnowledgeBaseID: kb, KnowledgeID: job.DedupKey, SourceAttempt: 1, SourceRevision: revisions[job.DedupKey], FormatVersion: 1, UpdatedAt: now}).Error)
+		require.NoError(t, db.Create(&[]types.WikiPageProgress{
+			{PendingOpID: job.ID, Slug: "applied", Applied: true, Attempts: 2},
+			{PendingOpID: job.ID, Slug: "handed", Applied: true, EffectsDone: true, HandedOff: true, Attempts: 3},
+			{PendingOpID: job.ID, Slug: "waiting"},
+		}).Error)
+	}
+	progress := NewDocumentProgressService(db, nil)
+	all, err := progress.WikiDocuments(ctx, kb, "", 1, 100)
+	require.NoError(t, err)
+	require.EqualValues(t, 9, all.Total)
+	require.EqualValues(t, 2, all.FailedTotal)
+	require.Len(t, all.Documents, 9)
+	for i, row := range all.Documents {
+		require.Equal(t, "k074-"+ids[i], row.KnowledgeID)
+	}
+	for _, i := range []int{0, 3, 4, 5, 7} {
+		row := all.Documents[i]
+		require.Equal(t, "not_started", row.WikiStatus, row.KnowledgeID)
+		require.False(t, row.CanRetry, row.KnowledgeID)
+		require.Nil(t, row.WikiUpdatedAt, row.KnowledgeID)
+		require.Zero(t, row.PagesTotal, row.KnowledgeID)
+		require.Zero(t, row.ModelCalls, row.KnowledgeID)
+		require.Empty(t, row.LastError, row.KnowledgeID)
+	}
+	require.Equal(t, "failed", all.Documents[1].WikiStatus)
+	require.True(t, all.Documents[1].CanRetry)
+	require.Equal(t, "partial", all.Documents[2].WikiStatus)
+	require.Equal(t, "completed", all.Documents[8].WikiStatus)
+	pending := all.Documents[6]
+	require.Equal(t, "pending", pending.WikiStatus)
+	require.Equal(t, 3, pending.PagesTotal)
+	require.Equal(t, 2, pending.PagesDone)
+	require.Equal(t, 3, pending.PageRetries)
+	require.Empty(t, pending.LastError)
+	encoded, err := json.Marshal(all)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "private recovery snapshot")
+	for _, status := range []string{"failed", "partial", "not_started", "pending", "completed", ""} {
+		want := make([]string, 0)
+		for _, row := range all.Documents {
+			if status == "" || row.WikiStatus == status {
+				want = append(want, row.KnowledgeID)
+			}
+		}
+		got := make([]string, 0)
+		for page := 1; page <= len(want)+1; page++ {
+			result, err := progress.WikiDocuments(ctx, kb, status, page, 1)
+			require.NoError(t, err)
+			require.EqualValues(t, len(want), result.Total, status)
+			require.EqualValues(t, 2, result.FailedTotal, status)
+			for _, row := range result.Documents {
+				got = append(got, row.KnowledgeID)
+			}
+		}
+		require.Equal(t, want, got, status)
+	}
+	missing, err := progress.WikiDocuments(ctx, "k074-missing", "", 1, 10)
+	require.NoError(t, err)
+	require.Zero(t, missing.Total)
+	require.Empty(t, missing.Documents)
+}
+
+func TestWikiDocumentsBatchedRevisions(t *testing.T) {
+	db, closeDB, err := database.OpenSQLite(filepath.Join(t.TempDir(), "wiki.db"), false, true, &gorm.Config{})
+	require.NoError(t, err)
+	defer closeDB()
+	const kb = "k074-batch"
+	require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES(?,?,'','')", kb, kb).Error)
+	const count = wikiDocumentsBatchSize + 1
+	for i := 0; i < count; i++ {
+		id := fmt.Sprintf("k074-batch-%04d", i)
+		require.NoError(t, db.Exec(`INSERT INTO knowledges(id,knowledge_base_id,type,title,source,parse_status) VALUES(?,?,'manual',?,'manual','completed')`, id, kb, id).Error)
+		var doc types.Knowledge
+		require.NoError(t, db.Where("id=?", id).Take(&doc).Error)
+		revision, err := documentRevision(db, &doc)
+		require.NoError(t, err)
+		require.NoError(t, db.Create(&types.WikiIngestResult{KnowledgeBaseID: kb, KnowledgeID: id, SourceRevision: revision, WikiStatus: "failed", UpdatedAt: time.Now().UTC()}).Error)
+	}
+	chunkReads := 0
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:k074-revision-batch", func(tx *gorm.DB) {
+		if strings.Contains(tx.Statement.SQL.String(), "chunks.content_revision") {
+			chunkReads++
+		}
+	}))
+	defer db.Callback().Query().Remove("test:k074-revision-batch")
+	result, err := NewDocumentProgressService(db, nil).WikiDocuments(t.Context(), kb, "failed", 4, 100)
+	require.NoError(t, err)
+	require.EqualValues(t, count, result.Total)
+	require.EqualValues(t, count, result.FailedTotal)
+	require.Len(t, result.Documents, 1)
+	require.Equal(t, "k074-batch-0300", result.Documents[0].KnowledgeID)
+	require.Equal(t, 2, chunkReads)
+}
 
 func TestWikiDurableDocumentLifecycle(t *testing.T) {
 	db, closeDB, err := database.OpenSQLite(filepath.Join(t.TempDir(), "wiki.db"), false, true, &gorm.Config{})
@@ -107,6 +295,11 @@ func TestWikiDurableDocumentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	list("failed")
+	require.NoError(t, db.Create(&types.WikiIngestResult{KnowledgeBaseID: "k", KnowledgeID: "d", SourceAttempt: w.plan.SourceAttempt, SourceRevision: "late-old", WikiStatus: "completed", UpdatedAt: time.Now().UTC().Add(time.Hour)}).Error)
+	list("failed")
+	require.NoError(t, db.Exec("UPDATE chunks SET content=? WHERE id='c'", " \t\r\n\u3000").Error)
+	require.ErrorContains(t, db.Transaction(func(tx *gorm.DB) error { return restoreWikiDocument(tx, "k", "d") }), "no non-empty ready body chunks")
+	require.NoError(t, db.Exec("UPDATE chunks SET content='hello' WHERE id='c'").Error)
 	if err := db.Transaction(func(tx *gorm.DB) error { return restoreWikiDocument(tx, "k", "d") }); err != nil {
 		t.Fatal(err)
 	}

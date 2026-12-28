@@ -20,6 +20,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/logger"
 	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/chat"
+	"github.com/somnifex/wekbgo/internal/models/governance"
 	"github.com/somnifex/wekbgo/internal/searchutil"
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -125,12 +126,9 @@ return proposed
 	// task_pending_ops and are picked up by the follow-up task.
 	wikiMaxDocsPerBatch = 5
 
-	// wikiMaxFailRetries is the maximum number of times a single document op
-	// may be re-attempted via requeueFailedOps before it is permanently
-	// archived to task_dead_letters. 5 retries ≈ five full batch cycles
-	// (each with a ~30 s delay), giving transient LLM errors a fair chance
-	// to recover without letting a persistently-broken doc clog the queue
-	// indefinitely.
+	// wikiMaxFailRetries bounds retries for a failed document before archival.
+	// Deferred lock waits have a separate budget so contention alone does not
+	// immediately consume a retry.
 	wikiMaxFailRetries = 5
 
 	// wikiIngestMaxRetry controls asynq retry budget for wiki:ingest tasks.
@@ -1373,121 +1371,6 @@ func previewNewSlugs(items []newSlugFromCitation, limit int) []map[string]string
 // adjacent text. Display text (group 2) is optional.
 var wikiLinkRE = regexp.MustCompile(`\[\[([^\[\]\|\s]+)(?:\|([^\]]+))?\]\]`)
 
-// sanitizeDeadSummaryLinks rewrites the summary pages produced by THIS
-// batch to fix `[[slug]]` / `[[slug|display]]` references that point
-// at slugs whose entity/concept page generation failed in reduce.
-//
-// Background: WikiSummaryPrompt instructs the LLM to embed wiki links
-// for every extracted slug it knows about, but slug extraction happens
-// during map (parallel with summary generation) and the actual page
-// creation happens later in reduce. When reduce's WikiPageModifyUserPrompt
-// fails on an entity/concept slug the page never gets written — and
-// the already-persisted summary is left holding a `[[entity/foo|name]]`
-// link that 404s.
-//
-// We pass the batch's affected-slug set + the SlugTitleMany fetcher
-// to the resolver so that LLM-mangled slugs (e.g. extra pinyin hyphens
-// in "shang-hai-tower" vs "shanghai-tower") are healed in place rather
-// than stripped to plain text — preserving cross-link information
-// whenever the display text or surface form unambiguously identifies a
-// live page.
-//
-// Pure text replacement, no LLM call. Scoped to the doc-summary slugs
-// in this batch (`summary/<slugify(knowledgeID)>`), keeping the work
-// proportional to batch size.
-func (s *wikiIngestService) sanitizeDeadSummaryLinks(
-	ctx context.Context,
-	kbID string,
-	docResults []*docIngestResult,
-	failedSlugs map[string]struct{},
-	batchCtx *WikiBatchContext,
-) {
-	if len(failedSlugs) == 0 || len(docResults) == 0 {
-		return
-	}
-	// Build a (live-slug-set, title->slug) pair the resolver can consult.
-	// We seed liveSlugs from batchCtx (the slugs that DID make it into
-	// pages this batch) and expand it lazily as needed via SlugTitleMany.
-	// titleToSlug is filled with the same successful pages' titles so the
-	// display-text reverse lookup works on first try.
-	for _, r := range docResults {
-		if r == nil || r.KnowledgeID == "" {
-			continue
-		}
-		summarySlug := "summary/" + slugify(r.KnowledgeID)
-		page, err := s.wikiService.GetPageBySlug(ctx, kbID, summarySlug)
-		if err != nil || page == nil {
-			continue
-		}
-
-		// Collect the slugs this summary actually links to (so the
-		// resolver has a non-empty pool of candidates), plus all the
-		// successfully-written sibling pages from the same doc. These
-		// two sets together cover the LLM-vs-actual mismatch cases
-		// without paying for a full ListAll scan.
-		candidateSlugs := make(map[string]struct{}, len(page.OutLinks)+len(r.Pages))
-		for _, slug := range page.OutLinks {
-			candidateSlugs[slug] = struct{}{}
-		}
-		for _, ref := range r.Pages {
-			if _, bad := failedSlugs[ref.Slug]; bad {
-				continue
-			}
-			candidateSlugs[ref.Slug] = struct{}{}
-		}
-		liveSlugs, titleToSlug := s.resolveLiveSlugs(ctx, batchCtx, candidateSlugs)
-
-		newContent, changed := stripDeadWikiLinks(page.Content, failedSlugs, liveSlugs, titleToSlug)
-		if !changed {
-			continue
-		}
-		page.Content = newContent
-		if err := s.wikiService.UpdateAutoLinkedContent(ctx, page); err != nil {
-			logger.Warnf(ctx, "wiki ingest: failed to sanitize dead links in summary %s: %v", summarySlug, err)
-			continue
-		}
-		logger.Infof(ctx, "wiki ingest: sanitized dead [[slug]] refs in summary %s", summarySlug)
-	}
-}
-
-// resolveLiveSlugs builds the (liveSlugs, titleToSlug) pair that
-// stripDeadWikiLinks / cleanDeadLinks pass into resolveDeadSlug.
-//
-// We start from a caller-supplied candidate set (typically the page's
-// own out-links + this batch's freshly-written slugs) and ask the
-// batch's SlugTitleMany fetcher to resolve them in one batched query.
-// The fetcher already filters out archived / system pages, so missing
-// entries naturally translate to "not live" without an extra check.
-//
-// titleToSlug is keyed by the page's exact title only — we don't have
-// aliases in the lite projection. That's an acceptable trade-off: the
-// reported breakage pattern is "slug munged, display = title", not
-// "slug munged, display = alias", so display-by-title carries the
-// majority of the rescue value at a fraction of the storage cost.
-func (s *wikiIngestService) resolveLiveSlugs(
-	ctx context.Context,
-	batchCtx *WikiBatchContext,
-	candidates map[string]struct{},
-) (map[string]struct{}, map[string]string) {
-	if len(candidates) == 0 || batchCtx == nil || batchCtx.SlugTitleMany == nil {
-		return nil, nil
-	}
-	slugList := make([]string, 0, len(candidates))
-	for s := range candidates {
-		slugList = append(slugList, s)
-	}
-	titles := batchCtx.SlugTitleMany(ctx, slugList)
-	live := make(map[string]struct{}, len(titles))
-	titleToSlug := make(map[string]string, len(titles))
-	for slug, title := range titles {
-		live[slug] = struct{}{}
-		if title != "" {
-			titleToSlug[title] = slug
-		}
-	}
-	return live, titleToSlug
-}
-
 // stripDeadWikiLinks rewrites `[[slug]]` / `[[slug|display]]` references
 // whose `slug` falls into the dead set. The handling depends on whether
 // the dead slug can be repaired:
@@ -1892,21 +1775,6 @@ func (s *wikiIngestService) getExistingPageSlugsForKnowledge(ctx context.Context
 	return out
 }
 
-// retractStalePages handles pages that were previously linked to this document
-// but are no longer produced by the updated extraction.
-// - Single-source stale pages → deleted
-// - Multi-source stale pages → LLM retract to clean content synchronously
-
-// Build set of newly affected slugs (including summary)
-
-// Stale = was in old set but not in new set
-
-// Remove this doc's source ref
-
-// No other sources → delete the page
-
-// Multi-source → remove ref, queue retract
-
 // extractedItem represents a single extracted entity or concept.
 //
 // SourceChunks holds the stable chunk IDs (from the source document) that
@@ -2309,7 +2177,7 @@ func (s *wikiIngestService) deduplicateExtractedBatch(
 		"Candidates": candBuf.String(),
 	})
 	if err != nil {
-		logger.Warnf(ctx, "wiki ingest: deduplication LLM call failed: %v", err)
+		logger.Warnf(ctx, "wiki ingest: deduplication LLM call failed: %s", modelapi.ErrorLogSummary(err))
 		return stabilize()
 	}
 
@@ -2386,10 +2254,66 @@ func (s *wikiIngestService) generateWithTemplate(ctx context.Context, chatModel 
 // reason. The stop reason used to be dropped on the floor, which is why a page
 // rewrite cut off at the completion budget was stored verbatim with no trace.
 type wikiTemplateResult struct {
-	ActualKey    string
-	Relaxed      bool
-	Content      string
-	FinishReason string
+	ActualKey     string
+	Relaxed       bool
+	Content       string
+	FinishReason  string
+	RequestDigest string
+}
+
+func (s *wikiIngestService) wikiPolicyRevision(ctx context.Context) (int64, error) {
+	provider, ok := s.modelService.(interface{ Governance() *governance.Service })
+	if !ok || provider.Governance() == nil {
+		return 0, nil
+	}
+	policy, err := provider.Governance().Policy(ctx)
+	return policy.Revision, err
+}
+
+func wikiRequestScopeKey(ctx context.Context) string {
+	scope := modelapi.Scope(ctx)
+	sort.Strings(scope.Documents)
+	type documentScope struct {
+		KB, Document, Revision string
+		PendingOpID            int64
+		Attempt                int
+	}
+	key := struct {
+		Scope modelapi.ModelScope
+		Slug  string
+		Docs  []documentScope
+	}{Scope: scope}
+	q := wikiReq(ctx)
+	if q != nil {
+		key.Slug = q.slug
+		for _, doc := range q.docs {
+			key.Docs = append(key.Docs, documentScope{
+				KB: doc.plan.KnowledgeBaseID, Document: doc.op.KnowledgeID,
+				PendingOpID: doc.op.dbID, Attempt: doc.plan.SourceAttempt, Revision: doc.plan.SourceRevision,
+			})
+		}
+		sort.Slice(key.Docs, func(i, j int) bool {
+			a, b := key.Docs[i], key.Docs[j]
+			if a.KB != b.KB {
+				return a.KB < b.KB
+			}
+			if a.Document != b.Document {
+				return a.Document < b.Document
+			}
+			return a.PendingOpID < b.PendingOpID
+		})
+	}
+	raw, _ := json.Marshal(key)
+	return string(raw)
+}
+
+func wikiRequestDigest(messages []chat.Message, opts *chat.ChatOptions, revision int64) string {
+	raw, _ := json.Marshal(struct {
+		Messages []chat.Message    `json:"messages"`
+		Options  *chat.ChatOptions `json:"options"`
+		Policy   int64             `json:"policy"`
+	}{messages, opts, revision})
+	return digestText(string(raw))
 }
 
 // errWikiPageRewriteTruncated is returned when the editor model stopped at the
@@ -2486,13 +2410,15 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	actor, _ := types.PrincipalFromContext(ctx)
 	keyID := types.TaskInitiatorFromContext(ctx).APIKeyID
 
-	requestJSON, _ := json.Marshal(struct {
-		Messages []chat.Message    `json:"messages"`
-		Options  *chat.ChatOptions `json:"options"`
-	}{Messages: messages, Options: opts})
+	policyRevision, err := s.wikiPolicyRevision(ctx)
+	if err != nil {
+		return wikiTemplateResult{}, fmt.Errorf("read model policy revision: %w", err)
+	}
+	cacheRequest := wikiRequestDigest(messages, opts, policyRevision)
+	scopeKey := wikiRequestScopeKey(ctx)
 	requestKey := chat.BuildPromptCacheKey(
 		modelKey, "wiki_exact_request",
-		chat.FingerprintPromptPrefix(string(requestJSON), actor.StorageID(), fmt.Sprint(keyID)),
+		chat.FingerprintPromptPrefix(purpose, cacheRequest, scopeKey, actor.StorageID(), fmt.Sprint(keyID)),
 	)
 
 	var cached wikiTemplateResult
@@ -2500,12 +2426,13 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	if q != nil && q.run.halted.Load() {
 		return wikiTemplateResult{}, errWikiProviderAuth
 	}
-	if hit, err := q.mapStep(ctx, modelKey, purpose, string(requestJSON), urlMap, &cached, false); err != nil || hit {
+	if hit, err := q.mapStep(ctx, modelKey, purpose, cacheRequest, urlMap, &cached, false); err != nil || hit {
 		return cached, err
 	}
 	execute := func() (interface{}, error) {
 		actualKey := modelKey
 		relaxed := false
+		effectiveOptions := *opts
 		releaseWarmup := func() {}
 		if promptTpl == types.WikiPageModifyUserPrompt && strings.TrimSpace(maskedData["SharedSourceContexts"]) != "" {
 			var warmupErr error
@@ -2537,6 +2464,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 					return chatModel.Chat(callCtx, msgs, o)
 				}
 				response, callErr := send(opts)
+				effectiveOptions = *opts
 				if attempt < wikiLLMMaxAttempts && len(opts.Format) > 0 && responseFormatUnsupported(callErr) {
 					copyOpts := *opts
 					copyOpts.Format = nil
@@ -2569,8 +2497,8 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				}
 
 				backoff := wikiLLMBackoffBase << (attempt - 1)
-				logger.Warnf(ctx, "wiki ingest: LLM call failed (attempt %d/%d), retrying in %s: %v",
-					attempt, wikiLLMMaxAttempts, backoff, callErr)
+				logger.Warnf(ctx, "wiki ingest: LLM call failed (attempt %d/%d), retrying in %s: %s",
+					attempt, wikiLLMMaxAttempts, backoff, modelapi.ErrorLogSummary(callErr))
 				timer := time.NewTimer(backoff)
 				select {
 				case <-ctx.Done():
@@ -2649,7 +2577,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				errWikiPageRewriteTruncated, finishReason, wikiPageModifyMaxContinuations, len(content))
 		}
 
-		return wikiTemplateResult{Content: content, FinishReason: finishReason, ActualKey: actualKey, Relaxed: relaxed}, nil
+		return wikiTemplateResult{Content: content, FinishReason: finishReason, ActualKey: actualKey, Relaxed: relaxed, RequestDigest: wikiRequestDigest(messages, &effectiveOptions, policyRevision)}, nil
 	}
 	resultCh := s.llmRequests.DoChan(requestKey, execute)
 
@@ -2662,10 +2590,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		}
 		rewritten, _ := result.Val.(wikiTemplateResult)
 		rewritten.Content = unmaskImageURLs(rewritten.Content, urlMap)
-		if rewritten.Relaxed {
-			return rewritten, nil
-		}
-		_, cacheErr := q.mapStep(ctx, rewritten.ActualKey, purpose, string(requestJSON), urlMap, &rewritten, true)
+		_, cacheErr := q.mapStep(ctx, rewritten.ActualKey, purpose, rewritten.RequestDigest, urlMap, &rewritten, true)
 		return rewritten, cacheErr
 	}
 }
@@ -2787,6 +2712,10 @@ func isTransientLLMError(ctx context.Context, err error) bool {
 	}
 
 	msg := err.Error()
+	var httpErr *modelapi.HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.StatusCode == 403 && wikiThrottled403(strings.ToLower(msg)) || transientFailure(ctx, err)
+	}
 	// Providers that bubble HTTP status up formatted as
 	// "API request failed with status NNN: ..." — match that first.
 	for _, s := range []string{

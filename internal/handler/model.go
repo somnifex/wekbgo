@@ -737,6 +737,7 @@ type UpdateModelRequest struct {
 // @Param        request  body      UpdateModelRequest  true  "更新信息"
 // @Success      200      {object}  handler.DataResponse{data=dto.ModelResponse}  "更新后的模型"
 // @Failure      404      {object}  handler.ErrorResponse         "模型不存在"
+// @Failure      409      {object}  handler.ErrorResponse         "模型配置冲突，已被知识库引用的向量模型不能更改维度"
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"platform","anyOf":["manage_models"]}

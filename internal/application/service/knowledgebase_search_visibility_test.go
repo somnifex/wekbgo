@@ -146,18 +146,32 @@ func TestMultiStoreOutcomesAndCancellation(t *testing.T) {
 	offline := visibilityGroup(t, func(context.Context, types.RetrieveParams) ([]*types.IndexWithScore, error) {
 		return nil, errors.New("offline")
 	})
-	ctx := context.Background()
+	slow.StoreID, offline.StoreID = "slow", "offline"
+	ctx, report := types.WithRetrievalReport(t.Context())
 	out, err := s.retrieveFromStores(ctx, []*storeGroup{slow, live}, nil)
 	require.NoError(t, err)
 	require.Len(t, out, 1)
 	require.Len(t, out[0].Results, 1)
+	var meta types.RetrievalMeta
+	report.Apply(&meta)
+	require.Equal(t, types.RetrievalMeta{Partial: true, FailedStoreCount: 1, IncompleteReason: "store_failure"}, meta)
 	out, err = s.retrieveFromStores(ctx, []*storeGroup{offline, empty}, nil)
 	require.NoError(t, err)
 	require.Len(t, out, 1)
 	require.Empty(t, out[0].Results)
+	types.ReportRetrievalStoreFailure(ctx, offline.StoreID)
+	report.Apply(&meta)
+	require.Equal(t, 2, meta.FailedStoreCount)
+	cleanCtx, cleanReport := types.WithRetrievalReport(t.Context())
+	_, err = s.retrieveFromStores(cleanCtx, []*storeGroup{empty}, nil)
+	require.NoError(t, err)
+	var cleanMeta types.RetrievalMeta
+	cleanReport.Apply(&cleanMeta)
+	require.Zero(t, cleanMeta)
 	out, err = s.retrieveFromStores(ctx, []*storeGroup{offline, offline}, nil)
-	_, typed := apperrors.IsAppError(err)
+	app, typed := apperrors.IsAppError(err)
 	require.True(t, typed)
+	require.Equal(t, apperrors.ErrVectorStoreUnavailable, app.Code)
 	require.Empty(t, out)
 	parent, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
@@ -193,17 +207,85 @@ func TestResolveGroupsSkipsOnlyUnavailableStores(t *testing.T) {
 		return k
 	}
 	live, offline, forbidden := kb("live"), kb("offline"), kb("forbidden")
+	ctx, report := types.WithRetrievalReport(t.Context())
 	resolve := func(kbs ...*types.KnowledgeBase) ([]*storeGroup, error) {
-		return s.resolveStoreGroups(context.Background(), kbs[0], kbs, types.SearchParams{QueryEmbedding: []float32{1, 0}}, 1)
+		return s.resolveStoreGroups(ctx, kbs[0], kbs, types.SearchParams{QueryEmbedding: []float32{1, 0}, DisableKeywordsMatch: true}, 1)
 	}
 	groups, err := resolve(offline, live)
 	require.NoError(t, err)
 	require.Len(t, groups, 1)
 	require.Equal(t, []string{"live"}, groups[0].KBIDs)
+	var meta types.RetrievalMeta
+	report.Apply(&meta)
+	require.Equal(t, types.RetrievalMeta{Partial: true, FailedStoreCount: 1, IncompleteReason: "store_failure"}, meta)
+	keyword := kb("keyword")
+	keyword.IndexingStrategy = types.IndexingStrategy{KeywordEnabled: true}
+	groups, err = resolve(keyword)
+	require.NoError(t, err)
+	require.Empty(t, groups)
+	_, err = resolve(keyword, offline)
+	app, ok := apperrors.IsAppError(err)
+	require.True(t, ok)
+	require.Equal(t, apperrors.ErrVectorStoreUnavailable, app.Code)
 	_, err = resolve(offline)
 	require.Error(t, err)
 	_, err = resolve(live, forbidden)
 	require.Error(t, err)
+}
+
+func TestFAQPriorityOutcomes(t *testing.T) {
+	store := "bound-store"
+	kb := &types.KnowledgeBase{VectorStoreID: &store}
+	first, second := []string{"first"}, []string{"second"}
+	unavailable := apperrors.NewVectorStoreUnavailableError("offline")
+	forbidden := apperrors.NewForbiddenError("forbidden")
+	for _, tc := range []struct {
+		name    string
+		second  []string
+		a, b    error
+		want    []string
+		wantErr error
+	}{
+		{"both", second, nil, nil, []string{"first", "shared", "second"}, nil},
+		{"timeout", second, context.DeadlineExceeded, nil, []string{"second", "shared"}, nil},
+		{"unavailable", second, nil, unavailable, []string{"first", "shared"}, nil},
+		{"only one ran", nil, unavailable, nil, nil, unavailable},
+		{"both failed", second, unavailable, unavailable, nil, unavailable},
+		{"permission", second, nil, forbidden, nil, forbidden},
+		{"canceled", second, nil, nil, nil, context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			ctx, report := types.WithRetrievalReport(ctx)
+			if tc.wantErr == context.Canceled {
+				cancel()
+			}
+			hits, err := searchFAQPriorities(ctx, kb, first, tc.second, func(tags []string) ([]*types.SearchResult, error) {
+				failure := tc.a
+				if tags[0] == "second" {
+					failure = tc.b
+				}
+				return []*types.SearchResult{{ID: tags[0]}, {ID: "shared"}}, failure
+			})
+			require.ErrorIs(t, err, tc.wantErr)
+			var ids []string
+			for _, hit := range hits {
+				ids = append(ids, hit.ID)
+			}
+			require.Equal(t, tc.want, ids)
+			var meta types.RetrievalMeta
+			report.Apply(&meta)
+			if tc.wantErr == nil && (tc.a != nil || tc.b != nil) {
+				require.True(t, meta.Partial)
+				types.ReportRetrievalStoreFailure(ctx, store)
+				report.Apply(&meta)
+				require.Equal(t, 1, meta.FailedStoreCount)
+			} else {
+				require.Zero(t, meta)
+			}
+		})
+	}
 }
 
 func TestFAQKeywordRouting(t *testing.T) {

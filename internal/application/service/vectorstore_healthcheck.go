@@ -24,7 +24,6 @@ import (
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate"
-	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -254,13 +253,17 @@ func testTencentVectorDBConnection(ctx context.Context, config types.ConnectionC
 }
 
 func testWeaviateConnection(ctx context.Context, config types.ConnectionConfig) (string, error) {
-	_, version, err := OpenWeaviate(ctx, config, false)
-	return version, err
+	_, version, cleanup, err := OpenWeaviate(ctx, config)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+	return version, nil
 }
 
-// The SDK accepts a custom HTTP transport or AuthConfig. The headers option
-// applies to both protocols and keeps the configured HTTP transport in use.
-func OpenWeaviate(ctx context.Context, config types.ConnectionConfig, useGRPC bool) (*weaviate.Client, string, error) {
+// OpenWeaviate probes both configured channels, then returns an HTTP-only SDK
+// client and the cleanup function for its owned transport.
+func OpenWeaviate(ctx context.Context, config types.ConnectionConfig) (*weaviate.Client, string, func(), error) {
 	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
 	defer cancel()
 	if config.Host == "" {
@@ -277,26 +280,36 @@ func OpenWeaviate(ctx context.Context, config types.ConnectionConfig, useGRPC bo
 		config.Scheme = "http"
 	}
 	if config.Scheme != "http" && config.Scheme != "https" {
-		return nil, "", errors.NewValidationError("invalid Weaviate HTTP scheme")
+		return nil, "", nil, errors.NewValidationError("invalid Weaviate HTTP scheme")
 	}
 	if err := secutils.ValidateURLForSSRF(config.GrpcAddress); err != nil {
-		return nil, "", errors.NewBadRequestError("invalid Weaviate gRPC address")
+		return nil, "", nil, errors.NewBadRequestError("invalid Weaviate gRPC address")
 	}
-	cfg := weaviate.Config{Host: config.Host, Scheme: config.Scheme, ConnectionClient: secutils.NewSSRFSafeHTTPClient(secutils.DefaultSSRFSafeHTTPClientConfig()), Headers: map[string]string{}}
+	httpConfig := secutils.DefaultSSRFSafeHTTPClientConfig()
+	httpTransport := secutils.NewSSRFSafeTransport(httpConfig)
+	httpClient := secutils.NewSSRFSafeHTTPClientWithTransport(httpConfig, httpTransport)
+	cleanup := httpTransport.CloseIdleConnections
+	keepTransport := false
+	defer func() {
+		if !keepTransport {
+			cleanup()
+		}
+	}()
+	cfg := weaviate.Config{Host: config.Host, Scheme: config.Scheme, ConnectionClient: httpClient, Headers: map[string]string{}}
 	if config.APIKey != "" {
 		cfg.Headers["Authorization"] = "Bearer " + config.APIKey
 	}
-	httpClient, err := weaviate.NewClient(cfg)
+	client, err := weaviate.NewClient(cfg)
 	if err != nil {
-		return nil, "", errors.NewBadRequestError("invalid Weaviate HTTP configuration")
+		return nil, "", nil, errors.NewBadRequestError("invalid Weaviate HTTP configuration")
 	}
-	ready, err := httpClient.Misc().ReadyChecker().Do(ctx)
+	ready, err := client.Misc().ReadyChecker().Do(ctx)
 	if err != nil || !ready {
-		return nil, "", errors.NewBadRequestError("Weaviate HTTP channel unavailable")
+		return nil, "", nil, errors.NewBadRequestError("Weaviate HTTP channel unavailable")
 	}
-	meta, err := httpClient.Misc().MetaGetter().Do(ctx)
+	meta, err := client.Misc().MetaGetter().Do(ctx)
 	if err != nil || meta == nil {
-		return nil, "", errors.NewBadRequestError("cannot read Weaviate metadata")
+		return nil, "", nil, errors.NewBadRequestError("cannot read Weaviate metadata")
 	}
 	secure := config.Scheme == "https"
 	creds := insecure.NewCredentials()
@@ -305,7 +318,7 @@ func OpenWeaviate(ctx context.Context, config types.ConnectionConfig, useGRPC bo
 	}
 	conn, err := grpc.NewClient(config.GrpcAddress, grpc.WithTransportCredentials(creds), grpc.WithContextDialer(secutils.SSRFSafeGRPCDialer))
 	if err != nil {
-		return nil, "", errors.NewBadRequestError("invalid Weaviate gRPC configuration")
+		return nil, "", nil, errors.NewBadRequestError("invalid Weaviate gRPC configuration")
 	}
 	defer conn.Close()
 	if config.APIKey != "" {
@@ -313,14 +326,10 @@ func OpenWeaviate(ctx context.Context, config types.ConnectionConfig, useGRPC bo
 	}
 	state, err := health.NewHealthClient(conn).Check(ctx, &health.HealthCheckRequest{})
 	if err != nil || state.GetStatus() != health.HealthCheckResponse_SERVING {
-		return nil, "", errors.NewBadRequestError("Weaviate gRPC query channel unavailable")
+		return nil, "", nil, errors.NewBadRequestError("Weaviate gRPC query channel unavailable")
 	}
-	if !useGRPC {
-		return httpClient, meta.Version, nil
-	}
-	cfg.GrpcConfig = &wgrpc.Config{Host: config.GrpcAddress, Secured: secure}
-	client, err := weaviate.NewClient(cfg)
-	return client, meta.Version, err
+	keepTransport = true
+	return client, meta.Version, cleanup, nil
 }
 
 // testDorisConnection 通过 MySQL 协议（database/sql + go-sql-driver）
@@ -378,10 +387,6 @@ func testDorisConnection(ctx context.Context, config types.ConnectionConfig) (st
 	return version, nil
 }
 
-// testOpenSearchConnection verifies the cluster is reachable, runs a
-// supported OpenSearch version, and has the k-NN plugin installed. The driver
-// owns the probe logic; a generic message is returned on failure so cluster
-// internals are not surfaced to the API caller.
 // CheckDorisBackends uses the FE health endpoint, which reports live BEs.
 func CheckDorisBackends(ctx context.Context, config types.ConnectionConfig) error {
 	host, port, err := net.SplitHostPort(config.Addr)
@@ -416,6 +421,10 @@ func CheckDorisBackends(ctx context.Context, config types.ConnectionConfig) erro
 	return nil
 }
 
+// testOpenSearchConnection verifies the cluster is reachable, runs a
+// supported OpenSearch version, and has the k-NN plugin installed. The driver
+// owns the probe logic; a generic message is returned on failure so cluster
+// internals are not surfaced to the API caller.
 func testOpenSearchConnection(ctx context.Context, config types.ConnectionConfig) (string, error) {
 	if config.Addr == "" {
 		return "", errors.NewBadRequestError("failed to create opensearch connection: addr is required")

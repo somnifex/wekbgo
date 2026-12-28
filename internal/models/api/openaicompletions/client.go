@@ -102,6 +102,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 func (c *Client) ChatStream(
 	ctx context.Context, messages []api.Message, opts *api.Options,
 ) (<-chan types.StreamResponse, error) {
+	streamCtx := ctx
 	ctx, cancel := api.WithLLMTimeout(ctx, api.DefaultStreamTimeout)
 
 	resp, data, err := c.send(ctx, messages, opts, true)
@@ -129,7 +130,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(api.WithStreamMeter(ctx, resp.Body), resp.Body, ch, dumper, opts)
+		c.processStream(api.WithStreamMeter(streamCtx, resp.Body), resp.Body, ch, dumper, opts)
 	}()
 	return ch, nil
 }
@@ -225,13 +226,9 @@ type rawChoice struct {
 }
 
 type rawEnvelope struct {
-	Choices []rawChoice      `json:"choices"`
-	Usage   *api.OpenAIUsage `json:"usage,omitempty"`
-	Error   *struct {
-		Message string `json:"message"`
-		Type    string `json:"type"`
-		Code    any    `json:"code"`
-	} `json:"error,omitempty"`
+	Choices []rawChoice             `json:"choices"`
+	Usage   *api.OpenAIUsage        `json:"usage,omitempty"`
+	Error   *api.StreamErrorDetails `json:"error,omitempty"`
 }
 
 func (c *Client) reasoningText(m rawMessage) string {
@@ -495,16 +492,14 @@ func (c *Client) processStream(
 
 		var env rawEnvelope
 		if err := json.Unmarshal(event.Data, &env); err != nil {
-			// Fail rather than skip, as the Anthropic and Gemini loops do. A
-			// chunk we cannot decode is a hole in the answer: skipping it ends
-			// the stream on EOF, which reaches the caller as a *successful*
-			// truncated reply and gets persisted as the model's answer. An
-			// error at least surfaces the proxy that corrupted the stream.
+			// A malformed chunk may hide part of the answer or a tool call.
+			// Report the decode error immediately so a later finish reason cannot
+			// make the incomplete output appear complete.
 			assembler.Fail(ch, fmt.Errorf("decode stream chunk: %w", err))
 			return
 		}
-		if env.Error != nil && env.Error.Message != "" {
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", env.Error.Message))
+		if env.Error != nil {
+			assembler.Fail(ch, env.Error)
 			return
 		}
 		if env.Usage != nil {

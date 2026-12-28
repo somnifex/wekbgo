@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/somnifex/wekbgo/internal/logger"
@@ -35,15 +34,11 @@ func (c modelChoice) finish(ctx context.Context, failed bool) {
 	}
 }
 func transientFailure(ctx context.Context, err error) bool {
-	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, api.ErrBudget) {
+	if ctx.Err() != nil || err == nil {
 		return false
 	}
-	var h *api.HTTPError
-	if errors.As(err, &h) {
-		return h.StatusCode == http.StatusRequestTimeout || h.StatusCode == 429 || h.StatusCode >= 500 && h.StatusCode < 600
-	}
-	var t *api.TransportError
-	return errors.As(err, &t) || errors.Is(err, context.DeadlineExceeded)
+	class := api.ClassifyStreamError(api.StreamErrorDetails{}, err)
+	return class == api.StreamErrorRateLimit || class == api.StreamErrorTransient
 }
 func fixedModel(ctx context.Context, messages []chat.Message, opts *chat.ChatOptions) bool {
 	if source := api.Scope(ctx).Source; source == "debug" || source == "probe" || opts != nil && opts.RequireImage {
@@ -194,6 +189,10 @@ func (c *governedChat) ChatStream(ctx context.Context, messages []chat.Message, 
 	if err != nil {
 		return nil, err
 	}
+	return chatStreamWithFallback(ctx, messages, opts, next)
+}
+
+func chatStreamWithFallback(ctx context.Context, messages []chat.Message, opts *chat.ChatOptions, next func() (modelChoice, error)) (<-chan types.StreamResponse, error) {
 	last := errUnavailableModel
 	for {
 		choice, err := next()
@@ -215,8 +214,8 @@ func (c *governedChat) ChatStream(ctx context.Context, messages []chat.Message, 
 			last = err
 			continue
 		}
-		// Inspect the first answer before handing the stream to its caller. After
-		// any visible frame the stream stays pinned even if it is interrupted.
+		// Inspect the first frame before exposing the stream. Once output starts,
+		// even an unreported tool fragment pins the stream to the current model.
 		var first types.StreamResponse
 		var ok bool
 		select {
@@ -226,7 +225,24 @@ func (c *governedChat) ChatStream(ctx context.Context, messages []chat.Message, 
 			choice.finish(ctx, false)
 			return nil, ctx.Err()
 		}
-		if !ok || first.FinishReason == types.FinishReasonIncomplete && first.Content == "" || first.ResponseType == types.ResponseTypeError && first.FinishReason == types.FinishReasonIncomplete {
+		if err := ctx.Err(); err != nil {
+			cancel()
+			choice.finish(ctx, false)
+			return nil, err
+		}
+		if !ok {
+			cancel()
+			choice.finish(ctx, true)
+			last = fmt.Errorf("model stream ended before first frame")
+			continue
+		}
+		if first.ResponseType == types.ResponseTypeError && retryableStreamError(first) && !first.OutputStarted && len(first.ToolCalls) == 0 {
+			cancel()
+			choice.finish(ctx, true)
+			last = &api.StreamErrorDetails{Message: first.Content, Status: first.ErrorProviderStatus, Code: first.ErrorCode, Type: first.ErrorType, Param: first.ErrorParam}
+			continue
+		}
+		if first.ResponseType != types.ResponseTypeError && first.FinishReason == types.FinishReasonIncomplete && retryableStreamError(first) && !first.OutputStarted && first.Content == "" && len(first.ToolCalls) == 0 {
 			cancel()
 			choice.finish(ctx, true)
 			last = fmt.Errorf("model stream ended before first frame")
@@ -237,10 +253,17 @@ func (c *governedChat) ChatStream(ctx context.Context, messages []chat.Message, 
 			defer close(out)
 			defer cancel()
 			failed := false
-			defer func() { choice.finish(ctx, failed) }()
+			ended := false
+			defer func() { choice.finish(ctx, failed && ctx.Err() == nil) }()
 			for frame := first; ; {
-				if frame.FinishReason == types.FinishReasonIncomplete {
+				if frame.ResponseType == types.ResponseTypeError {
+					failed = retryableStreamError(frame)
+					ended = true
+				} else if frame.FinishReason == types.FinishReasonIncomplete && retryableStreamError(frame) {
 					failed = true
+					ended = true
+				} else if frame.FinishReason != "" {
+					ended = true
 				}
 				select {
 				case out <- frame:
@@ -252,6 +275,7 @@ func (c *governedChat) ChatStream(ctx context.Context, messages []chat.Message, 
 					return
 				case frame, ok = <-stream:
 					if !ok {
+						failed = failed || !ended
 						return
 					}
 				}
@@ -259,6 +283,10 @@ func (c *governedChat) ChatStream(ctx context.Context, messages []chat.Message, 
 		}()
 		return out, nil
 	}
+}
+
+func retryableStreamError(frame types.StreamResponse) bool {
+	return frame.ErrorClass == api.StreamErrorRateLimit || frame.ErrorClass == api.StreamErrorTransient
 }
 func modelCacheIdentity(m *types.Model) string {
 	key := m.ID + "/" + m.ChannelID + "/" + m.UpdatedAt.UTC().Format(time.RFC3339Nano)

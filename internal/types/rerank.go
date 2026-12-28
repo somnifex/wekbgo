@@ -99,6 +99,13 @@ type RerankDiagnostics struct {
 // results.
 type RetrievalMeta struct {
 	Rerank *RerankDiagnostics `json:"rerank,omitempty"`
+	// Partial means one or more requested stores returned incomplete results
+	// or could not be resolved or searched. A successful zero-hit search is complete.
+	Partial bool `json:"partial,omitempty"`
+	// FailedStoreCount counts distinct failed or degraded stores, not retriever legs.
+	FailedStoreCount int `json:"failed_store_count,omitempty"`
+	// IncompleteReason is a fixed reason code and never contains backend details.
+	IncompleteReason string `json:"incomplete_reason,omitempty"`
 }
 
 // RetrievalResult is a retrieval API result with its diagnostics.

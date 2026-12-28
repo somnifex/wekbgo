@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/config"
 	"github.com/somnifex/wekbgo/internal/models/api"
@@ -215,8 +217,10 @@ func TestWikiEnabledEvidence(t *testing.T) {
 
 type wikiEvidenceModel struct {
 	promptRecorder
-	mu     sync.Mutex
-	inputs strings.Builder
+	mu           sync.Mutex
+	inputs       strings.Builder
+	summaryErr   error
+	summaryCalls int
 }
 
 func (m *wikiEvidenceModel) Chat(_ context.Context, msgs []chat.Message, opts *chat.ChatOptions) (*types.ChatResponse, error) {
@@ -228,8 +232,55 @@ func (m *wikiEvidenceModel) Chat(_ context.Context, msgs []chat.Message, opts *c
 	answer := "SUMMARY: 海湾\n\n观测记录"
 	if opts != nil && len(opts.Format) > 0 {
 		answer = `{"entities":[],"concepts":[],"citations":{},"new_slugs":[]}`
+	} else {
+		m.summaryCalls++
+		if m.summaryErr != nil {
+			return nil, m.summaryErr
+		}
 	}
 	return &types.ChatResponse{Content: answer, FinishReason: "stop"}, nil
+}
+
+func wikiLogContext(t *testing.T) (context.Context, *bytes.Buffer) {
+	var logs bytes.Buffer
+	log := logrus.New()
+	log.SetOutput(&logs)
+	return context.WithValue(t.Context(), types.LoggerContextKey, logrus.NewEntry(log)), &logs
+}
+
+func TestWikiSummaryFailureLogs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := recoverySQLite(t)
+		require.NoError(t, db.Exec("UPDATE chunks SET content=? WHERE id='old'", strings.Repeat("Tidal observations. ", 20)).Error)
+		svc, ops := wikiTestClaim(t, db)
+		svc.chunkRepo = repository.NewChunkRepository(db)
+		svc.knowledgeSvc = &knowledgeService{repo: repository.NewKnowledgeRepository(db)}
+		svc.wikiService = NewWikiPageService(repository.NewWikiPageRepository(db), nil, nil, svc.pendingRepo, nil)
+
+		for _, tc := range []struct {
+			status int
+			code   string
+			calls  int
+		}{
+			{400, "invalid_request", 1},
+			{429, "rate_limit", 3},
+			{500, "server_error", 3},
+		} {
+			ctx, logs := wikiLogContext(t)
+			body := fmt.Sprintf(`{"error":{"code":%q,"message":"private-summary https://private-host.invalid/?key=private-key"}}`, tc.code)
+			provider := &api.HTTPError{StatusCode: tc.status, Body: body}
+			model := &wikiEvidenceModel{summaryErr: provider}
+			result, updates, err := svc.mapOneDocument(ctx, model, WikiIngestPayload{KnowledgeBaseID: "kb"}, ops[0], svc.newWikiBatchContext("kb", nil))
+			require.ErrorIs(t, err, provider)
+			require.Equal(t, body, provider.Body)
+			require.Equal(t, tc.status == 429, isLikelyRateLimitError(err))
+			require.Equal(t, tc.calls, model.summaryCalls)
+			require.Nil(t, result)
+			require.Empty(t, updates)
+			require.NotContains(t, logs.String(), "private-")
+			require.Contains(t, logs.String(), fmt.Sprintf("generate summary failed for doc, will requeue: http_status=%d code=%s body_bytes=%d", tc.status, tc.code, len(body)))
+		}
+	})
 }
 
 func TestWikiImageSourceSelection(t *testing.T) {
@@ -325,6 +376,34 @@ func TestWikiRewriteAfterExit(t *testing.T) {
 	require.ErrorIs(t, reserve(s, ops, 3), errWikiBudget)
 }
 
+func TestWikiLegacyFailureUsesPlanAttempt(t *testing.T) {
+	db := recoverySQLite(t)
+	ctx := t.Context()
+	addAttempt := func(attempt int) {
+		t.Helper()
+		require.NoError(t, db.Create(&types.KnowledgeProcessingSpan{KnowledgeID: "doc", Attempt: attempt,
+			SpanID: fmt.Sprintf("span-%d", attempt), Name: "parse", Status: "done"}).Error)
+	}
+	addAttempt(2)
+	s, ops := wikiTestClaim(t, db)
+	w := newWikiRun(s, ops).docs["doc"]
+	require.Zero(t, w.op.Attempt)
+	require.NoError(t, w.prepare(ctx, "kb", "zh"))
+	require.Equal(t, 2, w.plan.SourceAttempt)
+	addAttempt(3)
+	w.op.claims[0].FailCount = wikiMaxFailRetries
+	require.NoError(t, w.settle(ctx, "kb", true))
+	var dead types.TaskDeadLetter
+	require.NoError(t, db.Where("related_id=?", "doc").Take(&dead).Error)
+	var payload WikiPendingOp
+	require.NoError(t, json.Unmarshal(dead.Payload, &payload))
+	require.Equal(t, 2, payload.Attempt)
+	var doc types.Knowledge
+	require.NoError(t, db.Take(&doc, "id=?", "doc").Error)
+	require.Equal(t, types.ParseStatusFinalizing, doc.ParseStatus)
+	require.Equal(t, 1, doc.PendingSubtasksCount)
+}
+
 func TestWikiWaitBudget(t *testing.T) {
 	db := recoverySQLite(t)
 	ctx := t.Context()
@@ -334,6 +413,7 @@ func TestWikiWaitBudget(t *testing.T) {
 		require.NoError(t, w.prepare(ctx, "kb", "zh"))
 		w.waiting.Store(true)
 		require.NoError(t, w.settle(ctx, "kb", true))
+		require.Equal(t, i < 18, w.lockDeferred.Load())
 		rows, err := s.pendingRepo.ClaimBatch(ctx, wikiTaskType, wikiTaskScope, "kb", 1, time.Now().Add(-time.Minute))
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
@@ -344,6 +424,21 @@ func TestWikiWaitBudget(t *testing.T) {
 	require.NoError(t, w.prepare(ctx, "kb", "zh"))
 	require.Equal(t, 18, w.plan.LockWaits)
 	require.Zero(t, w.plan.ModelCalls)
+}
+
+func TestWikiMixedFailureDoesNotDeferLock(t *testing.T) {
+	db := recoverySQLite(t)
+	ctx := t.Context()
+	s, ops := wikiTestClaim(t, db)
+	w := newWikiRun(s, ops).docs["doc"]
+	require.NoError(t, w.prepare(ctx, "kb", "zh"))
+	w.waiting.Store(true)
+	w.failed.Store(true)
+	require.NoError(t, w.settle(ctx, "kb", true))
+	require.False(t, w.lockDeferred.Load())
+	var row types.TaskPendingOp
+	require.NoError(t, db.Take(&row, w.op.dbID).Error)
+	require.Equal(t, 1, row.FailCount)
 }
 
 type wikiSummaryRecorder struct {
@@ -634,6 +729,7 @@ func TestWikiSegmentRestart(t *testing.T) {
 type wikiScriptedModel struct {
 	promptRecorder
 	failures   []error
+	answer     string
 	cancel     context.CancelFunc
 	truncated  bool
 	inputBytes int
@@ -654,20 +750,48 @@ func (m *wikiScriptedModel) Chat(ctx context.Context, msgs []chat.Message, opts 
 	if m.truncated {
 		response.FinishReason = "length"
 	}
+	if m.answer != "" {
+		response.Content = m.answer
+	}
 	return response, err
+}
+
+func TestWikiClassificationFailureLogs(t *testing.T) {
+	ctx, logs := wikiLogContext(t)
+	svc := &wikiIngestService{}
+	provider := &api.HTTPError{StatusCode: 400, Body: "private-provider-error"}
+	chunks := []*types.Chunk{{ID: "chunk", Content: "Tidal observations."}}
+	for _, model := range []*wikiScriptedModel{
+		{failures: []error{provider}},
+		{answer: "private-invalid-json"},
+		{answer: `{"citations":{"private-slug":["private-handle"]}}`},
+	} {
+		_, _, batches := svc.classifyChunkCitations(ctx, model, "tides", chunks, "en", nil)
+		require.Equal(t, 1, batches)
+	}
+	updates := map[string][]SlugUpdate{"tides": {{Type: types.WikiPageTypeConcept}}}
+	plan := svc.planBatchTaxonomy(ctx, &wikiScriptedModel{failures: []error{provider}}, &types.KnowledgeBase{ID: "kb"}, updates, "en")
+	require.Empty(t, plan)
+	require.NotContains(t, logs.String(), "private-")
+	require.Contains(t, logs.String(), "citation batch 0 failed: http_status=400")
+	require.Contains(t, logs.String(), "citation batch 0 parse failed: *json.SyntaxError")
+	require.Contains(t, logs.String(), "citation batch 0 referenced unknown chunk handle")
+	require.Contains(t, logs.String(), "taxonomy plan call failed (1 items): http_status=400")
 }
 
 func TestStructuredFormatRetryLimits(t *testing.T) {
 	unsupported := &api.HTTPError{StatusCode: 400, Body: "response_format not supported"}
 	unauthorized := &api.HTTPError{StatusCode: 401}
 	invalid := &api.HTTPError{StatusCode: 400, Body: "response_format schema invalid"}
+	otherParam := &api.HTTPError{StatusCode: 400, Body: `{"error":{"code":400,"param":"temperature","message":"response_format is unsupported"}}`}
+	quota := &api.HTTPError{StatusCode: 429, Body: `{"error":{"code":"insufficient_quota"}}`}
 	conv := &config.ConversationConfig{GenerateSummaryPrompt: "摘要", GenerateSummaryOutputFormat: "json"}
 	s := knowledgeService{config: &config.Config{Conversation: conv}, chunkRepo: repository.NewChunkRepository(recoverySQLite(t))}
 	for _, tc := range []struct {
 		cause  error
 		cancel bool
 		calls  int
-	}{{unsupported, false, 2}, {unsupported, true, 1}, {invalid, false, 1}, {unauthorized, false, 1}} {
+	}{{unsupported, false, 2}, {unsupported, true, 1}, {invalid, false, 1}, {unauthorized, false, 1}, {otherParam, false, 1}, {quota, false, 1}} {
 		ctx, cancel := context.WithCancel(t.Context())
 		m := &wikiScriptedModel{failures: []error{tc.cause}}
 		if tc.cancel {
@@ -687,7 +811,7 @@ func TestStructuredFormatRetryLimits(t *testing.T) {
 		}
 	}
 	timeout := errors.New("upstream timeout")
-	for _, failures := range [][]error{{unsupported, timeout, timeout}, {timeout, timeout, unsupported}, {invalid}, {unauthorized}, {context.Canceled}} {
+	for _, failures := range [][]error{{unsupported, timeout, timeout}, {timeout, timeout, unsupported}, {invalid}, {unauthorized}, {otherParam}, {quota}, {context.Canceled}} {
 		synctest.Test(t, func(t *testing.T) {
 			m := &wikiScriptedModel{failures: failures}
 			_, err := (&wikiIngestService{}).generateWithTemplateResult(t.Context(), m, types.WikiCandidateSlugPrompt, nil)
@@ -713,4 +837,25 @@ func TestWikiContinuationInputLimit(t *testing.T) {
 	require.ErrorIs(t, err, errRewriteBudget)
 	require.Empty(t, result.Content)
 	require.Len(t, m.formats, 1)
+}
+
+func TestWikiContributionContentMissingIsNotRewriteBudget(t *testing.T) {
+	_, _, _, _, err := (&wikiIngestService{}).wikiWriteContributions(
+		t.Context(), &types.WikiPage{}, nil, nil,
+		[]types.WikiPageContribution{{KnowledgeID: "doc"}}, "concept", true,
+	)
+	require.ErrorIs(t, err, errWikiContributionContentMissing)
+	require.NotErrorIs(t, err, errRewriteBudget)
+
+	work := &wikiWork{}
+	work.noteFailure(errWikiContributionContentMissing)
+	require.Equal(t, "wiki_contribution_content_missing", work.resultFailureReason())
+	work.noteFailure(errors.New("model unavailable"))
+	require.Equal(t, "wiki_contribution_content_missing", work.resultFailureReason())
+	work.noteFailure(errRewriteBudget)
+	require.Equal(t, "wiki_rewrite_budget_exceeded", work.resultFailureReason())
+
+	rewrite := &wikiWork{}
+	rewrite.noteFailure(errRewriteBudget)
+	require.Equal(t, "wiki_rewrite_budget_exceeded", rewrite.resultFailureReason())
 }

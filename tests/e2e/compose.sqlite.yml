@@ -1,0 +1,17 @@
+services:
+  app:
+    environment:
+      DB_DRIVER: sqlite
+      DB_PATH: /data/db/wekbgo.db
+      RETRIEVE_DRIVER: sqlite
+      REDIS_ADDR: ""
+      STREAM_MANAGER_TYPE: memory
+    volumes:
+      - sqlite-data:/data/db
+    depends_on:
+      postgres: !reset null
+      redis: !reset null
+  postgres: !reset null
+  redis: !reset null
+volumes:
+  sqlite-data:

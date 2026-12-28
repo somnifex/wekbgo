@@ -399,12 +399,11 @@ func (r *taskPendingOpsRepository) DeleteByScope(ctx context.Context, scope, sco
 		Delete(&types.TaskPendingOp{}).Error
 }
 
-// DrainUnclaimedAndRelease deletes the lane's op rows for documents no live
-// batch holds and releases each such document's finalizing slot, in one
-// transaction: a failed release rolls the delete back so a retry finds the
-// rows again. A document with any freshly claimed row in the lane (whatever
-// its op) is skipped whole, matching ClaimBatch's per-key claim, since the
-// live batch will release it. Returns the released dedup keys.
+// DrainUnclaimedAndRelease drains eligible rows in bounded transactions.
+// A fresh claim protects the entire document. Once no matching rows remain,
+// the current transaction releases the slot for the owning parse attempt.
+// Manual retries own no slot. A release error rolls back the current batch.
+// The returned keys identify documents processed for slot release.
 func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 	ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time,
 ) ([]string, error) {
@@ -419,6 +418,8 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 		return nil, err
 	}
 	var keys []string
+	attempts := map[string]int{}
+	planned := map[string]int{}
 	archive := taskType == "wiki:ingest" && r.db.WithContext(ctx).Migrator().HasTable(&types.WikiIngestPlan{})
 	for {
 		var rows []*types.TaskPendingOp
@@ -433,7 +434,6 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 			if len(rows) == 0 {
 				return nil
 			}
-			attempts := map[string]int{}
 			for _, row := range rows {
 				var data struct {
 					Attempt     int
@@ -449,6 +449,9 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 					if res.RowsAffected > 0 {
 						if plan.KnowledgeBaseID != scopeID || plan.KnowledgeID != row.DedupKey {
 							return ErrClaimLost
+						}
+						if !data.ManualRetry {
+							planned[row.DedupKey] = max(planned[row.DedupKey], plan.SourceAttempt)
 						}
 						if err := PersistWikiResult(tx, plan, "failed", "wiki_paused", row.FailCount); err != nil {
 							return err
@@ -472,10 +475,16 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 				if remaining != 0 {
 					continue
 				}
+				// An archived plan owns the slot, even when its payload predates attempt tracking.
+				if sourceAttempt, ok := planned[key]; ok {
+					attempt = sourceAttempt
+				}
 				if err := ReleaseWikiSlot(tx, scopeID, key, attempt); err != nil {
 					return fmt.Errorf("release finalizing slot for %s: %w", key, err)
 				}
 				keys = append(keys, key)
+				delete(attempts, key)
+				delete(planned, key)
 			}
 			return nil
 		})
@@ -505,6 +514,44 @@ func (r *taskPendingOpsRepository) DiscardUnclaimed(
 		Where("claimed_at IS NULL OR claimed_at < ?", staleBefore.UTC()).
 		Where("dedup_key NOT IN (?)", freshKeys).
 		Delete(&types.TaskPendingOp{}).Error
+}
+
+func (r *taskPendingOpsRepository) MaxUnclaimedID(ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time) (int64, error) {
+	var maxID int64
+	err := r.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
+		Where("task_type=? AND scope=? AND scope_id=? AND op=? AND (claimed_at IS NULL OR claimed_at<?)", taskType, scope, scopeID, op, staleBefore.UTC()).
+		Select("COALESCE(MAX(id),0)").Scan(&maxID).Error
+	return maxID, err
+}
+
+func (r *taskPendingOpsRepository) ListUnclaimedOps(ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time, afterID, maxID int64, limit int) ([]*types.TaskPendingOp, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 500
+	}
+	freshKeys := r.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
+		Select("dedup_key").Where("task_type=? AND scope=? AND scope_id=? AND dedup_key<>'' AND claimed_at>=?", taskType, scope, scopeID, staleBefore.UTC())
+	var rows []*types.TaskPendingOp
+	err := r.db.WithContext(ctx).Where("task_type=? AND scope=? AND scope_id=? AND op=? AND id>? AND id<=? AND (claimed_at IS NULL OR claimed_at<?)",
+		taskType, scope, scopeID, op, afterID, maxID, staleBefore.UTC()).
+		Where("dedup_key NOT IN (?)", freshKeys).Order("id ASC").Limit(limit).Find(&rows).Error
+	return rows, err
+}
+
+func (r *taskPendingOpsRepository) DeleteUnclaimedOps(ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time, rows []*types.TaskPendingOp) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	versions := make([][]any, 0, len(rows))
+	for _, row := range rows {
+		versions = append(versions, []any{row.ID, row.ClaimEpoch})
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		freshKeys := tx.Model(&types.TaskPendingOp{}).
+			Select("dedup_key").Where("task_type=? AND scope=? AND scope_id=? AND dedup_key<>'' AND claimed_at>=?", taskType, scope, scopeID, staleBefore.UTC())
+		return tx.Where("(id,claim_epoch) IN ? AND task_type=? AND scope=? AND scope_id=? AND op=? AND (claimed_at IS NULL OR claimed_at<?)",
+			versions, taskType, scope, scopeID, op, staleBefore.UTC()).
+			Where("dedup_key NOT IN (?)", freshKeys).Delete(&types.TaskPendingOp{}).Error
+	})
 }
 
 // IncrFailCount atomically bumps fail_count for one row and returns the

@@ -106,11 +106,10 @@ type TaskPendingOpsScopeCleaner interface {
 	DeleteByScope(ctx context.Context, scope, scopeID string) error
 }
 
-// TaskPendingOpsDrainer is an optional extension for consumers that must give
-// up on a queue lane. DrainUnclaimedAndRelease deletes the lane's op rows for
-// documents no live batch holds (no row claimed at or after staleBefore) and
-// releases one finalizing slot per such document, atomically; it returns the
-// released dedup keys.
+// TaskPendingOpsDrainer is an optional extension for abandoning queued work.
+// A fresh claim protects all operations for its document. Draining coordinates
+// deletion with release of eligible finalizing slots and returns the keys
+// processed for release. Manual Wiki retries do not own a slot.
 type TaskPendingOpsDrainer interface {
 	DrainUnclaimedAndRelease(
 		ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time,
@@ -122,6 +121,14 @@ type TaskPendingOpsDrainer interface {
 // tuple or operation fields must be rejected by the implementation.
 type TaskPendingOpsDiscarder interface {
 	DiscardUnclaimed(ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time) error
+}
+
+// TaskPendingOpsScanner lists and conditionally deletes unclaimed rows by ID
+// so callers can retain selected operations without starving later rows.
+type TaskPendingOpsScanner interface {
+	MaxUnclaimedID(ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time) (int64, error)
+	ListUnclaimedOps(ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time, afterID, maxID int64, limit int) ([]*types.TaskPendingOp, error)
+	DeleteUnclaimedOps(ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time, rows []*types.TaskPendingOp) error
 }
 
 // TaskPendingOpsKnowledgeBaseGuard atomically persists a KB-scoped operation

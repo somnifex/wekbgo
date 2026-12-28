@@ -324,14 +324,14 @@ test('an absent folder list renders no folder rows and does not crash', () => {
   }
 })
 
-test('file_url uses the web channel unless a connector supplied the document', () => {
+test('file_url shows URL Import unless a connector supplied the document', () => {
   const f = mountList({ items: [
     { ...documents[0], type: 'file_url' },
     { ...documents[1], type: 'file_url', channel: 'feishu' },
   ] })
   try {
     const channels = allElements(f.root).filter(row => classesOf(row).includes('row-source'))
-    assert.deepEqual(channels.map(textOf), ['Web', 'Feishu'])
+    assert.deepEqual(channels.map(textOf), ['URL Import', 'Feishu'])
   } finally { f.unmount() }
 })
 

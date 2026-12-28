@@ -32,6 +32,15 @@ test('检索实例能力与知识库绑定保持一致', async () => {
     const saved = (await api('GET', path)).data
     expect(saved.vector_store_id ?? null).toBe(kb.vector_store_id ?? null)
 
+  } finally {
+    await api('DELETE', path, undefined, [200, 202])
+  }
+})
+
+test('数据源配置编辑保留版本冲突保护', async () => {
+  const api = await login()
+  const { data: kb } = await api('POST', '/knowledge-bases', { name: unique('source-scope') }, 201)
+  try {
     const input = pausedDrive(kb.id)
     await api('POST', '/datasource', { ...input, status: 'active' }, 400)
     const drive = await api('POST', '/datasource', input, 201)
@@ -51,7 +60,7 @@ test('检索实例能力与知识库绑定保持一致', async () => {
       await api('DELETE', keys + '/' + key.id)
     }
   } finally {
-    await api('DELETE', path, undefined, [200, 202])
+    await api('DELETE', '/knowledge-bases/' + kb.id, undefined, [200, 202])
   }
 })
 
@@ -91,6 +100,10 @@ test('同一检索实例的两个知识库分别召回，删除后只保留另�
       await expect.poll(async () => (await api('GET', '/knowledge/' + doc.id)).data.parse_status,
         { timeout: 30000 }).toBe('completed')
     }
+    await api('PUT', '/models/' + embedding.id, {
+      parameters: { embedding_parameters: { dimension: 384 } },
+    }, 409)
+    await api('PUT', '/models/' + embedding.id, { display_name: unique('same-dimension') })
   }
   try {
     if (phase !== 'read') await upload()
@@ -130,8 +143,11 @@ test('同一检索实例的两个知识库分别召回，删除后只保留另�
       for (const flags of modes) expect(await search(0, flags)).toEqual([docs[0]])
       await checkDocuments(docs)
     }
-    if (!phase && modes.length > 1) {
-      const gate = (process.env.E2E_LOCAL_PORT ? mockOrigin : 'http://127.0.0.1:28082') + '/' + route + '/gate'
+    if (!phase && process.env.E2E_SEARCH_ENGINE && !['postgres', 'sqlite'].includes(process.env.E2E_SEARCH_ENGINE)) {
+      await api('POST', paths[0] + '/rebuild-index', { mode: 'reembed' }, 409)
+      for (const flags of modes) expect(await search(0, flags)).toEqual([docs[0]])
+    } else if (!phase && modes.length > 1) {
+      const gate = (process.env.E2E_LOCAL_PORT ? mockOrigin : 'http://127.0.0.1:' + Number(process.env.E2E_MOCK_PORT || 28082)) + '/' + route + '/gate'
       const control = async method => (await fetch(gate, { method })).json()
       const original = (await api('GET', paths[0])).data
       await control('POST')

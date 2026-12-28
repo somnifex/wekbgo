@@ -1,22 +1,24 @@
 # 独立知识库端到端测试
 
-仅在可丢弃的本机 Docker 环境运行。需要支持 !override 的 Docker Compose 2.24.4+、Node.js 22+ 和 Chrome。WSL 中在仓库根目录执行 Docker 命令；Node 和 Chrome 可在 Windows 侧使用同一工作区。应用请求经 127.0.0.1:28080 访问 Nginx。取消解析与 FAQ 并发测试通过 127.0.0.1:28082 暂停和放行模拟向量请求。测试不复用主部署的容器、数据库或密钥。确保端口 28080、28081、28082、28432 空闲，未设置生产数据库等同名环境变量。
+仅在可丢弃的本机 Docker 环境运行。需要支持 !override 的 Docker Compose 2.24.4+、Node.js 22+ 和 Chrome。WSL 中在仓库根目录执行 Docker 命令；Node 和 Chrome 可在 Windows 侧使用同一工作区。默认应用端口为 28080，模拟模型端口为 28082；可用 `E2E_UI_PORT`、`E2E_APP_PORT`、`E2E_MOCK_PORT`、`E2E_DB_PORT` 分别覆盖发布端口。WSL mirrored networking 无法从 Windows 访问回环绑定时，可在隔离测试进程设置 `E2E_BIND_HOST=0.0.0.0`；只用于可信本机测试网络。测试不复用主部署的容器、数据库或密钥，需避免与现存服务端口冲突。
 
 ## 运行范围
 
-在仓库根目录执行 `node tests/e2e/compose-check.mjs`，先验证 10 种部署组合的 Compose 渲染。该命令不启动容器。
+在 Linux 或 WSL 的仓库根目录执行 `node tests/e2e/compose-check.mjs`，验证 10 种部署组合的 Compose 渲染。再运行 `node scripts/check-deployment.test.mjs`，检查默认卷配置、Doris 就绪条件和 Redis 只读巡检分支。两条命令均不启动容器。
 
-浏览器场景包含目录、标签、编辑、上传、预览、FAQ、渠道、治理、检索设置、微盘与 Wiki。视觉模型连接用例通过模拟渠道实际等待 45 秒的成功响应和服务端 60 秒超时，再检查按钮恢复与重试。接口场景另测文档检测、版本恢复、跨库检索、MCP 单库和多库的读写授权、普通用户仅下载、平台密钥权限、问答库删除重建、关闭导入结果及并发更新。生产构建下，资料库用例还会检查进入列表时是否提前加载预览和图表脚本。通过浏览器拦截模拟链接附件类型、超大标签序号、首次删除冲突、英文导入统计、问答分页错误、模型费用和撤权响应。DOCX 在内存中用现有表格及 PNG 生成。受保护附件通过预览事件载入，校验连续切换和地址回收。Wiki 连续搜索和切页用例延后真实响应，核对旧页面不会覆盖新页面。Wiki 文档重试先通过实际接口混入无效文档，再拦截一次 503，最后从界面重试成功。调度失败、领取和进程退出恢复由 [Go 事务测试](../../internal/application/service/wiki_transaction_test.go) 单独验证。详细环境与已执行范围见[验收记录](../../docs/weknora/verification.md)。
+常规双库回归排除微盘和数据源配置。下方命令用 `--grep-invert '微盘|数据源'` 跳过相关用例，保留检索实例绑定、跨库隔离和 FAQ 检索。
+
+浏览器场景包含目录、标签、编辑、上传、预览、FAQ、渠道、治理、检索设置与 Wiki。视觉模型连接用例通过模拟渠道实际等待 45 秒的成功响应和服务端 60 秒超时，再检查按钮恢复与重试。接口场景另测文档检测、版本恢复、跨库检索、MCP 单库和多库的读写授权、普通用户仅下载、平台密钥权限、问答库删除重建、关闭导入结果及并发更新。生产构建下，资料库用例还会检查进入列表时是否提前加载预览和图表脚本。通过浏览器拦截模拟链接附件类型、超大标签序号、首次删除冲突、英文导入统计、问答分页错误、模型费用和撤权响应。DOCX 在内存中用现有表格及 PNG 生成。受保护附件通过预览事件载入，校验连续切换和地址回收。Wiki 连续搜索和切页用例延后真实响应，核对旧页面不会覆盖新页面。Wiki 文档重试先通过实际接口混入无效文档，再拦截一次 503，最后从界面重试成功。调度失败、领取和进程退出恢复由 [Go 事务测试](../../internal/application/service/wiki_transaction_test.go) 单独验证。
 
 标签用例检查引用中的标签无删除请求，删除冲突及重试均不传 `force`。草稿用例在首次取消后重开，核对换行和提交内容。问答列表模拟分页失败后重试，输入关键词并按回车，确认防抖和自动补页不会重复请求。Wiki 分别模拟不返回用量、明确零用量、拒绝结构化格式后再遇 QPM 限流。浏览器对照侧栏和图谱里的文档统计，接口回读摘要、关联页面、索引简介及模型账本。长文用例要求末段原文经过模型转换后的标记出现在摘要页。向量与重排探测还会核对仅返回输入令牌时的结算。
 
 [文档发布恢复](../../internal/application/service/document_recovery_integration_test.go)与 [Wiki 恢复](../../internal/application/service/wiki_transaction_test.go)另用 SQLite 子进程在提交后强制退出。服务层测试在仓库根目录运行 `go test -mod=readonly -tags sqlite_fts5 -count=2 -run 'TestDocumentPublishProcessRecovery|TestWikiProcessRecovery|TestWikiIntroAfterExit|TestWikiRewriteAfterExit|TestSharedReplacementStorage|TestDocumentStalePublication' ./internal/application/service`。涉及历史长库名的 PostgreSQL 验证只使用已初始化的临时测试库，以会话临时表模拟旧版列宽。
 
-重建索引用例先模拟向量服务拒绝，确认原文仍可通过关键词、向量和混合检索找到。恢复服务后使用新的向量标记轮询检索结果，确认新索引生效且另一个库不受影响。仅支持关键词的 Elasticsearch 7 跳过向量场景。腾讯云 VectorDB 的本地协议测试通过 `go test -run TestTencentVectorDBDatabaseScope ./internal/application/repository/retriever/tencentvectordb` 执行，使用官方 SDK 和本机 gRPC 服务。
+在用向量模型改维度应返回 409，修改显示名称仍可成功。内置 PostgreSQL 和 SQLite 的索引重建用例先模拟向量服务拒绝，确认原文仍可通过关键词、向量和混合检索找到。恢复服务后使用新的向量标记轮询检索结果，确认新索引生效且另一个库不受影响。外置引擎的 `reembed` 应在入队前返回 409，再次检索仍可命中原文。仅支持关键词的 Elasticsearch 7 跳过向量召回。腾讯云 VectorDB 的本地协议测试通过 `go test -run TestTencentVectorDBDatabaseScope ./internal/application/repository/retriever/tencentvectordb` 执行，使用官方 SDK 和本机 gRPC 服务。
 
 ## 构建和启动
 
-使用当前源码构建。DocReader 与令牌初始化容器共用同一个测试镜像。首次执行 init.mjs 创建随机环境文件，不会覆盖已有文件。默认测试使用 PostgreSQL、Redis 和本地文件，微盘使用合成的暂停数据源。Chrome 拦截凭据保存和远端资源列表，配置保存、重新打开与并发编辑冲突通过应用后端和测试库核对。另有独立的微盘同步测试记录，默认脚本不连接企业微盘。
+使用当前源码构建。DocReader 与令牌初始化容器共用同一个测试镜像。首次执行 init.mjs 创建随机环境文件，不会覆盖已有文件。默认测试使用 PostgreSQL、Redis 和本地文件，下方筛选命令不启动外部数据源操作。
 
 ```bash
 npm ci --prefix tests/e2e
@@ -31,10 +33,27 @@ dc() {
 E2E_ADMIN=admin@example.test dc up -d --no-build --wait
 E2E_REGISTER=1 npm test --prefix tests/e2e -- models.spec.mjs
 dc up -d --no-build --wait
-npm test --prefix tests/e2e
+E2E_LIVE=0 npm test --prefix tests/e2e -- --grep-invert '微盘|数据源'
 ```
 
 首次注册后移除管理员引导变量。模拟用例使用独立随机渠道名，可重复执行。测试会创建数据，直到销毁隔离卷才清空。浏览器默认使用 Chrome，设置 E2E_BROWSER=chromium 可使用 Playwright 安装的 Chromium。
+
+### SQLite 与内存队列
+
+复用前述测试镜像和随机环境文件，在最后叠加 [SQLite 配置](compose.sqlite.yml)。使用另一个项目名和端口；若在 Windows 侧运行 Playwright，请在该终端同步设置三个端口变量。以下注册步骤仅用于全新测试卷。
+
+```bash
+export E2E_UI_PORT=38280 E2E_APP_PORT=38281 E2E_MOCK_PORT=38282
+sq() {
+  docker compose -p wekbgo-e2e-sqlite --env-file tests/e2e/.env.e2e -f docker-compose.yml -f tests/e2e/compose.e2e.yml -f tests/e2e/compose.sqlite.yml "$@"
+}
+E2E_ADMIN=admin@example.test sq up -d --no-build --wait
+E2E_REGISTER=1 npm test --prefix tests/e2e -- models.spec.mjs
+sq up -d --no-build --wait
+E2E_LIVE=0 npm test --prefix tests/e2e -- --grep-invert '微盘|数据源'
+```
+
+确认不再需要测试数据后，使用 `sq down -v` 清理该测试项目，在切回 PostgreSQL 前取消这三个端口变量。
 
 ## 真实模型（可选）
 
@@ -43,7 +62,7 @@ Wiki 图片来源测试默认使用固定 OCR 文本。需要验证真实图片�
 只在隔离栈中配置已授权的 HTTPS 渠道和测试凭证。内网域名需将 E2E_MODEL_HOSTS 设置为精确域名的逗号分隔列表，再执行 dc up。不要关闭地址校验或将真实凭证写入仓库。用系统设置指定默认对话、向量、重排模型。独立重排服务使用以 /v1 结尾的 Base URL，先添加重排模型，再测试渠道。
 
 ```bash
-E2E_LIVE=1 E2E_DIMENSION=4096 npm test --prefix tests/e2e
+E2E_LIVE=1 E2E_DIMENSION=4096 npm test --prefix tests/e2e -- live.spec.mjs
 ```
 
 可用 E2E_EMBEDDING_ID 指向另一个已保存的向量模型，并相应调整 E2E_DIMENSION。用例上传两份合成文档，等待解析完成，验证引用保护、向量检索、混合检索和实际重排，再把首条结果提交给流式模型调试接口核对回答。调用会消耗模型额度；请勿开启 trace。该测试会尝试删除受知识库引用的模型，严禁指向生产服务。
@@ -67,7 +86,7 @@ node tests/e2e/lifecycle.mjs
 
 第四条依次验证 Weaviate 和 Milvus。双库写入后保留卷和端口，删除容器并重建。应用保持运行，按原文档编号检索并验证删除隔离。可在 `--recreate` 后单独指定 `weaviate` 或 `milvus`。
 
-分别执行 `node tests/e2e/external-search.mjs --restart` 和 `node tests/e2e/external-search.mjs --postgres --restart`，使用 SQLite 或临时 PostgreSQL 配合六种检索服务。后者从 `template0` 创建业务库，退出前检查未安装 vector 和 pg_search。测试先写入两库，再重启应用，检查检索、原件下载、撤权、删除隔离、问答筛选和版本恢复。加 `--redis` 会扩展读取阶段的用例。无重启参数时还会在支持向量的引擎上验证模型失败后的索引重建。
+分别执行 `node tests/e2e/external-search.mjs --restart` 和 `node tests/e2e/external-search.mjs --postgres --restart`，使用 SQLite 或临时 PostgreSQL 配合六种检索服务。后者从 `template0` 创建业务库，退出前检查未安装 vector 和 pg_search。测试先写入两库，再重启应用，检查检索、原件下载、撤权、删除隔离、问答筛选和版本恢复。加 `--redis` 会扩展读取阶段的用例。无重启参数时另核对外置引擎拒绝 `reembed` 后旧索引仍可检索。
 
 `--mixed --restart qdrant elasticsearch_v7` 分别启动内置和所选外置引擎的组合。`--restore` 单独验证内置检索，停止应用后复制原件，SQLite 使用 Node.js 24 的备份接口，PostgreSQL 使用 `pg_dump -Fc` 和 `pg_restore --exit-on-error` 恢复到另一个空库。两种模式都可加 `--postgres`。Milvus 不带 `--restart` 时另建两个临时数据库，在同名集合中写入并直接查询文档 ID，验证删除隔离。
 
@@ -97,6 +116,6 @@ node tests/e2e/lifecycle.mjs
 
 ## 回退和清理
 
-当前代码会初始化或升级数据库。对比旧版本时，分别从同一份测试备份恢复到两个独立项目，使用不同端口和卷。不要让旧程序写入已升级的库。测试 SQLite 时按[部署组合](../../docs/deployment.md#主库与部署组合)调整测试副本，同时移除覆盖文件中的 postgres 服务。
+当前代码会初始化或升级数据库。对比旧版本时，分别从同一份测试备份恢复到两个独立项目，使用不同端口和卷。不要让旧程序写入已升级的库。SQLite 测试使用[独立覆盖文件](#sqlite-与内存队列)，不会启动 PostgreSQL 和 Redis。
 
 确认项目名为 wekbgo-e2e 后，仅对该项目执行 dc down -v。移除本地 tests/e2e/.env.e2e 后，下次初始化会生成全新凭证。

@@ -267,13 +267,17 @@ func refillSearch(ctx context.Context, g *storeGroup, p types.RetrieveParams) (*
 		err = fmt.Errorf("expected one result set, got %d", len(more))
 	}
 	if err != nil {
+		if g.reportFailure != nil {
+			g.reportFailure(err)
+		}
 		logger.WarnWithFields(ctx, logger.Fields{
 
 			"kb_count":   len(g.KBIDs),
 			"store_kind": storeKindLabel(g.StoreID),
 			"retriever":  p.RetrieverType,
 			"top_k":      p.TopK,
-		}, fmt.Sprintf("retrieval refill incomplete, keeping the smaller pool: %v", err))
+			"reason":     storeFailureReason(err),
+		}, "retrieval refill incomplete, keeping the smaller pool")
 		return nil, false
 	}
 	return more[0], true

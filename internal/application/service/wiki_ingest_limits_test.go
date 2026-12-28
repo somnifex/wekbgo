@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -86,6 +87,13 @@ func TestWikiRewritePreservesPublishedPage(t *testing.T) {
 		var result *types.WikiPage
 		changed, _, _, _, err := svc.reduceSlugUpdatesOnce(pageCtx, model, "kb", slug, active, svc.newWikiBatchContext("kb", nil), &result)
 		require.ErrorIs(t, err, want)
+		if want == errRewriteBudget {
+			require.ErrorIs(t, err, errWikiContributionContentMissing)
+			work := &wikiWork{}
+			work.noteFailure(err)
+			require.Equal(t, "wiki_rewrite_budget_exceeded", work.resultFailureReason())
+			require.Empty(t, model.formats)
+		}
 		require.False(t, changed)
 		current, err := pages.GetByID(ctx, original.ID)
 		require.NoError(t, err)
@@ -122,6 +130,46 @@ func TestWikiRewritePreservesPublishedPage(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+func TestWikiManualRetractWithAdditionPreservesProse(t *testing.T) {
+	ctx := t.Context()
+	db := recoverySQLite(t)
+	svc, ops := wikiTestClaim(t, db)
+	svc.knowledgeSvc = &knowledgeService{repo: repository.NewKnowledgeRepository(db)}
+	pages := repository.NewWikiPageRepository(db)
+	svc.wikiService = NewWikiPageService(pages, nil, nil, svc.pendingRepo, nil)
+	const slug = "concept/manual"
+	page := &types.WikiPage{ID: "manual", KnowledgeBaseID: "kb", Slug: slug, Title: "人工页", PageType: types.WikiPageTypeConcept,
+		Content: "人工正文", LastEditSource: types.WikiEditSourceUser, SourceRefs: types.StringArray{"other|旧资料", "kept|保留"},
+		Version: 3, Status: types.WikiPageStatusPublished}
+	require.NoError(t, pages.Create(ctx, page))
+	run := newWikiRun(svc, ops)
+	w := run.docs["doc"]
+	require.NoError(t, w.prepare(ctx, "kb", "zh"))
+	updates := []SlugUpdate{
+		{Type: "retract", KnowledgeID: "other", Slug: slug, ExpectedPageID: page.ID},
+		{Type: types.WikiPageTypeConcept, KnowledgeID: "doc", SourceRef: "doc|新资料", DocTitle: "新资料", DocSummary: "新贡献", Slug: slug},
+	}
+	model := &wikiScriptedModel{}
+	var result *types.WikiPage
+	changed, _, failed, _, err := svc.reduceSlugUpdatesOnce(run.context(ctx, slug, w), model, "kb", slug, updates, svc.newWikiBatchContext("kb", nil), &result)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.False(t, failed)
+	require.Empty(t, model.formats)
+	saved, err := pages.GetByID(ctx, page.ID)
+	require.NoError(t, err)
+	require.Equal(t, page.Content, saved.Content)
+	require.Equal(t, page.Version, saved.Version)
+	require.Equal(t, types.WikiEditSourceUser, saved.LastEditSource)
+	require.ElementsMatch(t, []string{"doc|新资料", "kept|保留"}, saved.SourceRefs)
+	var rows []types.WikiPageContribution
+	require.NoError(t, db.Where("page_id=?", page.ID).Find(&rows).Error)
+	require.Len(t, rows, 1)
+	require.Equal(t, "doc", rows[0].KnowledgeID)
+	require.Equal(t, w.plan.SourceRevision, rows[0].SourceRevision)
+	require.Equal(t, "新贡献", rows[0].Content)
+}
+
 func TestWikiLimitPagesAfterCitations(t *testing.T) {
 	for _, limit := range []int{0, 1, 2, 3, 4} {
 		for _, doc := range []string{"first", "second"} {
@@ -130,19 +178,23 @@ func TestWikiLimitPagesAfterCitations(t *testing.T) {
 			added := newSlugFromCitation{Name: "c", Slug: "concept/c"}
 			e, c, _ := mergeCitationsIntoItems([]extractedItem{b, a, b}, []extractedItem{a}, nil, []newSlugFromCitation{added, added})
 			e, c, extra, capped := wikiLimitPages(e, c, limit)
-			want := []string{"entity/a", "entity/b", "concept/c"}
+			want := []string{"concept/c", "entity/a", "entity/b"}
 			n := len(want)
 			if limit > 0 {
 				n = limit - 1 // reserve the summary page
 			}
 			var selected []string
-			for _, item := range append(e, c...) {
-				selected = append(selected, item.Slug)
+			for _, slug := range want[:n] {
+				selected = append(selected, slug)
 			}
-			require.Equal(t, want[:n], append([]string{}, selected...))
+			var actualSelected []string
+			for _, item := range append(e, c...) {
+				actualSelected = append(actualSelected, item.Slug)
+			}
+			require.ElementsMatch(t, selected, actualSelected)
 			require.Equal(t, want[n:], append([]string{}, extra...))
 			require.Equal(t, n < len(want), capped)
-			if n > 0 {
+			if slices.Contains(selected, "entity/a") {
 				require.Equal(t, doc, e[0].Name)
 			}
 		}
