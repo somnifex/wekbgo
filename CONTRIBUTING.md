@@ -76,7 +76,18 @@ go test -mod=readonly -tags sqlite_fts5 -count=1 ./docs ./internal/router
 
 按[端到端测试指南](tests/e2e/README.md)启动独立环境，按改动范围验证 PostgreSQL 和 SQLite 上的用户操作。适配 WeKnora 前先读[同步进度与本地适配原则](docs/weknora/README.md)，只扫描截止点之后的增量。中间方案、审计表和验证报告放在仓库外。
 
-PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库或生产库。通过环境变量传入连接字符串，未设置时部分测试会跳过。先运行 `go test -mod=readonly -tags sqlite_fts5 -count=1 ./internal/database` 初始化临时库，再按上面的 `-p 1` 串行执行全量测试。关键词检索测试需单独准备空库。
+PostgreSQL 集成测试只使用可丢弃的独立数据库。未设置对应的连接字符串时，相关用例会跳过。先用下列命令初始化结构测试库，使收藏迁移用例可以引用 `public.vector`。账号注销测试可复用这个临时库。数据修复测试也需要已初始化的权限表，关键词检索测试则要单独使用未安装 `pg_search` 的空库。
+
+```bash
+# 仅在设置了结构测试库连接时执行
+go test -mod=readonly -tags sqlite_fts5 -count=1 -run '^TestPostgresStandalone$' ./internal/database
+
+# 数据修复测试使用另一个临时库时，先初始化该库
+WEKBGO_SCHEMA_TEST_POSTGRES_DSN="$WEKBGO_REPAIR_TEST_POSTGRES_DSN" \
+  go test -mod=readonly -tags sqlite_fts5 -count=1 -run '^TestPostgresStandalone$' ./internal/database
+```
+
+初始化后，按[后端](#后端)的命令用 `-p 1` 串行执行全量测试。
 
 | 环境变量 | 验证范围 |
 | --- | --- |
