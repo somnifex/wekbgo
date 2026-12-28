@@ -250,20 +250,14 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) (retErr
 		return handleErr
 	}
 
-	template := &types.PromptTemplateStructured{
-		Description: types.AppendCustomPromptInstructions(
-			s.template.Description, extractCfg.CustomInstructions, "graph_extraction"),
-		Tags: extractCfg.Tags,
-		Examples: []types.GraphData{
-			{
-				Text:     extractCfg.Text,
-				Node:     extractCfg.Nodes,
-				Relation: extractCfg.Relations,
-			},
-		},
-	}
+	template := GraphTemplate(s.template.Description, extractCfg)
 	extractor := NewExtractor(chatModel, template)
-	graph, err := extractor.Extract(ctx, chunk.Content)
+	graph, stats, err := extractor.ExtractWithStats(ctx, chunk.Content)
+	graphOut["relations_detected"] = stats.RelationsDetected
+	graphOut["relations_rejected"] = stats.RelationsRejected
+	graphOut["invalid_items"] = stats.Rejected
+	graphOut["format_repaired"] = stats.Repaired
+	graphOut["retry_count"] = stats.Retries
 	if errors.Is(err, ErrModelDeclined) {
 		// The model answered in prose (e.g. declined a table-of-contents
 		// chunk). Replaying the same input cannot help, so finish the task

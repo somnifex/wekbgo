@@ -2258,15 +2258,14 @@ definitions:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GraphRelation'
         type: array
       tags:
-        description: Tags are the entity labels extraction may use.
+        description: Tags limit relation types. An empty list allows open extraction.
         items:
           type: string
         type: array
         x-agent: extract_tags
         x-agent-maximum: "50"
       text:
-        description: Text is the extraction prompt. Required when extraction is on
-          and no text is saved yet.
+        description: Text is optional source text for the extraction example.
         type: string
         x-agent: extract_text
         x-agent-detail: true
@@ -9551,6 +9550,8 @@ definitions:
     type: object
   internal_handler.TextRelationExtractionRequest:
     properties:
+      custom_instructions:
+        type: string
       model_id:
         type: string
       tags:
@@ -9561,7 +9562,6 @@ definitions:
         type: string
     required:
     - model_id
-    - tags
     - text
     type: object
   internal_handler.TextRelationExtractionResponse:

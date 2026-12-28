@@ -55,9 +55,29 @@ E2E_LIVE=0 npm test --prefix tests/e2e -- --grep-invert '微盘|数据源'
 
 确认不再需要测试数据后，使用 `sq down -v` 清理该测试项目，在切回 PostgreSQL 前取消这三个端口变量。
 
+## 知识图谱抽取与关系输入
+
+先按[构建和启动](#构建和启动)准备测试镜像和随机环境文件。以下命令使用独立的项目、端口和 Neo4j 实例，首次启动会加载 APOC。请勿连接业务数据库。图谱用例仅在 `E2E_GRAPH=1` 时运行，和 MinerU 用例一起使用同一个模拟服务。
+
+```bash
+export E2E_UI_PORT=38080 E2E_APP_PORT=38081 E2E_MOCK_PORT=38082 E2E_DB_PORT=38432
+graph_dc() {
+  docker compose -p wekbgo-e2e-graph --env-file tests/e2e/.env.e2e \
+    -f docker-compose.yml -f tests/e2e/compose.e2e.yml -f tests/e2e/compose.graph.yml "$@"
+}
+E2E_ADMIN=admin@example.test graph_dc up -d --no-build --wait
+E2E_REGISTER=1 E2E_GRAPH=1 npm test --prefix tests/e2e -- graph-compatible.spec.mjs mineru-compatible.spec.mjs
+# 仅清除本次隔离项目及其测试数据
+graph_dc down --volumes
+```
+
+图谱用例验证无标签预览、无示例建库、后台抽取、实体 ID 映射、关系来源和自定义指令中的百分号。浏览器用例覆盖回车整体添加、选择拆分、粘贴换行和制表符、取消、保存重开和手动拆分旧标签。
+
 ## MinerU Compatible
 
 使用本目录的模拟服务镜像和包含 Poppler、ImageMagick 的应用镜像。启动隔离测试栈后，在仓库根目录执行 `npm test --prefix tests/e2e -- mineru-compatible.spec.mjs`。测试会临时绑定解析模型，结束时还原原有解析设置。覆盖分项检测、系统设置抽屉、双页合成 PDF、表格合并、跨页来源、检索、重解析和停用渠道后的旧数据保护。无需真实网关密钥。
+
+第二页的前两次版面检测依次模拟输出截断和布局无效。用例核对两页共 4 次版面请求，输出上限依次为 4096、4096、8192、8192。表格只识别两次，合并后保留一个表头和两个来源页码。
 
 ## 真实模型（可选）
 

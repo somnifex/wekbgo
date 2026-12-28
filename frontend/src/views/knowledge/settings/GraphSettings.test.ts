@@ -73,6 +73,7 @@ function fixture(t: TestContext, embedded: boolean) {
     console: { error() {} },
     window: { open: (...args: unknown[]) => opened.push(args) },
     require(name: string) {
+      if (name === './RelationTags.vue') return { __esModule: true, default: vue.defineComponent({ render: () => vue.h('relation-tags') }) }
       if (name === 'vue') return vue
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === '@/stores/deploymentCapabilities') return { useDeploymentCapabilitiesStore: () => store }
@@ -137,7 +138,7 @@ function fixture(t: TestContext, embedded: boolean) {
         .find(el => el.props.placeholder === `graphSettings.${placeholder}`)?.props.modelValue
       assert.equal(inputValue('t-textarea', 'customInstructionsPlaceholder'), snapshot.customInstructions)
       assert.equal(inputValue('t-textarea', 'sampleTextPlaceholder'), snapshot.text)
-      assert.deepEqual([...inputValue('t-select', 'tagsPlaceholder')], snapshot.tags)
+      assert.deepEqual([...elements('relation-tags')[0]!.props.tags], snapshot.tags)
       assert.deepEqual(classes('node-name-input').map(el => el.props.modelValue), snapshot.nodes.map(value => value.name))
       assert.deepEqual(classes('attribute-input').map(el => el.props.modelValue), snapshot.nodes.flatMap(value => value.attributes))
       assert.deepEqual(classes('relation-select').map(el => el.props.modelValue), snapshot.relations.flatMap(value => [value.node1, value.type, value.node2]))

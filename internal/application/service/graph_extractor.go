@@ -50,6 +50,11 @@ func graphErrorSummary(err error) string {
 	if errors.As(err, &upstream) {
 		return fmt.Sprintf("graph request failed: http_status=%d body_bytes=%d", upstream.StatusCode, len(upstream.Body))
 	}
+	for _, kind := range []error{errGraphTruncated, errGraphSchema, errGraphEmpty} {
+		if errors.Is(err, kind) {
+			return kind.Error()
+		}
+	}
 	var syntaxErr *json.SyntaxError
 	if errors.As(err, &syntaxErr) {
 		return fmt.Sprintf("failed to parse JSON content (offset=%d)", syntaxErr.Offset)
@@ -85,7 +90,8 @@ func NewExtractor(
 		formater: NewFormater(),
 		template: template,
 		chatOpt: &chat.ChatOptions{
-			Temperature: 0.3,
+			Temperature: 0.1,
+			Format:      graphSchema,
 			MaxTokens:   entityExtractionMaxTokens,
 			Thinking:    &think,
 		},
@@ -94,17 +100,62 @@ func NewExtractor(
 
 // Extract extracts entities from content.
 func (e *Extractor) Extract(ctx context.Context, content string) (*types.GraphData, error) {
-	generator := NewQAPromptGenerator(e.formater, e.template)
+	graph, _, err := e.ExtractWithStats(ctx, content)
+	return graph, err
+}
+
+type GraphStats struct {
+	Rejected          int
+	RelationsDetected int
+	RelationsRejected int
+	Repaired          bool
+	Retries           int
+}
+
+func (e *Extractor) ExtractWithStats(ctx context.Context, content string) (*types.GraphData, GraphStats, error) {
+	messages := NewQAPromptGenerator(e.formater, e.template).Render(ctx, content)
 	modelCtx := types.WithLLMCallMetadata(ctx, "entity_extraction", "")
-	response, err := e.chat.Chat(modelCtx, generator.Render(ctx, content), e.chatOpt)
+	opts := *e.chatOpt
+	f := *e.formater
+	f.allowed = map[string]bool{}
+	for _, t := range e.template.Tags {
+		f.allowed[t] = true
+	}
+	corrected := false
+	for attempt := 0; ; attempt++ {
+		f.stats = GraphStats{Retries: attempt}
+		if err := ctx.Err(); err != nil {
+			return nil, f.stats, err
+		}
+		response, err := e.chat.Chat(modelCtx, messages, &opts)
+		if len(opts.Format) > 0 && responseFormatUnsupported(err) {
+			opts.Format = nil
+			continue
+		}
+		graph, err := f.checkResponse(ctx, response, err)
+		if err == nil || corrected || response == nil || !errors.Is(err, errGraphSchema) || !modelStoppedOnItsOwn(response.FinishReason) {
+			if corrected && errors.Is(err, ErrModelDeclined) {
+				err = errGraphSchema
+			}
+			return graph, f.stats, err
+		}
+		corrected = true
+		messages[0].Content += " Correct the output structure. Use only the specified JSON keys, including entity1, entity2 and relation for every directed relationship."
+	}
+}
+
+func (f *Formater) checkResponse(ctx context.Context, response *types.ChatResponse, err error) (*types.GraphData, error) {
 	if err != nil {
 		logger.Errorf(ctx, "graph extraction chat failed: %s", graphErrorSummary(err))
 		return nil, graphTaskError{cause: err}
 	}
 	if response == nil {
-		return nil, errors.New("graph extraction returned an empty response")
+		return nil, errGraphEmpty
 	}
-	graph, err := e.formater.parseGraph(ctx, response.Content, response.FinishReason)
+	graph, err := f.parseGraph(ctx, response.Content, response.FinishReason)
+	if err == nil && (IsLengthFinishReason(response.FinishReason) || response.FinishReason == types.FinishReasonIncomplete) {
+		return nil, errGraphTruncated
+	}
 	if err != nil {
 		reason := safeFinishReason(response.FinishReason)
 		declined := errors.Is(err, ErrModelDeclined)
@@ -115,7 +166,7 @@ func (e *Extractor) Extract(ctx context.Context, content string) (*types.GraphDa
 				// An interrupted prose prefix is not a refusal. Let the queue retry it.
 				return nil, fmt.Errorf("graph extraction stopped before JSON (finish_reason=%q)", reason)
 			}
-			return nil, fmt.Errorf("graph extraction truncated (finish_reason=%q): %w", reason, err)
+			return nil, fmt.Errorf("%w (finish_reason=%q): %w", errGraphTruncated, reason, err)
 		}
 		return nil, err
 	}
@@ -123,7 +174,7 @@ func (e *Extractor) Extract(ctx context.Context, content string) (*types.GraphDa
 }
 
 func (e *Extractor) RemoveUnknownRelation(ctx context.Context, graph *types.GraphData) {
-	if graph == nil {
+	if graph == nil || e.template == nil || len(e.template.Tags) == 0 {
 		return
 	}
 	tags := make(map[string]bool)
@@ -169,30 +220,6 @@ func NewQAPromptGenerator(formater *Formater, template *types.PromptTemplateStru
 	}
 }
 
-// System generates a system prompt.
-func (qa *QAPromptGenerator) System(ctx context.Context) string {
-	promptLines := []string{}
-	if len(qa.Template.Tags) == 0 {
-		promptLines = append(promptLines, qa.Template.Description)
-	} else {
-		tags, _ := json.Marshal(qa.Template.Tags)
-		promptLines = append(promptLines, fmt.Sprintf(qa.Template.Description, string(tags)))
-	}
-	if len(qa.Template.Examples) > 0 {
-		promptLines = append(promptLines, qa.ExamplesHeading)
-		for _, example := range qa.Template.Examples {
-			promptLines = append(promptLines, fmt.Sprintf("%s%s", qa.QuestionPrefix, strings.TrimSpace(example.Text)))
-			answer, err := qa.Formater.formatExtraction(example.Node, example.Relation)
-			if err != nil {
-				return ""
-			}
-			promptLines = append(promptLines, fmt.Sprintf("%s%s", qa.AnswerPrefix, answer))
-			promptLines = append(promptLines, "")
-		}
-	}
-	return strings.Join(promptLines, "\n")
-}
-
 // User generates a user prompt.
 func (qa *QAPromptGenerator) User(ctx context.Context, question string) string {
 	return strings.Join([]string{
@@ -220,6 +247,8 @@ const (
 
 // Formater formats and parses extracted graph entities/relations.
 type Formater struct {
+	stats           GraphStats
+	allowed         map[string]bool
 	attributeSuffix string
 	formatType      FormatType
 	useFences       bool
@@ -240,33 +269,6 @@ func NewFormater() *Formater {
 		relationTarget:  "entity2",
 		relationPrefix:  "relation",
 	}
-}
-
-func (f *Formater) formatExtraction(nodes []*types.GraphNode, relations []*types.GraphRelation) (string, error) {
-	items := make([]map[string]interface{}, 0)
-	for _, node := range nodes {
-		item := map[string]interface{}{f.nodePrefix: node.Name}
-		if len(node.Attributes) > 0 {
-			item[fmt.Sprintf("%s%s", f.nodePrefix, f.attributeSuffix)] = node.Attributes
-		}
-		items = append(items, item)
-	}
-	for _, relation := range relations {
-		items = append(items, map[string]interface{}{
-			f.relationSource: relation.Node1,
-			f.relationTarget: relation.Node2,
-			f.relationPrefix: relation.Type,
-		})
-	}
-	formattedBytes, err := json.MarshalIndent(items, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	formatted := string(formattedBytes)
-	if f.useFences {
-		formatted = fmt.Sprintf("```%s\n%s\n```", f.formatType, strings.TrimSpace(formatted))
-	}
-	return formatted, nil
 }
 
 func (f *Formater) parseGraph(ctx context.Context, text, finishReason string) (*types.GraphData, error) {
@@ -326,9 +328,13 @@ type graphJSONError struct {
 }
 
 func (e graphJSONError) Error() string {
+	if e.offset < 0 {
+		return errGraphSchema.Error()
+	}
 	return fmt.Sprintf("failed to parse JSON content (offset=%d)", e.offset)
 }
-func (e graphJSONError) Unwrap() error { return e.cause }
+func (e graphJSONError) Is(target error) bool { return e.offset < 0 && target == errGraphSchema }
+func (e graphJSONError) Unwrap() error        { return e.cause }
 
 func syntaxOffset(err error) int {
 	var syntaxErr *json.SyntaxError
@@ -336,81 +342,6 @@ func syntaxOffset(err error) int {
 		return int(syntaxErr.Offset)
 	}
 	return -1
-}
-
-func (f *Formater) extractGraphItems(ctx context.Context, parsed any) ([]map[string]any, error) {
-	var items []any
-	switch value := parsed.(type) {
-	case nil:
-		return nil, errors.New("content must be a list of extractions or a dict")
-	case map[string]any:
-		var ok bool
-		items, ok = f.unwrapGraphMap(value)
-		if !ok {
-			return nil, fmt.Errorf("unsupported graph object: fields=%d", len(value))
-		}
-	case []any:
-		items = value
-	default:
-		return nil, fmt.Errorf("expected list or dict, got %T", parsed)
-	}
-	result := make([]map[string]any, 0, len(items))
-	skipped := 0
-	for _, item := range items {
-		group, ok := item.(map[string]any)
-		if !ok || !f.isGraphItemMap(group) {
-			skipped++
-			continue
-		}
-		result = append(result, group)
-	}
-	if len(result) == 0 && skipped > 0 {
-		return nil, errors.New("no valid graph extraction item found")
-	}
-	if skipped > 0 {
-		logger.Warnf(ctx, "graph extraction: skipped %d invalid item(s), kept %d", skipped, len(result))
-	}
-	return result, nil
-}
-
-func (f *Formater) isGraphItemMap(group map[string]any) bool {
-	if _, ok := asGraphString(group[f.nodePrefix]); ok {
-		return true
-	}
-	a, ok1 := asGraphString(group[f.relationSource])
-	b, ok2 := asGraphString(group[f.relationTarget])
-	_, ok3 := asGraphString(group[f.relationPrefix])
-	return ok1 && ok2 && ok3 && a != b
-}
-
-func (f *Formater) unwrapGraphMap(group map[string]any) ([]any, bool) {
-	if len(group) == 0 {
-		return nil, true
-	}
-	for key, value := range group {
-		if strings.EqualFold(key, "error") && value != nil && value != "" && value != false {
-			return nil, false
-		}
-	}
-	// A malformed record must not be mistaken for an empty wrapper simply
-	// because it has an empty entity_attributes array.
-	for _, key := range []string{f.nodePrefix, f.relationSource, f.relationTarget, f.relationPrefix} {
-		if _, ok := group[key]; ok {
-			return []any{group}, true
-		}
-	}
-	var merged []any
-	hasArray, nested := false, false
-	for _, key := range sortedKeys(group) {
-		switch v := group[key].(type) {
-		case []any:
-			hasArray = true
-			merged = append(merged, v...)
-		case map[string]any:
-			nested = nested || len(v) > 0
-		}
-	}
-	return merged, hasArray && (len(merged) > 0 || !nested)
 }
 
 func (f *Formater) rebuildGraph(_ context.Context, graph *types.GraphData) {

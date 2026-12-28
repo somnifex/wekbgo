@@ -1676,59 +1676,38 @@ func (h *KnowledgeBaseHandler) GetKBCloneProgress(c *gin.Context) {
 
 // validateExtractConfig validates the graph configuration parameters
 func validateExtractConfig(config *types.ExtractConfig) error {
-	if config == nil {
+	if config == nil || !config.Enabled {
 		return nil
 	}
-	if !config.Enabled {
-		config.Enabled = false
-		return nil
-	}
-	// Validate text field
-	if config.Text == "" {
-		return apperrors.NewBadRequestError("text cannot be empty")
-	}
-
-	// Validate tags field
-	if len(config.Tags) == 0 {
-		return apperrors.NewBadRequestError("tags cannot be empty")
-	}
+	// Tags and examples are optional. Validate supplied rows and references only.
 	for i, tag := range config.Tags {
 		if tag == "" {
 			return apperrors.NewBadRequestError("tag cannot be empty at index " + strconv.Itoa(i))
 		}
 	}
 
-	// Validate nodes
-	if len(config.Nodes) == 0 {
-		return apperrors.NewBadRequestError("nodes cannot be empty")
-	}
 	nodeNames := make(map[string]bool)
 	for i, node := range config.Nodes {
-		if node.Name == "" {
+		if node == nil || strings.TrimSpace(node.Name) == "" {
 			return apperrors.NewBadRequestError("node name cannot be empty at index " + strconv.Itoa(i))
 		}
-		// Check for duplicate node names
 		if nodeNames[node.Name] {
 			return apperrors.NewBadRequestError("duplicate node name: " + node.Name)
 		}
 		nodeNames[node.Name] = true
 	}
 
-	if len(config.Relations) == 0 {
-		return apperrors.NewBadRequestError("relations cannot be empty")
-	}
 	// Validate relations
 	for i, relation := range config.Relations {
-		if relation.Node1 == "" {
+		if relation == nil || strings.TrimSpace(relation.Node1) == "" {
 			return apperrors.NewBadRequestError("relation node1 cannot be empty at index " + strconv.Itoa(i))
 		}
-		if relation.Node2 == "" {
+		if strings.TrimSpace(relation.Node2) == "" {
 			return apperrors.NewBadRequestError("relation node2 cannot be empty at index " + strconv.Itoa(i))
 		}
-		if relation.Type == "" {
+		if strings.TrimSpace(relation.Type) == "" {
 			return apperrors.NewBadRequestError("relation type cannot be empty at index " + strconv.Itoa(i))
 		}
-		// Check if referenced nodes exist
 		if !nodeNames[relation.Node1] {
 			return apperrors.NewBadRequestError("relation references non-existent node1: " + relation.Node1)
 		}

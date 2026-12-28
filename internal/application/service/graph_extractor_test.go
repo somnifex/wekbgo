@@ -108,7 +108,7 @@ func TestParseGraphEnvelopes(t *testing.T) {
 		require.Empty(t, g.Node)
 		require.Empty(t, g.Relation)
 	}
-	for _, text := range []string{`{"data":{"entities":[{"entity":"A"}]}}`, `{"entity":" ","entity_attributes":[]}`, `{"entity":{"name":"A"}}`, `{"entity1":"A","entity2":"B","relation":{}}`} {
+	for _, text := range []string{`{"data":{"data":{"entities":[{"entity":"A"}]}}}`, `{"entity":" ","entity_attributes":[]}`, `{"entity":{"name":"A"}}`, `{"entity1":"A","entity2":"B","relation":{}}`} {
 		_, err := NewFormater().ParseGraph(t.Context(), text)
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrModelDeclined)

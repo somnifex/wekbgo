@@ -1,7 +1,8 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 
-// The lifecycle test kills its own worker during the first table embedding.
+// Keep MinerU layout failures separate from the lifecycle test that interrupts the first table embedding.
+let pageFaults
 const paused = new Set()
 const indexed = new Map()
 const rebuilds = new Map()
@@ -23,6 +24,11 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(data))
   }
   const path = req.url
+  if (path === '/mineru/page-faults') {
+    if (req.method === 'POST') pageFaults = { layouts: 0, tables: 0, budgets: [] }
+    if (req.method === 'DELETE') pageFaults = undefined
+    return reply(200, pageFaults || {})
+  }
   if (path.startsWith('/rebuild-') && path.endsWith('/gate')) {
     const id = path.slice(0, -5)
     if (req.method === 'POST' || req.method === 'PUT') rebuilds.set(id, { failed: 0, reject: req.method === 'POST' })
@@ -73,6 +79,16 @@ createServer(async (req, res) => {
     }
     const png = Buffer.from(url.split(',')[1], 'base64')
     const width = png.readUInt32BE(16)
+    if (pageFaults && path.startsWith('/mineru/')) {
+      if (parts[1].text.includes('Table Recognition')) pageFaults.tables++
+      if (parts[1].text.includes('Layout Detection')) {
+        pageFaults.budgets.push(body.max_tokens)
+        const count = ++pageFaults.layouts
+        if (count === 2 || count === 3) return reply(200, { choices: [{
+          finish_reason: count === 2 ? 'length' : 'stop', message: { content: 'incomplete layout' },
+        }] })
+      }
+    }
     const content = {
       '\nLayout Detection:': path.startsWith('/mineru-check/')
         ? '70 245 500 330text'
@@ -101,6 +117,14 @@ createServer(async (req, res) => {
       const timer = setTimeout(release, 90000)
       pending.add(release)
     })
+  }
+  if (model === 'graph-compatible' && path.endsWith('/chat/completions')) {
+    const prompt = body.messages[0].content
+    if (!['entity1', 'entity2', 'entity_attributes', '保留30%浓度'].every(key => prompt.includes(key)) ||
+        prompt.includes('%s') || prompt.includes('{{relation_types}}')) return reply(400, { error: 'invalid graph instructions' })
+    const content = JSON.stringify({ nodes: [{ id: 'n1', name: '松林站', properties: { 类型: '车站' } },
+      { id: 'n2', name: '东港' }], edges: [{ source: 'n1', target: 'n2', type: '位于' }] })
+    return reply(200, { choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] })
   }
   if (model === 'graph-restore' && path.endsWith('/chat/completions')) {
     // Deliberately malformed inner quotes in both a scalar and an array value.

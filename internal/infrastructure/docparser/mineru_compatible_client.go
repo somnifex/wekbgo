@@ -24,6 +24,7 @@ import (
 const MinerUCompatibleEngineName = "mineru_compatible"
 
 var errMCIncomplete = errors.New("MinerU 响应为空或被截断")
+var errMCTruncated = fmt.Errorf("%w (length)", errMCIncomplete)
 var errMCTransient = errors.New("MinerU 服务暂时不可用")
 
 type mcEngine struct {
@@ -124,6 +125,10 @@ const mcText = "\nText Recognition:"
 const mcDetect = "\nLayout Detection:"
 
 func (c *mcReader) predict(ctx context.Context, img image.Image, prompt string) (string, error) {
+	return c.predictBudget(ctx, img, prompt, 4096)
+}
+
+func (c *mcReader) predictBudget(ctx context.Context, img image.Image, prompt string, budget int) (string, error) {
 	release := limiter.GateNamedN(ctx, c.endpoint.ModelID, c.endpoint.Model, c.limit)
 	defer release()
 	if ctx.Err() != nil {
@@ -145,7 +150,7 @@ func (c *mcReader) predict(ctx context.Context, img image.Image, prompt string) 
 		map[string]string{"type": "text", "text": prompt},
 	}
 	body := map[string]any{
-		"model": c.endpoint.Model, "temperature": 0, "skip_special_tokens": false, "max_tokens": 4096,
+		"model": c.endpoint.Model, "temperature": 0, "skip_special_tokens": false, "max_tokens": budget,
 		"messages": []any{
 			map[string]string{"role": "system", "content": "You are a helpful assistant."},
 			map[string]any{"role": "user", "content": parts},
@@ -165,7 +170,7 @@ func (c *mcReader) predict(ctx context.Context, img image.Image, prompt string) 
 		var transport *api.TransportError
 		if errors.As(err, &status) {
 			if status.StatusCode == 429 || status.StatusCode == 408 || status.StatusCode >= 500 {
-				return "", fmt.Errorf("%w (HTTP %d)", errMCTransient, status.StatusCode)
+				return "", &mcHTTPFailure{status.StatusCode, status.RetryAfter()}
 			}
 			return "", fmt.Errorf("MinerU HTTP %d", status.StatusCode)
 		}
@@ -181,7 +186,10 @@ func (c *mcReader) predict(ctx context.Context, img image.Image, prompt string) 
 	if choice.Message.Refusal != "" || len(choice.Message.Content) > 1<<20 {
 		return "", errors.New("MinerU 请求被拒绝或响应超限")
 	}
-	if choice.Finish == "length" || choice.Finish == "stop" && strings.TrimSpace(choice.Message.Content) == "" {
+	if choice.Finish == "length" || choice.Finish == "max_tokens" || choice.Finish == "max_output_tokens" {
+		return "", errMCTruncated
+	}
+	if choice.Finish == "stop" && strings.TrimSpace(choice.Message.Content) == "" {
 		return "", errMCIncomplete
 	}
 	if choice.Finish != "stop" {

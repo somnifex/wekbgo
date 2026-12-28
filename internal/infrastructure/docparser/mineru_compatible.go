@@ -59,6 +59,7 @@ func (c *mcReader) Read(ctx context.Context, req *types.ReadRequest) (*types.Rea
 	pos := 0
 	var total, bodyBytes int64
 	var units []mcUnit
+	retries := mcRecovery{pages: map[int]bool{}}
 	err := mcPages(ctx, req, func(page int, im image.Image) error {
 		result.Metadata["pages"] = fmt.Sprint(page)
 		result.Metadata["page_count"] = fmt.Sprint(page)
@@ -66,11 +67,16 @@ func (c *mcReader) Read(ctx context.Context, req *types.ReadRequest) (*types.Rea
 			result.Metadata[fmt.Sprintf("p%d", page)] = "blank"
 			return nil
 		}
-		raw, e := c.predict(ctx, mcResize(im, 1036, 1036), mcDetect)
-		if e != nil {
-			return fmt.Errorf("第 %d 页: %w", page, e)
-		}
-		blocks, e := mcLayout(raw)
+		layoutImage := mcResize(im, 1036, 1036)
+		var blocks []mcBlock
+		e := retries.run(ctx, page, func(budget int) error {
+			raw, err := c.predictBudget(ctx, layoutImage, mcDetect, budget)
+			if err != nil {
+				return err
+			}
+			blocks, err = mcLayout(raw)
+			return err
+		})
 		if e != nil {
 			return fmt.Errorf("第 %d 页: %w", page, e)
 		}
@@ -109,7 +115,15 @@ func (c *mcReader) Read(ctx context.Context, req *types.ReadRequest) (*types.Rea
 			}
 			var value string
 			if !visual {
-				value, e = c.predict(ctx, crop, prompt)
+				if b.kind == "table" || b.kind == "equation" {
+					value, e = c.predict(ctx, crop, prompt)
+				} else {
+					e = retries.run(ctx, page, func(budget int) error {
+						var err error
+						value, err = c.predictBudget(ctx, crop, prompt, budget)
+						return err
+					})
+				}
 				// 空白或截断的结构化输出不可直接入库。表格走局部文本重试，公式保留原图。
 				if e != nil && !(errors.Is(e, errMCIncomplete) && (b.kind == "equation" || b.kind == "table")) {
 					return fmt.Errorf("%s: %w", id, e)
@@ -191,6 +205,10 @@ func (c *mcReader) Read(ctx context.Context, req *types.ReadRequest) (*types.Rea
 			return nil, err
 		}
 		return &types.ReadResult{Error: err.Error()}, nil
+	}
+	if retries.count > 0 {
+		result.Metadata["retry_count"] = fmt.Sprint(retries.count)
+		result.Metadata["recovered_pages"] = fmt.Sprint(retries.recovered)
 	}
 	prev := ""
 	lastPage := 0

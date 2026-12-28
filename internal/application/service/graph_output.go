@@ -13,7 +13,8 @@ import (
 
 // ParseGraph parses a complete reply without provider metadata.
 func (f *Formater) ParseGraph(ctx context.Context, text string) (*types.GraphData, error) {
-	return f.parseGraph(ctx, text, "stop")
+	local := *f
+	return local.parseGraph(ctx, text, "stop")
 }
 
 var (
@@ -160,7 +161,7 @@ func graphRootEnd(s string) int {
 func (f *Formater) parseOutput(ctx context.Context, text, finish string) ([]map[string]any, error) {
 	text = trimLLMJSON(text)
 	if text == "" {
-		return nil, errors.New("empty graph response")
+		return nil, errGraphEmpty
 	}
 	if f.formatType != FormatTypeJSON {
 		return nil, errors.New("unsupported graph format")
@@ -181,7 +182,8 @@ func (f *Formater) parseOutput(ctx context.Context, text, finish string) ([]map[
 					}
 					src = fixed
 				}
-				items, err := f.decodeGraphItems(ctx, src)
+				candidate := *f
+				items, err := candidate.decodeGraphItems(ctx, src)
 				if err != nil {
 					if firstErr == nil {
 						firstErr = err
@@ -189,6 +191,8 @@ func (f *Formater) parseOutput(ctx context.Context, text, finish string) ([]map[
 					continue
 				}
 				if len(items) > 0 {
+					f.stats = candidate.stats
+					f.stats.Repaired = repair
 					return items, nil
 				}
 				if tier == 0 {

@@ -1504,9 +1504,10 @@ func (h *InitializationHandler) testMultimodalWithDocReader(
 
 // TextRelationExtractionRequest 文本关系提取请求结构
 type TextRelationExtractionRequest struct {
-	Text    string   `json:"text"     binding:"required"`
-	Tags    []string `json:"tags"     binding:"required"`
-	ModelID string   `json:"model_id" binding:"required"`
+	Text               string   `json:"text"     binding:"required"`
+	Tags               []string `json:"tags"`
+	CustomInstructions string   `json:"custom_instructions"`
+	ModelID            string   `json:"model_id" binding:"required"`
 }
 
 // TextRelationExtractionResponse 文本关系提取响应结构
@@ -1548,8 +1549,8 @@ func (h *InitializationHandler) ExtractTextRelations(c *gin.Context) {
 		return
 	}
 
-	if len(req.Tags) == 0 {
-		c.Error(errors.NewBadRequestError("至少需要选择一个关系标签"))
+	if len([]rune(req.CustomInstructions)) > types.MaxCustomPromptInstructionsLength {
+		c.Error(errors.NewBadRequestError("图谱自定义指令过长"))
 		return
 	}
 
@@ -1560,7 +1561,7 @@ func (h *InitializationHandler) ExtractTextRelations(c *gin.Context) {
 		return
 	}
 
-	result, err := h.extractRelationsFromText(ctx, req.Text, req.Tags, chatModel)
+	result, err := h.extractRelationsFromText(ctx, req, chatModel)
 	if err != nil {
 		logger.Errorf(ctx, "文本关系提取失败: %T", err)
 		c.Error(errors.NewInternalServerError("文本关系提取失败"))
@@ -1576,22 +1577,15 @@ func (h *InitializationHandler) ExtractTextRelations(c *gin.Context) {
 // extractRelationsFromText 从文本中提取关系
 func (h *InitializationHandler) extractRelationsFromText(
 	ctx context.Context,
-	text string,
-	tags []string,
+	req TextRelationExtractionRequest,
 	chatModel chat.Chat,
 ) (*TextRelationExtractionResponse, error) {
-	template := &types.PromptTemplateStructured{
-		Description: h.config.ExtractManager.ExtractGraph.Description,
-		Tags:        tags,
-		Examples:    h.config.ExtractManager.ExtractGraph.Examples,
-	}
-
+	template := service.GraphTemplate(h.config.ExtractManager.ExtractGraph.Description, types.ExtractConfig{Tags: req.Tags, CustomInstructions: req.CustomInstructions})
 	extractor := service.NewExtractor(chatModel, template)
-	graph, err := extractor.Extract(ctx, text)
+	graph, err := extractor.Extract(ctx, req.Text)
 	if err != nil {
 		return nil, err
 	}
-	extractor.RemoveUnknownRelation(ctx, graph)
 
 	result := &TextRelationExtractionResponse{
 		Nodes:     graph.Node,

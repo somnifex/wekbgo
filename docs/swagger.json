@@ -23096,7 +23096,7 @@
                     }
                 },
                 "tags": {
-                    "description": "Tags are the entity labels extraction may use.",
+                    "description": "Tags limit relation types. An empty list allows open extraction.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -23105,7 +23105,7 @@
                     "x-agent-maximum": "50"
                 },
                 "text": {
-                    "description": "Text is the extraction prompt. Required when extraction is on and no text is saved yet.",
+                    "description": "Text is optional source text for the extraction example.",
                     "type": "string",
                     "x-agent": "extract_text",
                     "x-agent-detail": true,
@@ -32847,10 +32847,12 @@
             "type": "object",
             "required": [
                 "model_id",
-                "tags",
                 "text"
             ],
             "properties": {
+                "custom_instructions": {
+                    "type": "string"
+                },
                 "model_id": {
                     "type": "string"
                 },

@@ -652,9 +652,9 @@ func (c *ASRConfig) Scan(value interface{}) error {
 type ExtractConfig struct {
 	// Enabled turns graph extraction on. Node and relation types are edited in the knowledge base editor.
 	Enabled bool `yaml:"enabled"   json:"enabled" extensions:"x-agent=extract_enabled"`
-	// Text is the extraction prompt. Required when extraction is on and no text is saved yet.
+	// Text is optional source text for the extraction example.
 	Text string `yaml:"text"      json:"text,omitempty" extensions:"x-agent=extract_text,x-agent-detail,x-agent-max-bytes=8000"`
-	// Tags are the entity labels extraction may use.
+	// Tags limit relation types. An empty list allows open extraction.
 	Tags      []string         `yaml:"tags"      json:"tags,omitempty" extensions:"x-agent=extract_tags,x-agent-maximum=50"`
 	Nodes     []*GraphNode     `yaml:"nodes"     json:"nodes,omitempty"`
 	Relations []*GraphRelation `yaml:"relations" json:"relations,omitempty"`

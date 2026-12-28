@@ -296,6 +296,7 @@ export function testMultimodalFunction(testData: {
 
 // 文本内容关系提取接口
 export interface TextRelationExtractionRequest {
+    custom_instructions?: string;
     text: string;
     tags: string[];
     model_id: string;

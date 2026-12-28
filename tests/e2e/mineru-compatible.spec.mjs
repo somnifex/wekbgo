@@ -32,6 +32,7 @@ test('MinerU Compatible 分项检测、跨页表格、来源定位、检索与�
   const embedding_model_id = embedding.id
   const settings = '/system/admin/parser-config'
   const previous = (await api('GET', settings)).data || {}
+  const faults = async method => (await fetch('http://127.0.0.1:' + Number(process.env.E2E_MOCK_PORT || 28082) + '/mineru/page-faults', { method })).json()
   const config = { mineru_compatible: { model_id } }
   const check = await api('POST', '/system/parser-engines/check', config)
   expect(check.data.find(e => e.Name === 'mineru_compatible').Available).toBe(true)
@@ -55,6 +56,7 @@ test('MinerU Compatible 分项检测、跨页表格、来源定位、检索与�
     const file = new FormData()
     file.append('file', new File([samplePDF()], unique('mc') + '.pdf', { type: 'application/pdf' }))
     file.append('process_config', JSON.stringify({ summary_enabled: false }))
+    await faults('POST')
     const { data: doc } = await api('POST', base + '/knowledge/file', file)
     const path = '/knowledge/' + doc.id
     const verify = async () => {
@@ -78,6 +80,8 @@ test('MinerU Compatible 分项检测、跨页表格、来源定位、检索与�
       expect(chunks.map(c => c.id)).toContain(data[0]?.id)
     }
     await verify()
+    expect(await faults('GET')).toEqual({ layouts: 4, tables: 2, budgets: [4096, 4096, 8192, 8192] })
+    await faults('DELETE')
     await api('POST', path + '/reparse', {})
     await verify()
     const chunks = async () => (await api('GET', '/chunks/' + doc.id)).data.map(c => c.id).sort()
@@ -89,6 +93,7 @@ test('MinerU Compatible 分项检测、跨页表格、来源定位、检索与�
     expect(await chunks()).toEqual(before)
     await verify()
   } finally {
+    await faults('DELETE')
     await api('PUT', settings, { ...previous, mineru_compatible: previous.mineru_compatible || { model_id: '' } })
   }
 })

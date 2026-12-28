@@ -23,12 +23,14 @@ var mcPlain = regexp.MustCompile(mcNumbers + `\s*([a-zA-Z_]+)$`)
 var mcTagged = regexp.MustCompile(mcNumbers + `<\|box_end\|><\|ref_start\|>([a-zA-Z_]+)<\|ref_end\|>(?:<\|rotate_(up|right|down|left)\|>)?(<\|txt_contd_tgt\|>)?$`)
 var errInvalidMinerULayout = errors.New("MinerU 布局格式不完整或不支持")
 
+var errMCLayoutLimit = errors.New("MinerU 布局大小或区域数量超限")
+
 func mcLayout(s string) ([]mcBlock, error) {
 	s = strings.TrimSpace(s)
 	const tag = "<|box_start|>"
 	re := mcPlain
 	if len(s) > 128<<10 {
-		return nil, errInvalidMinerULayout
+		return nil, errMCLayoutLimit
 	}
 	lines := strings.Split(s, "\n")
 	if strings.HasPrefix(s, tag) {
@@ -36,7 +38,7 @@ func mcLayout(s string) ([]mcBlock, error) {
 		re = mcTagged
 	}
 	if len(lines) > 256 {
-		return nil, errInvalidMinerULayout
+		return nil, errMCLayoutLimit
 	}
 	var blocks []mcBlock
 	for _, line := range lines {

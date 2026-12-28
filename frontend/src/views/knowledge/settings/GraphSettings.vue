@@ -87,15 +87,9 @@
             >
               {{ t('graphSettings.generateRandomTags') }}
             </t-button>
-            <t-select
-              v-model="localGraphExtract.tags"
-              multiple
-              :placeholder="t('graphSettings.tagsPlaceholder')"
-              clearable
-              creatable
-              filterable
-              @change="handleTagsChange"
-              style="flex: 1 1 320px; min-width: 0; max-width: 100%;"
+            <RelationTags
+              :tags="localGraphExtract.tags"
+              @change="tags => { localGraphExtract.tags = tags; handleTagsChange() }"
             />
           </div>
           <div v-if="!modelStatus.llm.available" class="control-tip">
@@ -331,6 +325,7 @@
 
 <script setup lang="ts">
 import { ref, watch, onMounted, computed } from 'vue'
+import RelationTags from './RelationTags.vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { extractTextRelations, fabriText, fabriTag, type Node, type Relation } from '@/api/initialization'
@@ -540,6 +535,7 @@ const handleExtract = async () => {
   try {
     const response = await extractTextRelations({
       text: localGraphExtract.value.text,
+      custom_instructions: localGraphExtract.value.customInstructions,
       tags: localGraphExtract.value.tags,
       model_id: props.modelId
     })

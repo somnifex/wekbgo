@@ -12,6 +12,7 @@
 /docker-compose.override.yaml
 /compose.override.yml
 /compose.override.yaml
+/tests/e2e/compose.*.local.yml
 /docreader-auth/
 *.pem
 *.key
@@ -55,7 +56,12 @@ node_modules/
 
 # 离线 API 手册与发布归档
 /wekbgo-api.html
+/wekbgo-*.tar
 /wekbgo-*.tar.gz
+/wekbgo-*.tar.zst
+/wekbgo-*.tar.sha256
+/wekbgo-*.tar.gz.sha256
+/wekbgo-*.tar.zst.sha256
 /wekbgo-*.zip
 
 # Playwright 报告、浏览器状态和测试产物

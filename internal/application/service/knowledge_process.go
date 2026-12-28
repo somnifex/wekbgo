@@ -4472,6 +4472,11 @@ func (s *knowledgeService) convert(
 	if pages := result.Metadata["pages"]; pages != "" {
 		docOutput["pages"] = pages
 	}
+	for _, key := range []string{"retry_count", "recovered_pages"} {
+		if value := result.Metadata[key]; value != "" {
+			docOutput[key] = value
+		}
+	}
 	s.endStage(ctx, knowledge.ID, types.StageDocReader, docOutput)
 	return result, nil
 }
