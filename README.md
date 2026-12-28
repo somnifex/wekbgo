@@ -21,7 +21,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 已有可用实例的用户可直接从[首次检索](docs/getting-started.md)开始，或查看[团队授权](docs/permissions.md)和[常见问题](docs/deployment.md#故障排查)。
 
 > [!IMPORTANT]
-> 首次安装默认使用独立的空 PostgreSQL 数据库。单机可按[部署说明](docs/deployment.md#主库与部署组合)启用 SQLite。已有部署请先备份数据，核对存储、图谱和检索配置后再[更新](docs/deployment.md#更新与回退)。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
+> 首次安装默认使用独立的空 PostgreSQL 数据库。单机可按[部署说明](docs/deployment.md#主库与部署组合)启用 SQLite。已有部署请先备份数据，核对存储、图谱和检索配置后再[更新到 v0.10.7](docs/deployment.md#更新与回退)。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/knowledge-bases-dark.png">

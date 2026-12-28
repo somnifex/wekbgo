@@ -2,7 +2,7 @@
 
 [项目首页](README.md) · [部署与运维](docs/deployment.md) · [权限指南](docs/permissions.md)
 
-## 未发布
+## v0.10.7 · 2026-12-28
 
 - 默认主库继续使用 PostgreSQL，单机可选 SQLite。新装默认使用本地文件，MinIO、Neo4j 和外置检索服务按需启用。配置见[主库与部署组合](docs/deployment.md#主库与部署组合)。
 - 文档库支持按目录子树筛选，增加企业微信微盘同步。Wiki 可[查询文档进度和重试](docs/api.md#wiki-文档进度与重试)，长文档支持分段处理。
