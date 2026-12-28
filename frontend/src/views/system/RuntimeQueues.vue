@@ -284,11 +284,11 @@
           <span>{{ t('system.globalSettings.runtime.models.empty') }}</span>
         </div>
         <div v-else class="data-table-shell rq-table-shell">
-          <t-table row-key="model_id" :data="models" :columns="modelColumns" size="medium" hover>
+          <t-table row-key="model_id" :data="modelRows" :columns="modelColumns" size="medium" hover>
             <template #model_id="{ row }">
-              <div class="rq-queue-cell">
-                <span class="rq-queue-name">{{ row.name || row.model_id }}</span>
-                <span class="rq-queue-meta">{{ row.name ? row.model_id : t('system.globalSettings.runtime.models.backgroundOnly') }}</span>
+              <div class="rq-queue-cell" :title="row.model_id">
+                <span class="rq-queue-name">{{ row.displayName }}</span>
+                <span class="rq-queue-meta">{{ row.detail }}</span>
               </div>
             </template>
             <template #active="{ row }"><span class="rq-number" :class="{ 'rq-number--active': row.active > 0 }">{{ row.active }}</span></template>
@@ -447,7 +447,9 @@
                   :aria-label="t('system.globalSettings.runtime.tasks.cancel')"
                   :loading="taskActionID === task.id && taskAction === 'cancel'"
                   :disabled="Boolean(taskActionID)"
-                ><AppIcon name="close-circle" /></t-button>
+                >
+                  <template #icon><AppIcon name="close-circle" /></template>
+                </t-button>
               </t-popconfirm>
               <t-popconfirm
                 v-if="task.allowed_actions.includes('run_now')"
@@ -465,7 +467,7 @@
                   :loading="taskActionID === task.id && taskAction === 'run_now'"
                   :disabled="Boolean(taskActionID)"
                 >
-                  <AppIcon name="refresh" />
+                  <template #icon><AppIcon name="refresh" /></template>
                 </t-button>
               </t-popconfirm>
               <t-popconfirm
@@ -485,7 +487,7 @@
                   :loading="taskActionID === task.id && taskAction === 'delete'"
                   :disabled="Boolean(taskActionID)"
                 >
-                  <AppIcon name="delete" />
+                  <template #icon><AppIcon name="delete" /></template>
                 </t-button>
               </t-popconfirm>
             </div>
@@ -529,6 +531,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import DocumentProgress from './DocumentProgress.vue'
 import { mergeRuntimeTaskPage } from './runtimeTaskPagination'
+import { runtimeResourceLabel } from './runtimeResourceLabel'
 import {
   getRuntimeTasks,
   getRuntimeQueues,
@@ -620,6 +623,10 @@ const columns = computed(() => [
   { colKey: 'latency_ms', title: t('system.globalSettings.runtime.columns.latency'), width: 104, align: 'center' as const },
   { colKey: 'status', title: t('system.globalSettings.runtime.columns.status'), width: 96 },
 ])
+const modelRows = computed(() => models.value.map(row => ({
+  ...row,
+  ...runtimeResourceLabel(row, t, te),
+})))
 const modelColumns = computed(() => [
   { colKey: 'model_id', title: t('system.globalSettings.runtime.models.columns.model'), minWidth: 240 },
   { colKey: 'active', title: t('system.globalSettings.runtime.models.columns.active'), width: 86, align: 'center' as const },
