@@ -3,8 +3,10 @@ package opensearch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	osapi "github.com/opensearch-project/opensearch-go/v4/opensearchapi"
@@ -46,5 +48,21 @@ func TestTestConnection_RejectsElasticsearch(t *testing.T) {
 func TestTestConnection_EmptyAddr(t *testing.T) {
 	if err := TestConnection(context.Background(), &types.ConnectionConfig{}); err == nil {
 		t.Error("empty addr should be rejected")
+	}
+}
+
+func TestConnectionRejectsMissingKNN(t *testing.T) {
+	for reason, plugins := range map[string][]osapi.CatPluginResp{
+		"no rows": {{Name: "", Component: "opensearch-knn"}},
+		"node-2":  {{Name: "node-1", Component: "opensearch-knn"}, {Name: "node-2", Component: "other"}},
+	} {
+		t.Run(reason, func(t *testing.T) {
+			srv := httptest.NewServer(clusterHandler("opensearch", "2.19.1", plugins))
+			defer srv.Close()
+			err := TestConnection(context.Background(), &types.ConnectionConfig{Addr: srv.URL})
+			if !errors.Is(err, ErrConfigInvalid) || !strings.Contains(err.Error(), reason) {
+				t.Fatalf("expected configuration error mentioning %q, got %v", reason, err)
+			}
+		})
 	}
 }

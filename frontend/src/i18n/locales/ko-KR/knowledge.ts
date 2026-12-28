@@ -599,6 +599,22 @@ export default {
       followUpDesc: "왼쪽에서 데이터 소스를 설정하고 지식 베이스 목록에서 권한을 관리하세요.",
     },
     wikiBrowser: {
+      documentResults: {
+        title: '문서 처리 결과',
+        wiki: 'Wiki 생성',
+        attempts: '시도 횟수',
+        calls: '모델 호출',
+        pages: '페이지 진행률',
+        retries: '페이지 재시도',
+        tokens: '토큰 사용량',
+        reason: '실패 원인',
+        partial: '일부 실패',
+        skipped: '건너뜀',
+        notStarted: '시작 전',
+        requeued: '다시 대기 중',
+        sourceNotes: '출처 설명',
+        related: '관련 페이지',
+      },
       editBtn: '편집',
       historyBtn: '기록',
       historyTitle: '버전 기록 · {title}',
@@ -1371,6 +1387,7 @@ export default {
     }
   },
   uploadConfirm: {
+    resetOverrides: '지식 베이스 기본값 복원',
     imageEmbeddingModel: '이미지 인덱싱 Embedding 모델',
     imageIndexInherited: '이미지 인덱싱에는 지식 베이스에 연결된 Embedding 모델을 사용합니다. 변경하려면 지식 베이스 설정으로 이동하세요.',
     imageVectorIndex: '이번 가져오기의 이미지 벡터 인덱싱',

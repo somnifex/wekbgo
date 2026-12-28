@@ -48,17 +48,32 @@ cmd/desktop/build/bin/
 # 本地数据 / 模型文件
 /models/
 data/files/
+data/db/
+docreader-auth/
+.duckdb/
+wekbgo.db
+wekbgo.db-*
 data/*.db
-data/*.db-wal
-data/*.db-shm
+data/*.db-*
 test/data/mswag.txt
 
 # 敏感文件
 .env
-.env.lite
+.env.*
+!.env.example
+.envrc
+.npmrc
+.netrc
+compose.subpath.yaml
+compose.override.yml
+compose.override.yaml
+docker-compose.override.yml
+docker-compose.override.yaml
 *.pem
 *.key
 *.crt
+*.p12
+*.pfx
 *_key
 *_secret
 

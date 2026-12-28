@@ -92,7 +92,7 @@ func (c *Client) send(
 	if err != nil {
 		return nil, nil, err
 	}
-	api.LogRequest(ctx, target, c.cfg.Endpoint.Model, data, stream)
+	api.LogRequest(ctx, c.cfg.Endpoint.Model, len(data), stream)
 	resp, err := c.cfg.Endpoint.Do(req)
 	if err != nil {
 		return nil, data, err
@@ -107,7 +107,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 
 	resp, _, err := c.send(ctx, messages, opts, false)
 	if err != nil {
-		if api.IsMultimodalNotSupportedError(err) {
+		if (opts == nil || !opts.RequireImage) && api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Request] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, _, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, false)
@@ -125,6 +125,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 	if err != nil {
 		return nil, err
 	}
+	api.FinishResponse(resp.Body, &result.Usage, result.FinishReason, 0)
 	api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
 	return result, nil
 }
@@ -137,7 +138,7 @@ func (c *Client) ChatStream(
 
 	resp, data, err := c.send(ctx, messages, opts, true)
 	if err != nil {
-		if api.IsMultimodalNotSupportedError(err) {
+		if (opts == nil || !opts.RequireImage) && api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Stream] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, data, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, true)
@@ -160,7 +161,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(ctx, resp.Body, ch, dumper)
+		c.processStream(api.WithStreamMeter(ctx, resp.Body), resp.Body, ch, dumper)
 	}()
 	return ch, nil
 }
@@ -189,11 +190,11 @@ type rawCandidate struct {
 }
 
 type rawUsage struct {
-	PromptTokenCount        int  `json:"promptTokenCount"`
-	CandidatesTokenCount    int  `json:"candidatesTokenCount"`
+	PromptTokenCount        *int `json:"promptTokenCount"`
+	CandidatesTokenCount    *int `json:"candidatesTokenCount"`
 	ThoughtsTokenCount      int  `json:"thoughtsTokenCount"`
 	ToolUsePromptTokenCount int  `json:"toolUsePromptTokenCount"`
-	TotalTokenCount         int  `json:"totalTokenCount"`
+	TotalTokenCount         *int `json:"totalTokenCount"`
 	CachedContentTokenCount *int `json:"cachedContentTokenCount"`
 }
 
@@ -214,19 +215,16 @@ func (c *Client) usage(u rawUsage) types.TokenUsage {
 	// Tokens read by Gemini's built-in tools (URL context, search, code
 	// execution) are billed as input but reported apart from promptTokenCount;
 	// totalTokenCount counts them as "tool-use prompt".
-	promptTokens := u.PromptTokenCount + u.ToolUsePromptTokenCount
-	out := types.TokenUsage{
-		PromptTokens:     promptTokens,
-		CompletionTokens: u.CandidatesTokenCount + u.ThoughtsTokenCount,
-		TotalTokens:      u.TotalTokenCount,
-	}
-	if out.TotalTokens == 0 {
+	out := api.NewTokenUsage(u.PromptTokenCount, u.CandidatesTokenCount, u.TotalTokenCount)
+	out.PromptTokens += u.ToolUsePromptTokenCount
+	out.CompletionTokens += u.ThoughtsTokenCount
+	if u.TotalTokenCount == nil || *u.TotalTokenCount == 0 {
 		out.TotalTokens = out.PromptTokens + out.CompletionTokens
 	}
 	switch {
 	case u.CachedContentTokenCount != nil:
 		cached := *u.CachedContentTokenCount
-		out.SetPromptCacheUsage(cached, 0, max(0, promptTokens-cached), true)
+		out.SetPromptCacheUsage(cached, 0, max(0, out.PromptTokens-cached), true)
 	case c.cfg.Settings.PromptCacheAcct:
 		out.SetPromptCacheUsage(0, 0, 0, false)
 	default:

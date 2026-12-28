@@ -16,7 +16,6 @@ import (
 	werrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
-	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
 
 // ListFAQEntries lists FAQ entries under a FAQ knowledge base.
@@ -173,11 +172,6 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	if payload.IsEnabled != nil {
 		isEnabled = *payload.IsEnabled
 	}
-	// 默认可推荐
-	flags := types.ChunkFlagRecommended
-	if payload.IsRecommended != nil && !*payload.IsRecommended {
-		flags = 0
-	}
 
 	chunk := &types.Chunk{
 		ID: uuid.New().String(),
@@ -186,7 +180,7 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 		KnowledgeBaseID: kb.ID,
 		Content:         buildFAQChunkContent(meta, indexMode),
 		IsEnabled:       isEnabled,
-		Flags:           flags,
+		Flags:           faqInitialFlags(payload.IsRecommended),
 		ChunkType:       types.ChunkTypeFAQ,
 		TagID:           tagID, // 使用解析后的 TagID
 		Status:          int(types.ChunkStatusStored),
@@ -635,13 +629,12 @@ func (s *knowledgeService) UpdateFAQEntryStatus(ctx context.Context,
 	if chunk.KnowledgeBaseID != kb.ID || chunk.ChunkType != types.ChunkTypeFAQ {
 		return werrors.NewBadRequestError("仅支持更新 FAQ 条目")
 	}
-	if chunk.IsEnabled == isEnabled {
-		return nil
-	}
-	chunk.IsEnabled = isEnabled
-	chunk.UpdatedAt = time.Now()
-	if err := s.chunkService.UpdateChunk(ctx, chunk); err != nil {
-		return err
+	if chunk.IsEnabled != isEnabled {
+		chunk.IsEnabled = isEnabled
+		chunk.UpdatedAt = time.Now()
+		if err := s.chunkService.UpdateChunk(ctx, chunk); err != nil {
+			return err
+		}
 	}
 
 	// Sync update to retriever engines
@@ -767,11 +760,11 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 
 			needUpdate := false
 
-			// Handle IsEnabled
-			if update.IsEnabled != nil && chunk.IsEnabled != *update.IsEnabled {
-				chunk.IsEnabled = *update.IsEnabled
+			// Replaying the same patch repairs an index write that failed after the DB commit.
+			if update.IsEnabled != nil {
 				enabledUpdates[chunk.ID] = *update.IsEnabled
-				needUpdate = true
+				needUpdate = chunk.IsEnabled != *update.IsEnabled
+				chunk.IsEnabled = *update.IsEnabled
 			}
 
 			// Handle IsRecommended (via Flags)
@@ -793,9 +786,9 @@ func (s *knowledgeService) UpdateFAQEntryFieldsBatch(ctx context.Context,
 					newTag := plan.tags[*update.TagID]
 					newTagID = newTag.ID
 				}
+				tagUpdates[chunk.ID] = newTagID
 				if chunk.TagID != newTagID {
 					chunk.TagID = newTagID
-					tagUpdates[chunk.ID] = newTagID
 					needUpdate = true
 				}
 			}
@@ -873,15 +866,12 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 		resolvedTagID = tag.ID
 	}
 
-	// Check if tag actually changed
-	if chunk.TagID == resolvedTagID {
-		return nil
-	}
-
-	chunk.TagID = resolvedTagID
-	chunk.UpdatedAt = time.Now()
-	if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
-		return err
+	if chunk.TagID != resolvedTagID {
+		chunk.TagID = resolvedTagID
+		chunk.UpdatedAt = time.Now()
+		if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
+			return err
+		}
 	}
 
 	// Sync tag update to retriever engines
@@ -917,6 +907,10 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		return nil, err
 	}
 
+	if err := requireKBRead(ctx, kb); err != nil {
+		return nil, err
+	}
+
 	// Set default values
 	if req.VectorThreshold <= 0 {
 		req.VectorThreshold = 0.7
@@ -928,30 +922,40 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		req.MatchCount = 50
 	}
 
-	// Convert tag seq_ids to UUIDs
-	var firstPriorityTagUUIDs, secondPriorityTagUUIDs []string
-	firstPrioritySeqIDSet := make(map[int64]struct{})
-	secondPrioritySeqIDSet := make(map[int64]struct{})
-
-	if len(req.FirstPriorityTagIDs) > 0 {
-		tags, err := s.tagRepo.GetBySeqIDs(ctx, req.FirstPriorityTagIDs)
-		if err == nil {
-			firstPriorityTagUUIDs = make([]string, 0, len(tags))
-			for _, tag := range tags {
-				firstPriorityTagUUIDs = append(firstPriorityTagUUIDs, tag.ID)
-				firstPrioritySeqIDSet[tag.SeqID] = struct{}{}
+	// Unknown and foreign tag IDs must not turn a scoped search into an unfiltered one.
+	resolveTags := func(ids []int64) ([]string, error) {
+		if len(ids) == 0 {
+			return nil, nil
+		}
+		tags, err := s.tagRepo.GetBySeqIDs(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		var valid []string
+		for _, tag := range tags {
+			if tag.KnowledgeBaseID == kb.ID {
+				valid = append(valid, tag.ID)
 			}
 		}
+		return valid, nil
 	}
-	if len(req.SecondPriorityTagIDs) > 0 {
-		tags, err := s.tagRepo.GetBySeqIDs(ctx, req.SecondPriorityTagIDs)
-		if err == nil {
-			secondPriorityTagUUIDs = make([]string, 0, len(tags))
-			for _, tag := range tags {
-				secondPriorityTagUUIDs = append(secondPriorityTagUUIDs, tag.ID)
-				secondPrioritySeqIDSet[tag.SeqID] = struct{}{}
-			}
-		}
+	firstPriorityTagUUIDs, err := resolveTags(req.FirstPriorityTagIDs)
+	if err != nil {
+		return nil, err
+	}
+	secondPriorityTagUUIDs, err := resolveTags(req.SecondPriorityTagIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.FirstPriorityTagIDs)+len(req.SecondPriorityTagIDs) > 0 && len(firstPriorityTagUUIDs)+len(secondPriorityTagUUIDs) == 0 {
+		return []*types.FAQEntry{}, nil
+	}
+	search := func(tags []string) ([]*types.SearchResult, error) {
+		return s.kbService.HybridSearch(ctx, kbID, types.SearchParams{
+			QueryText: req.QueryText, VectorThreshold: req.VectorThreshold,
+			MatchCount: req.MatchCount, DisableKeywordsMatch: !kb.UsesKeywordRetrieval(),
+			TagIDs: tags, OnlyRecommended: req.OnlyRecommended, SkipContextEnrichment: true,
+		})
 	}
 
 	// Build priority tag sets for sorting (using UUID)
@@ -986,15 +990,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				firstParams := types.SearchParams{
-					QueryText:            secutils.SanitizeForLog(req.QueryText),
-					VectorThreshold:      req.VectorThreshold,
-					MatchCount:           req.MatchCount,
-					DisableKeywordsMatch: true,
-					TagIDs:               firstPriorityTagUUIDs,
-					OnlyRecommended:      req.OnlyRecommended,
-				}
-				firstResults, firstErr = s.kbService.HybridSearch(ctx, kbID, firstParams)
+				firstResults, firstErr = search(firstPriorityTagUUIDs)
 			}()
 		}
 
@@ -1002,15 +998,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				secondParams := types.SearchParams{
-					QueryText:            secutils.SanitizeForLog(req.QueryText),
-					VectorThreshold:      req.VectorThreshold,
-					MatchCount:           req.MatchCount,
-					DisableKeywordsMatch: true,
-					TagIDs:               secondPriorityTagUUIDs,
-					OnlyRecommended:      req.OnlyRecommended,
-				}
-				secondResults, secondErr = s.kbService.HybridSearch(ctx, kbID, secondParams)
+				secondResults, secondErr = search(secondPriorityTagUUIDs)
 			}()
 		}
 
@@ -1039,15 +1027,7 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 			}
 		}
 	} else {
-		// No priority filter, search all
-		searchParams := types.SearchParams{
-			QueryText:            secutils.SanitizeForLog(req.QueryText),
-			VectorThreshold:      req.VectorThreshold,
-			MatchCount:           req.MatchCount,
-			DisableKeywordsMatch: true,
-		}
-		var err error
-		searchResults, err = s.kbService.HybridSearch(ctx, kbID, searchParams)
+		searchResults, err = search(nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1103,10 +1083,17 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 	entries := make([]*types.FAQEntry, 0, len(chunks))
 	for _, chunk := range chunks {
 		// Only process FAQ type chunks
-		if chunk.ChunkType != types.ChunkTypeFAQ {
+		if chunk.ChunkType != types.ChunkTypeFAQ || chunk.KnowledgeBaseID != kb.ID || !chunk.IsEnabled {
 			continue
 		}
-		if !chunk.IsEnabled {
+		if hasPriorityFilter {
+			_, first := firstPrioritySet[chunk.TagID]
+			_, second := secondPrioritySet[chunk.TagID]
+			if !first && !second {
+				continue
+			}
+		}
+		if req.OnlyRecommended && !chunk.Flags.HasFlag(types.ChunkFlagRecommended) {
 			continue
 		}
 
@@ -1553,6 +1540,13 @@ func (s *knowledgeService) ensureFAQKnowledge(
 // knowledge. The title is simply the knowledge base name (falling back to "FAQ"
 // when empty) — no suffix is appended, so a KB named "FAQ" stays "FAQ" instead
 // of becoming the redundant "FAQ - FAQ".
+func faqInitialFlags(recommended *bool) types.ChunkFlags {
+	if recommended != nil && !*recommended {
+		return 0
+	}
+	return types.ChunkFlagRecommended
+}
+
 func buildFAQKnowledgeTitle(kbName string) string {
 	name := strings.TrimSpace(kbName)
 	if name == "" {

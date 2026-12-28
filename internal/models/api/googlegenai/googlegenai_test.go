@@ -737,11 +737,11 @@ func TestUsageCountsToolUsePromptTokens(t *testing.T) {
 	client := newTestClient(t, "http://example.invalid", nil)
 	cached := 4
 	got := client.usage(rawUsage{
-		PromptTokenCount:        10,
+		PromptTokenCount:        new(10),
 		ToolUsePromptTokenCount: 6,
-		CandidatesTokenCount:    5,
+		CandidatesTokenCount:    new(5),
 		ThoughtsTokenCount:      3,
-		TotalTokenCount:         24,
+		TotalTokenCount:         new(24),
 		CachedContentTokenCount: &cached,
 	})
 	if got.PromptTokens != 16 {
@@ -760,7 +760,7 @@ func TestUsageCountsToolUsePromptTokens(t *testing.T) {
 
 func TestUsageWithoutTotalSumsToolUsePromptTokens(t *testing.T) {
 	client := newTestClient(t, "http://example.invalid", nil)
-	got := client.usage(rawUsage{PromptTokenCount: 10, ToolUsePromptTokenCount: 6, CandidatesTokenCount: 5})
+	got := client.usage(rawUsage{PromptTokenCount: new(10), ToolUsePromptTokenCount: 6, CandidatesTokenCount: new(5)})
 	if got.PromptTokens != 16 || got.TotalTokens != 21 {
 		t.Errorf("PromptTokens/TotalTokens = %d/%d, want 16/21", got.PromptTokens, got.TotalTokens)
 	}

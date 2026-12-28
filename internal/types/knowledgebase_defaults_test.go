@@ -34,3 +34,16 @@ func TestEnsureDefaults_FAQKeepsExplicitIndexingStrategy(t *testing.T) {
 	require.True(t, kb.IndexingStrategy.VectorEnabled)
 	require.False(t, kb.IndexingStrategy.KeywordEnabled)
 }
+
+func TestIndexingStrategyScan(t *testing.T) {
+	strategy := DefaultIndexingStrategy()
+	require.NoError(t, strategy.Scan(`{"wiki_enabled":true}`))
+	require.Equal(t, IndexingStrategy{WikiEnabled: true}, strategy)
+	require.NoError(t, strategy.Scan([]byte(`{"graph_enabled":true}`)))
+	require.Equal(t, IndexingStrategy{GraphEnabled: true}, strategy)
+	for _, value := range []any{nil, "", []byte("null"), 42, "{", `{"wiki_enabled":"bad"}`} {
+		strategy = IndexingStrategy{WikiEnabled: true}
+		require.NoError(t, strategy.Scan(value))
+		require.Equal(t, DefaultIndexingStrategy(), strategy)
+	}
+}

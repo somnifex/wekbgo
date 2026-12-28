@@ -204,8 +204,11 @@ const HIGHLIGHT_LANG_BY_EXT: Record<string, string> = {
   ex: 'elixir',
   exs: 'elixir',
   erl: 'erlang',
+  hrl: 'erlang',
   hs: 'haskell',
+  lhs: 'haskell',
   fs: 'fsharp',
+  fsx: 'fsharp',
   clj: 'clojure',
   lisp: 'lisp',
   vim: 'vim',
@@ -237,12 +240,18 @@ const DEFAULT_EXT_BY_KIND: Record<FilePreviewKind, string> = {
 
 const SNIFF_BYTES = 16384
 
-/** Strip a leading dot and lowercase. Prefers an explicit type over the filename suffix. */
+/** An explicit extension wins. For browser MIME types use the filename first, then the MIME mapping. */
 export function resolveFilePreviewExt(fileName?: string, fileType?: string): string {
   const normalizedType = String(fileType || '')
     .trim()
     .replace(/^\./, '')
     .toLowerCase()
+  if (normalizedType.includes('/')) {
+    const suffix = resolveFilePreviewExt(fileName)
+    if (resolvePreviewKind(suffix) !== 'unsupported') return suffix
+    const mime = normalizedType.split(';', 1)[0].trim()
+    return Object.keys(MIME_BY_EXT).find(ext => MIME_BY_EXT[ext] === mime) || suffix
+  }
   if (normalizedType) return normalizedType
   const name = String(fileName || '')
   const dot = name.lastIndexOf('.')

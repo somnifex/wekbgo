@@ -88,7 +88,11 @@ func NewReader(
 	ctx context.Context, engine, fileType string, isURL bool, deps ReaderDeps,
 ) (interfaces.DocReader, error) {
 	if registration, ok := lookupEngine(engine); ok {
-		return registration.NewReader(ctx, deps)
+		reader, err := registration.NewReader(ctx, deps)
+		if err != nil {
+			return nil, err
+		}
+		return gateParseReader(engine, reader), nil
 	}
 	if engine == "" && !isURL && IsSimpleFormat(fileType) {
 		return &SimpleFormatReader{}, nil
@@ -160,8 +164,4 @@ func ListAllEngines(
 	}
 
 	return result
-}
-
-func errEngineUnavailable(engine, reason string) error {
-	return fmt.Errorf("parser engine %q is unavailable: %s", engine, reason)
 }

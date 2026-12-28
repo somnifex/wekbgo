@@ -149,7 +149,7 @@ func TestBuildRequestBodyNonReasoningStream(t *testing.T) {
 		TopP:           0.9,
 		Thinking:       &off,
 		CacheRetention: api.CacheRetentionLong,
-		MaxTokens:      4,
+		MaxTokens:      1,
 		Format:         json.RawMessage(`{"type":"object"}`),
 	}
 	body, err := c.BuildRequestBody([]api.Message{{Role: "user", Content: "hi"}}, opts, true)
@@ -167,6 +167,26 @@ func TestBuildRequestBodyNonReasoningStream(t *testing.T) {
 	if got["max_output_tokens"] != float64(16) {
 		t.Errorf("max_output_tokens = %v, want 16 (minimum)", got["max_output_tokens"])
 	}
+	checkLimit := func(request map[string]any, want int) {
+		t.Helper()
+		raw, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if limit := api.WireOutputLimit(raw, 2048); limit != want {
+			t.Errorf("output reservation = %d, want %d", limit, want)
+		}
+	}
+	checkLimit(body, 16)
+	c.cfg.Settings.SupportsMaxOutputTokens = false
+	withoutLimit, err := c.BuildRequestBody([]api.Message{{Role: "user", Content: "hi"}}, opts, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, sent := withoutLimit["max_output_tokens"]; sent {
+		t.Error("unexpected max_output_tokens")
+	}
+	checkLimit(withoutLimit, 2048)
 	if got["prompt_cache_key"] != "session-fallback" {
 		t.Errorf("prompt_cache_key = %v", got["prompt_cache_key"])
 	}

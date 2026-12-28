@@ -84,7 +84,7 @@ code{background:var(--app-selection);padding:.15rem .35rem;border-radius:.3rem;o
 <h3>MCP 客户端</h3>
 <p>在「设置 → MCP Server」创建端点。客户端选择 Streamable HTTP，使用页面生成的地址，通过 <code>Authorization: Bearer &lt;端点令牌&gt;</code> 认证。列表为空或操作被拒绝时，检查凭证绑定的角色、发布状态、授权范围和已启用的工具。</p>
 <h2 id="database">数据库初始化与首位管理员</h2>
-<p>首次部署请使用独立的 PostgreSQL 空库。若启动检查失败，请核对连接地址、库名和应用日志。请勿连接旧库或重置已有数据卷。</p>
+<p>首次部署默认使用独立的 PostgreSQL 空库。单机也可选择 SQLite，需为数据库文件及其所在目录提供持久化存储和写权限。若启动检查失败，请核对主库类型、连接地址或文件路径及应用日志。切换主库不会自动迁移数据，请勿重置已有数据卷。</p>
 <ol>
   <li>运维人员限制访问，设置 <code>WEKBGO_BOOTSTRAP_SYSTEM_ADMIN_EMAIL</code>，保留指定邮箱的注册通道。</li>
   <li>使用与配置大小写完全一致的邮箱注册。若账号已存在且系统尚无管理员，由运维人员核实归属并重新加载引导配置。</li>

@@ -159,6 +159,7 @@ export default {
           'account.close': "Удаление учётной записи",
           'rbac.access_denied': "Доступ запрещён",
           'system.setting_changed': 'Изменена системная настройка',
+          'system.docreader_reconnect': 'Повторное подключение к службе обработки документов',
           'system.admin_promoted': 'Выдан системный администратор',
           'system.api_key_created': 'Создан платформенный API-ключ',
           'system.api_key_revoked': 'Отозван платформенный API-ключ',
@@ -399,6 +400,7 @@ export default {
       },
       gallerySources: { builtin: 'Основные сведения', system: 'Анализ изображений' },
       keyLabels: {
+        docparse: { max_concurrency: 'Лимит параллельных задач прямого парсера' },
         document_update: { default_threshold: 'Порог сходства' },
         gallery: { policy: 'Политика атрибутов галереи' },
         storage: { quota_mb: "Лимит хранилища (МиБ)" },

@@ -357,6 +357,7 @@ export default {
       },
       gallerySources: { builtin: '基本情報', system: '画像分析' },
       keyLabels: {
+        docparse: { max_concurrency: '直接接続パーサーの同時実行上限' },
         document_update: { default_threshold: '類似度のしきい値' },
         gallery: { policy: 'ギャラリーの属性ポリシー' },
         storage: { quota_mb: "ストレージ上限（MiB）" },
@@ -590,6 +591,7 @@ export default {
           'account.close': "アカウント削除",
           'rbac.access_denied': "アクセス拒否",
           'system.setting_changed': 'システム設定の変更',
+          'system.docreader_reconnect': '文書解析サービスに再接続',
           'system.admin_promoted': 'システム管理者の付与',
           'system.api_key_created': 'プラットフォームAPIキーの作成',
           'system.api_key_revoked': 'プラットフォームAPIキーの取り消し',

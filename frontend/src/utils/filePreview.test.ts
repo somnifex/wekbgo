@@ -19,6 +19,14 @@ test('resolveFilePreviewExt prefers explicit type and strips a leading dot', () 
   assert.equal(resolveFilePreviewExt('noext', ''), '')
 })
 
+test('受保护的原件按扩展名预览，缺少扩展名时识别 MIME 类型', () => {
+  assert.equal(resolveFilePreviewExt('附件.DOCX', 'application/octet-stream'), 'docx')
+  assert.equal(resolveFilePreviewExt('附件', getPreviewMimeType('docx')), 'docx')
+  assert.equal(resolveFilePreviewExt('附件', 'application/pdf; charset=binary'), 'pdf')
+  assert.equal(resolveFilePreviewExt('说明.md', 'text/plain'), 'md')
+  assert.equal(resolveFilePreviewExt('未知', 'application/octet-stream'), '')
+})
+
 test('resolvePreviewKind covers office, tables, html, media, and code', () => {
   assert.equal(resolvePreviewKind('html'), 'html')
   assert.equal(resolvePreviewKind('htm'), 'html')

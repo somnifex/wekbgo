@@ -539,6 +539,7 @@ export default {
     chunkLoadFailed: 'Failed to load chunks'
   },
   uploadConfirm: {
+    resetOverrides: 'Use knowledge base defaults',
     imageEmbeddingModel: 'Image indexing embedding model',
     imageIndexInherited: 'Image indexing uses the embedding model assigned to this knowledge base. Change it in knowledge base settings.',
     imageVectorIndex: 'Image vector indexing for this import',
@@ -1105,6 +1106,22 @@ export default {
       rebuildSkip: 'You can manually trigger a rebuild later from Data Sources'
     },
     wikiBrowser: {
+      documentResults: {
+        title: 'Document results',
+        wiki: 'Wiki generation',
+        attempts: 'Attempts',
+        calls: 'Model calls',
+        pages: 'Pages',
+        retries: 'Page retries',
+        tokens: 'Tokens',
+        reason: 'Failure reason',
+        partial: 'Partially failed',
+        skipped: 'Skipped',
+        notStarted: 'Not started',
+        requeued: 'Queued again',
+        sourceNotes: 'Source notes',
+        related: 'Related pages',
+      },
       editBtn: 'Edit',
       historyBtn: 'History',
       historyTitle: 'Revision history · {title}',

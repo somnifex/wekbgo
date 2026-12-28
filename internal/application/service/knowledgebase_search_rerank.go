@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
 	"github.com/somnifex/wekbgo/internal/logger"
@@ -111,12 +112,16 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 		return out, nil
 	}
 	pool := chunks[:min(len(chunks), maxRetrievalPoolSize)]
-	candidates, err := s.processSearchResults(ctx, pool, max(topK, types.DefaultRetrievalTopK), true)
+	candidateParams := params
+	candidateParams.MatchCount = max(topK, types.DefaultRetrievalTopK)
+	candidateParams.SkipContextEnrichment = true
+	candidates, err := s.processSearchResults(ctx, pool, candidateParams, nil)
 	if err != nil {
 		return nil, err
 	}
 	diag.CandidateCount = len(candidates)
 
+	ctx = modelapi.WithScope(ctx, modelapi.ModelScope{Source: "rerank", KB: id})
 	final := s.rerankCandidates(ctx, modelID, params.QueryText, candidates, threshold, topK,
 		reranking.ImageKeepScoreFor(params.VectorThreshold), diag)
 	diag.ResultCount = len(final)
@@ -127,7 +132,7 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 		out.Results = final
 		return out, nil
 	}
-	out.Results, err = s.enrichRerankedResults(ctx, pool, final)
+	out.Results, err = s.enrichRerankedResults(ctx, pool, final, params)
 	if err != nil {
 		return nil, err
 	}
@@ -188,6 +193,7 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 	ctx context.Context,
 	pool []*types.IndexWithScore,
 	reranked []*types.SearchResult,
+	params types.SearchParams,
 ) ([]*types.SearchResult, error) {
 	byChunkID := make(map[string]*types.IndexWithScore, len(pool))
 	for _, c := range pool {
@@ -208,7 +214,8 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 		revisions[r.ID] = r.ContentRevision
 	}
 
-	enriched, err := s.processSearchResultsAtRevisions(ctx, primary, len(primary), false, revisions)
+	params.MatchCount = len(primary)
+	enriched, err := s.processSearchResults(ctx, primary, params, revisions)
 	if err != nil {
 		return nil, err
 	}

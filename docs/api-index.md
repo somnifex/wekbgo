@@ -2,9 +2,9 @@
 
 [API 手册](api.md) · [接入示例](integrations.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)
 
-共 28 组、305 个操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
+共 28 组、310 个操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
 
-[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（13）](#group-10) · [审计日志（2）](#group-11) · [知识管理（8）](#group-12) · [检索（4）](#group-13) · [文档管理（30）](#group-14) · [知识库授权（3）](#group-15) · [标签（4）](#group-16) · [Wiki（22）](#group-17) · [MCP 端点（7）](#group-18) · [模型渠道（10）](#group-19) · [模型管理（16）](#group-20) · [文件存储（10）](#group-21) · [用户管理（7）](#group-22) · [系统设置（11）](#group-23) · [任务管理（7）](#group-24) · [服务账号（11）](#group-25) · [系统信息（9）](#group-26) · [收藏（3）](#group-27) · [向量存储（8）](#group-28)
+[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（13）](#group-10) · [审计日志（2）](#group-11) · [知识管理（8）](#group-12) · [检索（4）](#group-13) · [文档管理（30）](#group-14) · [知识库授权（3）](#group-15) · [标签（4）](#group-16) · [Wiki（24）](#group-17) · [MCP 端点（7）](#group-18) · [模型渠道（10）](#group-19) · [模型管理（19）](#group-20) · [文件存储（10）](#group-21) · [用户管理（7）](#group-22) · [系统设置（11）](#group-23) · [任务管理（7）](#group-24) · [服务账号（11）](#group-25) · [系统信息（9）](#group-26) · [收藏（3）](#group-27) · [向量存储（8）](#group-28)
 
 <a id="group-1"></a>
 
@@ -309,6 +309,8 @@
 | 方法 | 路径 | 操作 | 凭据 | 密钥能力 |
 | --- | --- | --- | --- | --- |
 | `POST` | `/knowledgebase/{kb_id}/wiki/auto-fix` | 自动修复 Wiki 问题 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{kb_id}/wiki/documents` | 查询 Wiki 文档处理进度 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledgebase/{kb_id}/wiki/documents/retry` | 重试指定 Wiki 文档 | 用户令牌或应用密钥 | ingest |
 | `GET` | `/knowledgebase/{kb_id}/wiki/folders` | 列出 Wiki 文件夹 | 用户令牌或应用密钥 | retrieve |
 | `POST` | `/knowledgebase/{kb_id}/wiki/folders` | 创建 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
 | `PUT` | `/knowledgebase/{kb_id}/wiki/folders/{folder_id}` | 重命名或移动 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
@@ -368,6 +370,9 @@
 
 | 方法 | 路径 | 操作 | 凭据 | 密钥能力 |
 | --- | --- | --- | --- | --- |
+| `GET` | `/model-governance/policy` | 查询模型预算和备选模型 | 用户令牌 | — |
+| `PUT` | `/model-governance/policy` | 更新模型预算和备选模型 | 用户令牌 | — |
+| `GET` | `/model-governance/usage` | 按 UTC 日期统计模型用量 | 用户令牌 | — |
 | `GET` | `/models` | 获取模型列表 | 用户令牌或平台密钥 | manage_models |
 | `POST` | `/models` | 创建模型 | 用户令牌或平台密钥 | manage_models |
 | `GET` | `/models/catalog/resolve` | 解析模型的有效接入配置 | 用户令牌或平台密钥 | manage_models |

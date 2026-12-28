@@ -357,6 +357,7 @@ export default {
       },
       gallerySources: { builtin: 'Basic information', system: 'Image analysis' },
       keyLabels: {
+        docparse: { max_concurrency: 'Concurrency limit per direct parser' },
         document_update: { default_threshold: 'Similarity threshold' },
         gallery: { policy: 'Gallery attribute policy' },
         storage: { quota_mb: "Storage limit (MiB)" },
@@ -590,6 +591,7 @@ export default {
           'account.close': "Account closed",
           'rbac.access_denied': "Access denied",
           'system.setting_changed': 'System setting changed',
+          'system.docreader_reconnect': 'Reconnect document parser',
           'system.admin_promoted': 'System admin granted',
           'system.api_key_created': 'Platform API key created',
           'system.api_key_revoked': 'Platform API key revoked',

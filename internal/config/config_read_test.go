@@ -45,6 +45,27 @@ func TestLoadConfigParsesExpandedYAML(t *testing.T) {
 	}
 }
 
+func TestSummaryTemplateFormat(t *testing.T) {
+	templates, err := loadPromptTemplates("../../config")
+	require.NoError(t, err)
+	require.NotNil(t, templates)
+	templates.GenerateSummary = append(templates.GenerateSummary, PromptTemplate{ID: "plain", Content: "生成纯文本摘要"})
+	conv := &ConversationConfig{}
+	cfg := &Config{Conversation: conv, PromptTemplates: templates}
+	for _, id := range []string{"default_summary", "plain", "default_summary", ""} {
+		conv.GenerateSummaryPromptID = id
+		backfillConversationDefaults(cfg)
+		if id == "default_summary" {
+			require.Equal(t, "json", conv.GenerateSummaryOutputFormat)
+		} else {
+			require.Empty(t, conv.GenerateSummaryOutputFormat)
+		}
+		if id == "plain" {
+			require.Equal(t, "生成纯文本摘要", conv.GenerateSummaryPrompt)
+		}
+	}
+}
+
 func TestStandaloneServerPort(t *testing.T) {
 	for _, c := range []struct {
 		env  string

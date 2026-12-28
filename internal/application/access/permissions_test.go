@@ -2,11 +2,15 @@ package access
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/somnifex/wekbgo/internal/application/access/policy"
+	"github.com/somnifex/wekbgo/internal/database"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -191,4 +195,83 @@ func TestRequestPolicyRevocationAndScope(t *testing.T) {
 	if ok, err := CheckPolicy(request(), "a", policy.AssetView); ok || err == nil {
 		t.Fatal("missing storage must not fall back")
 	}
+}
+
+func TestAccessRevocation(t *testing.T) {
+	t.Run("sqlite", func(t *testing.T) {
+		db, closeDB, err := database.OpenSQLite(filepath.Join(t.TempDir(), "policy.db"), false, true, &gorm.Config{})
+		require.NoError(t, err)
+		defer closeDB()
+		checkAccessRevocation(t, db)
+	})
+	t.Run("postgres", func(t *testing.T) {
+		dsn := os.Getenv("WEKBGO_DOCUMENT_TEST_POSTGRES_DSN")
+		if dsn == "" {
+			t.Skip("requires initialized disposable PostgreSQL")
+		}
+		db, err := gorm.Open(postgres.Open(dsn))
+		require.NoError(t, err)
+		pool, err := db.DB()
+		require.NoError(t, err)
+		defer pool.Close()
+		checkAccessRevocation(t, db)
+	})
+}
+
+func checkAccessRevocation(t *testing.T, pool *gorm.DB) {
+	t.Helper()
+	db := pool.Begin()
+	defer db.Rollback()
+	exec := func(sql string) { t.Helper(); require.NoError(t, db.Exec(sql).Error) }
+	exec(`INSERT INTO users(id,username,email,password_hash) VALUES ('u','user','u@example.invalid','x'),('a','owner','a@example.invalid','x'),('b','delegate','b@example.invalid','x');
+ INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES ('kb','kb','','');
+ INSERT INTO kb_permissions(kb_id,revision,visibility,published) VALUES ('kb',1,'restricted',true);
+ INSERT INTO kb_owners(kb_id,user_id) VALUES ('kb','a'),('kb','b');
+ INSERT INTO roles(id,code,name,kind,status,assignable_to_key) VALUES ('r','viewer','Viewer','business','active',true);
+ INSERT INTO role_permissions(role_id,action) VALUES ('r','kb.view'),('r','search.execute');
+ INSERT INTO kb_role_grants(id,kb_id,role_id,mode) VALUES ('grant','kb','r','inherit');
+ INSERT INTO user_roles(id,user_id,role_id) VALUES ('ur','u','r');
+ INSERT INTO service_accounts(id,name) VALUES ('sa','robot');
+ INSERT INTO service_account_roles(id,service_account_id,role_id) VALUES ('sr','sa','r');
+ INSERT INTO api_keys(id,key_hash,name,holder_type,holder_id,authorization_status) VALUES (13,'key13','user','user','u','role_bound'),(14,'key14','robot','service_account','sa','role_bound');
+ INSERT INTO api_key_roles(id,api_key_id,user_role_id) VALUES ('uk',13,'ur');
+ INSERT INTO api_key_roles(id,api_key_id,service_account_role_id) VALUES ('sk',14,'sr')`)
+	web := func(id string) context.Context {
+		ctx := types.WithCaller(t.Context(), types.Caller{UserID: id})
+		return types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: id})
+	}
+	key := func(id uint64, name, holder string, kind types.CredentialHolderType) context.Context {
+		ctx := types.WithCaller(t.Context(), types.Caller{KeyID: id})
+		ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalApplication, ID: name})
+		return types.WithAPIKeyScope(ctx, types.APIKeyScope{KeyID: id, ScopeType: types.APIKeyScopeApplication, HolderType: kind, HolderID: holder, ActionMode: types.ActionModeRestricted, AllowedActions: types.StringArray{"search.execute"}, KnowledgeBaseIDs: types.StringArray{"kb"}})
+	}
+	owner, person := web("b"), web("u")
+	personal, machine := key(13, "13", "u", types.HolderTypeUser), key(14, "14", "sa", types.HolderTypeServiceAccount)
+	check := func(ctx context.Context, want bool) {
+		t.Helper()
+		ctx = WithPolicy(ctx, PermissionStore{DB: db}, policy.SearchExecute)
+		ok, err := CheckPolicy(ctx, "kb", policy.SearchExecute)
+		require.NoError(t, err)
+		require.Equal(t, want, ok)
+	}
+	for _, ctx := range []context.Context{owner, person, personal, machine} {
+		check(ctx, true)
+	}
+	exec("DELETE FROM kb_owners WHERE user_id='b'; DELETE FROM kb_role_grants WHERE id='grant'")
+	for _, ctx := range []context.Context{owner, person, personal, machine} {
+		check(ctx, false)
+	}
+	exec(`INSERT INTO kb_user_grants(id,kb_id,user_id,permissions) VALUES ('direct','kb','b','["kb.view","search.execute"]')`)
+	check(owner, true)
+	exec(`DELETE FROM kb_user_grants WHERE id='direct'; INSERT INTO kb_role_grants(id,kb_id,role_id,mode) VALUES('again','kb','r','inherit')`)
+	check(owner, false)
+	check(machine, true)
+	check(personal, true)
+	exec(`UPDATE user_roles SET revoked_at=CURRENT_TIMESTAMP WHERE id='ur';
+ UPDATE service_account_roles SET revoked_at=CURRENT_TIMESTAMP WHERE id='sr';
+ INSERT INTO user_roles(id,user_id,role_id) VALUES('new-ur','u','r');
+ INSERT INTO service_account_roles(id,service_account_id,role_id) VALUES('new-sr','sa','r')`)
+	check(person, true)
+	check(personal, false)
+	check(machine, false)
 }

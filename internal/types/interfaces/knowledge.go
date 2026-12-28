@@ -231,7 +231,7 @@ type KnowledgeService interface {
 	// GetFAQImportProgress retrieves the progress of an FAQ import task
 	GetFAQImportProgress(ctx context.Context, taskID string) (*types.FAQImportProgress, error)
 	// UpdateLastFAQImportResultDisplayStatus updates the display status of FAQ import result
-	UpdateLastFAQImportResultDisplayStatus(ctx context.Context, kbID string, displayStatus string) error
+	UpdateLastFAQImportResultDisplayStatus(ctx context.Context, kbID, displayStatus, taskID string) error
 	SearchKnowledge(ctx context.Context, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error)
 	SearchKnowledgeForScopes(ctx context.Context, scopes []types.KnowledgeSearchScope, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error)
 }

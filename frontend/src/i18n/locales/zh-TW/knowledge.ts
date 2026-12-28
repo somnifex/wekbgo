@@ -599,6 +599,22 @@ export default {
       followUpDesc: "可在左側設定資料來源，在知識庫列表中管理存取權限。",
     },
     wikiBrowser: {
+      documentResults: {
+        title: '文件處理結果',
+        wiki: 'Wiki 產生',
+        attempts: '嘗試次數',
+        calls: '模型呼叫',
+        pages: '頁面進度',
+        retries: '頁面重試',
+        tokens: '用量（Token）',
+        reason: '失敗原因',
+        partial: '部分失敗',
+        skipped: '已略過',
+        notStarted: '尚未開始',
+        requeued: '已重新排入佇列',
+        sourceNotes: '來源說明',
+        related: '相關頁面',
+      },
       editBtn: '編輯',
       historyBtn: '歷史',
       historyTitle: '版本歷史 · {title}',
@@ -1371,6 +1387,7 @@ export default {
     }
   },
   uploadConfirm: {
+    resetOverrides: '還原知識庫預設設定',
     imageEmbeddingModel: '圖像索引 Embedding 模型',
     imageIndexInherited: '圖像索引使用知識庫綁定的 Embedding 模型；如需更換，請前往知識庫設定。',
     imageVectorIndex: '本次圖片向量索引',

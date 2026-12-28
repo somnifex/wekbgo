@@ -5,10 +5,10 @@ import { marked } from "marked";
 import markedKatex from 'marked-katex-extension';
 import 'katex/dist/katex.min.css';
 
-import hljs from "highlight.js";
+import { highlightCode, fenceLanguage } from '@/utils/codeHighlight';
 import "highlight.js/styles/github.css";
 import { effectiveTheme } from '@/composables/useTheme';
-import { onMounted, ref, nextTick, onUnmounted, watch, computed } from "vue";
+import { onMounted, ref, nextTick, onUnmounted, watch, computed, defineAsyncComponent } from "vue";
 import {
   downKnowledgeDetails, deleteGeneratedQuestion, getChunkByIdOnly, previewKnowledgeFile,
   updateDocumentChunk, listChunkRevisions, revertDocumentChunk, updateKnowledgeMetadata,
@@ -24,12 +24,12 @@ import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTil
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
-import DocumentPreview from '@/components/document-preview.vue';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
 import { isKnownPreviewableExt, resolveFilePreviewExt } from '@/utils/filePreview';
 
+const DocumentPreview = defineAsyncComponent(() => import('@/components/document-preview.vue'));
 const { t } = useI18n();
 const canDeleteGeneratedQuestion = computed(() => props.permissions?.remove === true);
 const canEditContent = computed(() => props.permissions?.edit === true);
@@ -648,25 +648,12 @@ renderer.code = function ({ text, lang }) {
   }
 
   // Mermaid 图表处理
-  if (lang === 'mermaid') {
+  if (fenceLanguage(lang) === 'mermaid') {
     const code = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     return '<div class="mermaid" data-mermaid="false"><code>' + code + '</code></div>';
   }
 
-  let detectedLang = lang;
-  let highlighted = '';
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      highlighted = hljs.highlight(text, { language: lang }).value;
-    } catch (e) {
-      highlighted = hljs.highlightAuto(text).value;
-      detectedLang = hljs.highlightAuto(text).language || lang;
-    }
-  } else {
-    const auto = hljs.highlightAuto(text);
-    highlighted = auto.value;
-    detectedLang = auto.language || lang;
-  }
+  const { language: detectedLang, html: highlighted } = highlightCode(text, lang);
   const displayLang = detectedLang || 'Code';
   return `
     <div class="code-block-wrapper">
@@ -912,6 +899,7 @@ const channelLabelMap: Record<string, string> = {
   // Drive (云盘) connectors get their own channel so Drive docs show
   // "飞书云盘" / "Lark 云盘", distinct from the wiki connector's "飞书".
   feishu_drive: 'knowledgeBase.channelFeishuDrive',
+  wecom_drive: 'datasource.connector.wecom_drive',
   lark_drive: 'knowledgeBase.channelLarkDrive',
   dingtalk: 'knowledgeBase.channelDingtalk',
   slack: 'knowledgeBase.channelSlack',

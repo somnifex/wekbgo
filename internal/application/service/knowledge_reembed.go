@@ -16,9 +16,7 @@ import (
 	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
 
-// reembedWindow bounds how many chunks are re-read, deleted and re-indexed
-// together, which keeps each embedding batch, the staleness of the chunks
-// read and the gap between the delete and the re-index small.
+// reembedWindow limits memory use and the delay between reading chunks and publishing their index.
 const reembedWindow = 100
 
 // ProcessKnowledgeListReembed rebuilds the index entries of a list of
@@ -35,8 +33,7 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 
 	ctx, ids, err := s.reparseTaskScope(ctx, types.KnowledgeListReparsePayload{
 		KnowledgeBaseID: payload.KnowledgeBaseID,
-
-		KnowledgeIDs: payload.KnowledgeIDs,
+		KnowledgeIDs:    payload.KnowledgeIDs,
 	})
 	if err != nil || len(ids) == 0 {
 		return err
@@ -58,6 +55,9 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID string) error {
 
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, knowledgeID)
+	if documentMissing(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -67,6 +67,9 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 		return nil
 	}
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, knowledge.KnowledgeBaseID)
+	if documentMissing(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -96,14 +99,14 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 
 	// Text chunks only: OCR, caption, summary and image vector chunks have a
 	// single index entry of their own, which re-indexing would not change.
-	// updateChunkVector writes the chunk text and its stored questions, and
+	// writeChunkVectors writes the chunk text and its stored questions, and
 	// leaves disabled chunks without entries, as the chunk enable switch does.
 	chunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, knowledge.ID)
 	if err != nil {
 		return err
 	}
 	return s.reembedWindows(ctx, chunks, func(window []*types.Chunk) error {
-		return s.updateChunkVector(ctx, kb.ID, window)
+		return s.writeChunkVectors(ctx, kb.ID, window, true)
 	})
 }
 
@@ -151,8 +154,5 @@ func (s *knowledgeService) reembedFAQChunks(
 		ids = append(ids, chunk.ID)
 		infos = append(infos, entries...)
 	}
-	if err := engine.DeleteByChunkIDList(ctx, ids, embedder.GetDimensions(), types.KnowledgeTypeFAQ); err != nil {
-		return err
-	}
-	return engine.BatchIndex(ctx, embedder, infos)
+	return engine.RebuildChunkIndices(ctx, embedder, ids, infos, types.KnowledgeTypeFAQ)
 }

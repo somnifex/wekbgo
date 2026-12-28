@@ -3,28 +3,25 @@ package types
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"github.com/somnifex/wekbgo/internal/storagepath"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 )
 
-const storageBackendScheme = "storage://"
+const storageBackendScheme = storagepath.Prefix
 
 func BuildStorageBackendPath(backendID, providerPath string) string {
 	return storageBackendScheme + strings.TrimSpace(backendID) + "/" + providerPath
 }
 
 func ParseStorageBackendPath(path string) (backendID, providerPath string, ok bool) {
-	if !strings.HasPrefix(path, storageBackendScheme) {
+	id, inner, _, ok := storagepath.Parse(path)
+	if !ok || id == "" {
 		return "", "", false
 	}
-	rest := strings.TrimPrefix(path, storageBackendScheme)
-	parts := strings.SplitN(rest, "/", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return "", "", false
-	}
-	return parts[0], parts[1], true
+	return id, inner, true
 }
 
 // KnowledgeBaseType represents the type of the knowledge base
@@ -392,15 +389,8 @@ func (kb *KnowledgeBase) SharesStorageBackendWith(other *KnowledgeBase) bool {
 }
 
 func ParseProviderScheme(filePath string) string {
-	if _, inner, ok := ParseStorageBackendPath(filePath); ok {
-		filePath = inner
-	}
-	for _, provider := range []string{"local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs", "dummy"} {
-		if strings.HasPrefix(filePath, provider+"://") {
-			return provider
-		}
-	}
-	return ""
+	_, _, provider, _ := storagepath.Parse(filePath)
+	return provider
 }
 
 // ImageProcessingConfig represents the image processing configuration
@@ -836,6 +826,12 @@ func (kb *KnowledgeBase) IsVectorEnabled() bool {
 // IsKeywordEnabled checks if keyword (BM25) search is enabled.
 func (kb *KnowledgeBase) IsKeywordEnabled() bool {
 	return kb != nil && kb.IndexingStrategy.KeywordEnabled
+}
+
+// UsesKeywordRetrieval keeps FAQ scores semantic when vector search is enabled.
+// A keyword-only FAQ uses its text index, including on Elasticsearch 7.
+func (kb *KnowledgeBase) UsesKeywordRetrieval() bool {
+	return kb.IsKeywordEnabled() && (kb.Type != KnowledgeBaseTypeFAQ || !kb.IsVectorEnabled())
 }
 
 // IsGraphEnabled checks if knowledge graph extraction is enabled.

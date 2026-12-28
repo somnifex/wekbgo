@@ -159,6 +159,7 @@ export default {
           'account.close': "계정 삭제",
           'rbac.access_denied': "접근 거부",
           'system.setting_changed': '시스템 설정 변경',
+          'system.docreader_reconnect': '문서 분석 서비스 재연결',
           'system.admin_promoted': '시스템 관리자 부여',
           'system.api_key_created': '플랫폼 API 키 생성',
           'system.api_key_revoked': '플랫폼 API 키 폐기',
@@ -399,6 +400,7 @@ export default {
       },
       gallerySources: { builtin: '기본 정보', system: '이미지 분석' },
       keyLabels: {
+        docparse: { max_concurrency: '직접 연결 파서 동시 실행 한도' },
         document_update: { default_threshold: '유사도 임계값' },
         gallery: { policy: '갤러리 속성 정책' },
         storage: { quota_mb: "저장 용량 한도(MiB)" },

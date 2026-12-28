@@ -5,10 +5,13 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/somnifex/wekbgo/internal/database"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
@@ -108,4 +111,52 @@ func TestCloseAccountPostgres(t *testing.T) {
 	count("knowledge_bases", 1)
 	count("kb_permissions WHERE revision=4", 1)
 	count("kb_owners", 1)
+	exec("UPDATE users SET is_system_admin=false WHERE id IN ('b','new')")
+	checkConcurrentAdminClosure(t, db)
+}
+
+func TestConcurrentAdminClosureSQLite(t *testing.T) {
+	db, closeDB, err := database.OpenSQLite(filepath.Join(t.TempDir(), "closure.db"), false, true, &gorm.Config{})
+	require.NoError(t, err)
+	defer closeDB()
+	checkConcurrentAdminClosure(t, db)
+}
+
+func checkConcurrentAdminClosure(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	repo := NewUserRepository(db)
+	ctx := t.Context()
+	require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES ('pair','pair','','')").Error)
+	require.NoError(t, db.Exec("INSERT INTO kb_permissions(kb_id,revision) VALUES('pair',1)").Error)
+	ids := []string{"left-admin", "right-admin"}
+	for _, id := range ids {
+		require.NoError(t, db.Exec("INSERT INTO users(id,username,email,password_hash,is_system_admin) VALUES(?,?,?,'x',true)", id, id, id+"@example.invalid").Error)
+		require.NoError(t, db.Exec("INSERT INTO kb_owners(kb_id,user_id) VALUES ('pair',?)", id).Error)
+		require.NoError(t, db.Exec("INSERT INTO auth_tokens(id,user_id,token,token_type,expires_at) VALUES(?,?,?,'access_token',?)", id, id, id, time.Now().UTC().Add(time.Hour)).Error)
+		u, err := repo.GetUserByID(ctx, id)
+		require.NoError(t, err)
+		require.NoError(t, repo.SaveClosureProof(ctx, u, id, "confirmation"))
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, id := range ids {
+		go func() {
+			<-start
+			results <- repo.CloseAccount(ctx, types.AccountClosure{UserID: id, SessionID: id, Proof: "confirmation"})
+		}()
+	}
+	close(start)
+	a, b := <-results, <-results
+	if a != nil {
+		a, b = b, a
+	}
+	require.NoError(t, a)
+	var blocked *types.ClosureBlockers
+	require.ErrorAs(t, b, &blocked)
+	require.True(t, blocked.LastAdmin)
+	require.Equal(t, []string{"pair"}, blocked.KnowledgeBases)
+	var active int64
+	require.NoError(t, db.Raw(`SELECT count(*) FROM users u JOIN kb_owners o ON o.user_id=u.id JOIN auth_tokens a ON a.user_id=u.id
+ WHERE o.kb_id='pair' AND u.is_system_admin AND u.is_active AND u.deleted_at IS NULL AND NOT a.is_revoked`).Scan(&active).Error)
+	require.EqualValues(t, 1, active)
 }

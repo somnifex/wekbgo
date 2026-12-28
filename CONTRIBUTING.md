@@ -20,20 +20,22 @@
 | [internal/application/service](internal/application/service) · [repository](internal/application/repository) | 业务、异步任务、持久化与事务 |
 | [internal/datasource](internal/datasource/README.md) · [docreader](docreader/README.md) | 数据源连接器、解析与图像预处理 |
 | [frontend](frontend) | Vue 管理界面、集成示例、静态帮助和[品牌资源](docs/design/branding.md) |
-| [schema.sql](internal/database/schema.sql) · [docs](docs/README.md) | 空库初始化、接口契约与开发文档 |
+| [PostgreSQL](internal/database/schema.sql) · [SQLite](internal/database/sqlite/schema.sql) | 主库结构与空库初始化，部署组合见[部署指南](docs/deployment.md#主库与部署组合) |
+| [docs](docs/README.md) · [tests/e2e](tests/e2e/README.md) | 接口契约、开发文档与隔离环境端到端测试 |
 
 ### 后端
 
-从项目根目录执行。Go 装配和单元测试使用当前模块依赖，避免在测试环境中加载生产凭据。
+从项目根目录执行。与应用镜像和 Makefile 保持一致，开启 CGO 并指定 `sqlite_fts5`，确保内置 SQLite 全文检索可用。避免在测试环境中加载生产凭据。
 
 ```bash
+export CGO_ENABLED=1
 go mod tidy -diff
-go build -mod=readonly -o bin/wekbgo ./cmd/server
-go test -mod=readonly -count=1 -p 1 ./...
-go vet -mod=readonly -p 2 ./...
+go build -mod=readonly -tags sqlite_fts5 -o bin/wekbgo ./cmd/server
+go test -mod=readonly -tags sqlite_fts5 -count=1 -p 1 ./...
+go vet -mod=readonly -tags sqlite_fts5 -p 2 ./...
 ```
 
-若要在宿主机直接运行后端，需提供宿主机可达的数据库、Redis、DocReader 和存储地址。默认 Compose 不发布 PostgreSQL、Redis 和 DocReader 端口。仅开发前端时可以直接复用 Compose 后端。
+宿主机运行后端时，按[部署组合](docs/deployment.md#主库与部署组合)配置主库、任务队列、DocReader 和存储。默认 Compose 不发布 PostgreSQL、Redis 和 DocReader 端口。仅开发前端时可以直接复用 Compose 后端。
 
 ### 前端
 
@@ -63,7 +65,7 @@ npm run build
 ```bash
 make docs
 node scripts/build-api-docs.mjs
-go test -mod=readonly -count=1 ./docs ./internal/router
+go test -mod=readonly -tags sqlite_fts5 -count=1 ./docs ./internal/router
 ```
 
 [API 手册](docs/api.md)维护认证、调用流程、根路径和 MCP 工具。[接口索引](docs/api-index.md)由 Swagger 生成。每个操作使用中文 `@Summary` 和 `@Tags`，按路由设置 `@Security`。允许密钥的操作同时填写 `@x-api-key`，`scope` 指定应用或平台，`anyOf` 列出路由接受的能力。多个方法共用处理器时，按请求和响应差异分别注释。路由测试检查方法、路径、路径参数和密钥声明的一致性。
@@ -72,7 +74,9 @@ go test -mod=readonly -count=1 ./docs ./internal/router
 
 ## 回归测试
 
-PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库或生产库。通过环境变量传入连接字符串，未设置时部分测试会跳过。先运行 `go test -mod=readonly -count=1 ./internal/database` 初始化临时库，再按上面的 `-p 1` 串行执行全量测试。关键词检索测试需单独准备空库。
+按[端到端测试指南](tests/e2e/README.md)启动独立环境，按改动范围验证 PostgreSQL 和 SQLite 上的用户操作。上游适配工作对照[复核记录](docs/weknora/verification.md#实现复核)与[分项清单](docs/weknora/acceptance.csv)，分别记录已验证的行为和未覆盖条件。
+
+PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库或生产库。通过环境变量传入连接字符串，未设置时部分测试会跳过。先运行 `go test -mod=readonly -tags sqlite_fts5 -count=1 ./internal/database` 初始化临时库，再按上面的 `-p 1` 串行执行全量测试。关键词检索测试需单独准备空库。
 
 | 环境变量 | 验证范围 |
 | --- | --- |
@@ -81,7 +85,7 @@ PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库
 | `WEKBGO_REPAIR_TEST_POSTGRES_DSN` | 独立部署的数据修复测试 |
 | `WEKBGO_RETRIEVER_TEST_POSTGRES_DSN` | 关键词评分函数兼容性，使用未安装 `pg_search` 的空库 |
 
-涉及权限和并发时，补跑 `go test -race -shuffle=on -count=1 ./internal/application/access/...`。解析与文件预览分别参照 [DocReader 测试](docreader/README.md#本地测试)和[来源定位测试](frontend/tests/source-locate/README.md)。
+涉及权限和并发时，补跑 `go test -tags sqlite_fts5 -race -shuffle=on -count=1 ./internal/application/access/...`。解析与文件预览分别参照 [DocReader 测试](docreader/README.md#本地测试)和[来源定位测试](frontend/tests/source-locate/README.md)。
 
 | 变更范围 | 在隔离环境中验证 |
 | --- | --- |

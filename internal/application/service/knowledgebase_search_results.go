@@ -11,19 +11,10 @@ import (
 )
 
 // processSearchResults handles the processing of search results, optimizing database queries.
-func (s *knowledgeBaseService) processSearchResults(ctx context.Context,
-	chunks []*types.IndexWithScore,
-	primaryLimit int,
-	skipEnrichment bool,
-) ([]*types.SearchResult, error) {
-	return s.processSearchResultsAtRevisions(ctx, chunks, primaryLimit, skipEnrichment, nil)
-}
-
-func (s *knowledgeBaseService) processSearchResultsAtRevisions(
+func (s *knowledgeBaseService) processSearchResults(
 	ctx context.Context,
 	chunks []*types.IndexWithScore,
-	primaryLimit int,
-	skipEnrichment bool,
+	params types.SearchParams,
 	expectedRevisions map[string]int,
 ) ([]*types.SearchResult, error) {
 	if len(chunks) == 0 {
@@ -79,7 +70,7 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	for _, chunk := range allChunks {
 		candidateMap[chunk.ID] = chunk
 	}
-	selected := make([]*types.IndexWithScore, 0, min(primaryLimit, len(candidates)))
+	selected := make([]*types.IndexWithScore, 0, min(params.MatchCount, len(candidates)))
 	selectedKnowledge := make(map[string]*types.Knowledge)
 	chunkMap := make(map[string]*types.Chunk)
 	allChunks = nil
@@ -87,6 +78,14 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 		chunk := candidateMap[candidate.ChunkID]
 		if !s.isSearchableChunk(chunk) || chunk.KnowledgeID != candidate.KnowledgeID || chunk.KnowledgeBaseID != knowledgeMap[candidate.KnowledgeID].KnowledgeBaseID || chunkMap[candidate.ChunkID] != nil {
 			continue
+		}
+		if chunk.ChunkType == types.ChunkTypeFAQ {
+			if params.OnlyRecommended && !chunk.Flags.HasFlag(types.ChunkFlagRecommended) {
+				continue
+			}
+			if len(params.TagIDs) > 0 && !slices.Contains(params.TagIDs, chunk.TagID) {
+				continue
+			}
 		}
 		// A rerank score describes the scored revision. A changed chunk must
 		// neither consume a primary slot nor seed context enrichment.
@@ -97,13 +96,13 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 		selectedKnowledge[candidate.KnowledgeID] = knowledgeMap[candidate.KnowledgeID]
 		chunkMap[chunk.ID] = chunk
 		allChunks = append(allChunks, chunk)
-		if len(selected) == primaryLimit {
+		if len(selected) == params.MatchCount {
 			break
 		}
 	}
 	index := s.buildChunkIndex(selected)
 
-	if !skipEnrichment {
+	if !params.SkipContextEnrichment {
 		additionalChunkIDs := s.collectEnrichmentChunkIDs(ctx, allChunks, index)
 		if len(additionalChunkIDs) > 0 {
 			logger.Infof(ctx, "Fetching %d additional chunks", len(additionalChunkIDs))
@@ -136,7 +135,7 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	}
 
 	// Build final search results
-	searchResults := s.assembleSearchResults(ctx, selected, chunkMap, selectedKnowledge, index, skipEnrichment)
+	searchResults := s.assembleSearchResults(ctx, selected, chunkMap, selectedKnowledge, index, params.SkipContextEnrichment)
 
 	searchutil.EnrichSearchResultsImageInfoOnly(ctx, s.chunkRepo, searchResults)
 

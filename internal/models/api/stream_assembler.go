@@ -270,6 +270,9 @@ func (a *StreamAssembler) Finish(ch chan<- types.StreamResponse) {
 // usage and carries the assembled tool calls, usage and reasoning artifacts.
 func (a *StreamAssembler) End(ch chan<- types.StreamResponse) {
 	a.Finish(ch)
+	if body, ok := a.ctx.Value(streamMeterKey{}).(*meteredBody); ok {
+		FinishResponse(body, a.Usage, a.LastFinishReason, 0)
+	}
 	LogUsage(a.ctx, a.model, a.Usage)
 	a.emit(ch, types.StreamResponse{
 		ResponseType: types.ResponseTypeAnswer,
@@ -296,7 +299,7 @@ func (a *StreamAssembler) EndAtEOF(ch chan<- types.StreamResponse) {
 
 // Fail emits the error chunk for a broken stream.
 func (a *StreamAssembler) Fail(ch chan<- types.StreamResponse, err error) {
-	logger.Errorf(a.ctx, "Stream read error: %v (tool_calls_assembled=%d)", err, len(a.toolCallMap))
+	logger.Errorf(a.ctx, "Stream read error: %T (tool_calls_assembled=%d)", err, len(a.toolCallMap))
 	a.Finish(ch)
 	a.emit(ch, types.StreamResponse{
 		ResponseType: types.ResponseTypeError,

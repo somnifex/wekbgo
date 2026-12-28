@@ -51,6 +51,7 @@ type addSimilarQuestionsRequest struct {
 
 // updateLastFAQImportResultDisplayStatusRequest is the request payload for UpdateLastImportResultDisplayStatus
 type updateLastFAQImportResultDisplayStatusRequest struct {
+	TaskID        string `json:"task_id,omitempty"`
 	DisplayStatus string `json:"display_status" binding:"required,oneof=open close"`
 }
 
@@ -554,7 +555,7 @@ func (h *FAQHandler) GetImportProgress(c *gin.Context) {
 // UpdateLastImportResultDisplayStatus godoc
 // @Summary      更新FAQ最后一次导入结果显示状态
 // @Tags 问答库
-// @Description  更新FAQ知识库导入结果统计卡片的显示或隐藏状态
+// @Description  更新最近一次 FAQ 导入结果的显示状态。传入 task_id 时仅更新匹配的任务。
 // @Accept       json
 // @Produce      json
 // @Param        id      path      string                                         true  "知识库ID"
@@ -562,6 +563,7 @@ func (h *FAQHandler) GetImportProgress(c *gin.Context) {
 // @Success      200     {object}  handler.SuccessResponse                         "更新成功"
 // @Failure      400     {object}  handler.ErrorResponse                                "请求参数错误"
 // @Failure      404     {object}  handler.ErrorResponse                                "知识库不存在或无导入记录"
+// @Failure      409     {object}  handler.ErrorResponse                                "导入结果已更新"
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"application","anyOf":["ingest"]}
@@ -577,7 +579,7 @@ func (h *FAQHandler) UpdateLastImportResultDisplayStatus(c *gin.Context) {
 		return
 	}
 
-	if err := h.knowledgeService.UpdateLastFAQImportResultDisplayStatus(ctx, kbID, req.DisplayStatus); err != nil {
+	if err := h.knowledgeService.UpdateLastFAQImportResultDisplayStatus(ctx, kbID, req.DisplayStatus, req.TaskID); err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(err)
 		return

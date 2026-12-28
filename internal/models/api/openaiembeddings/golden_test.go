@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/somnifex/wekbgo/internal/models/api"
@@ -374,4 +375,56 @@ func TestSurfacesTheVendorErrorBody(t *testing.T) {
 		Embed(context.Background(), []string{"a"}, api.EmbedDocument)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "input exceeds 4096 characters")
+}
+
+type singleRequestMeter struct {
+	reserved, settled int
+}
+
+func (m *singleRequestMeter) Reserve(context.Context, api.Reservation) error {
+	m.reserved++
+	if m.reserved > 1 {
+		return api.ErrBudget
+	}
+	return nil
+}
+
+func (m *singleRequestMeter) Settle(context.Context, string, api.Settlement) error {
+	m.settled++
+	return nil
+}
+
+func TestMessageBudgetPerPhysicalPost(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	for _, batch := range []bool{false, true} {
+		t.Run(fmt.Sprint(batch), func(t *testing.T) {
+			var posts atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				posts.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				if batch {
+					fmt.Fprint(w, `{"data":[{"embedding":[1]},{"embedding":[2]},{"embedding":[3]}]}`)
+				} else {
+					fmt.Fprint(w, `{"data":[{"embedding":[1]}]}`)
+				}
+			}))
+			defer srv.Close()
+			meter := &singleRequestMeter{}
+			c := newClient(srv.URL, api.EmbeddingsSettings{TextAsMessages: true, BatchMessages: batch, MaxBatchSize: 3}, 0)
+			c.cfg.Endpoint.ModelID = "row"
+			c.cfg.Endpoint.Billing.Meter = meter
+			vectors, err := c.Embed(t.Context(), []string{"a", "b", "c"}, api.EmbedDocument)
+			if batch {
+				require.NoError(t, err)
+				require.Len(t, vectors, 3)
+				require.Equal(t, 1, meter.reserved)
+			} else {
+				require.ErrorIs(t, err, api.ErrBudget)
+				require.Nil(t, vectors)
+				require.Equal(t, 2, meter.reserved)
+			}
+			require.EqualValues(t, 1, posts.Load())
+			require.Equal(t, 1, meter.settled)
+		})
+	}
 }

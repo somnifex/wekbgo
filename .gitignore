@@ -10,6 +10,9 @@
 /compose.subpath.yaml
 /docker-compose.override.yml
 /docker-compose.override.yaml
+/compose.override.yml
+/compose.override.yaml
+/docreader-auth/
 *.pem
 *.key
 *.crt
@@ -20,8 +23,12 @@
 
 # 本地知识库数据、模型与离线安装包
 /data/files/
+/data/db/
 /data/*.db
 /data/*.db-*
+/wekbgo.db
+/wekbgo.db-*
+/.duckdb/
 /models/
 /packages/protoc-*.zip
 
@@ -38,6 +45,11 @@ node_modules/
 *.test.exe
 /coverage.out
 /coverage.html
+
+# 在仓库根目录执行浏览器测试时生成的报告
+/playwright-report/
+/test-results/
+/blob-report/
 
 # DocReader 虚拟环境、缓存与构建产物
 /docreader/bin/
@@ -57,6 +69,8 @@ htmlcov/
 *.log
 *.pid
 *.tmp
+*.orig
+*.rej
 logs/
 tmp/
 temp/

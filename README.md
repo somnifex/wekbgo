@@ -21,7 +21,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 已有可用实例的用户可直接从[首次检索](docs/getting-started.md)开始，或查看[团队授权](docs/permissions.md)和[常见问题](docs/deployment.md#故障排查)。
 
 > [!IMPORTANT]
-> 首次安装请使用独立的空 PostgreSQL 数据库。从 v0.10.5 [更新到 v0.10.6](docs/deployment.md#更新与回退)前，请备份数据并核对文档版本与模型目录的升级步骤。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
+> 首次安装默认使用独立的空 PostgreSQL 数据库。单机可按[部署说明](docs/deployment.md#主库与部署组合)启用 SQLite。已有部署请先备份数据，核对存储、图谱和检索配置后再[更新](docs/deployment.md#更新与回退)。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/knowledge-bases-dark.png">
@@ -69,12 +69,12 @@ curl -fsS http://localhost:18081/health
 flowchart LR
     Web[Web 控制台] --> App[WeKBGo · Go]
     Client[REST API / MCP 客户端] --> App
-    App --> DB[(PostgreSQL · 元数据与检索)]
-    App --> Queue[Redis / Asynq]
+    App --> DB[(PostgreSQL 或 SQLite)]
+    App --> Queue[Redis / 单机队列]
     Queue --> Worker[应用内后台任务]
     Worker --> Parser[DocReader · 文档解析]
     Worker --> DB
-    Worker --> Storage[MinIO / 外部存储]
+    Worker --> Storage[本地文件 / 对象存储]
     App --> Storage
     Worker --> Models[模型渠道]
     App --> Models
@@ -82,7 +82,7 @@ flowchart LR
     App -.-> Vector[(Qdrant · 可选向量库)]
 ```
 
-默认部署使用 PostgreSQL 17、Redis、MinIO 和 DocReader。Compose 同时启动 Neo4j，知识图谱按库启用。可选服务、端口、备份和反向代理见[部署与运维](docs/deployment.md)。
+默认部署使用 PostgreSQL 17、Redis、DocReader 和本地文件。MinIO、Neo4j 和外置检索服务可独立启用。原有部署须保留已有服务、连接参数和卷。可选服务、端口、备份和反向代理见[部署与运维](docs/deployment.md)。
 
 ## 项目来源
 

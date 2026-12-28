@@ -894,12 +894,34 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 	// multiple KBs when the agent has several wiki KBs in scope.
 	foundKBs := make(map[string][]string)
 
-	formatLinks := func(slugs []string, kbID string) []string {
+	formatLinks := func(links *types.StringArray, scope WikiScope) []string {
+		slugs := *links
+		limited := len(scope.KnowledgeIDs) > 0 || len(scope.TagIDs) > 0
+		if limited {
+			*links = nil
+		}
+		kbID := scope.KnowledgeBaseID
 		var descs []string
 		inlined := 0
-		for _, s := range slugs {
+		for i, s := range slugs {
 			if s == "" {
 				continue
+			}
+			var linkPage *types.WikiPage
+			if limited {
+				// Only verified neighbours may enter scoped output or routing metadata.
+				if i >= wikiMaxLinkSummaries {
+					break
+				}
+				p, err := t.wikiService.GetPageBySlug(ctx, kbID, s)
+				if err != nil || p == nil {
+					continue
+				}
+				if ok, err := WikiPageInScope(ctx, p, scope, t.knowledgeService); err != nil || !ok {
+					continue
+				}
+				linkPage = p
+				*links = append(*links, s)
 			}
 			// Past the cap the slug alone is enough: the model can always read
 			// a neighbour explicitly, whereas an unbounded link section costs
@@ -919,8 +941,13 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 				continue
 			}
 
-			linkPage, err := t.wikiService.GetPageBySlug(ctx, kbID, s)
-			if err != nil || linkPage == nil || linkPage.Summary == "" {
+			if linkPage == nil {
+				p, err := t.wikiService.GetPageBySlug(ctx, kbID, s)
+				if err == nil && p != nil && (p.KnowledgeBaseID == "" || p.KnowledgeBaseID == kbID) {
+					linkPage = p
+				}
+			}
+			if linkPage == nil || linkPage.Summary == "" {
 				descs = append(descs, fmt.Sprintf("[[%s]]", s))
 				continue
 			}
@@ -939,15 +966,21 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 	// resolvePage gathers everything needed to render a page except its final
 	// size. Rendering is deferred until every requested slug has been resolved
 	// so the output budget can be shared across the whole batch.
-	resolvePage := func(page *types.WikiPage, kbID string) pendingWikiPage {
+	resolvePage := func(page *types.WikiPage, scope WikiScope) pendingWikiPage {
+		kbID := scope.KnowledgeBaseID
 		resolved := pendingWikiPage{
 			page:     page,
 			kbID:     kbID,
-			outLinks: formatLinks(page.OutLinks, kbID),
-			inLinks:  formatLinks(page.InLinks, kbID),
+			outLinks: formatLinks(&page.OutLinks, scope),
+			inLinks:  formatLinks(&page.InLinks, scope),
 			body:     page.Content,
 		}
 
+		for _, c := range page.Contributions {
+			if c.Content != "" {
+				resolved.body += "\n\n" + c.Content
+			}
+		}
 		for _, ref := range page.SourceRefs {
 			kid, title := types.ParseWikiSourceRef(ref)
 			if kid == "" {
@@ -991,10 +1024,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 		fetchTags = t.knowledgeService.GetKnowledgeTags
 	}
 	for _, slug := range slugsToFetch {
-		var hits []struct {
-			page *types.WikiPage
-			kbID string
-		}
+		var hits []pendingWikiPage
 		cachedScopes := t.routes.scopesForSlug(slug, t.scopes)
 		// Provenance is an ordering hint, never an authority boundary. Always
 		// inspect every legal scope so a cached hit cannot hide a duplicate slug
@@ -1043,10 +1073,27 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 					continue
 				}
 
-				hits = append(hits, struct {
-					page *types.WikiPage
-					kbID string
-				}{page, actualKBID})
+				// Scope each contribution independently before rendering or collecting references.
+				copyPage := *page
+				copyPage.Contributions = nil
+				copyPage.SourceRefs = nil
+				allowed := map[string]bool{}
+				for _, ref := range page.SourceRefs {
+					id, _ := types.ParseWikiSourceRef(ref)
+					one := *page
+					one.SourceRefs = types.StringArray{ref}
+					if ok, err := WikiPageInScope(ctx, &one, sc, t.knowledgeService); err == nil && ok && id != "" {
+						allowed[id] = true
+						copyPage.SourceRefs = append(copyPage.SourceRefs, ref)
+					}
+				}
+				for _, c := range page.Contributions {
+					if allowed[c.KnowledgeID] && c.KnowledgeBaseID == actualKBID {
+						copyPage.Contributions = append(copyPage.Contributions, c)
+					}
+				}
+				page = &copyPage
+				hits = append(hits, resolvePage(page, sc))
 				t.routes.rememberPage(page, actualKBID)
 				foundKBs[slug] = append(foundKBs[slug], actualKBID)
 				// Also register the page's neighbours so that when the model
@@ -1075,9 +1122,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 
 		// When routing remains ambiguous, emit every matched page so the model
 		// can use or compare them explicitly.
-		for _, h := range hits {
-			pending = append(pending, resolvePage(h.page, h.kbID))
-		}
+		pending = append(pending, hits...)
 	}
 
 	if len(pending) == 0 {
@@ -1449,19 +1494,6 @@ func wikiSearchPattern(query string, regex *bool) (string, bool, error) {
 }
 
 // --- Helper ---
-
-func truncateForSummary(content string, maxLen int) string {
-	// Take first paragraph or first maxLen chars
-	lines := strings.SplitN(content, "\n\n", 2)
-	summary := strings.TrimSpace(lines[0])
-	summary = strings.TrimPrefix(summary, "# ")
-	summary = strings.TrimPrefix(summary, "## ")
-	runes := []rune(summary)
-	if len(runes) > maxLen {
-		return string(runes[:maxLen]) + "..."
-	}
-	return summary
-}
 
 func parseStringOrArray(val any) []string {
 	if val == nil {

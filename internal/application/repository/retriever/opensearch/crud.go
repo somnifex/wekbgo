@@ -403,6 +403,15 @@ func (r *Repository) deleteByTerms(
 	if err != nil {
 		return fmt.Errorf("opensearch: marshal delete body: %w", err)
 	}
+	// Refresh before the delete snapshot as well as after removing the matches.
+	visible, err := r.client.Indices.Refresh(ctx, &osapi.IndicesRefreshReq{Indices: []string{index}})
+	if err != nil {
+		return wrapTransport(err)
+	}
+	drainAndClose(visible.Inspect().Response.Body)
+	if visible.Shards.Failed != 0 || visible.Shards.Successful == 0 {
+		return fmt.Errorf("opensearch: incomplete refresh before delete")
+	}
 	refresh := true
 	req := osapi.DocumentDeleteByQueryReq{
 		Indices: []string{index},
@@ -413,8 +422,9 @@ func (r *Repository) deleteByTerms(
 	if err != nil {
 		return wrapTransport(err)
 	}
-	if resp != nil {
-		drainAndClose(resp.Inspect().Response.Body)
+	drainAndClose(resp.Inspect().Response.Body)
+	if resp.TimedOut || resp.VersionConflicts != 0 || resp.Total != resp.Deleted || len(resp.Failures) != 0 {
+		return fmt.Errorf("opensearch: incomplete delete by %s (deleted=%d total=%d)", field, resp.Deleted, resp.Total)
 	}
 	return nil
 }

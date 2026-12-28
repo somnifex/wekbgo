@@ -124,7 +124,7 @@ func summarizeKnowledgeBase(kb *types.KnowledgeBase) knowledgeBaseSummary {
 	if kb.IsVectorEnabled() {
 		caps = append(caps, "semantic")
 	}
-	if kb.IsKeywordEnabled() {
+	if kb.UsesKeywordRetrieval() {
 		caps = append(caps, "keyword")
 	}
 	if kb.IsWikiEnabled() {
@@ -313,7 +313,7 @@ func (s *Server) handleListDocuments(ctx context.Context, req mcp.CallToolReques
 	if err != nil {
 		return mcp.NewToolResultError("unauthorized"), nil
 	}
-	selector, err := req.RequireString("knowledge_base_id")
+	selector, err := requiredKBSelector(req)
 	if err != nil {
 		return mcp.NewToolResultError("knowledge_base_id is required"), nil
 	}

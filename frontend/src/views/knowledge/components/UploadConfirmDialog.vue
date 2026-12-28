@@ -240,7 +240,7 @@
                             <t-input-number
                               v-model="uiState.chunkingConfig.chunkSize"
                               :min="100"
-                              :max="4000"
+                              :max="10000"
                               :step="50"
                               theme="normal"
                               :style="{ width: 'min(200px, 100%)' }"
@@ -669,6 +669,9 @@
                 </div>
 
               <footer class="modal-footer">
+                <t-button v-if="mode === 'reparse'" theme="default" variant="text" @click="resetOverrides">
+                  {{ t('uploadConfirm.resetOverrides') }}
+                </t-button>
                 <t-button theme="default" variant="outline" @click="handleCancel">
                   {{ t('uploadConfirm.cancel') }}
                 </t-button>
@@ -712,6 +715,7 @@ import {
 } from '@/utils/imageProcessingConfig'
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue'
 import { folderOptionFromPath, sortFolderOptions } from '../folderTree'
+import { cloneConfig, editedOverrides } from '@/utils/editedOverrides'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import type {
   UploadConfirmManualSource,
@@ -1294,7 +1298,7 @@ function initFromKbInfo(kb: any) {
   uiState.value = {
     summaryEnabled: true,
     chunkingConfig: {
-      chunkSize: kb.chunking_config?.chunk_size || 512,
+      chunkSize: kb.chunking_config?.chunk_size ?? 512,
       chunkOverlap: kb.chunking_config?.chunk_overlap ?? 80,
       separators: kb.chunking_config?.separators || ['\n\n', '\n', '。', '！', '？', ';', '；'],
       parserEngineRules: kb.chunking_config?.parser_engine_rules || undefined,
@@ -1348,7 +1352,28 @@ function initFromKbInfo(kb: any) {
   if (kb.id) loadImageAttrSchema(kb.id)
 }
 
-function buildProcessOverrides(): KnowledgeProcessOverrides {
+let defaults: KnowledgeProcessOverrides = {}
+let opened: KnowledgeProcessOverrides = {}
+let original: KnowledgeProcessOverrides | undefined
+let reset = false
+
+function initProcessConfig(previous?: KnowledgeProcessOverrides | null) {
+  // Input controls edit arrays and nested objects in place. Detach all snapshots.
+  initFromKbInfo(cloneConfig(props.kbInfo))
+  defaults = cloneConfig(formConfig())
+  original = cloneConfig(previous ?? undefined)
+  applyOverridesToState(cloneConfig(previous))
+  opened = cloneConfig(formConfig())
+  reset = false
+  imagePipelineInvalid.value = false
+}
+
+function resetOverrides() {
+  initProcessConfig()
+  reset = true
+}
+
+function formConfig(): KnowledgeProcessOverrides {
   const state = uiState.value
   const chunking = state.chunkingConfig
 
@@ -1549,10 +1574,7 @@ watch(
     localTargetFolder.value = props.mode === 'file' ? (props.targetFolder || '') : ''
     pendingFolderPaths.value = []
     destinationPickerVisible.value = false
-    initFromKbInfo(props.kbInfo)
-    if (props.mode === 'reparse') {
-      applyOverridesToState(props.reparsePreview?.processOverrides)
-    }
+    initProcessConfig(props.mode === 'reparse' ? props.reparsePreview?.processOverrides : undefined)
     activeSection.value = getDefaultSection()
     chunkingMoreOpen.value = false
     loadModels()
@@ -1680,7 +1702,7 @@ const handleConfirm = () => {
     return
   }
 
-  const processConfig = buildProcessOverrides()
+  const processConfig = editedOverrides(original, defaults, opened, formConfig(), reset)
   if (props.mode === 'manual' && props.manualPreview) {
     emit('confirm', {
       processConfig,

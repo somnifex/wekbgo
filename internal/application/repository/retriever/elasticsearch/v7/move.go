@@ -28,6 +28,13 @@ func (e *elasticsearchRepository) MoveKnowledgeIndices(
 	if err != nil {
 		return err
 	}
+	return e.updateByQuery(ctx, body)
+}
+
+func (e *elasticsearchRepository) updateByQuery(ctx context.Context, body []byte) error {
+	if err := e.refreshIndex(ctx); err != nil {
+		return err
+	}
 	resp, err := e.client.UpdateByQuery(
 		[]string{e.index},
 		e.client.UpdateByQuery.WithContext(ctx),
@@ -39,7 +46,7 @@ func (e *elasticsearchRepository) MoveKnowledgeIndices(
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.IsError() {
-		return fmt.Errorf("move indices: %s", resp.String())
+		return fmt.Errorf("elasticsearch: index update failed with status %d", resp.StatusCode)
 	}
 	var result struct {
 		Total     *int64            `json:"total"`
@@ -53,7 +60,7 @@ func (e *elasticsearchRepository) MoveKnowledgeIndices(
 	}
 	if result.Total == nil || result.Updated == nil || *result.Total < 0 || *result.Total != *result.Updated ||
 		result.TimedOut || result.Conflicts != 0 || len(result.Failures) != 0 {
-		return fmt.Errorf("move indices was incomplete")
+		return fmt.Errorf("elasticsearch: incomplete index update")
 	}
 	return nil
 }

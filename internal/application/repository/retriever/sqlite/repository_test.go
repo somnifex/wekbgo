@@ -2,17 +2,22 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
+	"github.com/somnifex/wekbgo/internal/database"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	gormsqlite "gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 var registerSQLiteVec sync.Once
@@ -31,8 +36,21 @@ func newSQLiteRetrieverTestRepository(t *testing.T) *sqliteRepository {
 		require.NoError(t, sqlDB.Close())
 	})
 
-	repository, ok := NewSQLiteRetrieveEngineRepository(db).(*sqliteRepository)
+	repo, err := NewSQLiteRetrieveEngineRepository(db, true)
+	if errors.Is(err, errFTS5ModuleMissing) {
+		t.Skip("requires sqlite_fts5")
+	}
+	require.NoError(t, err)
+	repository, ok := repo.(*sqliteRepository)
 	require.True(t, ok)
+	require.NoError(t, db.Exec(`CREATE TABLE knowledge_bases(id TEXT PRIMARY KEY,deleted_at datetime);
+ CREATE TABLE knowledges(id TEXT,knowledge_base_id TEXT,deleted_at datetime,version_stage boolean DEFAULT false,enable_status TEXT DEFAULT 'enabled',parse_status TEXT DEFAULT 'completed',PRIMARY KEY(id,knowledge_base_id));
+ CREATE TABLE chunks(id TEXT PRIMARY KEY,knowledge_id TEXT DEFAULT 'knowledge',knowledge_base_id TEXT DEFAULT 'kb',deleted_at datetime,chunk_type TEXT,is_enabled BOOLEAN DEFAULT true);
+ CREATE TRIGGER publish_fixture AFTER INSERT ON lite_embeddings BEGIN
+ INSERT OR IGNORE INTO knowledge_bases(id) VALUES(NEW.knowledge_base_id);
+ INSERT OR IGNORE INTO knowledges(id,knowledge_base_id) VALUES(NEW.knowledge_id,NEW.knowledge_base_id);
+ INSERT OR IGNORE INTO chunks(id,knowledge_id,knowledge_base_id) VALUES(NEW.chunk_id,NEW.knowledge_id,NEW.knowledge_base_id);
+ END;`).Error)
 	return repository
 }
 
@@ -218,4 +236,57 @@ func TestRetrieveReturnsKeywordQueryError(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, results)
 	assert.Contains(t, err.Error(), "FTS5 query failed")
+}
+
+func TestSQLiteCheckOnlyMissingDimension(t *testing.T) {
+	r := newSQLiteRetrieverTestRepository(t)
+	info := sqliteTestIndex("chunk", "kb", "doc", "", true)
+	saveSQLiteTestVector(t, r, info, []float32{1, 0})
+	var version, after int
+	require.NoError(t, r.db.Raw("PRAGMA schema_version").Scan(&version).Error)
+	require.NoError(t, r.db.Exec("PRAGMA query_only=ON").Error)
+	var sqlLog strings.Builder
+	trace := logger.New(log.New(&sqlLog, "", 0), logger.Config{LogLevel: logger.Info})
+	checked, err := NewSQLiteRetrieveEngineRepository(r.db.Session(&gorm.Session{Logger: trace}), false)
+	require.NoError(t, err)
+	params := map[string]any{"embedding": map[string][]float32{info.SourceID: {1, 0, 0}}}
+	for range 2 {
+		err = checked.Save(t.Context(), info, params)
+		require.ErrorContains(t, err, "AUTO_INIT_DB=false")
+		require.ErrorContains(t, err, "vec_embeddings_3")
+	}
+	require.NoError(t, r.db.Raw("PRAGMA schema_version").Scan(&after).Error)
+	require.Equal(t, version, after)
+	require.Contains(t, sqlLog.String(), "vec_embeddings_3")
+	require.NotRegexp(t, `(?i)\b(CREATE|DROP|ALTER)\s+(VIRTUAL\s+)?(TABLE|INDEX|TRIGGER)\b`, sqlLog.String())
+	require.NoError(t, r.db.Exec("PRAGMA query_only=OFF").Error)
+	require.NoError(t, r.ensureVecTable(3))
+	require.NoError(t, checked.Save(t.Context(), info, params))
+	require.Len(t, vectorSearch(t, r, []float32{1, 0, 0}), 1)
+}
+
+func TestSQLiteSwitchBackToExternal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "external.db")
+	open := func(builtin bool) *gorm.DB {
+		t.Helper()
+		db, closeDB, err := database.OpenSQLite(path, builtin, true, &gorm.Config{})
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, closeDB()) })
+		return db
+	}
+	external := open(false)
+	require.False(t, external.Migrator().HasTable("lite_embeddings"))
+	var fts bool
+	require.NoError(t, external.Raw("SELECT sqlite_compileoption_used('ENABLE_FTS5')").Scan(&fts).Error)
+	if !fts {
+		t.Skip("requires sqlite_fts5")
+	}
+	builtin := open(true)
+	repo, err := NewSQLiteRetrieveEngineRepository(builtin, true)
+	require.NoError(t, err)
+	require.NoError(t, repo.(*sqliteRepository).ensureVecTable(3))
+	reopened := open(false)
+	for _, name := range []string{"lite_embeddings", "lite_embeddings_fts", "vec_embeddings_3"} {
+		require.True(t, reopened.Migrator().HasTable(name), name)
+	}
 }

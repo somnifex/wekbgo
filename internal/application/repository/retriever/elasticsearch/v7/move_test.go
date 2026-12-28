@@ -4,13 +4,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/elastic/go-elasticsearch/v7"
 	"github.com/stretchr/testify/require"
 )
 
-func TestMoveIndicesRequiresCompleteCounts(t *testing.T) {
+func TestIndexChangesRequireCompleteCounts(t *testing.T) {
 	for _, tt := range []struct {
 		name, body string
 		fails      bool
@@ -26,33 +27,60 @@ func TestMoveIndicesRequiresCompleteCounts(t *testing.T) {
 		{"timeout", `{"total":1,"updated":1,"timed_out":true}`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.Header().Set("X-Elastic-Product", "Elasticsearch")
-				if r.URL.Path == "/" {
-					_, _ = w.Write(
-						[]byte(
-							`{"version":{"number":"7.17.0","build_flavor":"default"},"tagline":"You Know, for Search"}`,
-						),
+			for _, action := range []string{"update", "delete", "status", "tag"} {
+				t.Run(action, func(t *testing.T) {
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						w.Header().Set("Content-Type", "application/json")
+						w.Header().Set("X-Elastic-Product", "Elasticsearch")
+						if r.URL.Path == "/" {
+							_, _ = w.Write(
+								[]byte(
+									`{"version":{"number":"7.17.0","build_flavor":"default"},"tagline":"You Know, for Search"}`,
+								),
+							)
+							return
+						}
+						if r.URL.Path == "/vectors/_refresh" {
+							_, _ = w.Write([]byte(`{"_shards":{"successful":1,"failed":0}}`))
+							return
+						}
+						operation := "update"
+						if action == "delete" {
+							operation = "delete"
+						}
+						if r.URL.Query().Get("refresh") != "true" {
+							t.Error("expected refresh after mutation")
+						}
+						if r.URL.Path != "/vectors/_"+operation+"_by_query" {
+							t.Errorf("unexpected path: %s", r.URL.Path)
+						}
+						body := tt.body
+						if action == "delete" {
+							body = strings.ReplaceAll(body, "updated", "deleted")
+						}
+						_, _ = w.Write([]byte(body))
+					}))
+					defer server.Close()
+					client, err := elasticsearch.NewClient(
+						elasticsearch.Config{Addresses: []string{server.URL}, DisableRetry: true},
 					)
-					return
-				}
-				if r.URL.Path != "/vectors/_update_by_query" {
-					t.Errorf("unexpected path: %s", r.URL.Path)
-				}
-				_, _ = w.Write([]byte(tt.body))
-			}))
-			defer server.Close()
-			client, err := elasticsearch.NewClient(
-				elasticsearch.Config{Addresses: []string{server.URL}, DisableRetry: true},
-			)
-			require.NoError(t, err)
-			repo := &elasticsearchRepository{client: client, index: "vectors"}
-			err = repo.MoveKnowledgeIndices(context.Background(), "source", "target", "doc", nil, 3, "file")
-			if tt.fails {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
+					require.NoError(t, err)
+					repo := &elasticsearchRepository{client: client, index: "vectors"}
+					if action == "delete" {
+						err = repo.DeleteByKnowledgeIDList(context.Background(), []string{"doc"}, 3, "file")
+					} else if action == "status" {
+						err = repo.BatchUpdateChunkEnabledStatus(t.Context(), map[string]bool{"a": true, "b": false})
+					} else if action == "tag" {
+						err = repo.BatchUpdateChunkTagID(t.Context(), map[string]string{"a": "east", "b": "west"})
+					} else {
+						err = repo.MoveKnowledgeIndices(context.Background(), "source", "target", "doc", nil, 3, "file")
+					}
+					if tt.fails {
+						require.Error(t, err)
+					} else {
+						require.NoError(t, err)
+					}
+				})
 			}
 		})
 	}

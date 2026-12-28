@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
+import { createPinia } from 'pinia'
+import { useUploadConfirmStore } from '../../stores/uploadConfirm.ts'
 import * as stall from '../../utils/knowledgeProcessingStall.ts'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 
@@ -75,6 +77,11 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     return result.promise
   })
   const messages = { success: t.mock.fn(), error: t.mock.fn(), warning: t.mock.fn(), info: t.mock.fn() }
+  const confirm = useUploadConfirmStore(createPinia())
+  const details = deferred<unknown>()
+  const submission = deferred<unknown>()
+  const reparse = t.mock.fn((_id: string, _options?: unknown) => submission.promise)
+  const importUrl = t.mock.fn(() => submission.promise)
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
@@ -89,7 +96,7 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
     '@/api/knowledge-base/documentUpdates': { updatesApi: { list: async () => ({ data: { pending: 0 } }) } },
-    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
+    '@/stores/uploadConfirm': { useUploadConfirmStore: () => confirm },
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
@@ -98,6 +105,7 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {
       batchQueryKnowledge, batchReparseKnowledge,
+      getKnowledgeDetails: () => details.promise, reparseKnowledge: reparse, createKnowledgeFromURL: importUrl,
       listKnowledgeFolders: async () => ({ data: { folders: [{ path: 'other', name: 'other' }] } }),
       listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
     },
@@ -121,12 +129,91 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
   }
   return {
     ...f, ...page, route, hook, queries, submissions, messages, batchQueryKnowledge, batchReparseKnowledge,
-    submit, respond,
+    submit, respond, confirm, details, submission, reparse, importUrl,
     setScope(kb: string, folder: string, data: Row[]) { scopes.set(kb + '/' + folder, data) },
     autoReply() { autoReply = true },
     holdSubmission() { holdSubmission = true },
   }
 }
+
+const detail = { success: true, data: { ...row('doc'), knowledge_base_id: 'kb' } }
+
+for (const action of ['切库', '撤权'] as const) {
+  const invalidate = (f: Awaited<ReturnType<typeof setup>>) => {
+    if (action === '切库') f.route.params.kbId = 'other-kb'
+    else f.vm.kbInfo.allowed_actions = []
+  }
+
+  test(action + '后迟到的文档详情不打开重建确认框', async t => {
+    const f = await setup(t)
+    const task = f.vm.confirmRebuildKnowledge(0, row('doc'))
+    invalidate(f)
+    f.details.resolve(detail)
+    await flush()
+    assert.equal(f.confirm.visible, false)
+    await task
+    assert.equal(f.reparse.mock.callCount(), 0)
+  })
+
+  test(action + '后取消已打开的上传和重建确认框', async t => {
+    const f = await setup(t)
+    f.vm.kbInfo.allowed_actions = ['asset.upload', 'asset.convert']
+    const upload = f.vm.openUploadConfirmDialog([], ['https://example.invalid'])
+    assert.equal(f.confirm.visible, true)
+    invalidate(f)
+    assert.equal(f.confirm.visible, false)
+    await upload
+    assert.equal(f.importUrl.mock.callCount(), 0)
+    f.route.params.kbId = 'kb'
+    await flush()
+    f.vm.kbInfo.allowed_actions = ['asset.convert']
+    f.details.resolve(detail)
+    const task = f.vm.confirmRebuildKnowledge(0, row('doc'))
+    await flush()
+    assert.equal(f.confirm.reparse?.knowledgeId, 'doc')
+    invalidate(f)
+    assert.equal(f.confirm.visible, false)
+    assert.equal(f.confirm.reparse, null)
+    await task
+    assert.equal(f.reparse.mock.callCount(), 0)
+  })
+
+  test(action + '后旧重建请求返回，不提示、不刷新当前列表', async t => {
+    const f = await setup(t)
+    f.details.resolve(detail)
+    const task = f.vm.confirmRebuildKnowledge(0, row('doc'))
+    await flush()
+    f.confirm.resolveConfirm({ mode: 'reparse', reparse: { knowledgeId: 'doc' } })
+    await flush()
+    assert.equal(f.reparse.mock.callCount(), 1)
+    assert.deepEqual([...f.reparse.mock.calls[0].arguments], ['doc', undefined])
+    invalidate(f)
+    await flush()
+    f.hook.getKnowled.mock.resetCalls()
+    if (action === '切库') f.submission.resolve({ success: true })
+    else f.submission.reject(new Error('旧重建失败'))
+    await task
+    assert.equal(f.hook.getKnowled.mock.callCount(), 0)
+    assert.equal(f.messages.success.mock.callCount(), 0)
+    assert.equal(f.messages.error.mock.callCount(), 0)
+  })
+}
+
+test('撤权后恢复权限也不继续导入之前的第二个网址', async t => {
+  const f = await setup(t)
+  f.vm.kbInfo.allowed_actions = ['asset.upload']
+  const urls = ['https://example.invalid/a', 'https://example.invalid/b']
+  const task = f.vm.openUploadConfirmDialog([], urls)
+  f.confirm.resolveConfirm({ mode: 'file', urls })
+  await flush()
+  assert.equal(f.importUrl.mock.callCount(), 1)
+  f.vm.kbInfo.allowed_actions = []
+  f.vm.kbInfo.allowed_actions = ['asset.upload']
+  f.submission.reject(new Error('失效'))
+  await task
+  assert.equal(f.importUrl.mock.callCount(), 1)
+  assert.equal(f.messages.error.mock.callCount(), 0)
+})
 
 test('批量重建保留已加载的文档、页码、总数和加载状态，不重载列表', async t => {
   const f = await setup(t, Array.from({ length: 100 }, (_, index) => row('doc-' + index)))

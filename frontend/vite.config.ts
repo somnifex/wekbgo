@@ -83,7 +83,14 @@ export default defineConfig({
       },
       output: {
         manualChunks(id) {
-          if (!id.includes('node_modules')) return
+          // Keep the shared preload helper out of lazily loaded diagram code.
+          if (id.includes('vite/preload-helper')) return 'vendor-runtime'
+          if (!id.includes('node_modules') || /[?&](?:url|no-inline)\b/.test(id)) return
+          if (id.includes('commonjsHelpers') || id.includes('/node_modules/@vue/') || /\/node_modules\/(?:vue|vue-demi|pinia|vue-router)\//.test(id)) return 'vendor-runtime'
+          if (/\/node_modules\/(?:lodash(?:-es)?|dayjs|axios|dompurify)\//.test(id)) return 'vendor-shared'
+          if (id.includes('/docx-preview/')) return 'vendor-docx'
+          if (id.includes('/pdfjs-dist/')) return 'vendor-pdf'
+          if (id.includes('/@vue-office/pptx/')) return 'vendor-pptx'
           if (id.includes('mermaid') || id.includes('/dagre') || id.includes('cytoscape')) {
             return 'vendor-mermaid'
           }

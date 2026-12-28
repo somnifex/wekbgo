@@ -59,7 +59,7 @@ func (c *Client) send(
 		}
 		api.AttachSessionAffinityHeaders(req, api.ClampPromptCacheKey(key))
 	}
-	api.LogRequest(ctx, url, c.cfg.Endpoint.Model, data, stream)
+	api.LogRequest(ctx, c.cfg.Endpoint.Model, len(data), stream)
 	resp, err := c.cfg.Endpoint.Do(req)
 	if err != nil {
 		return nil, data, err
@@ -74,7 +74,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 
 	resp, _, err := c.send(ctx, messages, opts, false)
 	if err != nil {
-		if api.IsMultimodalNotSupportedError(err) {
+		if (opts == nil || !opts.RequireImage) && api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Request] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, _, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, false)
@@ -92,6 +92,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 	if err != nil {
 		return nil, err
 	}
+	api.FinishResponse(resp.Body, &result.Usage, result.FinishReason, 0)
 	api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
 	return result, nil
 }
@@ -104,7 +105,7 @@ func (c *Client) ChatStream(
 
 	resp, data, err := c.send(ctx, messages, opts, true)
 	if err != nil {
-		if api.IsMultimodalNotSupportedError(err) {
+		if (opts == nil || !opts.RequireImage) && api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Stream] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, data, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, true)
@@ -127,7 +128,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(ctx, resp.Body, ch, dumper)
+		c.processStream(api.WithStreamMeter(ctx, resp.Body), resp.Body, ch, dumper)
 	}()
 	return ch, nil
 }
@@ -155,26 +156,19 @@ type rawOutputItem struct {
 }
 
 type rawUsage struct {
-	InputTokens        int `json:"input_tokens"`
-	OutputTokens       int `json:"output_tokens"`
-	TotalTokens        int `json:"total_tokens"`
+	InputTokens        *int `json:"input_tokens"`
+	OutputTokens       *int `json:"output_tokens"`
+	TotalTokens        *int `json:"total_tokens"`
 	InputTokensDetails *struct {
 		CachedTokens int `json:"cached_tokens"`
 	} `json:"input_tokens_details,omitempty"`
 }
 
 func (u rawUsage) toTokenUsage() types.TokenUsage {
-	out := types.TokenUsage{
-		PromptTokens:     u.InputTokens,
-		CompletionTokens: u.OutputTokens,
-		TotalTokens:      u.TotalTokens,
-	}
-	if out.TotalTokens == 0 {
-		out.TotalTokens = out.PromptTokens + out.CompletionTokens
-	}
+	out := api.NewTokenUsage(u.InputTokens, u.OutputTokens, u.TotalTokens)
 	if u.InputTokensDetails != nil {
 		cached := u.InputTokensDetails.CachedTokens
-		out.SetPromptCacheUsage(cached, 0, max(0, u.InputTokens-cached), true)
+		out.SetPromptCacheUsage(cached, 0, max(0, out.PromptTokens-cached), true)
 	} else {
 		out.SetPromptCacheUsage(0, 0, 0, false)
 	}

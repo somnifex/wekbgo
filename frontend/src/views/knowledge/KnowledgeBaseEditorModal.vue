@@ -47,11 +47,11 @@
                 data-guide="kb-create-indexing">
                 <div
                   class="indexing-check-item"
-                  :class="{ 'is-checked': formData.indexingStrategy.vectorEnabled, 'is-disabled': isIndexingLocked }"
+                  :class="{ 'is-checked': searchEnabled, 'is-disabled': isIndexingLocked }"
                   @click="toggleVectorIndexing"
                 >
                   <t-checkbox
-                    :checked="formData.indexingStrategy.vectorEnabled"
+                    :checked="searchEnabled"
                     :disabled="isIndexingLocked"
                     class="indexing-check-box"
                   >{{ $t('knowledgeEditor.indexing.searchTitle') }}</t-checkbox>
@@ -261,11 +261,14 @@
           v-if="formData"
           :mode="editorMode"
           :vector-store-id="formData.vectorStoreId"
+          :require-vector="formData.indexingStrategy.vectorEnabled"
+          :require-keyword="formData.indexingStrategy.keywordEnabled"
           :bound-source="formData.vectorStoreInfo?.source"
           :bound-name="formData.vectorStoreInfo?.name"
           :bound-engine-type="formData.vectorStoreInfo?.engineType"
           :bound-status="formData.vectorStoreInfo?.status"
           @update:vector-store-id="handleVectorStoreIdUpdate"
+          @capabilities="setSearchCapabilities"
         />
       </div>
 
@@ -1076,7 +1079,7 @@ const loadKBData = async (
         wikiSynthesisModelId: kb.wiki_config?.synthesis_model_id || ''
       },
       chunkingConfig: {
-        chunkSize: kb.chunking_config?.chunk_size || 512,
+        chunkSize: kb.chunking_config?.chunk_size ?? 512,
         // Fallback only used when the loaded KB has no chunk_overlap stored.
         // Aligned with chunker.DefaultChunkOverlap on the backend.
         chunkOverlap: kb.chunking_config?.chunk_overlap ?? 80,
@@ -1249,12 +1252,21 @@ const handleGranularityChange = (value: string | number | boolean) => {
 
 const isIndexingLocked = computed(() => editorMode.value === 'edit' && hasFiles.value)
 
+const searchEnabled = computed(() => !!(formData.value?.indexingStrategy.vectorEnabled || formData.value?.indexingStrategy.keywordEnabled))
+const searchCapabilities = ref({vector:true,keyword:true})
+function setSearchCapabilities(caps: {vector:boolean,keyword:boolean}) {
+  if (editorMode.value !== 'create' || !formData.value) return
+  searchCapabilities.value = caps
+  if (!searchEnabled.value) return
+  formData.value.indexingStrategy.vectorEnabled = caps.vector
+  formData.value.indexingStrategy.keywordEnabled = caps.keyword
+}
 const toggleVectorIndexing = () => {
   if (!formData.value) return
   if (isIndexingLocked.value) return
-  const next = !formData.value.indexingStrategy.vectorEnabled
-  formData.value.indexingStrategy.vectorEnabled = next
-  formData.value.indexingStrategy.keywordEnabled = next
+  const next = !searchEnabled.value
+  formData.value.indexingStrategy.vectorEnabled = next && searchCapabilities.value.vector
+  formData.value.indexingStrategy.keywordEnabled = next && searchCapabilities.value.keyword
 }
 
 const toggleWikiIndexing = () => {

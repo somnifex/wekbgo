@@ -290,6 +290,11 @@ func (s *wikiIngestService) claimWikiIdentitySlug(
 	authoritative bool,
 	batchCtx *WikiBatchContext,
 ) string {
+	// Parallel segments must not reserve a title in completion order. The
+	// document claims its merged candidates in source order after all return.
+	if _, segment := ctx.Value(wikiSegmentKey{}).(int); segment {
+		return proposedSlug
+	}
 	identity := normalizeWikiIdentityTitle(title)
 	expectedPrefix := pageType + "/"
 	if identity == "" || proposedSlug == "" || !strings.HasPrefix(proposedSlug, expectedPrefix) {

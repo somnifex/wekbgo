@@ -23,10 +23,10 @@ export function fixture(
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const window = Object.assign(new EventTarget(), { innerHeight: 900, innerWidth: 1200, setTimeout, clearTimeout })
   const globals = {
-    window, AbortController, CustomEvent, setTimeout, clearTimeout, setInterval, clearInterval,
+    window, Blob, Set, AbortController, CustomEvent, setTimeout, clearTimeout, setInterval, clearInterval,
     localStorage: storage, sessionStorage: storage,
     requestAnimationFrame: (callback: () => void) => setTimeout(callback, 16),
-    document: { documentElement: { clientHeight: 900 }, querySelector: () => null },
+    document: Object.assign(new EventTarget(), { documentElement: { clientHeight: 900 }, querySelector: () => null }),
   }
   function evaluate(source: string, dependencies: Record<string, unknown>, fallback?: (name: string) => unknown) {
     const exports: any = {}

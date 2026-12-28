@@ -539,6 +539,7 @@ export default {
     chunkLoadFailed: 'チャンクの読み込みに失敗しました'
   },
   uploadConfirm: {
+    resetOverrides: 'ナレッジベースの既定値に戻す',
     imageEmbeddingModel: '画像インデックス用 Embedding モデル',
     imageIndexInherited: '画像インデックスにはナレッジベースの Embedding モデルを使用します。変更はナレッジベース設定で行ってください。',
     imageVectorIndex: '今回の画像ベクトル索引',
@@ -1105,6 +1106,22 @@ export default {
       rebuildSkip: '再構築は後からデータソース画面で手動で実行できます'
     },
     wikiBrowser: {
+      documentResults: {
+        title: 'ドキュメント処理結果',
+        wiki: 'Wiki 生成',
+        attempts: '試行回数',
+        calls: 'モデル呼び出し',
+        pages: 'ページ進捗',
+        retries: 'ページの再試行',
+        tokens: 'トークン数',
+        reason: '失敗理由',
+        partial: '一部失敗',
+        skipped: 'スキップ',
+        notStarted: '未開始',
+        requeued: '再登録しました',
+        sourceNotes: '出典の詳細',
+        related: '関連ページ',
+      },
       editBtn: '編集',
       historyBtn: '履歴',
       historyTitle: '改訂履歴 · {title}',

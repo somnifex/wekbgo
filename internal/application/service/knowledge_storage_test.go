@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -221,3 +223,77 @@ func TestKBDeleteFilesRejectMismatchedKBBeforeStorage(t *testing.T) {
 }
 
 func ptrStorageBackendID(id string) *string { return &id }
+
+func TestCloneAndRetireScopedImages(t *testing.T) {
+	ctx := t.Context()
+	db := recoverySQLite(t)
+	src := filesvc.NewBackendScopedFileService("history", filesvc.NewLocalFileService(t.TempDir(), ""))
+	dst := filesvc.NewBackendScopedFileService("copy", filesvc.NewLocalFileService(t.TempDir(), ""))
+	resolver := &knowledgeStorageResolver{services: map[string]interfaces.FileService{"history": src, "copy": dst}}
+	s := knowledgeService{db: db, storageResolver: resolver}
+	kb := &types.KnowledgeBase{ID: "kb", StorageBackendID: ptrStorageBackendID("other")}
+	ref, err := src.SaveBytes(ctx, []byte("image bytes"), "image.png", false)
+	require.NoError(t, err)
+	read := func(svc interfaces.FileService, path string) {
+		t.Helper()
+		r, err := svc.GetFile(ctx, path)
+		require.NoError(t, err)
+		defer r.Close()
+		b, err := io.ReadAll(r)
+		require.NoError(t, err)
+		require.Equal(t, "image bytes", string(b))
+	}
+	const external = "https://example.org/a.jpg"
+	images := []types.ImageInfo{{URL: ref, OriginalURL: ref}, {URL: ref}, {URL: external}}
+	for _, kind := range []string{"document", "faq"} {
+		kb.Type = kind
+		cache := map[string]string{}
+		raw, err := json.Marshal(images)
+		require.NoError(t, err)
+		result, copied, err := s.cloneChunkImageInfo(ctx, kb, dst, string(raw), "new", cache, nil)
+		require.NoError(t, err)
+		require.Len(t, copied, 1)
+		require.Equal(t, "history", resolver.seenBackend)
+		read(dst, copied[0])
+		var refs []types.ImageInfo
+		require.NoError(t, json.Unmarshal([]byte(result), &refs))
+		require.Equal(t, copied[0], refs[0].OriginalURL)
+		require.Equal(t, copied[0], refs[1].URL)
+		require.Equal(t, external, refs[2].URL)
+		_, more, err := s.cloneChunkImageInfo(ctx, kb, dst, string(raw), "new", cache, nil)
+		require.NoError(t, err)
+		require.Empty(t, more)
+	}
+	bad, err := json.Marshal(append(images, types.ImageInfo{URL: "storage://missing/local://missing.png"}))
+	require.NoError(t, err)
+	_, partial, err := s.cloneChunkImageInfo(ctx, kb, dst, string(bad), "new", map[string]string{}, nil)
+	require.Error(t, err)
+	require.Len(t, partial, 1)
+	cleanupCopiedObjects(ctx, dst, nil, partial)
+	read(src, ref)
+	job := retiredFile{KnowledgeID: "doc", KnowledgeBaseID: "kb", BackendID: "history", Ref: ref}
+	require.NoError(t, db.Exec("UPDATE knowledges SET file_path=? WHERE id='doc'", ref).Error)
+	require.NoError(t, s.releaseRetiredFile(ctx, job))
+	read(src, ref)
+	require.NoError(t, db.Exec("UPDATE knowledges SET file_path='' WHERE id='doc'").Error)
+	info, err := json.Marshal(images)
+	require.NoError(t, err)
+	version := versionSnapshot{File: types.Knowledge{ID: "doc", KnowledgeBaseID: "kb"}, Chunks: []types.Chunk{{ImageInfo: string(info)}}}
+	archive, err := version.compress()
+	require.NoError(t, err)
+	require.NoError(t, db.Exec(`INSERT INTO knowledge_versions(knowledge_id,version_number,knowledge_base_id,file_name,file_size,file_path,snapshot) VALUES('doc',1,'kb','old',1,'old',?)`, archive).Error)
+	require.NoError(t, retainVersionResources(ctx, db, "doc", 1, version.Chunks))
+	target := &types.KnowledgeBase{ID: "elsewhere", StorageBackendID: ptrStorageBackendID("copy")}
+	require.ErrorContains(t, s.checkVersionStorage(ctx, kb, target, []string{"doc"}), "历史文件需要先迁移存储")
+	read(src, ref)
+	require.NoError(t, s.releaseRetiredFile(ctx, job))
+	read(src, ref)
+	require.NoError(t, db.Exec("DELETE FROM knowledge_versions WHERE knowledge_id='doc'").Error)
+	delete(resolver.services, "history")
+	require.Error(t, s.releaseRetiredFile(ctx, job))
+	read(src, ref)
+	resolver.services["history"] = src
+	require.NoError(t, s.releaseRetiredFile(ctx, job))
+	_, err = src.GetFile(ctx, ref)
+	require.Error(t, err)
+}

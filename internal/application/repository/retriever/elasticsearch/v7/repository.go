@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/elastic/go-elasticsearch/v7"
@@ -34,10 +36,10 @@ type elasticsearchRepository struct {
 
 // NewElasticsearchEngineRepository creates and initializes a new Elasticsearch v7 repository.
 // indexCfg is optional — pass nil to use env var / default values (env path).
-func NewElasticsearchEngineRepository(client *elasticsearch.Client,
+func NewElasticsearchEngineRepository(ctx context.Context, client *elasticsearch.Client,
 	config *config.Config,
 	indexCfg *typesLocal.IndexConfig,
-) interfaces.RetrieveEngineRepository {
+) (interfaces.RetrieveEngineRepository, error) {
 	log := logger.GetLogger(context.Background())
 	log.Info("[ElasticsearchV7] Initializing Elasticsearch v7 retriever engine repository")
 
@@ -50,11 +52,11 @@ func NewElasticsearchEngineRepository(client *elasticsearch.Client,
 		numberOfShards:   indexCfg.GetNumberOfShards(0),
 		numberOfReplicas: indexCfg.GetNumberOfReplicas(-1),
 	}
-	if err := res.createIndexIfNotExists(context.Background()); err != nil {
-		log.Errorf("[ElasticsearchV7] Failed to create index: %v", err)
+	if err := res.createIndexIfNotExists(ctx); err != nil {
+		return nil, err
 	}
-	res.detectFieldTypes(context.Background())
-	return res
+	res.detectFieldTypes(ctx)
+	return res, nil
 }
 
 // idField returns the query field name for an ID field, appending ".keyword"
@@ -244,11 +246,7 @@ func (e *elasticsearchRepository) Save(ctx context.Context,
 	log.Debugf("[ElasticsearchV7] Saving index for chunk ID: %s", embedding.ChunkID)
 
 	embeddingDB := elasticsearchRetriever.ToDBVectorEmbedding(embedding, additionalParams)
-	if len(embeddingDB.Embedding) == 0 {
-		err := fmt.Errorf("empty embedding vector for chunk ID: %s", embedding.ChunkID)
-		log.Errorf("[ElasticsearchV7] %v", err)
-		return err
-	}
+	embeddingDB.Embedding = nil
 
 	docBytes, err := json.Marshal(embeddingDB)
 	if err != nil {
@@ -478,10 +476,14 @@ func (e *elasticsearchRepository) deleteByFieldList(ctx context.Context, field s
 	query := fmt.Sprintf(`{"query": {"terms": {"%s": %s}}}`, field, ids)
 	log.Debugf("[ElasticsearchV7] Executing delete by query: %s", query)
 
+	if err := e.refreshIndex(ctx); err != nil {
+		return err
+	}
 	resp, err := e.client.DeleteByQuery(
 		[]string{e.index},
 		bytes.NewReader([]byte(query)),
 		e.client.DeleteByQuery.WithContext(ctx),
+		e.client.DeleteByQuery.WithRefresh(true),
 	)
 	if err != nil {
 		log.Errorf("[ElasticsearchV7] Failed to execute delete by query: %v", err)
@@ -490,23 +492,25 @@ func (e *elasticsearchRepository) deleteByFieldList(ctx context.Context, field s
 	defer resp.Body.Close()
 
 	if resp.IsError() {
-		errMsg := fmt.Sprintf("failed to delete by query: %s", resp.String())
-		log.Errorf("[ElasticsearchV7] %s", errMsg)
 		return fmt.Errorf("failed to delete by query: %s", resp.String())
 	}
-
-	// Try to extract deletion count from response
-	var deleteResponse map[string]interface{}
-	if err := json.NewDecoder(resp.Body).Decode(&deleteResponse); err != nil {
-		log.Warnf("[ElasticsearchV7] Could not parse delete response: %v", err)
-	} else {
-		if deleted, ok := deleteResponse["deleted"].(float64); ok {
-			log.Infof("[ElasticsearchV7] Successfully deleted %d documents by %s", int(deleted), field)
-		} else {
-			log.Infof("[ElasticsearchV7] Successfully deleted documents by %s", field)
-		}
+	var result struct {
+		Total            *int64            `json:"total"`
+		Deleted          *int64            `json:"deleted"`
+		TimedOut         bool              `json:"timed_out"`
+		VersionConflicts int64             `json:"version_conflicts"`
+		Failures         []json.RawMessage `json:"failures"`
 	}
-
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return fmt.Errorf("decode delete response: %w", err)
+	}
+	if result.Total == nil || result.Deleted == nil {
+		return fmt.Errorf("elasticsearch: delete response missing counts")
+	}
+	if *result.Total < 0 || *result.Total != *result.Deleted || result.TimedOut || result.VersionConflicts != 0 || len(result.Failures) > 0 {
+		return fmt.Errorf("elasticsearch: incomplete delete by %s (deleted=%d total=%d timeout=%t conflicts=%d failures=%d)",
+			field, *result.Deleted, *result.Total, result.TimedOut, result.VersionConflicts, len(result.Failures))
+	}
 	return nil
 }
 
@@ -774,8 +778,8 @@ func (e *elasticsearchRepository) buildKeywordSearchQuery(ctx context.Context,
 
 	filter := e.getBaseConds(params)
 	query := fmt.Sprintf(
-		`{"query": {"bool": {"must": [{"match": {"content": %s}}], "filter": [%s]}}}`,
-		string(content), filter,
+		`{"size": %d, "query": {"bool": {"must": [{"match": {"content": %s}}], "filter": [%s]}}}`,
+		max(1, params.TopK), string(content), filter,
 	)
 
 	log.Debugf("[ElasticsearchV7] Executing keyword search with query: %s", query)
@@ -1320,162 +1324,42 @@ func (e *elasticsearchRepository) saveCopiedIndices(ctx context.Context,
 	return nil
 }
 
-// BatchUpdateChunkEnabledStatus updates the enabled status of chunks in batch
-func (e *elasticsearchRepository) BatchUpdateChunkEnabledStatus(
-	ctx context.Context,
-	chunkStatusMap map[string]bool,
-) error {
-	log := logger.GetLogger(ctx)
-	if len(chunkStatusMap) == 0 {
-		log.Warnf("[ElasticsearchV7] Chunk status map is empty, skipping update")
-		return nil
+// Query mutations read a snapshot. Refresh both before the snapshot and after
+// the mutation so a consecutive change sees the latest document version.
+func (e *elasticsearchRepository) refreshIndex(ctx context.Context) error {
+	refresh := e.client.Indices.Refresh
+	visible, err := refresh(refresh.WithContext(ctx), refresh.WithIndex(e.index))
+	if err != nil {
+		return fmt.Errorf("refresh before index change: %w", err)
 	}
-
-	log.Infof("[ElasticsearchV7] Batch updating chunk enabled status, count: %d", len(chunkStatusMap))
-
-	// Group chunks by enabled status for batch updates
-	enabledChunkIDs := make([]string, 0)
-	disabledChunkIDs := make([]string, 0)
-
-	for chunkID, enabled := range chunkStatusMap {
-		if enabled {
-			enabledChunkIDs = append(enabledChunkIDs, chunkID)
-		} else {
-			disabledChunkIDs = append(disabledChunkIDs, chunkID)
-		}
+	defer visible.Body.Close()
+	var resultShards struct {
+		Shards struct{ Successful, Failed int } `json:"_shards"`
 	}
-
-	// Batch update enabled chunks using update_by_query
-	if len(enabledChunkIDs) > 0 {
-		query := map[string]interface{}{
-			"query": map[string]interface{}{
-				"terms": map[string]interface{}{
-					e.idField("chunk_id"): enabledChunkIDs,
-				},
-			},
-			"script": map[string]interface{}{
-				"source": "ctx._source.is_enabled = true",
-				"lang":   "painless",
-			},
-		}
-		queryJSON, _ := json.Marshal(query)
-		res, err := esapi.UpdateByQueryRequest{
-			Index: []string{e.index},
-			Body:  strings.NewReader(string(queryJSON)),
-		}.Do(ctx, e.client)
-		if err != nil {
-			log.Errorf("[ElasticsearchV7] Failed to update enabled chunks: %v", err)
-			return err
-		}
-		defer res.Body.Close()
-		if res.IsError() {
-			var e map[string]interface{}
-			if err := json.NewDecoder(res.Body).Decode(&e); err != nil {
-				log.Errorf("[ElasticsearchV7] Error parsing the response body: %v", err)
-			} else {
-				log.Errorf("[ElasticsearchV7] Error updating enabled chunks: %v", e["error"])
-			}
-			return fmt.Errorf("elasticsearch update_by_query failed with status: %d", res.StatusCode)
-		}
-		log.Infof("[ElasticsearchV7] Updated %d chunks to enabled", len(enabledChunkIDs))
+	if visible.IsError() || json.NewDecoder(visible.Body).Decode(&resultShards) != nil || resultShards.Shards.Failed != 0 || resultShards.Shards.Successful == 0 {
+		return fmt.Errorf("elasticsearch: incomplete refresh before index change")
 	}
-
-	// Batch update disabled chunks using update_by_query
-	if len(disabledChunkIDs) > 0 {
-		query := map[string]interface{}{
-			"query": map[string]interface{}{
-				"terms": map[string]interface{}{
-					e.idField("chunk_id"): disabledChunkIDs,
-				},
-			},
-			"script": map[string]interface{}{
-				"source": "ctx._source.is_enabled = false",
-				"lang":   "painless",
-			},
-		}
-		queryJSON, _ := json.Marshal(query)
-		res, err := esapi.UpdateByQueryRequest{
-			Index: []string{e.index},
-			Body:  strings.NewReader(string(queryJSON)),
-		}.Do(ctx, e.client)
-		if err != nil {
-			log.Errorf("[ElasticsearchV7] Failed to update disabled chunks: %v", err)
-			return err
-		}
-		defer res.Body.Close()
-		if res.IsError() {
-			var e map[string]interface{}
-			if err := json.NewDecoder(res.Body).Decode(&e); err != nil {
-				log.Errorf("[ElasticsearchV7] Error parsing the response body: %v", err)
-			} else {
-				log.Errorf("[ElasticsearchV7] Error updating disabled chunks: %v", e["error"])
-			}
-			return fmt.Errorf("elasticsearch update_by_query failed with status: %d", res.StatusCode)
-		}
-		log.Infof("[ElasticsearchV7] Updated %d chunks to disabled", len(disabledChunkIDs))
-	}
-
-	log.Infof("[ElasticsearchV7] Successfully batch updated chunk enabled status")
 	return nil
 }
 
-// BatchUpdateChunkTagID updates the tag ID of chunks in batch
-func (e *elasticsearchRepository) BatchUpdateChunkTagID(
-	ctx context.Context,
-	chunkTagMap map[string]string,
-) error {
-	log := logger.GetLogger(ctx)
-	if len(chunkTagMap) == 0 {
-		log.Warnf("[ElasticsearchV7] Chunk tag map is empty, skipping update")
+func (e *elasticsearchRepository) BatchUpdateChunkEnabledStatus(ctx context.Context, changes map[string]bool) error {
+	return e.updateChunkFields(ctx, slices.Collect(maps.Keys(changes)), "ctx._source.is_enabled = params.changes[ctx._source.chunk_id]", changes)
+}
+
+func (e *elasticsearchRepository) BatchUpdateChunkTagID(ctx context.Context, changes map[string]string) error {
+	return e.updateChunkFields(ctx, slices.Collect(maps.Keys(changes)), "ctx._source.tag_id = params.changes[ctx._source.chunk_id]", changes)
+}
+
+func (e *elasticsearchRepository) updateChunkFields(ctx context.Context, ids []string, source string, changes any) error {
+	if len(ids) == 0 {
 		return nil
 	}
-
-	log.Infof("[ElasticsearchV7] Batch updating chunk tag ID, count: %d", len(chunkTagMap))
-
-	// Group chunks by tag ID for batch updates
-	tagGroups := make(map[string][]string)
-	for chunkID, tagID := range chunkTagMap {
-		tagGroups[tagID] = append(tagGroups[tagID], chunkID)
+	body, err := json.Marshal(map[string]any{
+		"query":  map[string]any{"terms": map[string]any{e.idField("chunk_id"): ids}},
+		"script": map[string]any{"source": source, "params": map[string]any{"changes": changes}},
+	})
+	if err != nil {
+		return err
 	}
-
-	// Batch update chunks for each tag ID using update_by_query
-	for tagID, chunkIDs := range tagGroups {
-		query := map[string]interface{}{
-			"query": map[string]interface{}{
-				"terms": map[string]interface{}{
-					e.idField("chunk_id"): chunkIDs,
-				},
-			},
-			"script": map[string]interface{}{
-				"source": "ctx._source.tag_id = params.tag_id",
-				"lang":   "painless",
-				"params": map[string]interface{}{
-					"tag_id": tagID,
-				},
-			},
-		}
-		queryJSON, _ := json.Marshal(query)
-		res, err := esapi.UpdateByQueryRequest{
-			Index: []string{e.index},
-			Body:  strings.NewReader(string(queryJSON)),
-		}.Do(ctx, e.client)
-		if err != nil {
-			log.Errorf("[ElasticsearchV7] Failed to update chunks with tag_id %s: %v", tagID, err)
-			return err
-		}
-		defer res.Body.Close()
-		if res.IsError() {
-			var e map[string]interface{}
-			if err := json.NewDecoder(res.Body).Decode(&e); err != nil {
-				log.Errorf("[ElasticsearchV7] Error parsing the response body: %v", err)
-			} else {
-				log.Errorf("[ElasticsearchV7] Error updating chunks with tag_id: %v", e["error"])
-			}
-			return fmt.Errorf("elasticsearch update_by_query failed with status: %d", res.StatusCode)
-		}
-		log.Infof("[ElasticsearchV7] Updated %d chunks to tag_id=%s", len(chunkIDs), tagID)
-	}
-
-	log.Infof("[ElasticsearchV7] Successfully batch updated chunk tag ID")
-	return nil
+	return e.updateByQuery(ctx, body)
 }

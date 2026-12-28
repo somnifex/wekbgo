@@ -67,6 +67,9 @@ func TestBuildRequestBody_BudgetThinkingAndTools(t *testing.T) {
 
 	assert.Equal(t, map[string]any{"type": "enabled", "budget_tokens": float64(16384)}, out["thinking"])
 	assert.Equal(t, float64(16384+2000), out["max_tokens"], "max_tokens must exceed budget_tokens")
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	require.Equal(t, 18384, api.WireOutputLimit(raw, opts.MaxTokens))
 	_, hasTemp := out["temperature"]
 	assert.False(t, hasTemp, "temperature is rejected alongside thinking")
 	assert.Equal(t, true, out["stream"])

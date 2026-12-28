@@ -599,6 +599,22 @@ export default {
       followUpDesc: "Настройте источники слева. Управляйте доступом в списке баз знаний.",
     },
     wikiBrowser: {
+      documentResults: {
+        title: 'Обработка документов',
+        wiki: 'Создание Wiki',
+        attempts: 'Попытки',
+        calls: 'Вызовы модели',
+        pages: 'Страницы',
+        retries: 'Повторы страниц',
+        tokens: 'Токены',
+        reason: 'Причина ошибки',
+        partial: 'Частичный сбой',
+        skipped: 'Пропущено',
+        notStarted: 'Не начато',
+        requeued: 'Возвращено в очередь',
+        sourceNotes: 'Сведения об источниках',
+        related: 'Связанные страницы',
+      },
       editBtn: 'Редактировать',
       historyBtn: 'История',
       historyTitle: 'История версий · {title}',
@@ -1371,6 +1387,7 @@ export default {
     }
   },
   uploadConfirm: {
+    resetOverrides: 'Вернуть настройки базы знаний',
     imageEmbeddingModel: 'Модель эмбеддингов для индексации изображений',
     imageIndexInherited: 'Индексация изображений использует модель эмбеддингов базы знаний. Изменить её можно в настройках базы знаний.',
     imageVectorIndex: 'Индексация изображений для этого импорта',

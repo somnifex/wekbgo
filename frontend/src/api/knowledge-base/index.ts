@@ -726,9 +726,9 @@ export function updateKnowledgeBaseTag(
   return put(`/api/v1/knowledge-bases/${kbId}/tags/${tagId}`, data);
 }
 
-export function deleteKnowledgeBaseTag(kbId: string, tagSeqId: number, params?: { force?: boolean }) {
+export function deleteKnowledgeBaseTag(kbId: string, tagId: string, params?: { force?: boolean }) {
   const forceQuery = params?.force ? '?force=true' : '';
-  return del(`/api/v1/knowledge-bases/${kbId}/tags/${tagSeqId}${forceQuery}`);
+  return del(`/api/v1/knowledge-bases/${kbId}/tags/${encodeURIComponent(tagId)}${forceQuery}`);
 }
 
 export function updateKnowledgeTagBatch(data: { updates: Record<string, string[]> }) {
@@ -855,9 +855,9 @@ export function getFAQImportProgress(taskId: string) {
   return get(`/api/v1/faq/import/progress/${taskId}`);
 }
 
-export function updateFAQImportResultDisplayStatus(knowledgeBaseId: string, displayStatus: 'open' | 'close') {
+export function updateFAQImportResultDisplayStatus(knowledgeBaseId: string, displayStatus: 'open' | 'close', taskId?: string) {
   return put(`/api/v1/knowledge-bases/${knowledgeBaseId}/faq/import/last-result/display`, {
-    display_status: displayStatus
+    display_status: displayStatus, task_id: taskId
   });
 }
 

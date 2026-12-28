@@ -61,6 +61,21 @@ type citationPipelineOutcome struct {
 	NewSlugCount   int
 }
 
+// Stable order keeps the prompt digest unchanged across retries.
+func previousWikiSlugs(pages map[string]bool) string {
+	var slugs []string
+	for slug := range pages {
+		if strings.HasPrefix(slug, "entity/") || strings.HasPrefix(slug, "concept/") {
+			slugs = append(slugs, "- "+slug+"\n")
+		}
+	}
+	if len(slugs) == 0 {
+		return "(none — this is a new document)"
+	}
+	sort.Strings(slugs)
+	return strings.Join(slugs, "")
+}
+
 // extractCandidateSlugs runs Pass 0 of the chunk-cited pipeline: it scans the
 // full (reconstructed) document text and returns a lightweight skeleton of
 // every significant entity/concept. Unlike the legacy single-shot extraction,
@@ -77,26 +92,11 @@ func (s *wikiIngestService) extractCandidateSlugs(
 	oldPageSlugs map[string]bool,
 	batchCtx *WikiBatchContext,
 ) ([]extractedItem, []extractedItem, map[string]extractedItem, error) {
-	var prevSlugsText string
-	if len(oldPageSlugs) > 0 {
-		var sb strings.Builder
-		for slug := range oldPageSlugs {
-			if !strings.HasPrefix(slug, "entity/") && !strings.HasPrefix(slug, "concept/") {
-				continue
-			}
-			fmt.Fprintf(&sb, "- %s\n", slug)
-		}
-		prevSlugsText = sb.String()
-	}
-	if prevSlugsText == "" {
-		prevSlugsText = "(none — this is a new document)"
-	}
-
 	granularity := batchCtx.ExtractionGranularity.Normalize()
 	raw, err := s.generateWithTemplate(ctx, chatModel, types.WikiCandidateSlugPrompt, map[string]string{
 		"Content":             content,
 		"Language":            lang,
-		"PreviousSlugs":       prevSlugsText,
+		"PreviousSlugs":       previousWikiSlugs(oldPageSlugs),
 		"Granularity":         string(granularity),
 		"GranularityGuidance": types.WikiGranularityGuidance(string(granularity)),
 		"CustomInstructions":  batchCtx.ExtractionInstructions,
@@ -110,7 +110,7 @@ func (s *wikiIngestService) extractCandidateSlugs(
 
 	var result combinedExtraction
 	if err := json.Unmarshal([]byte(raw), &result); err != nil {
-		logger.Warnf(ctx, "wiki ingest: failed to parse candidate slug JSON: %v\nRaw: %s", err, raw)
+		logger.Warnf(ctx, "wiki ingest: failed to parse candidate slug JSON: %T", err)
 		return nil, nil, nil, fmt.Errorf("parse candidate slug JSON: %w", err)
 	}
 
@@ -159,14 +159,19 @@ func splitChunksIntoCitationBatches(chunks []*types.Chunk) []chunkBatch {
 		if c.ChunkType != types.ChunkTypeText && c.ChunkType != "" {
 			continue
 		}
-		filtered = append(filtered, c)
+		parts := splitWikiContentSegments(c.Content, maxRunesPerCitationBatch)
+		for _, part := range parts {
+			copy := *c
+			copy.Content = part
+			filtered = append(filtered, &copy)
+		}
 	}
 	if len(filtered) == 0 {
 		return nil
 	}
 
 	// Preserve document order for human-readable citation
-	sort.Slice(filtered, func(i, j int) bool {
+	sort.SliceStable(filtered, func(i, j int) bool {
 		if filtered[i].ChunkIndex == filtered[j].ChunkIndex {
 			return filtered[i].StartAt < filtered[j].StartAt
 		}

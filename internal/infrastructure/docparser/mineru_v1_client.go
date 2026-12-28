@@ -87,7 +87,7 @@ func newMinerUV1Client(baseURL, apiKey string, jobTimeout time.Duration) *minerU
 		pollInitial:  mineruV1PollInitial,
 		pollMax:      mineruV1PollMax,
 		jobTimeout:   jobTimeout,
-		maxZipBytes:  mineruV1MaxZipBytes,
+		maxZipBytes:  minerUMaxZipBytes(),
 		logLabel:     "MinerU",
 		cancelBudget: mineruV1CancelBudget,
 	}
@@ -525,12 +525,12 @@ func (c *minerUV1Client) downloadURL(ctx context.Context, rawURL string) ([]byte
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
 		return nil, newMinerUV1APIError(resp.StatusCode, body)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, c.maxZipBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, readProbeLimit(c.maxZipBytes)))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > c.maxZipBytes {
-		return nil, fmt.Errorf("artifact exceeds %d bytes", c.maxZipBytes)
+		return nil, fmt.Errorf("artifact exceeds %d bytes (%s): %w", c.maxZipBytes, mineruMaxZipBytesEnv, errResultPackageTooLarge)
 	}
 	return data, nil
 }

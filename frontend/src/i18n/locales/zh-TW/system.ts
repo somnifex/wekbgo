@@ -159,6 +159,7 @@ export default {
           'account.close': "註銷帳號",
           'rbac.access_denied': "拒絕存取",
           'system.setting_changed': '系統設定變更',
+          'system.docreader_reconnect': '重新連線文件解析服務',
           'system.admin_promoted': '授予系統管理員',
           'system.api_key_created': '建立平台 API Key',
           'system.api_key_revoked': '吊銷平台 API Key',
@@ -399,6 +400,7 @@ export default {
       },
       gallerySources: { builtin: '基本資訊', system: '圖片分析' },
       keyLabels: {
+        docparse: { max_concurrency: '直連解析服務並行上限' },
         document_update: { default_threshold: '相似度閾值' },
         gallery: { policy: '圖庫屬性原則' },
         storage: { quota_mb: "儲存上限（MiB）" },

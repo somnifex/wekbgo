@@ -22,9 +22,11 @@ function page(slug: string, titles: Record<string, string> = {}) {
   return { id: slug, slug, title: slug, content: '', version: 1, in_links: Object.keys(titles), in_link_titles: titles }
 }
 
-async function fixture(canEdit = false) {
+async function fixture(canEdit = false, view: 'browser' | 'graph' = 'browser') {
   const calls: { name: string; args: any[] }[] = []
   const errors: unknown[][] = []
+  const rendered: string[] = []
+  const images = { hydrateProtectedFileImages: async (_root: HTMLElement) => {} }
   let response: any = page('first')
   let failure: Error | undefined
   const api = {
@@ -43,6 +45,7 @@ async function fixture(canEdit = false) {
     listWikiFolders: async () => ({ folders: [] }),
     getWikiIndex: async () => ({ groups: [] }),
     getWikiStats: async () => ({}),
+    getWikiGraph: async () => ({ nodes: [], edges: [] }),
   }
   const exports: any = {}
   runInNewContext(compiled, {
@@ -62,7 +65,10 @@ async function fixture(canEdit = false) {
       if (name === 'tdesign-vue-next') return { MessagePlugin: { success() {}, error() {} } }
       // DOM sanitization has separate tests; this fixture exercises the actual
       // component's title resolution and Markdown caller before that boundary.
-      if (name === '@/utils/security') return { sanitizeMarkdownHTML: (html: string) => html, hydrateProtectedFileImages: async () => {} }
+      if (name === '@/utils/security') return { sanitizeMarkdownHTML: (html: string) => html, hydrateProtectedFileImages: (root: HTMLElement) => images.hydrateProtectedFileImages(root) }
+      if (name === './wikiMermaid') return {
+        ...require('./wikiMermaid.ts'), renderWikiMermaid: (root: HTMLElement) => rendered.push(root.id),
+      }
       if (name.startsWith('./wiki')) return require(`${name}.ts`)
       if (name === '@/utils/zoom') return require('../../../utils/zoom.ts')
       if (name === '@/utils/markedLiteralTilde') return require('../../../utils/markedLiteralTilde.ts')
@@ -76,12 +82,12 @@ async function fixture(canEdit = false) {
     insert() {}, remove() {}, setElementText() {}, setText() {}, patchProp() {},
     parentNode: () => null, nextSibling: () => null,
   })
-  const app = renderer.createApp(exports.default, { knowledgeBaseId: 'kb-1', canEdit })
+  const app = renderer.createApp(exports.default, { knowledgeBaseId: 'kb-1', canEdit, canDelete: canEdit, view })
   const vm: any = app.mount({})
   await new Promise(resolve => setImmediate(resolve))
   await nextTick()
   return {
-    vm, calls, errors,
+    vm, calls, errors, images, rendered, api: api as Record<string, any>,
     respond(value: any) { response = value; failure = undefined },
     fail() { failure = new Error('page lookup failed') },
     close: () => app.unmount(),
@@ -101,6 +107,89 @@ test('page navigation consumes all response titles without a separate title requ
     assert.equal(f.errors.length, 0)
   } finally { f.close() }
 })
+
+test('切页后迟到的保存结果不能改写新草稿', async () => {
+  const f = await fixture(true)
+  try {
+    await f.vm.navigateToSlug('first')
+    f.vm.startEditPage()
+    const first = pending()
+    f.api.updateWikiPage = () => first.promise
+    const save = f.vm.savePageEdit()
+    f.respond(page('second'))
+    await f.vm.navigateToSlug('second')
+    f.vm.startEditPage()
+    f.vm.editForm.title = '第二页草稿'
+    first.resolve({ data: page('first') })
+    await save
+    assert.equal(f.vm.selectedPage.slug, 'second')
+    assert.equal(f.vm.editForm.title, '第二页草稿')
+    assert.equal(f.vm.editingPage, true)
+    assert.equal(f.vm.savingPage, false)
+  } finally { f.close() }
+})
+
+test('删除前发出的详情请求不能恢复已删除页面', async () => {
+  const f = await fixture(true)
+  try {
+    await f.vm.navigateToSlug('first')
+    const old = pending()
+    f.api.getWikiPage = () => old.promise
+    const detail = f.vm.navigateToSlug('first')
+    f.api.deleteWikiPage = async () => ({})
+    await f.vm.confirmDeletePage()
+    old.resolve(page('first'))
+    await detail
+    assert.equal(f.vm.selectedPage, null)
+    assert.equal(f.vm.navHistory.length, 0)
+    assert.equal(f.vm.activeSystemView, 'index')
+  } finally { f.close() }
+})
+
+for (const graph of [false, true]) {
+  test((graph ? '图谱' : '侧栏') + '上一次搜索的迟到错误不能结束当前加载', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const f = await fixture()
+    try {
+      const failed = pending()
+      const current = pending()
+      const queries: string[] = []
+      f.api.searchWikiPages = (_: string, query: string) => {
+        queries.push(query)
+        return query === 'old' ? failed.promise : current.promise
+      }
+      const search = (query: string) => {
+        if (graph) {
+          void f.vm.handleGraphRemoteSearch(query)
+          t.mock.timers.tick(200)
+        } else {
+          f.vm.searchQuery = query
+          void f.vm.doSearch()
+        }
+      }
+      const busy = () => graph ? f.vm.graphSearchLoading : f.vm.searching
+      f.vm.stats = { pages_by_type: { entity: 13, concept: 7, synthesis: 2, comparison: 1, summary: 8 } }
+      f.vm.ensureBucket('knowledge')
+      f.vm.ensureBucket('summary')
+      const counts = () => Object.fromEntries(f.vm.visibleTabs.map((tab: any) => [tab.type, tab.total]))
+      assert.deepEqual(counts(), { knowledge: 23, summary: 8 })
+      f.vm.collapsedDirectories.add('keep')
+      search('old')
+      search('new')
+      failed.resolve(Promise.reject(new Error('stale search')))
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(busy(), true)
+      assert.equal(f.errors.length, 0)
+      current.resolve({ pages: [page('new')] })
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(busy(), false)
+      assert.equal(graph ? f.vm.graphSearchEffectiveOptions[0].value : f.vm.searchResults[0].slug, 'new')
+      assert.equal(f.vm.collapsedDirectories.has('keep'), true)
+      assert.deepEqual(counts(), { knowledge: 23, summary: 8 })
+      assert.deepEqual(queries, ['old', 'new'])
+    } finally { f.close() }
+  })
+}
 
 test('navigation, same-page refresh, history and clearing use the matching page map', async () => {
   const f = await fixture()
@@ -197,5 +286,189 @@ test('只读用户不能通过目录拖动或页面编辑提交修改', async ()
     assert.equal(f.vm.draggedItem, null)
     await f.vm.savePageEdit()
     assert.equal(f.calls.some(c => c.name === 'updateWikiPage'), false)
+  } finally { f.close() }
+})
+
+function pending() {
+  let resolve!: (value: unknown) => void
+  const promise = new Promise(r => { resolve = r })
+  return { promise, resolve }
+}
+
+test('a late detail cannot displace the latest navigation or add a phantom history entry', async () => {
+  const f = await fixture()
+  try {
+    await f.vm.openIndexView()
+    const old = pending()
+    f.api.getWikiPage = (_: string, slug: string) => slug === 'old' ? old.promise : page(slug)
+    const stale = f.vm.navigateToSlugAndFix('old')
+    await f.vm.navigateToSlug('new')
+    old.resolve(page('old'))
+    await stale
+    assert.equal(f.vm.showIssuesBox, false)
+    assert.equal(f.vm.selectedPage.slug, 'new')
+    f.vm.goBack()
+    assert.equal(f.vm.activeSystemView, 'index')
+    assert.equal(f.vm.selectedPage, null)
+  } finally { f.close() }
+})
+
+test('saving is exclusive to one draft and cannot close a reopened draft', async () => {
+  const f = await fixture(true)
+  try {
+    await f.vm.navigateToSlug('first')
+    f.vm.startEditPage()
+    const old = pending()
+    let submitted = 0
+    f.api.updateWikiPage = () => { submitted++; return old.promise }
+    const saved = f.vm.savePageEdit()
+    await f.vm.savePageEdit()
+    assert.equal(submitted, 1)
+    f.vm.cancelEditPage()
+    f.vm.startEditPage()
+    f.vm.editForm.title = 'My reopened draft'
+    old.resolve({ data: { ...page('first'), title: 'Old title' } })
+    await saved
+    assert.equal(f.vm.editingPage, true)
+    assert.equal(f.vm.editForm.title, 'My reopened draft')
+    assert.equal(f.vm.selectedPage.title, 'first')
+  } finally { f.close() }
+})
+
+test('deletion forgets only the removed id and ignores late hits for that id', async () => {
+  const f = await fixture(true)
+  try {
+    await f.vm.navigateToSlug('first')
+    const old = pending()
+    f.api.deleteWikiPage = () => old.promise
+    const removed = f.vm.confirmDeletePage()
+    f.respond(page('second'))
+    await f.vm.navigateToSlug('second')
+    const replacement = { ...page('first'), id: 'new-id' }
+    f.vm.searchResults = [replacement, page('first')]
+    old.resolve({})
+    await removed
+    assert.equal(f.vm.selectedPage.slug, 'second')
+    assert.equal(f.vm.navHistory.length, 0)
+    assert.equal(f.vm.searchResults.length, 1)
+    assert.equal(f.vm.searchResults[0].id, 'new-id')
+  } finally { f.close() }
+})
+
+test('changing or clearing a search invalidates responses and distinguishes empty graph results', async () => {
+  const f = await fixture()
+  try {
+    const old = pending()
+    f.api.searchWikiPages = (_: string, q: string) => q === 'old' ? old.promise : { pages: [page(q)] }
+    f.vm.searchQuery = 'old'
+    const stale = f.vm.doSearch()
+    f.vm.searchQuery = '知识'
+    await f.vm.doSearch()
+    old.resolve({ data: { pages: [page('old')] } })
+    await stale
+    assert.equal(f.vm.searchResults[0].title, '知识')
+    f.vm.searchQuery = ''
+    assert.equal(f.vm.searchResults, null)
+    f.vm.graphSearchDefaultOptions = [{ label: 'a', value: 'a' }]
+    f.vm.handleGraphRemoteSearch('missing')
+    assert.equal(f.vm.graphSearchEffectiveOptions.length, 0)
+    f.vm.handleGraphRemoteSearch('')
+    assert.equal(f.vm.graphSearchEffectiveOptions.length, 1)
+  } finally { f.close() }
+})
+
+test('late issues and refresh leave the new page intact', async () => {
+  const f = await fixture()
+  try {
+    await f.vm.navigateToSlug('first')
+    const issues = pending(), refresh = pending()
+    f.api.listWikiIssues = (_: string, slug: string) => slug === 'first' ? issues.promise : [{ id: 'current' }]
+    f.api.getWikiPage = (_: string, slug: string) => slug === 'first' ? refresh.promise : page(slug)
+    const a = f.vm.loadPageIssues('first')
+    const b = f.vm.refreshSelectedPage()
+    await f.vm.navigateToSlug('second')
+    issues.resolve([{ id: 'stale' }])
+    refresh.resolve(page('first'))
+    await Promise.all([a, b])
+    assert.equal(f.vm.selectedPage.slug, 'second')
+    assert.equal(f.vm.pageIssues[0].id, 'current')
+  } finally { f.close() }
+})
+
+test('退出 Wiki 后忽略问题和刷新响应', async () => {
+  const f = await fixture()
+  await f.vm.navigateToSlug('first')
+  const issues = pending(), refresh = pending()
+  f.api.listWikiIssues = () => issues.promise
+  f.api.getWikiPage = () => refresh.promise
+  const a = f.vm.loadPageIssues('first')
+  const b = f.vm.refreshSelectedPage()
+  f.close()
+  issues.resolve([{ id: 'stale' }])
+  refresh.resolve({ ...page('first'), title: 'stale' })
+  await Promise.all([a, b])
+  assert.notEqual(f.vm.selectedPage?.title, 'stale')
+  assert.equal(f.vm.pageIssues.length, 0)
+})
+
+test('source notes are read only and omitted from page updates', async () => {
+  const f = await fixture(true)
+  try {
+    f.respond({ ...page('first'), content: '正文', contributions: [{ knowledge_id: 'a', content: '独立说明' }] })
+    await f.vm.navigateToSlug('first')
+    f.vm.notesOpen = true
+    assert.match(f.vm.sourceNotes[0].html, /独立说明/)
+    f.vm.startEditPage()
+    await nextTick()
+    assert.equal(f.vm.sourceNotes.length, 0)
+    f.vm.editForm.content = '新正文'
+    await f.vm.savePageEdit()
+    const saved = f.calls.find(entry => entry.name === 'updateWikiPage')!.args[2]
+    assert.equal(saved.content, '新正文')
+    assert.equal('contributions' in saved, false)
+    f.respond(page('second'))
+    await f.vm.navigateToSlug('second')
+    f.vm.notesOpen = true
+    assert.equal(f.vm.sourceNotes.length, 0)
+  } finally { f.close() }
+})
+
+test('leaving a graph invalidates its pending neighbours and drawer', async () => {
+  const f = await fixture(false, 'graph')
+  try {
+    const graph = pending(), detail = pending()
+    f.api.getWikiGraph = () => graph.promise
+    f.api.getWikiPage = () => detail.promise
+    const a = f.vm.loadEgoGraph('first')
+    const b = f.vm.openGraphDrawer('first')
+    f.vm.leaveGraph()
+    f.api.getWikiPage = () => page('second')
+    await f.vm.openGraphDrawer('second')
+    detail.resolve(page('first'))
+    graph.resolve({ nodes: [{ slug: 'first' }], edges: [] })
+    await Promise.all([a, b])
+    assert.equal(f.vm.graphDrawerPage.slug, 'second')
+    assert.equal(f.vm.graphData, null)
+    assert.equal(f.vm.graphLoading, false)
+  } finally { f.close() }
+})
+
+test('remounting identical Markdown renders diagrams only for the active reader', async () => {
+  const f = await fixture()
+  const old = pending()
+  try {
+    f.images.hydrateProtectedFileImages = async root => {
+      if (root.id === 'old') await old.promise
+    }
+    f.respond({ ...page('first'), content: '~~~mermaid\nflowchart LR\nA --> B\n~~~' })
+    await f.vm.navigateToSlug('first')
+    for (const id of ['old', 'second', 'third']) {
+      f.vm.readerBodyRef = { id, isConnected: true }
+      await nextTick()
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    old.resolve(null)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(f.rendered, ['second', 'third'])
   } finally { f.close() }
 })

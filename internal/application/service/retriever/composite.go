@@ -55,7 +55,11 @@ func (c *CompositeRetrieveEngine) Retrieve(ctx context.Context,
 						return err
 					}
 					for _, one := range result {
-						if one == nil || one.Error == nil {
+						if one == nil {
+							continue
+						}
+						one.KnowledgeType = param.KnowledgeType
+						if one.Error == nil {
 							continue
 						}
 						partialMu.Lock()
@@ -247,12 +251,82 @@ func (c *CompositeRetrieveEngine) BatchIndex(ctx context.Context,
 			indexInfoList,
 			engineInfo.retrieverType,
 		); err != nil {
-			logger.Errorf(ctx, "Repository %s failed to batch save: %v", engineInfo.retrieveEngine.EngineType(), err)
+			logger.Errorf(ctx, "Repository %s failed to batch save: %T", engineInfo.retrieveEngine.EngineType(), err)
 			return err
 		}
 		return nil
 	})
 	return err
+}
+
+type chunkIndexReplacer interface {
+	ReplaceChunkIndices(context.Context, []string, []*types.IndexInfo, map[string]any) error
+}
+
+func (e *engineInfo) chunkIndexReplacer() chunkIndexReplacer {
+	hybrid, ok := e.retrieveEngine.(*KeywordsVectorHybridRetrieveEngineService)
+	if !ok {
+		return nil
+	}
+	repo, _ := hybrid.indexRepository.(chunkIndexReplacer)
+	return repo
+}
+
+// RebuildChunkIndices prepares a whole chunk window before changing any store.
+// Failed model calls therefore leave both keyword and vector retrieval available.
+func (c *CompositeRetrieveEngine) RebuildChunkIndices(ctx context.Context, model embedding.Embedder, ids []string, rows []*types.IndexInfo, kind string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	rows = common.Deduplicate(func(row *types.IndexInfo) string { return row.SourceID }, rows...)
+	var vectors [][]float32
+	if c.SupportRetriever(types.VectorRetrieverType) {
+		rows = filterEmbeddable(ctx, rows)
+		for batch := range slices.Chunk(rows, embeddingWindowSize) {
+			texts := make([]string, len(batch))
+			for i, row := range batch {
+				texts[i] = sanitizeForEmbedding(ctx, row.Content)
+			}
+			computed, err := batchEmbedWithBackoff(ctx, model, texts)
+			if err != nil {
+				return err
+			}
+			if len(computed) != len(batch) {
+				return fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(computed), len(batch))
+			}
+			for _, vector := range computed {
+				if len(vector) == 0 || len(vector) != model.GetDimensions() {
+					return fmt.Errorf("invalid rebuild vector dimension %d", len(vector))
+				}
+			}
+			vectors = append(vectors, computed...)
+		}
+	}
+	return c.concurrentExecWithError(ctx, func(ctx context.Context, e *engineInfo) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		vector := slices.Contains(e.retrieverType, types.VectorRetrieverType)
+		if repo := e.chunkIndexReplacer(); repo != nil {
+			bySource := make(map[string][]float32, len(vectors))
+			if vector {
+				for i, row := range rows {
+					bySource[row.SourceID] = vectors[i]
+				}
+			}
+			return repo.ReplaceChunkIndices(ctx, ids, rows, map[string]any{"embedding": bySource})
+		}
+		// External engines may use server-generated row IDs. Keep their existing
+		// delete and insert protocol, with all model calls finished beforehand.
+		if err := e.retrieveEngine.DeleteByChunkIDList(ctx, ids, model.GetDimensions(), kind); err != nil {
+			return err
+		}
+		embedder := model
+		if vector {
+			embedder = &precomputedEmbedder{Embedder: model, vectors: vectors}
+		}
+		return e.retrieveEngine.BatchIndex(ctx, embedder, rows, e.retrieverType)
+	})
 }
 
 // DeleteByChunkIDList deletes vector embeddings by chunk ID list from all registered repositories

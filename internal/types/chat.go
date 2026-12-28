@@ -19,9 +19,11 @@ const (
 
 // TokenUsage holds token consumption statistics returned by the model API.
 type TokenUsage struct {
-	PromptTokens     int `json:"prompt_tokens"`
-	CompletionTokens int `json:"completion_tokens"`
-	TotalTokens      int `json:"total_tokens"`
+	// Reported distinguishes an explicit zero from missing provider counters.
+	Reported         bool `json:"-"`
+	PromptTokens     int  `json:"prompt_tokens"`
+	CompletionTokens int  `json:"completion_tokens"`
+	TotalTokens      int  `json:"total_tokens"`
 	// CachedTokens is the legacy alias for CacheReadTokens. It remains on the
 	// wire for compatibility with existing API consumers.
 	CachedTokens     int               `json:"cached_tokens,omitempty"`
@@ -88,6 +90,7 @@ func (u *TokenUsage) Accumulate(other TokenUsage) {
 	if u == nil {
 		return
 	}
+	u.Reported = u.Reported || other.Reported
 	u.PromptTokens += other.PromptTokens
 	u.CompletionTokens += other.CompletionTokens
 	u.TotalTokens += other.TotalTokens
@@ -200,7 +203,10 @@ type FunctionCall struct {
 
 // ChatResponse chat response
 type ChatResponse struct {
-	Content string `json:"content"`
+	EffectiveModelID   string `json:"-"`
+	EffectiveModelName string `json:"-"`
+	EffectiveModelKey  string `json:"-"`
+	Content            string `json:"content"`
 	// ReasoningContent 是支持思考链的模型（DeepSeek thinking、小米 MiMo、vLLM reasoning 等）
 	// 在本轮输出的推理内容。需要在后续多轮请求中原样回传给那些严格校验的供应商。
 	ReasoningContent string `json:"reasoning_content,omitempty"`
@@ -248,13 +254,13 @@ const (
 	ResponseTypeInstallOutput ResponseType = "install_output"
 	// ResponseTypeCommandOutput updates the pending tool card without completing it.
 	ResponseTypeCommandOutput ResponseType = "command_output"
-	// ResponseTypeWorkStarted is a background work event of shared design §7.
+	// ResponseTypeWorkStarted is a background work event of shared design `7.
 	// Features emit it through service.BackgroundEventEmitter, which picks the stream.
 	ResponseTypeWorkStarted ResponseType = "work_started"
-	// ResponseTypeWorkEvent is a background work event of shared design §7.
+	// ResponseTypeWorkEvent is a background work event of shared design `7.
 	// Features emit it through service.BackgroundEventEmitter, which picks the stream.
 	ResponseTypeWorkEvent ResponseType = "work_event"
-	// ResponseTypeWorkFinished is a background work event of shared design §7.
+	// ResponseTypeWorkFinished is a background work event of shared design `7.
 	// Features emit it through service.BackgroundEventEmitter, which picks the stream.
 	ResponseTypeWorkFinished ResponseType = "work_finished"
 	// Error response type

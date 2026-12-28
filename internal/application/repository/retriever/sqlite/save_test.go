@@ -163,8 +163,6 @@ func TestCopyIndicesCopiesEveryRowOfAChunk(t *testing.T) {
 
 func TestEnableImageChunkIndexesRepairsOnlyEnabledImageChunks(t *testing.T) {
 	repository := newSQLiteRetrieverTestRepository(t)
-	require.NoError(t, repository.db.Exec(
-		`CREATE TABLE chunks (id TEXT PRIMARY KEY, chunk_type TEXT, is_enabled BOOLEAN)`).Error)
 	require.NoError(t, repository.db.Exec(`INSERT INTO chunks (id, chunk_type, is_enabled) VALUES
 		('ocr', 'image_ocr', 1), ('caption', 'image_caption', 1),
 		('ocr-off', 'image_ocr', 0), ('text-off', 'text', 1)`).Error)
@@ -200,6 +198,9 @@ func TestBatchSaveKeepsOldRowWhenInsertFails(t *testing.T) {
 		"embedding": map[string][]float32{edited.SourceID: {0, 1}},
 	}))
 
+	require.Error(t, repository.ReplaceChunkIndices(t.Context(), []string{info.ChunkID}, []*types.IndexInfo{&edited}, map[string]any{
+		"embedding": map[string][]float32{edited.SourceID: {0, 1}},
+	}))
 	var rows []sqliteEmbedding
 	require.NoError(t, repository.db.Find(&rows).Error)
 	require.Len(t, rows, 1)

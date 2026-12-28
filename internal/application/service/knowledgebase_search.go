@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 
 	"github.com/somnifex/wekbgo/internal/application/service/retriever"
 	apperrors "github.com/somnifex/wekbgo/internal/errors"
@@ -11,7 +12,6 @@ import (
 	"github.com/somnifex/wekbgo/internal/models/imageprep"
 	"github.com/somnifex/wekbgo/internal/tracing/langfuse"
 	"github.com/somnifex/wekbgo/internal/types"
-	secutils "github.com/somnifex/wekbgo/internal/utils"
 )
 
 // maxRetrievalPoolSize bounds every retrieval depth derived from MatchCount:
@@ -41,6 +41,7 @@ func (s *knowledgeBaseService) GetQueryEmbedding(ctx context.Context, kbID strin
 		return nil, err
 	}
 
+	ctx = modelapi.WithScope(ctx, modelapi.ModelScope{Source: "search", KB: kbID})
 	vector, err := embeddingModel.Embed(types.WithEmbedQuery(ctx), queryText)
 	if err != nil {
 		return nil, err
@@ -92,6 +93,7 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 		// The caller's bytes, not the service: 400 with the reason.
 		return nil, apperrors.NewBadRequestError(fmt.Sprintf("query image not embeddable: %v", err))
 	}
+	ctx = modelapi.WithScope(ctx, modelapi.ModelScope{Source: "search", KB: kbID})
 	vectors, err := imageModel.BatchEmbedImages(types.WithEmbedQuery(ctx), []embedding.Image{prepared})
 	if err != nil {
 		return nil, err
@@ -189,7 +191,7 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 	recordImageRecallDecision(ctx, "fusion.candidate_selection", "",
 		summarizeImageCandidateCut(chunks, params.MatchCount))
 
-	return s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
+	return s.processSearchResults(ctx, chunks, params, nil)
 }
 
 // hybridSearchCandidates runs retrieval, fusion and FAQ post-processing for
@@ -205,11 +207,7 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 		searchKBIDs = []string{id}
 	}
 
-	// QueryText is user-controlled; sanitize before logging to prevent
-	// CR/LF/tab log injection. Matches the handler-layer sanitization at
-	// handler/knowledgebase.go.
-	logger.Infof(ctx, "Hybrid search parameters, knowledge base IDs: %v, query text: %s",
-		searchKBIDs, secutils.SanitizeForLog(params.QueryText))
+	logger.Infof(ctx, "Hybrid search, knowledge base IDs: %v, query bytes: %d", searchKBIDs, len(params.QueryText))
 
 	kbs, err := s.repo.GetKnowledgeBaseByIDs(ctx, searchKBIDs)
 	if err != nil {
@@ -458,7 +456,7 @@ func (s *knowledgeBaseService) buildRetrievalParams(
 	// spurious "model ID cannot be empty" errors when an agent's retrieval
 	// scope happens to include them (e.g. KBSelectionMode=all picking up a
 	// wiki-only KB).
-	var faqVectorKBIDs, docVectorKBIDs, docKeywordKBIDs []string
+	var faqVectorKBIDs, docVectorKBIDs, keywordKBIDs []string
 	// Document KBs with question generation off must not spend TopK on
 	// historical question vectors. FAQ KBs are absent from this list: their
 	// similar-question rows use the same source-id shape.
@@ -487,11 +485,8 @@ func (s *knowledgeBaseService) buildRetrievalParams(
 				docVectorKBIDs = append(docVectorKBIDs, kb.ID)
 			}
 		}
-		// FAQ KBs are retrieved exclusively via the FAQ vector index and
-		// have no keyword index; only document-type KBs participate in
-		// keyword retrieval.
-		if kb.IsKeywordEnabled() && kb.Type != types.KnowledgeBaseTypeFAQ {
-			docKeywordKBIDs = append(docKeywordKBIDs, kb.ID)
+		if kb.UsesKeywordRetrieval() {
+			keywordKBIDs = append(keywordKBIDs, kb.ID)
 		}
 	}
 
@@ -532,20 +527,18 @@ func (s *knowledgeBaseService) buildRetrievalParams(
 		logger.Info(ctx, "Vector retrieval parameters setup completed")
 	}
 
-	// Add keyword retrieval params if supported and any document KB has
-	// keyword indexing enabled.
 	if retrieveEngine.SupportRetriever(types.KeywordsRetrieverType) && !params.DisableKeywordsMatch &&
-		len(docKeywordKBIDs) > 0 {
+		len(keywordKBIDs) > 0 {
 		logger.Info(ctx, "Keyword retrieval supported, preparing keyword retrieval parameters")
 		retrieveParams = append(retrieveParams, types.RetrieveParams{
 			Query:                         params.QueryText,
-			KnowledgeBaseIDs:              docKeywordKBIDs,
+			KnowledgeBaseIDs:              keywordKBIDs,
 			TopK:                          matchCount,
 			Threshold:                     params.KeywordThreshold,
 			RetrieverType:                 types.KeywordsRetrieverType,
 			KnowledgeIDs:                  params.KnowledgeIDs,
 			TagIDs:                        params.TagIDs,
-			ExcludeGeneratedQuestionKBIDs: generatedQuestionKBIDs(docKeywordKBIDs, questionOffKBIDs),
+			ExcludeGeneratedQuestionKBIDs: generatedQuestionKBIDs(keywordKBIDs, questionOffKBIDs),
 		})
 		logger.Info(ctx, "Keyword retrieval parameters setup completed")
 	}
@@ -592,12 +585,13 @@ func (s *knowledgeBaseService) resolveQueryEmbedding(
 		logger.Errorf(ctx, "Failed to get embedding model, model ID: %s, error: %v", kb.EmbeddingModelID, err)
 		return nil, err
 	}
-	logger.Infof(ctx, "Embedding model retrieved: %v", embeddingModel)
+	logger.Infof(ctx, "Embedding model retrieved: %T", embeddingModel)
 
 	logger.Info(ctx, "Starting to generate query embedding")
+	ctx = modelapi.WithScope(ctx, modelapi.ModelScope{Source: "search", KB: kb.ID})
 	queryEmbedding, err := embeddingModel.Embed(types.WithEmbedQuery(ctx), params.QueryText)
 	if err != nil {
-		logger.Errorf(ctx, "Failed to embed query text, query text: %s, error: %v", params.QueryText, err)
+		logger.Errorf(ctx, "Failed to embed query text: %v", err)
 		return nil, err
 	}
 	if err := validateQueryEmbeddingDimension(embeddingModel, len(queryEmbedding)); err != nil {

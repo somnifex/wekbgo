@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/logger"
+	"github.com/stretchr/testify/require"
 )
 
 // A Chinese body larger than the 10 KiB log cap must be cut between
@@ -107,5 +109,37 @@ func TestLoggerCapturesResponseBodyAcrossWritesContiguously(t *testing.T) {
 				t.Fatalf("access log contains a replacement character")
 			}
 		})
+	}
+}
+
+func TestManagementRoutesOmitBothBodies(t *testing.T) {
+	var logs bytes.Buffer
+	logger.SetOutput(&logs)
+	t.Cleanup(func() { logger.SetOutput(os.Stdout) })
+	r := gin.New()
+	r.Use(Logger())
+	const request = `{"custom":"synthetic-request"}`
+	r.Any("/*path", func(c *gin.Context) {
+		body, err := io.ReadAll(c.Request.Body)
+		require.NoError(t, err)
+		require.Equal(t, request, string(body))
+		c.JSON(http.StatusBadRequest, gin.H{"detail": "synthetic-response"})
+	})
+	for _, tc := range []struct {
+		method, path string
+		visible      bool
+	}{
+		{"POST", "datasource", false}, {"PUT", "datasource/123/credentials", false}, {"POST", "datasource/validate-credentials", false},
+		{"POST", "storage-backends", false}, {"PUT", "storage-backends/123", false}, {"POST", "storage-backends/test", false},
+		{"POST", "datasources", true}, {"POST", "storage-backends-extra", true},
+	} {
+		logs.Reset()
+		req := httptest.NewRequest(tc.method, "/api/v1/"+tc.path, strings.NewReader(request))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(httptest.NewRecorder(), req)
+		require.Contains(t, logs.String(), tc.path)
+		for _, marker := range []string{"synthetic-request", "synthetic-response"} {
+			require.Equal(t, tc.visible, strings.Contains(logs.String(), marker), tc.path)
+		}
 	}
 }

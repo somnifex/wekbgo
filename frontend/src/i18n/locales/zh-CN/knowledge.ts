@@ -599,6 +599,22 @@ export default {
       followUpDesc: "可在左侧配置数据源，在知识库列表中管理访问权限。",
     },
     wikiBrowser: {
+      documentResults: {
+        title: '文档处理结果',
+        wiki: 'Wiki 生成',
+        attempts: '尝试次数',
+        calls: '模型调用',
+        pages: '页面进度',
+        retries: '页面重试',
+        tokens: '用量（Token）',
+        reason: '失败原因',
+        partial: '部分失败',
+        skipped: '已跳过',
+        notStarted: '未开始',
+        requeued: '已重新排队',
+        sourceNotes: '来源说明',
+        related: '相关页面',
+      },
       editBtn: '编辑',
       historyBtn: '历史',
       historyTitle: '版本历史 · {title}',
@@ -1371,6 +1387,7 @@ export default {
     }
   },
   uploadConfirm: {
+    resetOverrides: '恢复知识库默认设置',
     imageEmbeddingModel: '图像索引 Embedding 模型',
     imageIndexInherited: '图像索引使用知识库绑定的 Embedding 模型；如需更换，请前往知识库设置。',
     imageVectorIndex: '本次图片向量索引',

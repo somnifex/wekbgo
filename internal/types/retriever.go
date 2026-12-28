@@ -1,5 +1,10 @@
 package types
 
+import "errors"
+
+// ErrIndexDimensionMismatch requires a different model or index. Retrying the same write cannot resolve it.
+var ErrIndexDimensionMismatch = errors.New("dimension mismatch")
+
 // RetrieverEngineType represents the type of retriever engine
 type RetrieverEngineType string
 
@@ -116,6 +121,7 @@ func (i *IndexWithScore) GetScore() float64 {
 
 // RetrieveResult represents the result of retrieval
 type RetrieveResult struct {
+	KnowledgeType       string              `json:"-"` // Request index, even when every hit was stale.
 	Results             []*IndexWithScore   // Retrieval results
 	RetrieverEngineType RetrieverEngineType // Retrieval source type
 	RetrieverType       RetrieverType       // Retrieval type

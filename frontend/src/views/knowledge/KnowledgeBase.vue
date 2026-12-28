@@ -325,18 +325,32 @@ const showKbDetailContextualGuide = computed(() => {
 const onVisibleChange = (visible: boolean) => {
   _onVisibleChange(visible);
   if (!visible) {
-    moveMenuMode.value = 'normal';
+    resetMoveMenu();
   }
 };
 
 /** Per-knowledge cache: whether /spans has a real trace (see knowledgeSpansPayloadHasTrace). */
 const traceAvailableById = reactive<Record<string, boolean>>({});
-const traceProbeInflight = new Set<string>();
+const traceProbeInflight = new Map<string, number>();
+let menuEpoch = 0;
+let activeMenuId = '';
+let targetsEpoch = 0;
+function resetMoveMenu() {
+  ++targetsEpoch;
+  moveMenuMode.value = 'normal';
+  moveKnowledgeId.value = '';
+  moveTargetsLoading.value = false;
+  moveTargetKbs.value = [];
+  moveSelectedTargetId.value = '';
+  moveSelectedTargetName.value = '';
+}
 
 function clearTraceAvailabilityCache() {
   for (const key of Object.keys(traceAvailableById)) {
     delete traceAvailableById[key];
   }
+  ++menuEpoch;
+  activeMenuId = '';
   traceProbeInflight.clear();
 }
 
@@ -350,24 +364,30 @@ function isParseInFlight(status?: string): boolean {
 async function probeTraceAvailable(item: KnowledgeCard) {
   if (!docPermissions.value.task) return;
   const id = item.id;
-  if (!id || traceProbeInflight.has(id)) return;
+  if (!id || traceProbeInflight.get(id) === menuEpoch) return;
   if (isParseInFlight(item.parse_status)) {
     traceAvailableById[id] = true;
     return;
   }
   if (Object.prototype.hasOwnProperty.call(traceAvailableById, id)) return;
-  traceProbeInflight.add(id);
+  const epoch = menuEpoch;
+  const valid = () => epoch === menuEpoch && docPermissions.value.task;
+  traceProbeInflight.set(id, epoch);
   try {
     const res: any = await getKnowledgeSpans(id);
-    traceAvailableById[id] = !!(res?.success && knowledgeSpansPayloadHasTrace(res.data));
+    if (valid()) traceAvailableById[id] = !!(res?.success && knowledgeSpansPayloadHasTrace(res.data));
   } catch {
-    traceAvailableById[id] = false;
+    if (valid()) traceAvailableById[id] = false;
   } finally {
-    traceProbeInflight.delete(id);
+    if (traceProbeInflight.get(id) === epoch) traceProbeInflight.delete(id);
   }
 }
 
 const onCardMoreVisibleChange = (visible: boolean, item: KnowledgeCard) => {
+  if (!visible && activeMenuId !== item.id) return;
+  ++menuEpoch;
+  activeMenuId = visible ? item.id : '';
+  if (visible) resetMoveMenu();
   onVisibleChange(visible);
   if (visible) {
     probeTraceAvailable(item);
@@ -668,6 +688,7 @@ const sourceOptions = computed(() => [
   { label: t('knowledgeBase.sourceBrowserExtension'), value: 'browser_extension' },
   { label: t('knowledgeBase.channelFeishu'), value: 'feishu' },
   { label: t('knowledgeBase.channelFeishuDrive'), value: 'feishu_drive' },
+  { label: t('datasource.connector.wecom_drive'), value: 'wecom_drive' },
   { label: t('knowledgeBase.channelNotion'), value: 'notion' },
   { label: t('knowledgeBase.channelYuque'), value: 'yuque' },
   { label: t('knowledgeBase.channelConfluence'), value: 'confluence' },
@@ -1660,17 +1681,21 @@ const onReparseMenuClick = (index: number, item: KnowledgeCard) => {
 
 const handleMoveKnowledge = async (item: KnowledgeCard) => {
   if (!docPermissions.value.move) return;
+  const epoch = ++targetsEpoch;
+  const source = kbId.value;
+  const valid = () => epoch === targetsEpoch && source === kbId.value &&
+    moveKnowledgeId.value === item.id && docPermissions.value.move;
   moveKnowledgeId.value = item.id;
   moveMenuMode.value = 'targets';
   moveTargetsLoading.value = true;
   moveTargetKbs.value = [];
   try {
-    const res: any = await listMoveTargets(kbId.value);
-    moveTargetKbs.value = res.data || [];
+    const res: any = await listMoveTargets(source);
+    if (valid()) moveTargetKbs.value = res.data || [];
   } catch {
-    moveTargetKbs.value = [];
+    if (valid()) moveTargetKbs.value = [];
   } finally {
-    moveTargetsLoading.value = false;
+    if (valid()) moveTargetsLoading.value = false;
   }
 };
 
@@ -1685,7 +1710,7 @@ const handleMoveBack = () => {
   if (moveMenuMode.value === 'confirm') {
     moveMenuMode.value = 'targets';
   } else {
-    moveMenuMode.value = 'normal';
+    resetMoveMenu();
   }
 };
 
@@ -1693,6 +1718,7 @@ const handleMoveConfirm = async () => {
   if (!docPermissions.value.move || !moveSelectedTargetId.value || moveSubmitting.value) return;
   const target = moveTargetKbs.value.find(kb => kb.id === moveSelectedTargetId.value);
   if (!target) return;
+  const submittedMenu = targetsEpoch;
   const generation = ++moveGeneration;
   pausedMoveTaskId.value = '';
   moveSubmitting.value = true;
@@ -1706,9 +1732,10 @@ const handleMoveConfirm = async () => {
     if (generation !== moveGeneration) return;
     const taskId = res.data?.task_id;
     MessagePlugin.info(t('knowledgeBase.moveStarted'));
-    // Close the card menu
-    moveMenuMode.value = 'normal';
-    cardList.value.forEach(c => { c.isMore = false; });
+    if (submittedMenu === targetsEpoch) {
+      resetMoveMenu();
+      cardList.value.forEach(c => { c.isMore = false; });
+    }
 
     if (taskId) {
       if (docPermissions.value.task && target.allowed_actions?.includes('task.view')) startMovePoll(taskId);
@@ -1820,6 +1847,25 @@ const ensureDocumentKbReady = () => {
 
 const uploadConfirmStore = useUploadConfirmStore();
 
+// 确认框挂在全局宿主，离开文档页时只取消本页打开的请求。
+let uploadEpoch = 0;
+let reparseEpoch = 0;
+function invalidateConfirmation(mode: 'file' | 'reparse', source: string) {
+  if (mode === 'file') ++uploadEpoch;
+  else ++reparseEpoch;
+  if (uploadConfirmStore.mode === mode && uploadConfirmStore.kbInfo?.id === source) {
+    uploadConfirmStore.rejectConfirm();
+  }
+}
+watch([kbId, canUpload], (_, [source]) => invalidateConfirmation('file', source), { flush: 'sync' });
+watch([kbId, () => docPermissions.value.convert], (_, [source]) => invalidateConfirmation('reparse', source), { flush: 'sync' });
+onUnmounted(() => {
+  invalidateConfirmation('file', kbId.value);
+  invalidateConfirmation('reparse', kbId.value);
+  ++menuEpoch;
+  ++targetsEpoch;
+});
+
 const uploadTasksStore = useUploadTasksStore();
 
 // Hands the batch to the global upload queue, which runs the transfers,
@@ -1854,6 +1900,7 @@ const executeUrlImport = async (
   tagIds?: string[],
 ) => {
   const targetKbId = kbId.value;
+  const epoch = uploadEpoch;
   if (!targetKbId) {
     MessagePlugin.error(t('error.missingKbId'));
     return;
@@ -1869,6 +1916,7 @@ const executeUrlImport = async (
     window.dispatchEvent(new CustomEvent('knowledgeFileUploaded', {
       detail: { kbId: targetKbId },
     }));
+    if (epoch !== uploadEpoch) return;
     const isSuccess = responseData?.success || responseData?.code === 200 || responseData?.status === 'success' || (!responseData?.error && responseData);
     if (isSuccess) {
       MessagePlugin.success(t('knowledgeBase.urlImportSuccess'));
@@ -1885,6 +1933,7 @@ const executeUrlImport = async (
       MessagePlugin.error(errorMessage);
     }
   } catch (error: any) {
+    if (epoch !== uploadEpoch) return;
     let errorMessage = error?.error?.message || error?.message || t('knowledgeBase.urlImportFailed');
     if (error?.code === 'duplicate_url') {
       errorMessage = t('knowledgeBase.urlExists');
@@ -1913,15 +1962,17 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   }
 
   const targetKbId = kbId.value;
+  const epoch = uploadEpoch;
   for (const url of urls) {
-    if (!canUpload.value || !isCurrentKb(targetKbId)) break;
+    if (epoch !== uploadEpoch || !canUpload.value || !isCurrentKb(targetKbId)) break;
     await executeUrlImport(url, processConfig, tagIds);
   }
 };
 
 const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
-  if (!canUpload.value || !kbInfo.value) return;
+  if (!canUpload.value || kbInfo.value?.id !== kbId.value) return;
   const targetKbId = kbId.value;
+  const epoch = uploadEpoch;
   if (files.length === 0 && urls.length === 0) return;
   try {
     const result = await uploadConfirmStore.open({
@@ -1937,7 +1988,7 @@ const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
       targetFolder: selectedFolderPath.value,
       folderOptions: folderOptions.value,
     });
-    if (canUpload.value && isCurrentKb(targetKbId)) await handleUploadConfirmResult(result);
+    if (epoch === uploadEpoch && canUpload.value && isCurrentKb(targetKbId)) await handleUploadConfirmResult(result);
   } catch {
     // cancelled
   }
@@ -2038,45 +2089,49 @@ const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
   }
   closeCardMoreMenu(index);
 
-  // No KB context to seed the dialog defaults — fall back to a direct reparse
-  // that reuses the overrides stored at upload time.
-  if (!kbInfo.value) {
-    await submitReparse(item.id);
-    return;
-  }
-
-  // Prefill the confirm dialog with the overrides this doc was last parsed with.
-  let processOverrides: KnowledgeProcessOverrides | null = item.metadata?.process_overrides ?? null;
-  let fileName = item.file_name || item.title || '';
-  let fileType = item.file_type || '';
+  const epoch = ++reparseEpoch;
+  const source = kbId.value;
+  const current = () => epoch === reparseEpoch && docPermissions.value.convert &&
+    source === kbId.value && kbInfo.value?.id === source;
+  let doc: KnowledgeCard;
   try {
     const detail: any = await getKnowledgeDetails(item.id);
-    if (detail?.success && detail.data) {
-      processOverrides = detail.data.metadata?.process_overrides ?? processOverrides;
-      fileName = detail.data.file_name || detail.data.title || fileName;
-      fileType = detail.data.file_type || fileType;
+    if (!current()) return;
+    if (!detail?.success || detail.data?.id !== item.id || detail.data.knowledge_base_id !== source) {
+      MessagePlugin.error(t('knowledgeBase.rebuildFailed'));
+      return;
+    }
+    doc = detail.data;
+    if (isParseInFlight(doc.parse_status)) {
+      MessagePlugin.info(t('knowledgeBase.rebuildInProgress'));
+      return;
     }
   } catch {
-    // fall back to the list item's fields
+    if (current()) MessagePlugin.error(t('knowledgeBase.rebuildFailed'));
+    return;
   }
 
   try {
     const result = await uploadConfirmStore.open({
       mode: 'reparse',
       kbInfo: kbInfo.value,
-      reparse: { knowledgeId: item.id, fileName, fileType, processOverrides },
+      reparse: {
+        knowledgeId: doc.id, fileName: doc.file_name || doc.title || '', fileType: doc.file_type || '',
+        processOverrides: doc.metadata?.process_overrides ?? null,
+      },
     });
-    if (result.mode === 'reparse' && result.reparse) {
-      await submitReparse(result.reparse.knowledgeId, result.processConfig);
+    if (current() && result.mode === 'reparse' && result.reparse?.knowledgeId === doc.id) {
+      await submitReparse(result.reparse.knowledgeId, current, result.processConfig);
     }
   } catch {
     // cancelled
   }
 };
 
-const submitReparse = async (id: string, processConfig?: KnowledgeProcessOverrides) => {
+const submitReparse = async (id: string, current: () => boolean, processConfig?: KnowledgeProcessOverrides) => {
   try {
     await reparseKnowledge(id, processConfig ? { process_config: processConfig } : undefined);
+    if (!current()) return;
     delete traceAvailableById[id];
     traceAvailableById[id] = true;
     MessagePlugin.success(t('knowledgeBase.rebuildSubmitted'));
@@ -2084,6 +2139,7 @@ const submitReparse = async (id: string, processConfig?: KnowledgeProcessOverrid
     loadKnowledgeFiles(kbId.value);
     scheduleWikiStatusProbes();
   } catch (error: any) {
+    if (!current()) return;
     MessagePlugin.error(error?.message || t('knowledgeBase.rebuildFailed'));
   }
 };
@@ -2788,7 +2844,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                     @move-back="handleMoveBack"
                     @move-confirm="handleMoveConfirm"
                     @update:move-mode="(mode: any) => moveMode = mode"
-                    @reset-move-state="moveMenuMode = 'normal'" />
+                    @reset-move-state="resetMoveMenu" />
                 </template>
                 <template v-else-if="!docListLoading">
                   <div class="doc-empty-state">

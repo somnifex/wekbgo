@@ -477,9 +477,7 @@ type kbSearchMode struct {
 
 // resolveKBSearchModes decides, per knowledge base, which retrieval path
 // serves the requested mode. A base that lacks the requested index falls
-// back to the one it has (FAQ bases have no keyword index; vector-only bases
-// have no keyword index; keyword-only bases have no vector index) instead of
-// failing the whole call. Bases with no chunk index at all (wiki-only /
+// back to the available index. Bases with no chunk index at all (wiki-only /
 // graph-only) are left out. The call is refused only when no base in scope
 // can be searched. An empty kbs list (lookup failed) resolves to nil, which
 // callers treat as "use the requested mode everywhere".
@@ -493,7 +491,7 @@ func resolveKBSearchModes(mode string, kbs []*types.KnowledgeBase) (map[string]k
 			continue
 		}
 		hasVector := kb.IsVectorEnabled()
-		hasKeyword := kb.IsKeywordEnabled() && kb.Type != types.KnowledgeBaseTypeFAQ
+		hasKeyword := kb.UsesKeywordRetrieval()
 		switch {
 		case !hasVector && !hasKeyword:
 			continue

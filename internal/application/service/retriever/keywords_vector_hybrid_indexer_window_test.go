@@ -11,6 +11,7 @@ import (
 
 	"github.com/somnifex/wekbgo/internal/models/embedding"
 	"github.com/somnifex/wekbgo/internal/types"
+	"github.com/stretchr/testify/require"
 )
 
 // The fake refuses to embed the next window before the previous one is saved.
@@ -205,4 +206,67 @@ func TestBatchIndexRejectsIncompleteWindowVectorsBeforeSaving(t *testing.T) {
 	if repo.saved != 0 || model.calls != 1 {
 		t.Fatalf("saved %d rows with %d model calls after incomplete vectors", repo.saved, model.calls)
 	}
+}
+
+type rebuildModel struct {
+	embedding.Embedder
+	calls  []int
+	reject bool
+}
+
+func (*rebuildModel) GetDimensions() int { return 1 }
+func (m *rebuildModel) BatchEmbedWithPool(_ context.Context, _ embedding.Embedder, texts []string) ([][]float32, error) {
+	m.calls = append(m.calls, len(texts))
+	if m.reject && len(m.calls) == 2 {
+		return nil, ErrPermanentEmbedding
+	}
+	vectors := make([][]float32, len(texts))
+	for i, text := range texts {
+		n, err := strconv.Atoi(text)
+		if err != nil {
+			return nil, err
+		}
+		vectors[i] = []float32{float32(n)}
+	}
+	return vectors, nil
+}
+
+type rebuildRepository struct {
+	windowRepository
+	deletions [][]string
+}
+
+func (r *rebuildRepository) DeleteByChunkIDList(_ context.Context, ids []string, _ int, _ string) error {
+	r.deletions = append(r.deletions, ids)
+	return nil
+}
+
+func TestRebuildChunkIndicesBeforeDeletion(t *testing.T) {
+	model := &rebuildModel{reject: true}
+	repo := &rebuildRepository{windowRepository: windowRepository{seen: map[string]bool{}}}
+	engine := &CompositeRetrieveEngine{engineInfos: []*engineInfo{{
+		retrieveEngine: NewKVHybridRetrieveEngine(repo, types.TencentVectorDBRetrieverEngineType),
+		retrieverType:  []types.RetrieverType{types.VectorRetrieverType},
+	}}}
+	ids := []string{"chunk"}
+	rebuild := func(rows []*types.IndexInfo) error {
+		return engine.RebuildChunkIndices(t.Context(), model, ids, rows, types.KnowledgeTypeFAQ)
+	}
+	rows := windowRows(201)
+	for _, row := range rows {
+		row.ChunkID = ids[0]
+	}
+	require.ErrorIs(t, rebuild(rows), ErrPermanentEmbedding)
+	require.Equal(t, []int{200, 1}, model.calls)
+	require.Empty(t, repo.deletions)
+	require.Zero(t, repo.saved)
+	model.reject = false
+	require.NoError(t, rebuild(rows))
+	require.Equal(t, [][]string{ids}, repo.deletions)
+	require.Equal(t, len(rows), repo.saved)
+	// Disabling all inputs must remove stale rows without requesting a vector.
+	require.NoError(t, rebuild(nil))
+	require.Equal(t, [][]string{ids, ids}, repo.deletions)
+	require.Equal(t, []int{200, 1, 200, 1}, model.calls)
+	require.Equal(t, len(rows), repo.saved)
 }

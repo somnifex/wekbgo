@@ -45,6 +45,7 @@ func NoAuth() AuthFunc { return func(*http.Request, []byte) {} }
 
 // Endpoint is everything a protocol client needs to reach one model.
 type Endpoint struct {
+	Billing Billing `json:"-"`
 	// BaseURL is the vendor root without a trailing slash.
 	BaseURL string
 	// URL, when set, is the complete request URL and overrides the protocol
@@ -143,9 +144,18 @@ func (e Endpoint) newPost(ctx context.Context, url string, data []byte, contentT
 // Do sends the request and returns the response. Non-2xx responses are
 // turned into an error carrying the body so callers surface vendor messages.
 func (e Endpoint) Do(req *http.Request) (*http.Response, error) {
+	b, err := e.reserve(req)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := e.httpClient().Do(req)
 	if err != nil {
+		b.finish(Settlement{Status: Unknown})
 		return nil, &TransportError{Op: "send request", Err: err}
+	}
+	if b != nil {
+		b.ReadCloser = resp.Body
+		resp.Body = b
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -167,10 +177,6 @@ func (e Endpoint) PostJSON(ctx context.Context, url string, body, out any) error
 	if err != nil {
 		return err
 	}
-	// No LogRequest here: the chat protocols log their own bodies because a
-	// prompt is what an operator debugs, while a rerank body is a query plus
-	// every candidate chunk. The rerank layer logs a truncated line at Debug
-	// instead, so this would have duplicated it at Info.
 	return e.roundTrip(req, out)
 }
 
@@ -195,11 +201,13 @@ func (e Endpoint) roundTrip(req *http.Request, out any) error {
 		return &TransportError{Op: "read response", Err: err}
 	}
 	if out == nil {
+		finishJSON(resp.Body, raw)
 		return nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}
+	finishJSON(resp.Body, raw)
 	return nil
 }
 
@@ -269,14 +277,7 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 	return 0
 }
 
-// LogRequest emits the standard request log line with image payloads
-// compacted so data URIs do not flood the log.
-func LogRequest(ctx context.Context, url, model string, body []byte, stream bool) {
-	pretty := body
-	var buf bytes.Buffer
-	if err := json.Indent(&buf, body, "", "  "); err == nil {
-		pretty = buf.Bytes()
-	}
-	logger.Infof(ctx, "[LLM Request] endpoint=%s, model=%s, stream=%v, request:\n%s",
-		url, model, stream, secutils.CompactImageDataURLForLog(string(pretty)))
+// Keep prompts, attachments and credential-bearing URLs out of routine logs.
+func LogRequest(ctx context.Context, model string, size int, stream bool) {
+	logger.Infof(ctx, "[LLM Request] model=%s, stream=%v, bytes=%d", model, stream, size)
 }

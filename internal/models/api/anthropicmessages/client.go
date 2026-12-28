@@ -85,7 +85,7 @@ func (c *Client) send(
 	if beta := c.betaHeader(c.planThinking(opts), opts, req.Header.Get("anthropic-beta")); beta != "" {
 		req.Header.Set("anthropic-beta", beta)
 	}
-	api.LogRequest(ctx, target, c.cfg.Endpoint.Model, data, stream)
+	api.LogRequest(ctx, c.cfg.Endpoint.Model, len(data), stream)
 	resp, err := c.cfg.Endpoint.Do(req)
 	if err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 		// Claude's own models all accept images, but this protocol is also
 		// the compatibility surface of vendors whose text-only models do
 		// not, and the other three clients already degrade this way.
-		if api.IsMultimodalNotSupportedError(err) {
+		if (opts == nil || !opts.RequireImage) && api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Request] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, false)
@@ -132,6 +132,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 	if err != nil {
 		return nil, err
 	}
+	api.FinishResponse(resp.body, &result.Usage, result.FinishReason, 0)
 	api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
 	return result, nil
 }
@@ -143,7 +144,7 @@ func (c *Client) ChatStream(
 	ctx, cancel := api.WithLLMTimeout(ctx, api.DefaultStreamTimeout)
 	resp, err := c.send(ctx, messages, opts, true)
 	if err != nil {
-		if api.IsMultimodalNotSupportedError(err) {
+		if (opts == nil || !opts.RequireImage) && api.IsMultimodalNotSupportedError(err) {
 			logger.Warnf(ctx, "[LLM Stream] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, true)
@@ -162,7 +163,7 @@ func (c *Client) ChatStream(
 		if dumper != nil {
 			defer dumper.Close()
 		}
-		c.processStream(ctx, resp.body, ch, dumper)
+		c.processStream(api.WithStreamMeter(ctx, resp.body), resp.body, ch, dumper)
 	}()
 	return ch, nil
 }
@@ -170,8 +171,8 @@ func (c *Client) ChatStream(
 // --- decoding ---
 
 type usageBlock struct {
-	InputTokens              int  `json:"input_tokens"`
-	OutputTokens             int  `json:"output_tokens"`
+	InputTokens              *int `json:"input_tokens"`
+	OutputTokens             *int `json:"output_tokens"`
 	CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
 	CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
 }
@@ -223,16 +224,15 @@ type streamEvent struct {
 func (c *Client) usageFrom(u usageBlock) types.TokenUsage {
 	read := valueOrZero(u.CacheReadInputTokens)
 	write := valueOrZero(u.CacheCreationInputTokens)
-	prompt := u.InputTokens + read + write
-	out := types.TokenUsage{
-		PromptTokens: prompt, CompletionTokens: u.OutputTokens, TotalTokens: prompt + u.OutputTokens,
-	}
+	out := api.NewTokenUsage(u.InputTokens, u.OutputTokens, nil)
+	out.PromptTokens += read + write
+	out.TotalTokens += read + write
 	reported := u.CacheReadInputTokens != nil || u.CacheCreationInputTokens != nil
 	if !reported && !c.cfg.Settings.PromptCacheAccounting {
 		out.MarkPromptCacheUnsupported()
 		return out
 	}
-	out.SetPromptCacheUsage(read, write, max(0, prompt-read), reported)
+	out.SetPromptCacheUsage(read, write, max(0, out.PromptTokens-read), reported)
 	return out
 }
 
@@ -308,6 +308,7 @@ type streamState struct {
 	thinkingOrder []int
 	stop          string
 	usage         *types.TokenUsage
+	inputReported bool
 }
 
 func newStreamState() *streamState {
@@ -392,6 +393,7 @@ func (c *Client) consume(s *streamState, ev streamEvent) api.Delta {
 	switch ev.Type {
 	case "message_start":
 		if ev.Message != nil {
+			s.inputReported = ev.Message.Usage.InputTokens != nil
 			u := c.usageFrom(ev.Message.Usage)
 			s.usage = &u
 		}
@@ -474,6 +476,7 @@ func (c *Client) consume(s *streamState, ev streamEvent) api.Delta {
 			if s.usage != nil {
 				// message_delta carries cumulative output tokens; input
 				// counters arrived on message_start.
+				u.Reported = u.Reported || (s.inputReported && ev.Usage.OutputTokens != nil)
 				u.PromptTokens = max(u.PromptTokens, s.usage.PromptTokens)
 				u.SetPromptCacheUsage(
 					max(u.CacheReadTokens, s.usage.CacheReadTokens),

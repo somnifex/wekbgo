@@ -60,18 +60,11 @@ func (s IndexingStrategy) Value() (driver.Value, error) {
 // When the database column is NULL (existing rows before migration),
 // it returns DefaultIndexingStrategy() for backward compatibility.
 func (s *IndexingStrategy) Scan(value interface{}) error {
-	if value == nil {
+	var strategy *IndexingStrategy
+	if err := scanJSONColumn(value, &strategy, "indexing strategy"); err != nil || strategy == nil {
 		*s = DefaultIndexingStrategy()
 		return nil
 	}
-	b, ok := value.([]byte)
-	if !ok {
-		*s = DefaultIndexingStrategy()
-		return nil
-	}
-	if err := json.Unmarshal(b, s); err != nil {
-		*s = DefaultIndexingStrategy()
-		return nil
-	}
+	*s = *strategy
 	return nil
 }

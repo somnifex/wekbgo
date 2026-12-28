@@ -200,9 +200,8 @@ func (r *ImageResolver) ResolveAndStore(
 
 	matches := scanMarkdownImageTargets(markdown)
 
-	// Process in reverse order to preserve positions when replacing
-	for i := len(matches) - 1; i >= 0; i-- {
-		match := matches[i]
+	var edits []inlineRewrite
+	for _, match := range matches {
 		rawTarget := markdown[match.TargetStart:match.TargetEnd]
 		refPath, pathStart, pathEnd, ok := splitMarkdownImageTarget(rawTarget, refMap)
 		if !ok {
@@ -225,12 +224,15 @@ func (r *ImageResolver) ResolveAndStore(
 		// Replace in markdown
 		absolutePathStart := match.TargetStart + pathStart
 		absolutePathEnd := match.TargetStart + pathEnd
-		markdown = markdown[:absolutePathStart] + stored.ServingURL + markdown[absolutePathEnd:]
+		edits = append(edits, inlineRewrite{absolutePathStart, absolutePathEnd, stored.ServingURL})
 	}
 
+	markdown = applyInlineRewrites(markdown, edits)
 	md5, imgRelativeHTML, _ := r.ResolveRelativeHTMLImages(ctx, markdown, fileSvc, refMap, savedRefs)
 	markdown = md5
-	images = append(images, imgRelativeHTML...)
+	for _, stored := range imgRelativeHTML {
+		images = appendStoredImage(images, stored)
+	}
 
 	return markdown, SortImagesByPosition(markdown, images), nil
 }
@@ -641,8 +643,8 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 		return markdown, nil, nil
 	}
 
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	var edits []inlineRewrite
+	for _, m := range matches {
 		src := strings.TrimSpace(markdown[m[4]:m[5]])
 		if src == "" || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") ||
 			isProviderScheme(src) || strings.HasPrefix(strings.ToLower(src), "data:image/") {
@@ -654,10 +656,10 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 			continue
 		}
 		images = appendStoredImage(images, stored)
-		markdown = markdown[:m[4]] + stored.ServingURL + markdown[m[5]:]
+		edits = append(edits, inlineRewrite{m[4], m[5], stored.ServingURL})
 	}
 
-	return markdown, images, nil
+	return applyInlineRewrites(markdown, edits), images, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1827,6 +1829,7 @@ func resolveRemoteImagePass(
 	spec remotePassSpec,
 	client func() *http.Client,
 	fileSvc interfaces.FileService,
+	saved map[string]string,
 
 ) (string, []StoredImage) {
 	matches := spec.Pattern.FindAllStringSubmatchIndex(markdown, -1)
@@ -1839,8 +1842,8 @@ func resolveRemoteImagePass(
 		stats  remotePassStats
 	)
 
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	var edits []inlineRewrite
+	for _, m := range matches {
 		start, end := m[2*spec.URLGroup], m[2*spec.URLGroup+1]
 		if start < 0 {
 			continue
@@ -1855,6 +1858,10 @@ func resolveRemoteImagePass(
 			break
 		}
 
+		if url, ok := saved[imgURL]; ok {
+			edits = append(edits, inlineRewrite{start, end, url})
+			continue
+		}
 		if stats.resolved >= maxRemoteImages {
 			stats.overBudget++
 			continue
@@ -1887,11 +1894,12 @@ func resolveRemoteImagePass(
 			ServingURL:  servingURL,
 			MimeType:    res.MimeType,
 		})
-		markdown = markdown[:start] + servingURL + markdown[end:]
+		saved[imgURL] = servingURL
+		edits = append(edits, inlineRewrite{start, end, servingURL})
 	}
 
 	stats.report(spec.Syntax)
-	return markdown, images
+	return applyInlineRewrites(markdown, edits), images
 }
 
 // htmlAttrSrc normalizes an HTML src attribute value into the URL to request.
@@ -1944,20 +1952,21 @@ func (r *ImageResolver) ResolveRemoteImages(
 
 	// Two scans, each with its own budget. Sharing one would let HTML images eat
 	// into the number of Markdown images a document already gets resolved today.
+	saved := make(map[string]string)
 	markdown, mdImages := resolveRemoteImagePass(ctx, markdown, remotePassSpec{
 		Pattern: imgMarkdownPattern,
 		// Group 2 of imgMarkdownPattern is the target; group 1 is the alt text.
 		URLGroup: 2,
 		Syntax:   "markdown",
 		SrcOf:    markdownSrc,
-	}, client, fileSvc)
+	}, client, fileSvc, saved)
 
 	markdown, htmlImages := resolveRemoteImagePass(ctx, markdown, remotePassSpec{
 		Pattern:  imgHTMLSrc,
 		URLGroup: searchutil.HTMLImageSrcURLGroup,
 		Syntax:   "html",
 		SrcOf:    htmlAttrSrc,
-	}, client, fileSvc)
+	}, client, fileSvc, saved)
 
 	images = append(images, mdImages...)
 	images = append(images, htmlImages...)

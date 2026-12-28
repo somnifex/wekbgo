@@ -12,6 +12,7 @@
 | 任务 | 操作指南 |
 | --- | --- |
 | 首次安装 | [准备源码](../README.md#快速开始) → [配置环境](deployment.md#初次配置) → [启动服务](deployment.md#启动与检查) → [创建管理员](deployment.md#首位系统管理员) |
+| 部署选择 | [PostgreSQL 与 SQLite](deployment.md#主库与部署组合) · [存储、图谱与队列](deployment.md#服务选择与隔离) · [检索实例](integrations.md#选择检索实例) · [Doris 单机示例](deployment.md#doris-单机示例) |
 | 使用知识库 | [建库与首次检索](getting-started.md) · [切换与置顶](getting-started.md#切换与置顶知识库) · [切换主题](getting-started.md#切换主题) · [图库设置](getting-started.md#图库设置) |
 | 团队协作 | [分配权限](permissions.md#给团队分配权限) · [选择角色模板](permissions.md#选择角色模板) · [核对权限变更](permissions.md#核对权限变更) · [可见范围与发布](permissions.md#可见范围与发布) · [交接与注销](permissions.md#交接与注销) |
 | 接入应用 | [授权给应用](permissions.md#给应用和-mcp-客户端授权) · [REST API 示例](integrations.md) · [代用户调用](integrations.md#应用代用户调用) · [MCP 客户端](integrations.md#连接-mcp-客户端) |
@@ -25,6 +26,8 @@
 | 模块 | 参考资料 |
 | --- | --- |
 | 参与开发 | [本地环境](../CONTRIBUTING.md#本地开发) · [回归测试](../CONTRIBUTING.md#回归测试) · [提交前检查](../CONTRIBUTING.md#提交前检查) |
+| 上游跟踪 | [WeKnora 审阅规则与已审提交](weknora/README.md) · [兼容与适配规划](weknora/2026-12-27-e3f42576c/plan.md) · [实现复核](weknora/verification.md#实现复核) |
+| 验收与复现 | [分项清单](weknora/acceptance.csv) · [双库验收记录](weknora/verification.md#双库功能验证) · [端到端测试环境](../tests/e2e/README.md) |
 | 接口契约 | [API 手册](api.md) · [全部 REST 接口](api-index.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml) · [生成与验证](../CONTRIBUTING.md#接口和文档) |
 | 前端 | [标志与主题](design/branding.md) · [来源定位测试](../frontend/tests/source-locate/README.md) |
 | 导入与解析 | [数据源连接器](../internal/datasource/README.md) · [DocReader](../docreader/README.md) · [离线安装包](../packages/README.md) · [图片处理管线](design/image-pipeline-naming.md) |

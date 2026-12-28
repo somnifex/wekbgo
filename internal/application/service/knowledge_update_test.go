@@ -2,15 +2,22 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/application/access/policy"
+	"github.com/somnifex/wekbgo/internal/application/repository"
 	filesvc "github.com/somnifex/wekbgo/internal/application/service/file"
+	"github.com/somnifex/wekbgo/internal/application/service/retriever"
+	"github.com/somnifex/wekbgo/internal/database"
 	"github.com/somnifex/wekbgo/internal/models/embedding"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
@@ -74,6 +81,21 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 	conn, err := database.DB()
 	require.NoError(t, err)
 	defer conn.Close()
+	checkDocumentUpdates(t, database)
+	checkCandidateBatch(t, database)
+	checkFAQCommit(t, database)
+	checkLegacyKnowledgeBaseName(t, database)
+}
+func TestSQLiteDocumentUpdates(t *testing.T) {
+	db, closeDB, err := database.OpenSQLite(filepath.Join(t.TempDir(), "versions.db"), false, true, &gorm.Config{})
+	require.NoError(t, err)
+	defer closeDB()
+	checkDocumentUpdates(t, db)
+	checkCandidateBatch(t, db)
+	checkFAQCommit(t, db)
+	checkLegacyKnowledgeBaseName(t, db)
+}
+func checkDocumentUpdates(t *testing.T, database *gorm.DB) {
 	db := database.Begin()
 	defer db.Rollback()
 	kb := &types.KnowledgeBase{ID: uuid.NewString(), Type: "document"}
@@ -87,6 +109,9 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 		k := &types.Knowledge{ID: uuid.NewString(), KnowledgeBaseID: kb.ID, Title: name, FileName: name, Type: "file", FilePath: name, FileType: "txt", FileHash: name, ParseStatus: "completed", EnableStatus: "enabled"}
 		require.NoError(t, db.Create(k).Error)
 		chunk := types.Chunk{ID: uuid.NewString(), KnowledgeID: k.ID, KnowledgeBaseID: kb.ID, Content: text, SourceContent: "original", ChunkType: "text", ContentRevision: 1, ContextHeader: "header"}
+		if db.Dialector.Name() == "sqlite" {
+			require.NoError(t, types.AssignChunkSeqIDs(db, []*types.Chunk{&chunk}))
+		}
 		require.NoError(t, db.Create(&chunk).Error)
 		require.NoError(t, db.Create(&types.ChunkRevision{ID: uuid.NewString(), ChunkID: chunk.ID, KnowledgeID: k.ID, KnowledgeBaseID: kb.ID, Revision: 1, Content: "previous"}).Error)
 		return k
@@ -117,6 +142,7 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 	require.EqualValues(t, 1, duplicates)
 	var j detectionTask
 	require.NoError(t, db.Where("knowledge_id=?", b.ID).Take(&j).Error)
+	checkDetectionAfterDeletion(t, &s, j)
 	j.Status = "running"
 	require.NoError(t, db.Model(&j).Update("status", j.Status).Error)
 	require.NoError(t, s.detectFile(ctx, j))
@@ -136,6 +162,18 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 		Revision int
 	}
 	require.NoError(t, db.Table("knowledge_update_items").Where("task_id=?", j.ID).Take(&item).Error)
+	// 上传时的精确查重晚于手动检测完成，不能撤销同一修订的待审核结果。
+	require.NoError(t, db.SavePoint("late_upload").Error)
+	upload := j
+	upload.ID, upload.ItemKey, upload.Mode = uuid.NewString(), "late-upload", "off"
+	require.NoError(t, db.Create(&upload).Error)
+	body, err := readDocument(db, b)
+	require.NoError(t, err)
+	require.NoError(t, saveMatches(db, upload, body, nil))
+	var pendingCount int64
+	require.NoError(t, db.Table("knowledge_update_items").Where("id=? AND status='pending' AND revision=?", item.ID, item.Revision).Count(&pendingCount).Error)
+	require.EqualValues(t, 1, pendingCount)
+	require.NoError(t, db.RollbackTo("late_upload").Error)
 	// 即使旧记录带有匹配数据，普通模式和过期修订也不能展示分块。
 	require.NoError(t, db.SavePoint("blocks").Error)
 	require.NoError(t, db.Exec(`UPDATE knowledge_update_candidates SET block_pairs='[{"source":0,"target":0,"score":94}]',source_coverage=83,target_coverage=90 WHERE item_id=?`, item.ID).Error)
@@ -274,7 +312,7 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 	require.NoError(t, e)
 	require.Equal(t, 7, restored)
 	// 历史原件与图片须跨重解析保留，同一路径只释放一次。
-	require.NoError(t, db.Exec("UPDATE knowledge_versions SET image_paths=ARRAY['local://7/kb/old.png'] WHERE knowledge_id=? AND version_number=1", a.ID).Error)
+	require.NoError(t, db.Exec("UPDATE knowledge_versions SET image_paths=? WHERE knowledge_id=? AND version_number=1", documentArray(db, []string{"local://7/kb/old.png"}), a.ID).Error)
 	images, err := s.unarchivedImages(ctx, a.ID, []string{"local://7/kb/old.png", "local://7/kb/temp.png"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"local://7/kb/temp.png"}, images)
@@ -293,20 +331,34 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 	// 外部索引部分写入失败、事务冲突及提交后的旧索引清理失败。
 	kb.IndexingStrategy.VectorEnabled = true
 	kb.VectorStoreID = &backend
-	engine := &versionTestEngine{writeErr: errors.New("write"), deleteErr: errors.New("delete")}
+	engine := &versionTestEngine{writeErr: retriever.ErrPermanentEmbedding, deleteErr: errors.New("delete")}
 	s.retrieveEngine = &versionTestRegistry{engine: engine}
 	s.ownership = kbDeleteStoreOwnership{}
 	s.modelService = &kbDeleteModelService{}
 	rev = mustDocumentRevision(t, db, a.ID, other)
-	_, err = s.RestoreDocumentVersion(ctx, other, a.ID, 1, rev)
-	require.Error(t, err)
-	require.Equal(t, rev, mustDocumentRevision(t, db, a.ID, other))
+	usage := func() [2]int64 {
+		t.Helper()
+		var bytes [2]int64
+		require.NoError(t, db.Raw("SELECT object_bytes,index_bytes FROM storage_usage").Row().Scan(&bytes[0], &bytes[1]))
+		return bytes
+	}
+	beforeFailure := usage()
+	for range 2 {
+		_, err = s.RestoreDocumentVersion(ctx, other, a.ID, 1, rev)
+		require.ErrorIs(t, err, retriever.ErrPermanentEmbedding)
+		require.Equal(t, rev, mustDocumentRevision(t, db, a.ID, other))
+		require.Equal(t, beforeFailure, usage())
+	}
 	require.NotEmpty(t, engine.written)
 	require.Equal(t, engine.written, engine.deleted)
 	require.Equal(t, "document", engine.kind)
 	engine.writeErr, engine.deleteErr = nil, nil
-	require.NoError(t, db.Exec("UPDATE knowledge_version_maintenance SET next_run_at=now() WHERE knowledge_id=?", a.ID).Error)
-	s.recoverVersionMaintenance(ctx)
+	require.NoError(t, db.Exec("UPDATE knowledge_version_maintenance SET next_run_at=CURRENT_TIMESTAMP WHERE knowledge_id=?", a.ID).Error)
+	// Each lease claims one failed publication.
+	for range 2 {
+		s.recoverVersionMaintenance(ctx)
+	}
+	require.Equal(t, beforeFailure, usage())
 	_, err = s.RestoreDocumentVersion(ctx, other, a.ID, 1, "stale")
 	require.Error(t, err)
 	require.Equal(t, engine.written, engine.deleted)
@@ -316,11 +368,27 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 	require.Equal(t, 8, next)
 	require.NotEqual(t, engine.written, engine.deleted)
 	engine.deleteErr = nil
-	require.NoError(t, db.Exec("UPDATE knowledge_version_maintenance SET next_run_at=now() WHERE knowledge_id=?", a.ID).Error)
+	require.NoError(t, db.Exec("UPDATE knowledge_version_maintenance SET next_run_at=CURRENT_TIMESTAMP WHERE knowledge_id=?", a.ID).Error)
 	s.recoverVersionMaintenance(ctx)
 	var remaining int64
 	require.NoError(t, db.Table("knowledge_version_maintenance").Where("knowledge_id=?", a.ID).Count(&remaining).Error)
 	require.Zero(t, remaining)
+	require.NoError(t, db.SavePoint("embedding_failure").Error)
+	failed := create("rejected.txt", "retained")
+	failed.StorageSize = 12345
+	failed.ParseStatus = types.ParseStatusProcessing
+	require.NoError(t, db.Save(failed).Error)
+	beforeFailure = usage()
+	worker := knowledgeService{db: db, repo: repository.NewKnowledgeRepository(db)}
+	for range 2 {
+		require.NoError(t, worker.failKnowledgeAtEmbedding(ctx, kb, failed, "rejected", "batch index", retriever.ErrPermanentEmbedding))
+		stored, err := worker.repo.GetKnowledgeByID(ctx, failed.ID)
+		require.NoError(t, err)
+		require.Equal(t, types.ParseStatusFailed, stored.ParseStatus)
+		require.EqualValues(t, 12345, stored.StorageSize)
+		require.Equal(t, beforeFailure, usage())
+	}
+	require.NoError(t, db.RollbackTo("embedding_failure").Error)
 	kb.IndexingStrategy.VectorEnabled = false
 	manual := create("manual.txt", "next version")
 	require.NoError(t, s.resolveUpdate(ctx, other, "merge", types.UpdateSelection{SourceID: manual.ID, SourceRevision: mustDocumentRevision(t, db, manual.ID, other), TargetID: a.ID, TargetRevision: mustDocumentRevision(t, db, a.ID, other)}))
@@ -336,7 +404,42 @@ func TestPostgresDocumentUpdates(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, page.(map[string]any)["versions"], 1)
 	require.Equal(t, 21, page.(map[string]any)["total"])
+	require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", a.ID).Update("parse_status", types.ParseStatusProcessing).Error)
+	_, err = s.ListDocumentVersions(ctx, other, a.ID, 0, 1)
+	require.NoError(t, err)
+	_, err = loadUpdateFile(db, other, a.ID)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
+}
+
+func checkDetectionAfterDeletion(t *testing.T, s *knowledgeService, job detectionTask) {
+	t.Helper()
+	db := s.db
+	require.NoError(t, db.SavePoint("before_delete").Error)
+	defer func() { require.NoError(t, db.RollbackTo("before_delete").Error) }()
+	payload, err := json.Marshal(detectionPayload{ID: job.ID, Attempt: job.Attempt})
+	require.NoError(t, err)
+	task := asynq.NewTask(types.TypeDocumentDetection, payload)
+	for _, state := range []string{"deleting", "deleted", "superseded"} {
+		switch state {
+		case "deleting":
+			require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", job.KnowledgeID).Update("parse_status", types.ParseStatusDeleting).Error)
+		case "deleted":
+			require.NoError(t, db.Where("id=?", job.KnowledgeID).Delete(&types.Knowledge{}).Error)
+		case "superseded":
+			job.Attempt++
+		}
+		require.NoError(t, db.Model(&job).Updates(map[string]any{"status": "running", "attempt": job.Attempt}).Error)
+		require.NoError(t, s.ProcessDocumentDetection(t.Context(), task))
+		var status, message string
+		require.NoError(t, db.Model(&job).Select("status,error_message").Row().Scan(&status, &message))
+		if state == "superseded" {
+			require.Equal(t, "running", status)
+		} else {
+			require.Equal(t, "cancelled", status)
+		}
+		require.Empty(t, message)
+	}
 }
 
 func mustDocumentRevision(t *testing.T, db *gorm.DB, id, kb string) string {
@@ -359,22 +462,33 @@ func TestVersionVisibilityAndReplay(t *testing.T) {
 
 type versionTestEngine struct {
 	kbDeleteRetrieveEngine
-	writeErr, deleteErr error
-	written, deleted    []string
-	kind                string
+	writeErr, deleteErr       error
+	batchCalls, dimension     int
+	afterIndex                func() error
+	written, deleted, sources []string
+	kind                      string
 }
 
 func (e *versionTestEngine) BatchIndex(_ context.Context, _ embedding.Embedder, rows []*types.IndexInfo, _ []types.RetrieverType) error {
-	e.written = nil
+	e.batchCalls++
+	e.written, e.sources = nil, nil
 	for _, row := range rows {
+		e.sources = append(e.sources, row.SourceID)
 		e.written = append(e.written, row.ChunkID)
 	}
+	if e.afterIndex != nil {
+		return e.afterIndex()
+	}
 	return e.writeErr
+}
+func (e *versionTestEngine) EstimateStorageSize(context.Context, embedding.Embedder, []*types.IndexInfo, []types.RetrieverType) int64 {
+	return 16
 }
 func (e *versionTestEngine) BatchUpdateChunkEnabledStatus(context.Context, map[string]bool) error {
 	return nil
 }
-func (e *versionTestEngine) DeleteByChunkIDList(_ context.Context, ids []string, _ int, kind string) error {
+func (e *versionTestEngine) DeleteByChunkIDList(_ context.Context, ids []string, dim int, kind string) error {
+	e.dimension = dim
 	e.deleted = ids
 	e.kind = kind
 	return e.deleteErr
@@ -383,8 +497,100 @@ func (e *versionTestEngine) DeleteByChunkIDList(_ context.Context, ids []string,
 type versionTestRegistry struct {
 	interfaces.RetrieveEngineRegistry
 	engine *versionTestEngine
+	store  string
 }
 
-func (r *versionTestRegistry) GetOrLoadByStoreID(context.Context, string) (interfaces.RetrieveEngineService, error) {
+func (r *versionTestRegistry) GetOrLoadByStoreID(_ context.Context, id string) (interfaces.RetrieveEngineService, error) {
+	r.store = id
 	return r.engine, nil
+}
+
+func checkLegacyKnowledgeBaseName(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	tx := db.Begin()
+	defer tx.Rollback()
+	if db.Name() == "postgres" {
+		// Today's field has a 255-character limit. Model a wider legacy column
+		// in a connection-local table without changing the installed schema.
+		require.NoError(t, tx.Exec("CREATE TEMP TABLE knowledge_bases (LIKE public.knowledge_bases INCLUDING DEFAULTS) ON COMMIT DROP").Error)
+		require.NoError(t, tx.Exec("ALTER TABLE pg_temp.knowledge_bases ALTER COLUMN name TYPE text").Error)
+	}
+	name := strings.Repeat("🌊", 256)
+	require.NoError(t, tx.Exec("INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES('legacy',?,'','')", name).Error)
+	svc := knowledgeBaseService{db: tx, repo: repository.NewKnowledgeBaseRepository(tx)}
+	_, err := svc.UpdateKnowledgeBase(t.Context(), "legacy", name, "更新描述", nil, nil)
+	require.NoError(t, err)
+	_, err = svc.UpdateKnowledgeBase(t.Context(), "legacy", name+"x", "不保存", nil, nil)
+	require.Error(t, err)
+	stored, err := svc.repo.GetKnowledgeBaseByID(t.Context(), "legacy")
+	require.NoError(t, err)
+	require.Equal(t, name, stored.Name)
+	require.Equal(t, "更新描述", stored.Description)
+}
+
+func checkCandidateBatch(t *testing.T, pool *gorm.DB) {
+	t.Helper()
+	db := pool.Begin()
+	defer db.Rollback()
+	kb := uuid.NewString()
+	require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES(?, 'candidates','','')", kb).Error)
+	const name = "潮汐观测Report.txt"
+	for i := range 36 {
+		id := fmt.Sprintf("candidate-%02d", i)
+		file := fmt.Sprintf("其他记录%02d.pdf", i)
+		switch i {
+		case 0:
+			file = name
+		case 33:
+			file = "潮汐观测REPORT.TXT"
+		case 34:
+			file = "潮汐观测Report-2.txt"
+		case 35:
+			file = ""
+		}
+		require.NoError(t, db.Exec(`INSERT INTO knowledges(id,knowledge_base_id,type,title,file_name,source,parse_status,updated_at)
+ VALUES(?,?,'file',?,?,'file','completed','2026-01-01 00:00:00')`, id, kb, id, file).Error)
+		require.NoError(t, db.Exec(`INSERT INTO chunks(id,knowledge_base_id,knowledge_id,content,chunk_index,start_at,end_at,seq_id,chunk_type,is_enabled)
+ VALUES(?,?,?,'北岸站潮位观测',0,0,7,?,'text',true)`, id, kb, id, 940000+i).Error)
+	}
+	k, err := loadUpdateFile(db, kb, "candidate-00")
+	require.NoError(t, err)
+	doc, err := readDocument(db, k)
+	require.NoError(t, err)
+	for _, want := range []int64{4, 0} {
+		more, err := fillDocumentFeatures(db, k, doc)
+		require.NoError(t, err)
+		require.Equal(t, want > 0, more)
+		var missing int64
+		require.NoError(t, db.Table("knowledge_document_features").Where("knowledge_base_id=? AND revision=''", kb).Count(&missing).Error)
+		require.Equal(t, want, missing)
+	}
+	// Repeated signature entries must not displace a document tied for twelfth.
+	for i := 1; i < 36; i++ {
+		sig := []int32{1, 2}
+		if i == 13 {
+			sig = []int32{1, 1, 1, 1}
+		}
+		if i == 35 {
+			sig = []int32{1, 2, 3}
+		}
+		require.NoError(t, db.Exec("UPDATE knowledge_document_features SET signature=? WHERE knowledge_id=?", documentArray(db, sig), fmt.Sprintf("candidate-%02d", i)).Error)
+	}
+	if db.Dialector.Name() == "postgres" {
+		require.NoError(t, db.Exec("SET LOCAL pg_trgm.similarity_threshold=0.3").Error)
+	}
+	names, similar, err := documentCandidates(db, k, []int32{1, 2, 2, 3})
+	require.NoError(t, err)
+	require.Equal(t, []string{"candidate-33", "candidate-34"}, names)
+	want := []string{"candidate-35"}
+	for i := 1; i <= 11; i++ {
+		want = append(want, fmt.Sprintf("candidate-%02d", i))
+	}
+	require.Equal(t, want, similar)
+	if db.Dialector.Name() == "postgres" {
+		require.NoError(t, db.Exec("SET LOCAL pg_trgm.similarity_threshold=1").Error)
+		names, _, err = documentCandidates(db, k, nil)
+		require.NoError(t, err)
+		require.Equal(t, []string{"candidate-33"}, names)
+	}
 }

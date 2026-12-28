@@ -2,7 +2,9 @@ package retriever
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/somnifex/wekbgo/internal/logger"
+	"github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/embedding"
 	"github.com/somnifex/wekbgo/internal/models/utils"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -23,6 +26,11 @@ import (
 // model-specific way. Set well above any current chunkSize budget so it only
 // kicks in for genuinely pathological inputs.
 const safetyMaxChars = 20000
+
+const (
+	indexBatchSize      = 40
+	embeddingWindowSize = indexBatchSize * 5
+)
 
 // embedRetryAttempts and embedRetryBaseDelay control the exponential backoff
 // applied to BatchEmbedWithPool calls.
@@ -81,7 +89,7 @@ func (v *KeywordsVectorHybridRetrieveEngineService) Index(ctx context.Context,
 		}
 		embedding, err := embedder.Embed(ctx, embeddingInput)
 		if err != nil {
-			return err
+			return embeddingError(err)
 		}
 		embeddingMap[indexInfo.SourceID] = embedding
 	}
@@ -99,11 +107,6 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 	}
 
 	if slices.Contains(retrieverTypes, types.VectorRetrieverType) {
-		const (
-			batchSize      = 40
-			maxConcurrency = 5
-			windowSize     = batchSize * maxConcurrency
-		)
 		// Image indexing supplies vectors in the original row order. Validate
 		// the full list before any writes, then give each window its own view;
 		// the same precomputed embedder may be shared by multiple engines.
@@ -126,11 +129,11 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 		// Bound both embedding inputs and returned vectors, not just DB write
 		// concurrency. Finish saving a window before embedding the next one so
 		// text indexing does not retain every generated vector at once.
-		for start := 0; start < len(indexInfoList); start += windowSize {
+		for start := 0; start < len(indexInfoList); start += embeddingWindowSize {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			end := min(start+windowSize, len(indexInfoList))
+			end := min(start+embeddingWindowSize, len(indexInfoList))
 			window := indexInfoList[start:end]
 			contentList := make([]string, len(window))
 			for i, indexInfo := range window {
@@ -150,8 +153,8 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 			if len(embeddings) != len(window) {
 				return fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(embeddings), len(window))
 			}
-			chunks := utils.ChunkSlice(window, batchSize)
-			if err := v.concurrentBatchSave(ctx, chunks, embeddings, batchSize); err != nil {
+			chunks := utils.ChunkSlice(window, indexBatchSize)
+			if err := v.concurrentBatchSave(ctx, chunks, embeddings, indexBatchSize); err != nil {
 				return err
 			}
 		}
@@ -188,8 +191,22 @@ func filterEmbeddable(ctx context.Context, indexInfoList []*types.IndexInfo) []*
 	return kept
 }
 
+var ErrPermanentEmbedding = errors.New("embedding request rejected")
+
+// Only classify responses from the embedder, never from index writes.
+func embeddingError(err error) error {
+	var response *api.HTTPError
+	if errors.As(err, &response) {
+		code := response.StatusCode
+		if code >= 400 && code < 500 && code != http.StatusRequestTimeout && code != http.StatusTooManyRequests {
+			return errors.Join(ErrPermanentEmbedding, err)
+		}
+	}
+	return err
+}
+
 // batchEmbedWithBackoff calls BatchEmbedWithPool with exponential backoff on
-// transient failures (200 / 400 / 800 / 1600 / 3200 ms). It returns the last
+// transient failures (200 / 400 / 800 / 1600 ms). It returns the last
 // embedding result on success or the last error if every attempt failed.
 func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, contentList []string) ([][]float32, error) {
 	delay := embedRetryBaseDelay
@@ -202,7 +219,10 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 		if err == nil {
 			return embeddings, nil
 		}
-		logger.Errorf(ctx, "BatchEmbedWithPool attempt %d/%d failed: %v", attempt+1, embedRetryAttempts, err)
+		if err = embeddingError(err); errors.Is(err, ErrPermanentEmbedding) {
+			return nil, err
+		}
+		logger.Errorf(ctx, "BatchEmbedWithPool attempt %d/%d failed: %T", attempt+1, embedRetryAttempts, err)
 		if attempt+1 < embedRetryAttempts {
 			select {
 			case <-time.After(delay):

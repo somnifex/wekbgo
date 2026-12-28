@@ -34,6 +34,13 @@ func (e *elasticsearchRepository) MoveKnowledgeIndices(
 		return err
 	}
 	script := &types.Script{Source: &source, Params: map[string]json.RawMessage{"target": target}}
+	return e.updateByQuery(ctx, query, script)
+}
+
+func (e *elasticsearchRepository) updateByQuery(ctx context.Context, query *types.Query, script *types.Script) error {
+	if err := e.refreshIndex(ctx); err != nil {
+		return err
+	}
 	result, err := e.client.UpdateByQuery(e.index).Query(query).Script(script).Refresh(true).Do(ctx)
 	if err != nil {
 		return err
@@ -42,7 +49,7 @@ func (e *elasticsearchRepository) MoveKnowledgeIndices(
 		*result.Total < 0 || *result.Total != *result.Updated || (result.TimedOut != nil && *result.TimedOut) ||
 		(result.VersionConflicts != nil && *result.VersionConflicts != 0) ||
 		len(result.Failures) != 0 {
-		return fmt.Errorf("move indices was incomplete")
+		return fmt.Errorf("elasticsearch: incomplete index update")
 	}
 	return nil
 }

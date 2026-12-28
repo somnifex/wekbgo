@@ -88,6 +88,27 @@ func TestCatalogPublication(t *testing.T) {
 	require.Equal(t, 74, catalogSize(state))
 }
 
+func TestCatalogPreviewOmitsDeploymentConnection(t *testing.T) {
+	initial := catalogDB(t, types.ModelCatalogConfig{ID: 1, Overlay: types.JSON(`{"providers":{}}`), History: types.JSON("[]")})
+	deployment := `{"providers":{"openai":{"base_url":"https://private.example.org/v1","api_key":"fixture-key","headers":{"X-Private":"fixture-header"}}}}`
+	require.NoError(t, os.WriteFile(os.Getenv("MODELS_CONFIG"), []byte(deployment), 0600))
+	s := NewModelCatalogService(initial.repo, nil)
+	require.Empty(t, s.deploymentError)
+	require.NotEqual(t, initial.baseline, s.baseline)
+	req := CatalogUpdate{Baseline: s.baseline, Overlay: json.RawMessage(`{"providers":{"openai":{"models":[{"id":"preview-model"}]}}}`)}
+	preview, err := s.Preview(t.Context(), req)
+	require.NoError(t, err)
+	require.Equal(t, 1, catalogSize(preview))
+	raw, err := json.Marshal(preview)
+	require.NoError(t, err)
+	for _, field := range []string{`"base_url":`, `"api_key":`, `"headers":`, "private.example.org", "fixture-key", "X-Private", "fixture-header"} {
+		require.NotContains(t, string(raw), field)
+	}
+	req.Overlay = json.RawMessage(deployment)
+	_, err = s.Preview(t.Context(), req)
+	require.ErrorIs(t, err, ErrInvalidCatalog)
+}
+
 func TestUpgradeCatalogPreservesOnlySelectedModels(t *testing.T) {
 	ctx := context.Background()
 	template, err := os.ReadFile("../../../config/templates/models.json")
@@ -128,6 +149,7 @@ func TestPostgresCatalogUpgrade(t *testing.T) {
 	conn, err := db.DB()
 	require.NoError(t, err)
 	defer conn.Close()
+	checkLegacyChannel(t, db)
 	tx := db.Begin()
 	require.NoError(t, tx.Error)
 	defer tx.Rollback()
@@ -153,4 +175,40 @@ func TestPostgresCatalogUpgrade(t *testing.T) {
 	require.JSONEq(t, string(template), string(state.Overlay))
 	require.Len(t, state.History, 1)
 	require.Contains(t, string(state.History[0].Overlay), "thinking_always_send")
+}
+
+func TestSQLiteLegacyChannel(t *testing.T) {
+	db := recoverySQLite(t)
+	t.Chdir("../../..")
+	t.Setenv("MODELS_CONFIG", t.TempDir()+"/models.json")
+	checkLegacyChannel(t, db)
+}
+
+func checkLegacyChannel(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	t.Setenv("SYSTEM_AES_KEY", "0123456789abcdef0123456789abcdef")
+	before := modelruntime.SnapshotCurrent()
+	defer modelruntime.RestoreSnapshot(before)
+	tx := db.Begin()
+	require.NoError(t, tx.Error)
+	defer tx.Rollback()
+	ctx := t.Context()
+	repo, channels := repository.NewModelRepository(tx), repository.NewModelChannelRepository(tx)
+	channel := &types.ModelChannel{Name: "legacy", Source: types.ModelSourceRemote, Provider: "openai", Secrets: types.ChannelSecrets{APIKey: "legacy-fixture"}}
+	require.NoError(t, NewModelChannelService(channels, repo).Create(ctx, channel))
+	chat := &types.Model{Name: "legacy-chat", Type: types.ModelTypeKnowledgeQA}
+	result, err := NewModelService(nil, repo, channels, nil, nil).AddChannelModels(ctx, channel.ID, []*types.Model{chat})
+	require.NoError(t, err)
+	require.Equal(t, []string{""}, result)
+	require.NoError(t, tx.Exec(`UPDATE model_catalog_configs SET version=3,standalone=false,overlay='{"providers":{}}',history='[]' WHERE id=1`).Error)
+	state, err := NewModelCatalogService(repository.NewModelCatalogRepository(tx), nil).State(ctx)
+	require.NoError(t, err)
+	require.Empty(t, state.SyncError)
+	require.EqualValues(t, 3, state.Version)
+	require.Zero(t, catalogSize(state))
+	loaded, err := NewModelService(nil, repo, channels, nil, nil).GetModelByID(ctx, chat.ID)
+	require.NoError(t, err)
+	require.Equal(t, channel.ID, loaded.ChannelID)
+	require.Equal(t, channel.Secrets.APIKey, loaded.Parameters.APIKey)
+	require.Equal(t, chat.Name, loaded.Name)
 }
