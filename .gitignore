@@ -45,6 +45,10 @@ node_modules/
 *.test.exe
 /coverage.out
 /coverage.html
+/coverage.txt
+/coverage.xml
+*.prof
+*.pprof
 /coverage/
 
 # 离线 API 手册发布附件
