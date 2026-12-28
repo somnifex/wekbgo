@@ -211,7 +211,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) (retErr
 			return
 		}
 		if handleErr != nil {
-			s.tracker().FailSpan(ctx, gSpan, "GRAPH_EXTRACT_FAILED", handleErr.Error(), handleErr)
+			s.tracker().FailSpan(ctx, gSpan, "GRAPH_EXTRACT_FAILED", graphErrorSummary(handleErr), nil)
 		} else {
 			s.tracker().EndSpan(ctx, gSpan, graphOut)
 		}
@@ -245,9 +245,9 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) (retErr
 
 	chatModel, err := s.modelService.GetChatModel(ctx, p.ModelID)
 	if err != nil {
-		logger.Errorf(ctx, "failed to get chat model: %v", err)
-		handleErr = err
-		return err
+		logger.Errorf(ctx, "failed to get chat model: %s", graphErrorSummary(err))
+		handleErr = graphTaskError{cause: err}
+		return handleErr
 	}
 
 	template := &types.PromptTemplateStructured{
@@ -325,9 +325,9 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) (retErr
 		types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID},
 		[]*types.GraphData{graph},
 	); err != nil {
-		logger.Errorf(ctx, "failed to add graph: %v", err)
-		handleErr = err
-		return err
+		logger.Errorf(ctx, "failed to add graph: %s", graphErrorSummary(err))
+		handleErr = graphTaskError{cause: err}
+		return handleErr
 	}
 	if ok, e := valid(); e != nil || !ok {
 		if e == nil {

@@ -1555,15 +1555,15 @@ func (h *InitializationHandler) ExtractTextRelations(c *gin.Context) {
 
 	chatModel, err := h.modelService.GetChatModel(ctx, req.ModelID)
 	if err != nil {
-		logger.Error(ctx, "获取模型失败", err)
-		c.Error(errors.NewBadRequestError("获取模型失败: " + err.Error()))
+		logger.Errorf(ctx, "获取关系提取模型失败: %T", err)
+		c.Error(errors.NewBadRequestError("获取模型失败"))
 		return
 	}
 
 	result, err := h.extractRelationsFromText(ctx, req.Text, req.Tags, chatModel)
 	if err != nil {
-		logger.Error(ctx, "文本关系提取失败", err)
-		c.Error(errors.NewInternalServerError("文本关系提取失败: " + err.Error()))
+		logger.Errorf(ctx, "文本关系提取失败: %T", err)
+		c.Error(errors.NewInternalServerError("文本关系提取失败"))
 		return
 	}
 
@@ -1589,7 +1589,6 @@ func (h *InitializationHandler) extractRelationsFromText(
 	extractor := service.NewExtractor(chatModel, template)
 	graph, err := extractor.Extract(ctx, text)
 	if err != nil {
-		logger.Error(ctx, "文本关系提取失败", err)
 		return nil, err
 	}
 	extractor.RemoveUnknownRelation(ctx, graph)

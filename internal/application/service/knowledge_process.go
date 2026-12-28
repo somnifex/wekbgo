@@ -987,7 +987,7 @@ func parseDocumentSummaryOutput(content string) (*documentSummaryResult, error) 
 	var out documentProfileOutput
 	parsed := content
 	if jsonShaped {
-		parsed = repairObjectQuotes(cleanLLMJSON(content))
+		parsed = cleanLLMJSON(content)
 	}
 	if err := common.ParseLLMJsonResponse(parsed, &out); err != nil {
 		if jsonShaped {

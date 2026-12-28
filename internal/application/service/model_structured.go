@@ -42,51 +42,100 @@ func responseFormatUnsupported(err error) bool {
 	return unsupportedFormatMessage.MatchString(h.Body)
 }
 
-// Escape only paired inner quotes in an object string value. Keys, array
-// elements and structural delimiters are never synthesized.
-func repairObjectQuotes(src string) string {
+func trimLLMJSON(s string) string {
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "\uFEFF"))
+}
+
+func cleanLLMJSON(s string) string {
+	s = strings.TrimPrefix(trimLLMJSON(s), "```json")
+	s = strings.TrimPrefix(s, "```")
+	return repairJSONStrings(trimLLMJSON(strings.TrimSuffix(s, "```")), true)
+}
+
+// A separate JSON token suggests a missing comma, not quoted prose. A
+// number followed immediately by a quote (第"6"条) is not such a token.
+var nextJSONToken = regexp.MustCompile(`^([\[{]|(true|false|null|-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?)([ \t\r\n,}\]]|$))`)
+
+func repairObjectQuotes(src string) string { return repairJSONStrings(src, false) }
+
+// Repair only paired quotes in string values and, optionally, raw LF/CR/tab.
+// Never add structural delimiters or return a partly repaired document.
+func repairJSONStrings(src string, escapeControls bool) string {
 	if json.Valid([]byte(src)) {
 		return src
 	}
 	var out strings.Builder
-	in, value, inner := false, false, false
+	out.Grow(len(src))
+	var stack []byte
 	var previous byte
+	in, value, inner := false, false, false
 	for i := 0; i < len(src); i++ {
 		b := src[i]
-		if in && b == '\\' {
-			if i+1 >= len(src) {
-				return src
-			}
-			out.WriteString(src[i : i+2])
-			i++
-			continue
-		}
-		if b == '"' {
-			if !in {
+		if !in {
+			switch b {
+			case '{', '[':
+				stack = append(stack, b)
+			case '}', ']':
+				if len(stack) == 0 || (b == '}' && stack[len(stack)-1] != '{') || (b == ']' && stack[len(stack)-1] != '[') {
+					return src
+				}
+				stack = stack[:len(stack)-1]
+			case '"':
 				in = true
-				value = previous == ':'
-			} else {
-				next := strings.TrimLeft(src[i+1:], " \t\r\n")
-				if value && len(next) > 0 && !strings.ContainsRune(",}]", rune(next[0])) {
-					if next[0] == ':' || next[0] == '"' && !inner {
-						return src
-					}
-					inner = !inner
-					out.WriteByte('\\')
-				} else {
-					if inner {
-						return src
-					}
-					in = false
+				value = false
+				if len(stack) > 0 {
+					top := stack[len(stack)-1]
+					value = top == '{' && previous == ':' || top == '[' && (previous == '[' || previous == ',')
 				}
 			}
+			if !strings.ContainsRune(" \t\r\n", rune(b)) {
+				previous = b
+			}
+			out.WriteByte(b)
+			continue
 		}
-		if !in && !strings.ContainsRune(" \t\r\n", rune(b)) {
-			previous = b
+
+		escaped := b == '\\'
+		if escaped {
+			i++
+			if i == len(src) {
+				return src
+			}
+			b = src[i]
+		}
+		if escapeControls && value {
+			switch b {
+			case '\n':
+				out.WriteString(`\n`)
+				continue
+			case '\r':
+				out.WriteString(`\r`)
+				continue
+			case '\t':
+				out.WriteString(`\t`)
+				continue
+			}
+		}
+		if escaped {
+			out.WriteByte('\\')
+		} else if b == '"' {
+			next := strings.TrimLeft(src[i+1:], " \t\r\n")
+			switch {
+			case !value, len(next) == 0, strings.ContainsRune(",}]", rune(next[0])):
+				if inner {
+					return src
+				}
+				in = false
+			case next[0] == ':', !inner && (next[0] == '"' || nextJSONToken.MatchString(next)):
+				return src
+			default:
+				inner = !inner
+				out.WriteByte('\\')
+			}
 		}
 		out.WriteByte(b)
 	}
-	if in || inner || !json.Valid([]byte(out.String())) {
+	if in || inner || len(stack) != 0 || !json.Valid([]byte(out.String())) {
 		return src
 	}
 	return out.String()

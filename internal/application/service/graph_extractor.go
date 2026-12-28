@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/somnifex/wekbgo/internal/logger"
+	modelapi "github.com/somnifex/wekbgo/internal/models/api"
 	"github.com/somnifex/wekbgo/internal/models/chat"
 	"github.com/somnifex/wekbgo/internal/types"
 )
@@ -30,17 +31,39 @@ const entityExtractionMaxTokens = 8192
 // requested structured output.
 var ErrModelDeclined = errors.New("model output is prose, not extractable structured content")
 
-func previewDeclinedText(s string) string {
-	runes := []rune(strings.TrimSpace(s))
-	if len(runes) > 120 {
-		return string(runes[:120]) + "…"
-	}
-	return string(runes)
-}
-
 func modelStoppedOnItsOwn(reason string) bool {
 	r := strings.ToLower(strings.TrimSpace(reason))
 	return r != "" && r != types.FinishReasonIncomplete && !IsLengthFinishReason(r)
+}
+
+// Keep the original cause available to errors.Is/As, but never format the
+// provider body in the user-facing error, task queue or processing span.
+type graphTaskError struct {
+	cause error
+}
+
+func (e graphTaskError) Error() string { return graphErrorSummary(e.cause) }
+func (e graphTaskError) Unwrap() error { return e.cause }
+
+func graphErrorSummary(err error) string {
+	var upstream *modelapi.HTTPError
+	if errors.As(err, &upstream) {
+		return fmt.Sprintf("graph request failed: http_status=%d body_bytes=%d", upstream.StatusCode, len(upstream.Body))
+	}
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) {
+		return fmt.Sprintf("failed to parse JSON content (offset=%d)", syntaxErr.Offset)
+	}
+	return fmt.Sprintf("graph extraction failed: error_type=%T", err)
+}
+
+func safeFinishReason(reason string) string {
+	switch r := strings.ToLower(strings.TrimSpace(reason)); r {
+	case "", "stop", "length", "max_tokens", "max_output_tokens", types.FinishReasonIncomplete, "tool_calls", "content_filter", "network_error", "sensitive":
+		return r
+	default:
+		return "other"
+	}
 }
 
 // Extractor is a struct for extracting entities and relationships from text.
@@ -73,40 +96,55 @@ func NewExtractor(
 func (e *Extractor) Extract(ctx context.Context, content string) (*types.GraphData, error) {
 	generator := NewQAPromptGenerator(e.formater, e.template)
 	modelCtx := types.WithLLMCallMetadata(ctx, "entity_extraction", "")
-	chatResponse, err := e.chat.Chat(modelCtx, generator.Render(ctx, content), e.chatOpt)
+	response, err := e.chat.Chat(modelCtx, generator.Render(ctx, content), e.chatOpt)
 	if err != nil {
-		logger.Errorf(ctx, "failed to chat: %v", err)
-		return nil, err
+		logger.Errorf(ctx, "graph extraction chat failed: %s", graphErrorSummary(err))
+		return nil, graphTaskError{cause: err}
 	}
-
-	graph, err := e.formater.ParseGraph(ctx, chatResponse.Content)
+	if response == nil {
+		return nil, errors.New("graph extraction returned an empty response")
+	}
+	graph, err := e.formater.parseGraph(ctx, response.Content, response.FinishReason)
 	if err != nil {
-		if errors.Is(err, ErrModelDeclined) && !modelStoppedOnItsOwn(chatResponse.FinishReason) {
-			err = fmt.Errorf("graph extraction stopped before JSON (finish_reason=%q): %v",
-				chatResponse.FinishReason, err)
+		reason := safeFinishReason(response.FinishReason)
+		declined := errors.Is(err, ErrModelDeclined)
+		logger.Errorf(ctx, "graph extraction parse failed: finish_reason=%q content_bytes=%d has_fence=%t syntax_offset=%d declined=%t",
+			reason, len(response.Content), strings.Contains(response.Content, "```"), syntaxOffset(err), declined)
+		if !modelStoppedOnItsOwn(response.FinishReason) {
+			if declined {
+				// An interrupted prose prefix is not a refusal. Let the queue retry it.
+				return nil, fmt.Errorf("graph extraction stopped before JSON (finish_reason=%q)", reason)
+			}
+			return nil, fmt.Errorf("graph extraction truncated (finish_reason=%q): %w", reason, err)
 		}
-		logger.Errorf(ctx, "failed to parse graph: %v", err)
 		return nil, err
 	}
 	return graph, nil
 }
 
-// RemoveUnknownRelation removes relations whose type is not present in template tags.
 func (e *Extractor) RemoveUnknownRelation(ctx context.Context, graph *types.GraphData) {
-	relationType := make(map[string]bool)
-	for _, tag := range e.template.Tags {
-		relationType[tag] = true
+	if graph == nil {
+		return
 	}
-
-	relationNew := make([]*types.GraphRelation, 0)
-	for _, relation := range graph.Relation {
-		if _, ok := relationType[relation.Type]; ok {
-			relationNew = append(relationNew, relation)
-		} else {
-			logger.Infof(ctx, "Unknown relation type %s with %v, ignore it", relation.Type, e.template.Tags)
+	tags := make(map[string]bool)
+	if e.template != nil {
+		for _, tag := range e.template.Tags {
+			tags[tag] = true
 		}
 	}
-	graph.Relation = relationNew
+	relations := make([]*types.GraphRelation, 0, len(graph.Relation))
+	ignored := 0
+	for _, relation := range graph.Relation {
+		if relation != nil && tags[relation.Type] {
+			relations = append(relations, relation)
+		} else {
+			ignored++
+		}
+	}
+	if ignored > 0 {
+		logger.Infof(ctx, "Ignored %d unknown graph relation(s)", ignored)
+	}
+	graph.Relation = relations
 }
 
 // QAPromptGenerator generates extraction prompts.
@@ -180,8 +218,6 @@ const (
 	FormatTypeYAML FormatType = "yaml"
 )
 
-var _FENCE_RE = regexp.MustCompile("```(?P<lang>[A-Za-z0-9_+-]+)?(?:\\s*\\n)?(?P<body>[\\s\\S]*?)```")
-
 // Formater formats and parses extracted graph entities/relations.
 type Formater struct {
 	attributeSuffix string
@@ -233,262 +269,206 @@ func (f *Formater) formatExtraction(nodes []*types.GraphNode, relations []*types
 	return formatted, nil
 }
 
-func (f *Formater) parseOutput(ctx context.Context, text string) ([]map[string]interface{}, error) {
-	if text == "" {
-		return nil, errors.New("empty or invalid input string")
-	}
-	content := f.extractContent(ctx, text)
-	if content == "" {
-		return nil, errors.New("empty or invalid input string")
-	}
-
-	var parsed interface{}
-	var err error
-	if f.formatType == FormatTypeJSON {
-		err = json.Unmarshal([]byte(content), &parsed)
-	}
-	if err != nil {
-		if !strings.ContainsAny(text, "{[") {
-			return nil, fmt.Errorf("%w: %s", ErrModelDeclined, previewDeclinedText(content))
-		}
-		return nil, fmt.Errorf("failed to parse %s content: %s", strings.ToUpper(string(f.formatType)), err.Error())
-	}
-	if parsed == nil {
-		return nil, fmt.Errorf("content must be a list of extractions or a dict")
-	}
-
-	var items []interface{}
-	if parsedMap, ok := parsed.(map[string]interface{}); ok {
-		items = []interface{}{parsedMap}
-	} else if parsedList, ok := parsed.([]interface{}); ok {
-		items = parsedList
-	} else {
-		return nil, fmt.Errorf("expected list or dict, got %T", parsed)
-	}
-
-	itemsList := make([]map[string]interface{}, 0)
-	skipped := 0
-	for _, item := range items {
-		if itemMap, ok := item.(map[string]interface{}); ok {
-			itemsList = append(itemsList, itemMap)
-		} else {
-			skipped++
-		}
-	}
-	if len(itemsList) == 0 && skipped > 0 {
-		return nil, fmt.Errorf("each item in the sequence must be a mapping")
-	}
-	if skipped > 0 {
-		logger.Warnf(ctx, "graph extraction: skipped %d non-object item(s), kept %d", skipped, len(itemsList))
-	}
-	return itemsList, nil
-}
-
-// ParseGraph parses graph nodes and relations from model output.
-func (f *Formater) ParseGraph(ctx context.Context, text string) (*types.GraphData, error) {
-	matchData, err := f.parseOutput(ctx, text)
+func (f *Formater) parseGraph(ctx context.Context, text, finishReason string) (*types.GraphData, error) {
+	items, err := f.parseOutput(ctx, text, finishReason)
 	if err != nil {
 		return nil, err
 	}
-	if len(matchData) == 0 {
-		return &types.GraphData{}, nil
+	graph := &types.GraphData{}
+	if len(items) == 0 {
+		return graph, nil
 	}
-
-	var nodes []*types.GraphNode
-	var relations []*types.GraphRelation
-	for _, group := range matchData {
-		switch {
-		case group[f.nodePrefix] != nil:
-			attributes := make([]string, 0)
-			attributesKey := f.nodePrefix + f.attributeSuffix
-			if attr, ok := group[attributesKey].([]interface{}); ok {
-				for _, v := range attr {
-					attributes = append(attributes, fmt.Sprintf("%v", v))
+	for _, group := range items {
+		if name, ok := asGraphString(group[f.nodePrefix]); ok {
+			node := &types.GraphNode{Name: name}
+			raw := group[f.nodePrefix+f.attributeSuffix]
+			attrs, _ := raw.([]any)
+			if attr, ok := raw.(string); ok {
+				attrs = []any{attr}
+			}
+			for _, attr := range attrs {
+				if text, ok := asGraphString(attr); ok {
+					node.Attributes = append(node.Attributes, text)
 				}
 			}
-			nodes = append(nodes, &types.GraphNode{
-				Name:       fmt.Sprintf("%v", group[f.nodePrefix]),
-				Attributes: attributes,
-			})
-		case group[f.relationSource] != nil && group[f.relationTarget] != nil:
-			relations = append(relations, &types.GraphRelation{
-				Node1: fmt.Sprintf("%v", group[f.relationSource]),
-				Node2: fmt.Sprintf("%v", group[f.relationTarget]),
-				Type:  fmt.Sprintf("%v", group[f.relationPrefix]),
-			})
-		default:
-			logger.Warnf(ctx, "Unsupported graph group: %v", group)
+			graph.Node = append(graph.Node, node)
+			continue
 		}
+		a, _ := asGraphString(group[f.relationSource])
+		b, _ := asGraphString(group[f.relationTarget])
+		kind, _ := asGraphString(group[f.relationPrefix])
+		graph.Relation = append(graph.Relation, &types.GraphRelation{Node1: a, Node2: b, Type: kind})
 	}
-	graph := &types.GraphData{Node: nodes, Relation: relations}
 	f.rebuildGraph(ctx, graph)
 	return graph, nil
 }
 
-func (f *Formater) rebuildGraph(ctx context.Context, graph *types.GraphData) {
-	nodeMap := make(map[string]*types.GraphNode)
-	nodes := make([]*types.GraphNode, 0, len(graph.Node))
-	for _, node := range graph.Node {
-		if prenode, ok := nodeMap[node.Name]; ok {
-			if node.Attributes == nil {
-				node.Attributes = make([]string, 0)
-			}
-			if prenode.Attributes != nil {
-				node.Attributes = append(node.Attributes, prenode.Attributes...)
-			}
-			continue
-		}
-		nodeMap[node.Name] = node
-		nodes = append(nodes, node)
+func asGraphString(value any) (string, bool) {
+	if value == nil {
+		return "", false
 	}
+	switch v := value.(type) {
+	case string:
+		v = strings.TrimSpace(v)
+		return v, v != ""
+	case json.Number:
+		return v.String(), true
+	case bool:
+		return strconv.FormatBool(v), true
+	default:
+		return "", false
+	}
+}
 
-	relations := make([]*types.GraphRelation, 0, len(graph.Relation))
-	for _, relation := range graph.Relation {
-		if relation.Node1 == relation.Node2 {
+type graphJSONError struct {
+	cause  error
+	offset int
+}
+
+func (e graphJSONError) Error() string {
+	return fmt.Sprintf("failed to parse JSON content (offset=%d)", e.offset)
+}
+func (e graphJSONError) Unwrap() error { return e.cause }
+
+func syntaxOffset(err error) int {
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) {
+		return int(syntaxErr.Offset)
+	}
+	return -1
+}
+
+func (f *Formater) extractGraphItems(ctx context.Context, parsed any) ([]map[string]any, error) {
+	var items []any
+	switch value := parsed.(type) {
+	case nil:
+		return nil, errors.New("content must be a list of extractions or a dict")
+	case map[string]any:
+		var ok bool
+		items, ok = f.unwrapGraphMap(value)
+		if !ok {
+			return nil, fmt.Errorf("unsupported graph object: fields=%d", len(value))
+		}
+	case []any:
+		items = value
+	default:
+		return nil, fmt.Errorf("expected list or dict, got %T", parsed)
+	}
+	result := make([]map[string]any, 0, len(items))
+	skipped := 0
+	for _, item := range items {
+		group, ok := item.(map[string]any)
+		if !ok || !f.isGraphItemMap(group) {
+			skipped++
 			continue
 		}
-		if _, ok := nodeMap[relation.Node1]; !ok {
-			node := &types.GraphNode{Name: relation.Node1}
-			nodes = append(nodes, node)
-			nodeMap[relation.Node1] = node
+		result = append(result, group)
+	}
+	if len(result) == 0 && skipped > 0 {
+		return nil, errors.New("no valid graph extraction item found")
+	}
+	if skipped > 0 {
+		logger.Warnf(ctx, "graph extraction: skipped %d invalid item(s), kept %d", skipped, len(result))
+	}
+	return result, nil
+}
+
+func (f *Formater) isGraphItemMap(group map[string]any) bool {
+	if _, ok := asGraphString(group[f.nodePrefix]); ok {
+		return true
+	}
+	a, ok1 := asGraphString(group[f.relationSource])
+	b, ok2 := asGraphString(group[f.relationTarget])
+	_, ok3 := asGraphString(group[f.relationPrefix])
+	return ok1 && ok2 && ok3 && a != b
+}
+
+func (f *Formater) unwrapGraphMap(group map[string]any) ([]any, bool) {
+	if len(group) == 0 {
+		return nil, true
+	}
+	for key, value := range group {
+		if strings.EqualFold(key, "error") && value != nil && value != "" && value != false {
+			return nil, false
 		}
-		if _, ok := nodeMap[relation.Node2]; !ok {
-			node := &types.GraphNode{Name: relation.Node2}
-			nodes = append(nodes, node)
-			nodeMap[relation.Node2] = node
+	}
+	// A malformed record must not be mistaken for an empty wrapper simply
+	// because it has an empty entity_attributes array.
+	for _, key := range []string{f.nodePrefix, f.relationSource, f.relationTarget, f.relationPrefix} {
+		if _, ok := group[key]; ok {
+			return []any{group}, true
+		}
+	}
+	var merged []any
+	hasArray, nested := false, false
+	for _, key := range sortedKeys(group) {
+		switch v := group[key].(type) {
+		case []any:
+			hasArray = true
+			merged = append(merged, v...)
+		case map[string]any:
+			nested = nested || len(v) > 0
+		}
+	}
+	return merged, hasArray && (len(merged) > 0 || !nested)
+}
+
+func (f *Formater) rebuildGraph(_ context.Context, graph *types.GraphData) {
+	nodes := make([]*types.GraphNode, 0, len(graph.Node))
+	nodeMap := make(map[string]*types.GraphNode)
+	type attributeKey struct{ node, value string }
+	attributesSeen := make(map[attributeKey]bool)
+	for _, node := range graph.Node {
+		if node == nil {
+			continue
+		}
+		node.Name = strings.TrimSpace(node.Name)
+		if node.Name == "" {
+			continue
+		}
+		attrs := node.Attributes
+		existing := nodeMap[node.Name]
+		if existing == nil {
+			existing = node
+			existing.Attributes = make([]string, 0, len(attrs))
+			nodeMap[node.Name] = existing
+			nodes = append(nodes, existing)
+		}
+		for _, attr := range attrs {
+			attr = strings.TrimSpace(attr)
+			key := attributeKey{node.Name, attr}
+			if attr != "" && !attributesSeen[key] {
+				attributesSeen[key] = true
+				existing.Attributes = append(existing.Attributes, attr)
+			}
+		}
+	}
+	relations := make([]*types.GraphRelation, 0, len(graph.Relation))
+	type relationKey struct{ node1, node2, kind string }
+	seen := make(map[relationKey]struct{})
+	for _, relation := range graph.Relation {
+		if relation == nil {
+			continue
+		}
+		relation.Node1 = strings.TrimSpace(relation.Node1)
+		relation.Node2 = strings.TrimSpace(relation.Node2)
+		relation.Type = strings.TrimSpace(relation.Type)
+		if relation.Node1 == "" || relation.Node2 == "" || relation.Type == "" || relation.Node1 == relation.Node2 {
+			continue
+		}
+		key := relationKey{relation.Node1, relation.Node2, relation.Type}
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		for _, endpoint := range []string{relation.Node1, relation.Node2} {
+			if _, ok := nodeMap[endpoint]; !ok {
+				node := &types.GraphNode{Name: endpoint, Attributes: []string{}}
+				nodes = append(nodes, node)
+				nodeMap[endpoint] = node
+			}
 		}
 		relations = append(relations, relation)
 	}
 	*graph = types.GraphData{Node: nodes, Relation: relations}
-}
-
-func (f *Formater) extractContent(ctx context.Context, text string) string {
-	if !f.useFences {
-		return strings.TrimSpace(text)
-	}
-	validTags := map[FormatType]map[string]struct{}{
-		FormatTypeYAML: {"yaml": {}, "yml": {}},
-		FormatTypeJSON: {"json": {}},
-	}
-	matches := _FENCE_RE.FindAllStringSubmatch(text, -1)
-	var candidates []string
-	for _, match := range matches {
-		if f.isValidLanguageTag(match[1], validTags) {
-			candidates = append(candidates, match[2])
-		}
-	}
-	switch {
-	case len(candidates) >= 1:
-		return strings.TrimSpace(candidates[0])
-	case len(matches) >= 1:
-		return strings.TrimSpace(matches[0][2])
-	default:
-		if extracted := stripFencesAndExtract(text, f.formatType); extracted != "" {
-			return extracted
-		}
-		return strings.TrimSpace(text)
-	}
-}
-
-func stripFencesAndExtract(text string, format FormatType) string {
-	trimmed := strings.TrimSpace(text)
-	if trimmed == "" {
-		return ""
-	}
-	if idx := strings.Index(trimmed, "```"); idx >= 0 {
-		rest := trimmed[idx+3:]
-		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
-			firstLine := strings.TrimSpace(rest[:nl])
-			if firstLine == "" || isLikelyLanguageTag(firstLine) {
-				rest = rest[nl+1:]
-			}
-		}
-		if end := strings.Index(rest, "```"); end >= 0 {
-			rest = rest[:end]
-		}
-		rest = strings.TrimSpace(strings.Trim(strings.TrimSpace(rest), "`"))
-		if rest != "" {
-			return rest
-		}
-	}
-	if format == FormatTypeJSON {
-		return extractJSONLike(trimmed)
-	}
-	return ""
-}
-
-func isLikelyLanguageTag(s string) bool {
-	if s == "" || len(s) > 16 {
-		return false
-	}
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_' || r == '-' || r == '+':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-func extractJSONLike(s string) string {
-	objStart := strings.IndexByte(s, '{')
-	arrStart := strings.IndexByte(s, '[')
-	var open, closeCh byte
-	var start int
-	switch {
-	case objStart < 0 && arrStart < 0:
-		return ""
-	case objStart < 0:
-		open, closeCh, start = '[', ']', arrStart
-	case arrStart < 0:
-		open, closeCh, start = '{', '}', objStart
-	case objStart < arrStart:
-		open, closeCh, start = '{', '}', objStart
-	default:
-		open, closeCh, start = '[', ']', arrStart
-	}
-	depth := 0
-	inString := false
-	escaped := false
-	for i := start; i < len(s); i++ {
-		c := s[i]
-		if inString {
-			if escaped {
-				escaped = false
-				continue
-			}
-			if c == '\\' {
-				escaped = true
-			} else if c == '"' {
-				inString = false
-			}
-			continue
-		}
-		switch c {
-		case '"':
-			inString = true
-		case open:
-			depth++
-		case closeCh:
-			depth--
-			if depth == 0 {
-				return strings.TrimSpace(s[start : i+1])
-			}
-		}
-	}
-	return ""
-}
-
-func (f *Formater) isValidLanguageTag(lang string, validTags map[FormatType]map[string]struct{}) bool {
-	if lang == "" {
-		return true
-	}
-	tag := strings.TrimSpace(strings.ToLower(lang))
-	validSet, ok := validTags[f.formatType]
-	if !ok {
-		return false
-	}
-	_, exists := validSet[tag]
-	return exists
 }
