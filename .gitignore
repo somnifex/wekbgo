@@ -53,8 +53,10 @@ node_modules/
 *.pprof
 /coverage/
 
-# 离线 API 手册发布附件
+# 离线 API 手册与发布归档
 /wekbgo-api.html
+/wekbgo-*.tar.gz
+/wekbgo-*.zip
 
 # Playwright 报告、浏览器状态和测试产物
 playwright-report/
@@ -93,6 +95,8 @@ lerna-debug.log*
 *.log
 *.pid
 *.tmp
+*.bak
+*~
 *.orig
 *.rej
 logs/

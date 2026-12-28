@@ -1,5 +1,6 @@
 # 前端构建产物
 /.vite/
+/.vite-temp/
 /dist/
 /dist-ssr/
 /package.json.md5
