@@ -66,8 +66,9 @@ const folderPickerVisible = ref(false);
             </span>
           </t-tooltip>
 
-          <t-button v-if="permissions?.view && permissions.edit" theme="default" variant="text" :disabled="!count" @click="emit('detect')">
-            <AppIcon name="file-diff" />{{ t('updates.detect') }}
+          <t-button v-if="permissions?.view && permissions.edit" theme="default" variant="text" size="small" :disabled="!count" @click="emit('detect')">
+            <template #icon><AppIcon name="file-diff" size="14px" /></template>
+            {{ t('updates.detect') }}
           </t-button>
           <t-popconfirm v-if="permissions?.convert ?? canMutate" theme="warning" :content="t('knowledgeBase.confirmBatchReparseDocument', { count })"
             :confirm-btn="{ content: t('knowledgeBase.confirmBatchReparse'), theme: 'warning' }"

@@ -1,5 +1,10 @@
 // 对 TDesign 组件的全局意图覆盖。组件内只做局部微调，不要在 scoped 样式里用 !important 和 TDesign 打架。
 
+// TDesign 仅为 .t-icon 留出图文间距。直接使用 Lucide 的按钮沿用同一间距，保留局部 gap。
+.t-button:where(:has(> svg.lucide:not(.t-icon) + .t-button__text:not(:empty))) {
+  column-gap: var(--app-space-2);
+}
+
 // 弹窗标题允许收缩，长标题和自定义副标题不能挤出关闭按钮。
 .t-dialog__header > .t-dialog__header-content {
   min-width: 0;

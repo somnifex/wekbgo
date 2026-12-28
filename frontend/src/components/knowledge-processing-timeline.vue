@@ -1618,8 +1618,8 @@ const processConfigLines = computed<string[]>(() => {
                 </button>
               </t-popconfirm>
               <t-button v-if="showToolbarRetry" size="small" theme="danger" variant="outline" @click="onRetry">
-                <AppIcon name="refresh" size="14px" />
-                <span style="margin-left: 4px">{{ t('knowledgeStages.retry') }}</span>
+                <template #icon><AppIcon name="refresh" size="14px" /></template>
+                {{ t('knowledgeStages.retry') }}
               </t-button>
               <button v-if="showClose" type="button" class="kp-icon-btn" :aria-label="t('knowledgeStages.close')"
                 :title="t('knowledgeStages.close')" @click="emit('close')">

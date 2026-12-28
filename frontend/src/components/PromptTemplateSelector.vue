@@ -9,8 +9,8 @@
         :loading="resettingDefault"
         @click="handleResetToDefault"
       >
-        <AppIcon name="rollback" />
-        <span>{{ $t('promptTemplate.resetDefault') }}</span>
+        <template #icon><AppIcon name="rollback" /></template>
+        {{ $t('promptTemplate.resetDefault') }}
       </t-button>
       <!-- 选择模板按钮 -->
       <t-popup
@@ -63,8 +63,8 @@
           class="template-trigger-btn"
           :loading="loading"
         >
-          <AppIcon name="view-module" />
-          <span>{{ $t('promptTemplate.useTemplate') }}</span>
+          <template #icon><AppIcon name="view-module" /></template>
+          {{ $t('promptTemplate.useTemplate') }}
         </t-button>
       </t-popup>
     </div>
@@ -72,12 +72,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { ref, computed } from 'vue';
 import type { PromptTemplate, PromptTemplatesConfig } from '@/api/system';
 import { useEditorResourcesStore } from '@/stores/editorResources';
-
-const { t } = useI18n();
 
 const props = withDefaults(defineProps<{
   type: 'systemPrompt' | 'contextTemplate' | 'rewrite' | 'fallback' | 'agentSystemPrompt' | 'intentPrompt';
@@ -201,12 +198,6 @@ const handleResetToDefault = async () => {
     emit('reset-default', defaultTpl);
   }
 };
-
-// 预加载模板（可选）
-onMounted(() => {
-  // 可以在这里预加载，也可以等用户点击时再加载
-  // loadTemplates();
-});
 </script>
 
 <style scoped lang="less">
@@ -225,6 +216,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+
+  :deep(.t-button .t-button__text:not(:empty)) { margin-left: 0; }
 }
 
 .template-default-btn {
@@ -238,12 +231,6 @@ onMounted(() => {
 
   &:hover {
     color: var(--td-brand-color);
-  }
-  
-  :deep(.t-button__text) {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
   }
   
   :deep(.t-icon) {
@@ -268,12 +255,6 @@ onMounted(() => {
     color: var(--td-brand-color);
     border-color: var(--td-brand-color);
     background: var(--td-bg-color-secondarycontainer);
-  }
-  
-  :deep(.t-button__text) {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
   }
   
   :deep(.t-icon) {

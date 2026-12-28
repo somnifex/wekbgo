@@ -15,7 +15,9 @@
             <t-input v-model="editingName" autofocus :maxlength="40" size="small" :disabled="busy"
               :aria-label="$t('knowledgeBase.tagEditAction')" @enter="saveName(tag)"
               @keydown="(_v: string, ctx: { e: KeyboardEvent }) => { if (ctx.e.key === 'Escape') cancelEdit() }" />
-            <t-button variant="text" shape="square" size="small" :loading="busy" :aria-label="$t('common.save')" @click="saveName(tag)"><AppIcon name="check" size="14px" /></t-button>
+            <t-button variant="text" shape="square" size="small" :loading="busy" :aria-label="$t('common.save')" @click="saveName(tag)">
+              <template #icon><AppIcon name="check" size="14px" /></template>
+            </t-button>
             <t-button theme="default" variant="text" shape="square" size="small" :disabled="busy" :aria-label="$t('common.cancel')" @click="cancelEdit"><AppIcon name="close" size="14px" /></t-button>
           </template>
           <template v-else>

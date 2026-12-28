@@ -373,7 +373,7 @@
                 :cancel-btn="{ content: $t('common.cancel') }" @confirm="performRotate(editingId)">
                 <t-button size="small" variant="text" theme="danger" :loading="rotating"
                   :title="$t('embedPublish.resetKeyTitle')">
-                  <AppIcon name="refresh" />
+                  <template #icon><AppIcon name="refresh" /></template>
                 </t-button>
               </t-popconfirm>
             </div>

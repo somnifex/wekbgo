@@ -627,8 +627,8 @@
                     <t-dropdown :options="downloadExampleOptions" placement="bottom-right" trigger="click"
                       @click="handleDownloadExample" class="download-example-dropdown">
                       <t-button theme="default" variant="outline" size="small" class="download-example-btn">
-                        <AppIcon name="download" size="16px" />
-                        <span>{{ $t('knowledgeEditor.faqImport.downloadExample') }}</span>
+                        <template #icon><AppIcon name="download" size="16px" /></template>
+                        {{ $t('knowledgeEditor.faqImport.downloadExample') }}
                       </t-button>
                     </t-dropdown>
                   </div>
@@ -4341,7 +4341,6 @@ watch(() => entries.value.map(e => ({
 .download-example-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
   font-family: var(--app-font-family);
   font-size: var(--app-text-md);
   font-weight: 500;

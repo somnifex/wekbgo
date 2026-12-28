@@ -28,7 +28,7 @@
         <div class="model-header-actions">
           <t-button v-if="authStore.isSystemAdmin" theme="default" variant="text" size="small"
             class="model-header-action" @click="showUsage = true">
-            <template #icon><ChartNoAxesCombined /></template>
+            <template #icon><ChartNoAxesCombined class="t-icon" :size="14" /></template>
             {{ $t('modelSettings.governance.title') }}
           </t-button>
           <t-button
@@ -52,12 +52,12 @@
             class="model-header-action"
             @click="showDebugDrawer = true"
           >
-            <template #icon><play-circle-icon /></template>
+            <template #icon><AppIcon name="play-circle" /></template>
             {{ $t('modelSettings.actions.debugModel') }}
           </t-button>
           <t-button v-if="authStore.isSystemAdmin" theme="default" variant="text" size="small"
             class="model-header-action" data-guide="settings-add-model" @click="openAddDialog">
-            <template #icon><add-icon /></template>
+            <template #icon><AppIcon name="add" /></template>
             {{ $t('modelSettings.actions.addModel') }}
           </t-button>
         </div>
@@ -320,7 +320,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { Plus as AddIcon, CirclePlay as PlayCircleIcon, ChartNoAxesCombined } from 'lucide-vue-next'
+import { Plus as AddIcon, ChartNoAxesCombined } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ModelEditorDialog from '@/components/ModelEditorDialog.vue'
@@ -936,7 +936,6 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   flex-shrink: 0;
   min-height: 32px;
   padding: 0 12px;
-  gap: 6px;
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-sm);
   background: var(--td-bg-color-container);

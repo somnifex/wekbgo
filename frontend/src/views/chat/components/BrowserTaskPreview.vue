@@ -22,7 +22,8 @@
         <p>{{ t(status.action === 'tab_borrow' ? 'localBrowser.borrowHint' : 'localBrowser.helpHint') }}</p>
         <t-button v-if="status.action !== 'tab_borrow'" class="handoff-locate" theme="default" variant="outline" size="small"
           :disabled="!status.connected || !status.task_id || busy || status.stopping" @click="act('focus')">
-          <AppIcon name="jump" />{{ t('localBrowser.locateWindow') }}
+          <template #icon><AppIcon name="jump" /></template>
+          {{ t('localBrowser.locateWindow') }}
         </t-button>
       </section>
       <button v-if="!(status.needs_help && status.action === 'tab_borrow')" class="preview-image" :class="{ 'is-empty': !preview }"
