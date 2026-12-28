@@ -1,9 +1,7 @@
 import { useRouter, useRoute } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
-import { togglePinKnowledgeBase } from '@/api/knowledge-base'
 import { useAuthStore } from '@/stores/auth'
-import { useChatResourcesStore } from '@/stores/chatResources'
 import { useUIStore } from '@/stores/ui'
 import { useModelReadiness } from '@/composables/useModelReadiness'
 import { useResourcePins } from '@/composables/useResourcePins'
@@ -33,7 +31,6 @@ export function useKnowledgeBaseActions() {
   const route = useRoute()
   const uiStore = useUIStore()
   const authStore = useAuthStore()
-  const chatResources = useChatResourcesStore()
   const pins = useResourcePins()
   const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useModelReadiness()
   const { t } = useI18n()
@@ -59,25 +56,20 @@ export function useKnowledgeBaseActions() {
     uiStore.openCreateKB(type, initialSection)
   }
 
-  const togglePin = async (kbId: string) => {
-    const res = await togglePinKnowledgeBase(kbId).catch(() => null)
-    if (!res?.success || !res.data) {
-      MessagePlugin.error(t('knowledgeList.pin.failed'))
-      return
-    }
-    try {
-      await chatResources.ensureKnowledgeBases(true)
-      MessagePlugin.success(
-        res.data.is_pinned ? t('knowledgeList.pin.pinSuccess') : t('knowledgeList.pin.unpinSuccess'),
-      )
-    } catch {
-      MessagePlugin.error(t('menu.knowledgeBasesLoadFailed'))
-    }
+  const toggleFavoriteKb = async (id: string) => {
+    const result = await pins.toggleFavorite('kb', id)
+    if (result.status === 'failed') MessagePlugin.error(t('knowledgeList.favorite.failed'))
   }
 
   return {
     openKnowledgeBase,
     openCreateKnowledgeBase,
-    togglePin,
+    toggleFavoriteKb,
+    favorites: pins.favorites,
+    recents: pins.recents,
+    favoriteLoadState: pins.favoriteLoadState,
+    retryFavorites: pins.refresh,
+    isKbFavorited: (id: string) => pins.isFavorite('kb', id),
+    isFavoritePending: (id: string) => pins.isFavoritePending('kb', id),
   }
 }

@@ -746,46 +746,6 @@ func pickUserDisplayName(u *types.User) string {
 	return u.Email
 }
 
-// TogglePinKnowledgeBase godoc
-// @Summary      置顶/取消置顶知识库
-// @Tags 知识库
-// @Description  切换知识库的置顶状态
-// @Accept       json
-// @Produce      json
-// @Param        id  path      string  true  "知识库ID"
-// @Success      200  {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "更新后的知识库"
-// @Failure      400  {object}  handler.ErrorResponse                                      "请求参数错误"
-// @Failure      404  {object}  handler.ErrorResponse                                      "知识库不存在"
-// @Failure      500  {object}  handler.ErrorResponse                                      "服务器错误"
-// @Security Bearer
-// @Security ApiKeyAuth
-// @x-api-key {"scope":"application","anyOf":["retrieve"]}
-// @Router       /knowledge-bases/{id}/pin [put]
-func (h *KnowledgeBaseHandler) TogglePinKnowledgeBase(c *gin.Context) {
-	ctx := c.Request.Context()
-	id := c.Param("id")
-	if id == "" {
-		c.Error(apperrors.NewBadRequestError("knowledge base ID is required"))
-		return
-	}
-
-	kb, err := h.service.TogglePinKnowledgeBase(ctx, id)
-	if err != nil {
-		if stderrors.Is(err, repository.ErrKnowledgeBaseNotFound) {
-			c.Error(apperrors.NewNotFoundError("knowledge base not found"))
-			return
-		}
-		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(apperrors.NewInternalServerError(err.Error()))
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb), nil),
-	})
-}
-
 // UpdateKnowledgeBaseRequest defines the request body structure for updating a knowledge base
 type UpdateKnowledgeBaseRequest struct {
 	Name        string                     `json:"name"        binding:"required"`
@@ -1602,7 +1562,7 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 // DuplicateKnowledgeBase godoc
 // @Summary      创建知识库副本
 // @Tags 知识库
-// @Description  创建一个只包含设置的新知识库副本，不复制知识、FAQ 内容、分块、索引、Wiki 页面、分享或置顶状态
+// @Description  创建一个只包含设置的新知识库副本，不复制知识、FAQ 内容、分块、索引、Wiki 页面、分享或个人收藏
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                  true  "源知识库 ID" extensions(x-agent=knowledge_base_id)
@@ -1611,7 +1571,7 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 // @Failure      403      {object}  handler.ErrorResponse                                               "无权限"
 // @Failure      404      {object}  handler.ErrorResponse                                               "知识库不存在"
 // @x-agent {"id":"knowledge_base.duplicate","risk":"write","target":"knowledge_base.get","label":"name"}
-// @x-agent-hint "Create an empty knowledge base with the source settings only. Does NOT copy documents, FAQ, chunks, indexes, wiki, sharing or pins. To copy content use knowledge_base.copy instead. Rename the new knowledge_base_id with knowledge_base.update if needed."
+// @x-agent-hint "Create an empty knowledge base with the source settings only. Does NOT copy documents, FAQ, chunks, indexes, wiki, sharing or favorites. To copy content use knowledge_base.copy instead. Rename the new knowledge_base_id with knowledge_base.update if needed."
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"application","anyOf":["manage_kbs"]}

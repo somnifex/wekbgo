@@ -329,7 +329,6 @@ export default {
     mine: "Created by me",
     direct: "Granted to me",
     allUsers: "All users",
-    pinned: "Pinned",
     access: "Access permissions",
     all: 'All',
     favorites: 'Starred',

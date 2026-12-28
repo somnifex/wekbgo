@@ -158,8 +158,6 @@ CREATE TABLE knowledge_bases (
     faq_config jsonb,
     question_generation_config jsonb,
     storage_provider_config jsonb,
-    is_pinned boolean DEFAULT false NOT NULL,
-    pinned_at timestamptz,
     asr_config jsonb,
     vector_store_id varchar(36),
     wiki_config jsonb,
@@ -474,12 +472,6 @@ CREATE SEQUENCE api_keys_id_seq;
 
 ALTER SEQUENCE api_keys_id_seq OWNED BY api_keys.id;
 
-CREATE TABLE user_kb_pins (
-    user_id varchar(36) NOT NULL,
-    kb_id varchar(36) NOT NULL,
-    pinned_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL
-);
-
 CREATE TABLE user_resource_favorites (
     user_id varchar(36) NOT NULL,
     resource_type varchar(16) NOT NULL,
@@ -689,9 +681,6 @@ ALTER TABLE api_keys
 ALTER TABLE knowledge_processing_spans
     ADD CONSTRAINT uq_kpspan_attempt_span UNIQUE (knowledge_id, attempt, span_id);
 
-ALTER TABLE user_kb_pins
-    ADD CONSTRAINT user_kb_pins_pkey PRIMARY KEY (user_id, kb_id);
-
 ALTER TABLE user_resource_favorites
     ADD CONSTRAINT user_resource_favorites_pkey PRIMARY KEY (user_id, resource_type, resource_id);
 
@@ -847,8 +836,6 @@ CREATE INDEX idx_task_pending_ops_scope ON task_pending_ops (task_type, scope, s
 CREATE INDEX idx_api_keys_revoked_at ON api_keys (revoked_at);
 
 CREATE INDEX idx_api_keys_scope_type ON api_keys (scope_type);
-
-CREATE INDEX idx_user_kb_pins_user_pinned_at ON user_kb_pins (user_id, pinned_at DESC);
 
 CREATE INDEX idx_user_resource_favorites_user_type_created_at ON user_resource_favorites (user_id, resource_type, created_at DESC);
 

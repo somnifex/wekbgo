@@ -80,7 +80,7 @@ PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库
 
 | 环境变量 | 验证范围 |
 | --- | --- |
-| `WEKBGO_SCHEMA_TEST_POSTGRES_DSN` | 空库初始化、重复启动、不兼容结构与审计 |
+| `WEKBGO_SCHEMA_TEST_POSTGRES_DSN` | 空库初始化、重复启动、[收藏迁移与回滚](internal/database/kb_favorites_test.go)、不兼容结构与审计 |
 | `WEKBGO_CLOSURE_TEST_POSTGRES_DSN` | 注销账号、所有者和管理员保护，需已初始化的临时库 |
 | `WEKBGO_REPAIR_TEST_POSTGRES_DSN` | 独立部署的数据修复测试 |
 | `WEKBGO_RETRIEVER_TEST_POSTGRES_DSN` | 关键词评分函数兼容性，使用未安装 `pg_search` 的空库 |
@@ -90,7 +90,7 @@ PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库
 | 变更范围 | 在隔离环境中验证 |
 | --- | --- |
 | [标志与主题](docs/design/branding.md) | 核对标志比例、明暗主题、窄屏页头和图表。检查[帮助页链接](frontend/src/utils/docsUrl.test.ts)及首页的两张示例截图 |
-| [知识库导航](docs/getting-started.md#切换与置顶知识库) | 核对侧栏与未筛选的卡片列表。验证置顶、折叠切换、键盘操作、新建与删除、未配置模型提示，以及跨库切换后的查询和批量选择 |
+| [知识库导航](docs/getting-started.md#切换与收藏知识库) | 核对侧栏与未筛选的卡片列表。验证收藏、折叠切换、键盘操作、新建与删除、未配置模型提示，以及跨库切换后的查询和批量选择 |
 | [角色和知识库授权](docs/design/permission-architecture.md#实现与测试) | 用所有者、授权用户、无权用户核对列表、检索、引用、预览和下载。验证到期、撤权、注销交接、最后一位管理员保护、版本冲突和审计回滚 |
 | [知识库配置](internal/application/service/kb_update_test.go) | 覆盖新建、初始化、PUT 和 PATCH。检查非法模型、零值、并发删除、写入失败和重启回读。图库属性修改后刷新并重置 |
 | [模型与文档](internal/handler/kb_model_bindings_test.go) | 一条渠道添加多个模型，测试停用与恢复。用含唯一短语的文件、图片和音频核对解析、索引和来源，重试后检查重复分块 |
@@ -110,5 +110,6 @@ PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库
 - [ ] 在[更新日志](CHANGELOG.md)说明影响、部署要求和回退方式。发布版本确定后，同步 [VERSION](VERSION)、[前端版本](frontend/package.json)和[锁文件](frontend/package-lock.json)的根包版本。产品版本和 API 契约版本分别维护。
 - [ ] 运行上面的构建、静态检查和测试。确认 `make docs` 生成结果与本次接口变更一致，记录跳过的测试和未验证的外部服务。
 - [ ] 对照[配置模板](.env.example)准备隔离部署，运行 `docker compose config --quiet` 和 `docker compose build frontend app docreader`。用空库启动并重启，确认引导完成后已移除临时管理员配置。
+- [ ] 在 PostgreSQL 和 SQLite 的旧库副本上验证[收藏迁移](docs/deployment.md#更新与回退)。核对同一账号的重复记录保留原收藏时间、不同账号的收藏互不影响、取消收藏后重启不会恢复。
 - [ ] 按[上手教程](docs/getting-started.md)完成一次真实检索。核对普通用户和管理员的权限差异、版本信息、审计名称和帮助链接。子路径部署另测刷新、文件预览和 MCP 请求。
 - [ ] 验证备份与恢复，清理专用账号、临时凭据和测试资源。检查 `git status --short` 与 `git diff --check`，确认发布内容不含本地配置、访问令牌或测试日志。

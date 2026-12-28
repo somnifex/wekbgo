@@ -3666,8 +3666,6 @@ definitions:
           Pipelines: vector search, keyword search, wiki generation, knowledge graph extraction.
         x-agent: true
         x-agent-response: true
-      is_pinned:
-        type: boolean
       is_processing:
         description: IsProcessing indicates if there is a processing import task (for
           FAQ type knowledge bases)
@@ -3688,11 +3686,6 @@ definitions:
         type: string
         x-agent: true
         x-agent-required: true
-      pinned_at:
-        description: |-
-          PinnedAt records when the current caller pinned this knowledge
-          base; nil when they have not.
-        type: string
       processing_count:
         description: ProcessingCount indicates the number of knowledge items being
           processed (for document type knowledge bases)
@@ -8372,8 +8365,6 @@ definitions:
           Pipelines: vector search, keyword search, wiki generation, knowledge graph extraction.
         x-agent: true
         x-agent-response: true
-      is_pinned:
-        type: boolean
       is_processing:
         description: IsProcessing indicates if there is a processing import task (for
           FAQ type knowledge bases)
@@ -8394,11 +8385,6 @@ definitions:
         type: string
         x-agent: true
         x-agent-required: true
-      pinned_at:
-        description: |-
-          PinnedAt records when the current caller pinned this knowledge
-          base; nil when they have not.
-        type: string
       processing_count:
         description: ProcessingCount indicates the number of knowledge items being
           processed (for document type knowledge bases)
@@ -14390,7 +14376,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: 创建一个只包含设置的新知识库副本，不复制知识、FAQ 内容、分块、索引、Wiki 页面、分享或置顶状态
+      description: 创建一个只包含设置的新知识库副本，不复制知识、FAQ 内容、分块、索引、Wiki 页面、分享或个人收藏
       parameters:
       - description: 源知识库 ID
         in: path
@@ -14434,8 +14420,8 @@ paths:
         risk: write
         target: knowledge_base.get
       x-agent-hint: Create an empty knowledge base with the source settings only.
-        Does NOT copy documents, FAQ, chunks, indexes, wiki, sharing or pins. To copy
-        content use knowledge_base.copy instead. Rename the new knowledge_base_id
+        Does NOT copy documents, FAQ, chunks, indexes, wiki, sharing or favorites.
+        To copy content use knowledge_base.copy instead. Rename the new knowledge_base_id
         with knowledge_base.update if needed.
       x-api-key:
         anyOf:
@@ -16579,51 +16565,6 @@ paths:
       summary: 所有者按用户名查找可添加的成员
       tags:
       - 知识库授权
-  /knowledge-bases/{id}/pin:
-    put:
-      consumes:
-      - application/json
-      description: 切换知识库的置顶状态
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: 更新后的知识库
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/internal_handler.KnowledgeBaseView'
-              type: object
-        "400":
-          description: 请求参数错误
-          schema:
-            $ref: '#/definitions/internal_handler.ErrorResponse'
-        "404":
-          description: 知识库不存在
-          schema:
-            $ref: '#/definitions/internal_handler.ErrorResponse'
-        "500":
-          description: 服务器错误
-          schema:
-            $ref: '#/definitions/internal_handler.ErrorResponse'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 置顶/取消置顶知识库
-      tags:
-      - 知识库
-      x-api-key:
-        anyOf:
-        - retrieve
-        scope: application
   /knowledge-bases/{id}/profile/generate:
     post:
       description: 基于文档画像聚合，立即重新生成知识库的 AI 描述（不覆盖手写描述）
@@ -22802,6 +22743,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_handler.SuccessResponse'
+        "404":
+          description: 知识库不存在或不可见
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
       security:
       - Bearer: []
       summary: 收藏资源

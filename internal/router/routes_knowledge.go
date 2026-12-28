@@ -160,7 +160,6 @@ func RegisterKnowledgeBaseRoutes(r *gin.RouterGroup, handler *handler.KnowledgeB
 		kbManagement.POST("/:id/profile/generate", g.KBAccessWrite("id"),
 			handler.GenerateKnowledgeBaseProfile)
 		kbManagement.DELETE("/:id", g.KBAccessWrite("id"), handler.DeleteKnowledgeBase)
-		kb.PUT("/:id/pin", g.KBAccessRead("id"), handler.TogglePinKnowledgeBase)
 		// POST is preferred; GET with JSON body is kept for backward compatibility (#1727).
 		kb.POST("/:id/hybrid-search", g.KBAccessRead("id"), handler.HybridSearch)
 		kb.GET("/:id/hybrid-search", g.KBAccessRead("id"), handler.HybridSearch)

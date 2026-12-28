@@ -350,7 +350,6 @@ export default {
     mine: "내가 만든 항목",
     direct: "직접 권한을 받은 항목",
     allUsers: "모든 사용자",
-    pinned: "고정됨",
     access: "접근 권한",
     all: '모두',
     favorites: '즐겨찾기',

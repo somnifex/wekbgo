@@ -155,8 +155,6 @@ CREATE TABLE knowledge_bases (
     faq_config BLOB CHECK (faq_config IS NULL OR json_valid(CAST(faq_config AS TEXT))),
     question_generation_config BLOB CHECK (question_generation_config IS NULL OR json_valid(CAST(question_generation_config AS TEXT))),
     storage_provider_config BLOB CHECK (storage_provider_config IS NULL OR json_valid(CAST(storage_provider_config AS TEXT))),
-    is_pinned boolean CHECK (is_pinned IN (0,1)) DEFAULT false NOT NULL,
-    pinned_at datetime,
     asr_config BLOB CHECK (asr_config IS NULL OR json_valid(CAST(asr_config AS TEXT))),
     vector_store_id TEXT,
     wiki_config BLOB CHECK (wiki_config IS NULL OR json_valid(CAST(wiki_config AS TEXT))),
@@ -467,13 +465,6 @@ CREATE TABLE api_keys (
         CHECK (authorization_status IN ('role_bound','pending_assignment','revoked')),
     UNIQUE (key_hash),
     FOREIGN KEY (holder_user_id) REFERENCES users(id) ON DELETE SET NULL
-);
-
-CREATE TABLE user_kb_pins (
-    user_id TEXT NOT NULL,
-    kb_id TEXT NOT NULL,
-    pinned_at datetime DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    PRIMARY KEY (user_id, kb_id)
 );
 
 CREATE TABLE user_resource_favorites (
@@ -932,8 +923,6 @@ CREATE INDEX idx_task_pending_ops_scope ON task_pending_ops (task_type, scope, s
 CREATE INDEX idx_api_keys_revoked_at ON api_keys (revoked_at);
 
 CREATE INDEX idx_api_keys_scope_type ON api_keys (scope_type);
-
-CREATE INDEX idx_user_kb_pins_user_pinned_at ON user_kb_pins (user_id, pinned_at DESC);
 
 CREATE INDEX idx_user_resource_favorites_user_type_created_at ON user_resource_favorites (user_id, resource_type, created_at DESC);
 

@@ -1126,15 +1126,14 @@ export default {
       duplicateFailed: 'Не удалось создать дубликат базы знаний'
     },
     sections: {
-      pinned: 'Закреплённые',
       mine: 'Созданные мной',
     },
-    pin: {
-      pin: 'Закрепить',
-      unpin: 'Открепить',
-      pinSuccess: 'Закреплено',
-      unpinSuccess: 'Откреплено',
-      failed: 'Операция не удалась'
+    favorite: {
+      latest: 'Недавно добавленные',
+      add: 'Добавить в избранное',
+      remove: 'Убрать из избранного',
+      failed: 'Не удалось обновить избранное. Попробуйте ещё раз.',
+      loadFailed: 'Не удалось загрузить избранное',
     },
     menu: {
       viewDetails: 'View Details',

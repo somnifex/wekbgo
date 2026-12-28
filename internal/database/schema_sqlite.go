@@ -85,6 +85,9 @@ func prepareSQLite(pool *sql.DB, initialize bool) error {
 	if err := prepareRetiredFiles(tx, "sqlite", initialize); err != nil {
 		return err
 	}
+	if err := prepareKBFavorites(tx, "sqlite", initialize); err != nil {
+		return fmt.Errorf("prepare knowledge base favorites: %w", err)
+	}
 	return tx.Commit()
 }
 

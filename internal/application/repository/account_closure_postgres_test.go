@@ -37,7 +37,7 @@ func TestCloseAccountPostgres(t *testing.T) {
 	exec := func(s string) { t.Helper(); require.NoError(t, db.Exec(s).Error) }
 	exec("CREATE SCHEMA " + schema)
 	defer exec("DROP SCHEMA " + schema + " CASCADE")
-	for _, table := range []string{"users", "auth_tokens", "api_keys", "kb_permissions", "knowledge_bases", "knowledges", "user_kb_pins", "user_resource_favorites", "audit_logs", "kb_owners", "kb_user_grants", "user_roles", "api_key_roles", "mcp_endpoints", "mcp_endpoint_roles"} {
+	for _, table := range []string{"users", "auth_tokens", "api_keys", "kb_permissions", "knowledge_bases", "knowledges", "user_resource_favorites", "audit_logs", "kb_owners", "kb_user_grants", "user_roles", "api_key_roles", "mcp_endpoints", "mcp_endpoint_roles"} {
 		exec("CREATE TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)")
 	}
 	exec(`CREATE TRIGGER kb_revoke_user AFTER UPDATE OF is_active,deleted_at ON users FOR EACH ROW WHEN (old.is_active AND old.deleted_at IS NULL AND (NOT new.is_active OR new.deleted_at IS NOT NULL)) EXECUTE FUNCTION public.kb_revoke_user()`)
@@ -49,8 +49,7 @@ func TestCloseAccountPostgres(t *testing.T) {
 	exec(`INSERT INTO knowledges(id,knowledge_base_id,type,title,source) VALUES ('doc','lib','file','title','file')`)
 	exec("INSERT INTO kb_permissions(kb_id,revision) VALUES ('lib',1)")
 	exec("INSERT INTO kb_owners(kb_id,user_id) VALUES ('lib','a')")
-	exec(`INSERT INTO user_kb_pins(user_id,kb_id) VALUES ('a','lib'),('b','lib')`)
-	exec(`INSERT INTO user_resource_favorites(user_id,resource_type,resource_id) VALUES ('a','kb','lib')`)
+	exec(`INSERT INTO user_resource_favorites(user_id,resource_type,resource_id) VALUES ('a','kb','lib'),('b','kb','lib')`)
 	ctx := context.Background()
 	repo := NewUserRepository(db)
 	for _, id := range []string{"a", "b", "c"} {
@@ -79,7 +78,7 @@ func TestCloseAccountPostgres(t *testing.T) {
 	exec("ALTER TABLE audit_logs ADD CONSTRAINT reject_audit CHECK (action<>'account.close')")
 	require.ErrorContains(t, closeUser("a"), "reject_audit")
 	count("users WHERE is_active", 3)
-	count("user_kb_pins", 2)
+	count("user_resource_favorites", 2)
 	count("auth_tokens WHERE is_revoked", 0)
 	count("kb_permissions WHERE revision=2", 1)
 	exec("ALTER TABLE audit_logs DROP CONSTRAINT reject_audit")
@@ -87,8 +86,8 @@ func TestCloseAccountPostgres(t *testing.T) {
 	require.ErrorIs(t, closeUser("a"), types.ErrReauthentication)
 	count("users WHERE deleted_at IS NOT NULL AND password_hash='' AND NOT is_active", 1)
 	count("auth_tokens WHERE is_revoked", 2)
-	count("user_kb_pins", 1)
-	count("user_resource_favorites", 0)
+	count("user_resource_favorites WHERE user_id='b'", 1)
+	count("user_resource_favorites WHERE user_id='a'", 0)
 	count("kb_permissions WHERE revision=3", 1)
 	count("audit_logs", 1)
 	count("api_keys WHERE owner_id IS NULL AND revoked_at IS NOT NULL AND authorization_status='revoked'", 1)

@@ -21,7 +21,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 已有可用实例的用户可直接从[首次检索](docs/getting-started.md)开始，或查看[团队授权](docs/permissions.md)和[常见问题](docs/deployment.md#故障排查)。
 
 > [!IMPORTANT]
-> 首次安装默认使用独立的空 PostgreSQL 数据库。单机可按[部署说明](docs/deployment.md#主库与部署组合)启用 SQLite。已有部署请先备份数据，核对存储、图谱和检索配置后再[更新到 v0.10.7](docs/deployment.md#更新与回退)。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
+> 首次安装默认使用独立的空 PostgreSQL 数据库。单机可按[部署说明](docs/deployment.md#主库与部署组合)启用 SQLite。已有部署请先阅读[更新与回退](docs/deployment.md#更新与回退)，备份数据并核对存储、图谱和检索配置。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/knowledge-bases-dark.png">
@@ -32,7 +32,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 
 | 功能 | 使用方式 |
 | --- | --- |
-| 知识库导航 | 在[侧栏](docs/getting-started.md#切换与置顶知识库)切换可见的知识库，置顶常用库，在「全部知识库」中搜索和排序 |
+| 知识库导航 | 在[侧栏](docs/getting-started.md#切换与收藏知识库)切换可见的知识库，收藏常用库，在「全部知识库」中搜索和排序 |
 | 资料导入 | 上传 PDF、Office、Markdown、图片和音频，或同步飞书、Notion、Confluence、GitLab 等[外部数据源](internal/datasource/README.md) |
 | 内容整理 | 配置分块、OCR 和图片描述，维护 FAQ，按需生成 Wiki 或提取知识图谱 |
 | 混合检索 | 结合关键词与向量检索，按库或文档限定范围，可选重排并核对来源 |

@@ -1126,15 +1126,14 @@ export default {
       duplicateFailed: '创建知识库副本失败'
     },
     sections: {
-      pinned: '置顶',
       mine: '我创建的',
     },
-    pin: {
-      pin: '置顶',
-      unpin: '取消置顶',
-      pinSuccess: '已置顶',
-      unpinSuccess: '已取消置顶',
-      failed: '操作失败'
+    favorite: {
+      latest: '最近收藏',
+      add: '收藏',
+      remove: '取消收藏',
+      failed: '收藏操作失败，请重试',
+      loadFailed: '收藏加载失败',
     },
     menu: {
       viewDetails: '查看详情',

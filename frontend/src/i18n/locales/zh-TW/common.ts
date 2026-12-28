@@ -350,7 +350,6 @@ export default {
     mine: "我建立的",
     direct: "直接授權給我",
     allUsers: "所有人可見",
-    pinned: "置頂",
     access: "存取權限",
     all: '全部',
     favorites: '收藏',

@@ -2,8 +2,6 @@ export interface KnowledgeBaseSummary {
   id: string
   name: string
   type?: string
-  is_pinned?: boolean
-  pinned_at?: string | null
   summary_model_id?: string
   embedding_model_id?: string
   indexing_strategy?: {
@@ -39,14 +37,18 @@ export function canManageKb(kb: KnowledgeBaseSummary): boolean {
   return !!kb.allowed_actions?.includes('kb.configure')
 }
 
-export function splitSidebarKnowledgeBases<T extends Pick<KnowledgeBaseSummary, 'is_pinned'>>(
+export function splitSidebarKnowledgeBases<T extends { id: string }>(
   list: readonly T[],
-): { pinned: T[]; regular: T[] } {
-  const pinned: T[] = []
-  const regular: T[] = []
-  for (const kb of list) {
-    if (kb.is_pinned) pinned.push(kb)
-    else regular.push(kb)
+  entries: readonly { id: string; type: string }[],
+): { favorites: T[]; regular: T[] } {
+  const remaining = new Map(list.map(kb => [kb.id, kb]))
+  const favorites: T[] = []
+  for (const entry of entries) {
+    if (entry.type !== 'kb') continue
+    const kb = remaining.get(entry.id)
+    if (!kb) continue
+    favorites.push(kb)
+    remaining.delete(entry.id)
   }
-  return { pinned, regular }
+  return { favorites, regular: [...remaining.values()] }
 }

@@ -78,6 +78,7 @@ type AddFavoriteRequest struct {
 // @Param        body  body      AddFavoriteRequest  true  "Type + id"
 // @Success      200   {object}  handler.SuccessResponse
 // @Security Bearer
+// @Failure      404   {object}  handler.ErrorResponse "知识库不存在或不可见"
 // @Router       /user/favorites [post]
 func (h *UserResourceFavoriteHandler) AddFavorite(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -91,6 +92,10 @@ func (h *UserResourceFavoriteHandler) AddFavorite(c *gin.Context) {
 		return
 	}
 	if err := h.service.Add(ctx, userID, req.ResourceType, req.ResourceID); err != nil {
+		if stderrors.Is(err, service.ErrFavoriteKBUnavailable) {
+			c.Error(apperrors.NewNotFoundError(err.Error()))
+			return
+		}
 		if stderrors.Is(err, service.ErrFavoriteInvalidType) || stderrors.Is(err, service.ErrFavoriteEmptyID) {
 			c.Error(apperrors.NewBadRequestError(err.Error()))
 			return

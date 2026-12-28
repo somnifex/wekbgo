@@ -19,7 +19,7 @@ const rows = (id: string, type = 'kb') => ({ success: true, data: [{ resource_ty
 function fixture() {
   const auth = vue.reactive({ user: { id: 'user-a' } })
   const reads: Array<{ user: string; type: string; resolve: (value: any) => void; reject: (error: Error) => void }> = []
-  const writes: Array<ReturnType<typeof deferred<void>>> = []
+  const writes: Array<ReturnType<typeof deferred<{ success: boolean }>>> = []
   const exports: any = {}
   const scopes: vue.EffectScope[] = []
   // Retain the real detached scope semantics while cleaning up each test's
@@ -33,8 +33,8 @@ function fixture() {
       if (name === './preferenceStorage') return { safeGetItem: () => null, safeSetItem() {}, readUserId: () => auth.user.id }
       if (name === '@/api/user-favorites') return {
         listFavorites(type: string) { const call = deferred<any>(); reads.push({ ...call, user: auth.user.id, type }); return call.promise },
-        addFavorite() { const call = deferred<void>(); writes.push(call); return call.promise },
-        removeFavorite() { const call = deferred<void>(); writes.push(call); return call.promise },
+        addFavorite() { const call = deferred<{ success: boolean }>(); writes.push(call); return call.promise },
+        removeFavorite() { const call = deferred<{ success: boolean }>(); writes.push(call); return call.promise },
       }
       throw new Error(`unexpected import ${name}`)
     },
@@ -161,3 +161,42 @@ for (const remove of [true, false]) {
     } finally { f.dispose() }
   })
 }
+
+test('首次加载失败可重试，加载中不允许切换收藏', async () => {
+  const f = fixture()
+  try {
+    const { pins } = f.mount()
+    assert.equal((await pins.toggleFavorite('kb', 'kb')).status, 'ignored')
+    f.reads[0].reject(new Error('network'))
+    await flush()
+    assert.equal(pins.favoriteLoadState.value, 'error')
+    const retry = pins.refresh()
+    f.reads[1].resolve(rows('kb'))
+    await retry
+    assert.equal(pins.favoriteLoadState.value, 'ready')
+    assert.equal(pins.isFavorite('kb', 'kb'), true)
+    assert.equal(f.writes.length, 0)
+  } finally { f.dispose() }
+})
+
+test('跨入口重复点击只写一次，同账号不同库的回滚互不干扰', async () => {
+  const f = fixture()
+  try {
+    const { pins } = f.mount()
+    const other = f.mount().pins
+    f.reads[0].resolve(rows('one'))
+    await flush()
+    const remove = pins.toggleFavorite('kb', 'one')
+    assert.equal(other.isFavoritePending('kb', 'one'), true)
+    assert.equal((await other.toggleFavorite('kb', 'one')).status, 'ignored')
+    const add = other.toggleFavorite('kb', 'two')
+    assert.equal(f.writes.length, 2)
+    f.writes[1].resolve({ success: true })
+    f.writes[0].reject(new Error('network'))
+    assert.equal((await add).status, 'changed')
+    assert.equal((await remove).status, 'failed')
+    assert.equal(pins.isFavorite('kb', 'one'), true)
+    assert.equal(pins.isFavorite('kb', 'two'), true)
+    assert.equal(other.isFavoritePending('kb', 'one'), false)
+  } finally { f.dispose() }
+})

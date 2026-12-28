@@ -1,7 +1,7 @@
 <template>
   <div v-if="collapsed" class="kb-sidebar-collapsed">
     <KBSwitcherDropdown
-      :kb-list="allKnowledgeBases"
+      :kb-list="switcherKnowledgeBases"
       :loading="loading"
       :load-error="loadError"
       @retry="loadKnowledgeBases(true)"
@@ -24,7 +24,7 @@
     </KBSwitcherDropdown>
   </div>
 
-  <div v-else class="kb-sidebar" role="navigation" :aria-label="t('menu.knowledgeBase')">
+  <div v-else ref="sidebar" class="kb-sidebar" role="navigation" :aria-label="t('menu.knowledgeBase')">
     <!-- 首次加载骨架 -->
     <div v-if="loading && !allKnowledgeBases.length" class="kb-sidebar-skeleton">
       <div class="kb-section-header">
@@ -49,6 +49,10 @@
     </div>
 
     <template v-else>
+      <div v-if="favoriteLoadState === 'error'" class="kb-sidebar-state" role="alert">
+        <span class="kb-state-text">{{ t('knowledgeList.favorite.loadFailed') }}</span>
+        <button type="button" class="kb-retry-btn" @click="retryFavorites">{{ t('common.retry') }}</button>
+      </div>
       <section v-for="group in sections" :key="group.key" class="kb-section">
         <div class="kb-section-header">
           <span class="kb-section-title">{{ group.title }}</span>
@@ -71,7 +75,7 @@
           <div
             v-for="kb in group.items"
             :key="kb.id"
-            :ref="(el) => setRowRef(kb.id, el as HTMLElement | null)"
+            :data-kb-id="kb.id"
             class="kb-row"
             :class="{
               'is-active': isKbActive(kb.id),
@@ -118,14 +122,16 @@
             >
               <template #content>
                 <div class="popup-menu" @vue:mounted="focusPopupAction" @click.stop @keydown.esc.stop="closeMenu(kb.id)">
-                  <button type="button" class="popup-menu-item" @click.stop="handleTogglePin(kb.id)">
-                    <Pin
+                  <button type="button" class="popup-menu-item"
+                    :aria-disabled="favoriteLoadState !== 'ready' || isFavoritePending(kb.id)"
+                    @click.stop="handleToggleFavorite(kb.id)">
+                    <Star
                       class="menu-icon"
                       :size="15"
-                      :fill="kb.is_pinned ? 'currentColor' : 'none'"
+                      :fill="isKbFavorited(kb.id) ? 'currentColor' : 'none'"
                       aria-hidden="true"
                     />
-                    <span>{{ kb.is_pinned ? t('knowledgeList.pin.unpin') : t('knowledgeList.pin.pin') }}</span>
+                    <span>{{ isKbFavorited(kb.id) ? t('knowledgeList.favorite.remove') : t('knowledgeList.favorite.add') }}</span>
                   </button>
                   <button
                     type="button"
@@ -175,7 +181,7 @@ import {
   Ellipsis,
   Folder,
   MessageCircleQuestion,
-  Pin,
+  Star,
   Plus,
   RotateCw,
   Settings,
@@ -200,19 +206,24 @@ const route = useRoute()
 const { t } = useI18n()
 const chatResources = useChatResourcesStore()
 const uiStore = useUIStore()
-const { openKnowledgeBase, openCreateKnowledgeBase, togglePin } = useKnowledgeBaseActions()
+const { openKnowledgeBase, openCreateKnowledgeBase, favorites, isKbFavorited,
+  toggleFavoriteKb, isFavoritePending, favoriteLoadState, retryFavorites } = useKnowledgeBaseActions()
 
 const loading = ref(false)
 const loadError = ref(false)
 const openMenuKbId = ref<string | null>(null)
-const rowRefs = new Map<string, HTMLElement>()
+const sidebar = ref<HTMLElement>()
+// 跨分组移动时，旧行卸载可能晚于新行挂载。在更新后的侧栏中定位当前行。
+const findRow = (id: string) => sidebar.value?.querySelector<HTMLElement>(`[data-kb-id="${CSS.escape(id)}"]`)
 
 const allKnowledgeBases = computed<KnowledgeBaseSummary[]>(() => chatResources.rawKnowledgeBases)
 
+const grouped = computed(() => splitSidebarKnowledgeBases(allKnowledgeBases.value, favorites.value))
+const switcherKnowledgeBases = computed(() => [...grouped.value.favorites, ...grouped.value.regular])
 const sections = computed(() => {
-  const { pinned, regular } = splitSidebarKnowledgeBases(allKnowledgeBases.value)
+  const { favorites, regular } = grouped.value
   const groups = [{ key: 'regular', title: t('menu.knowledgeBase'), items: regular }]
-  if (pinned.length) groups.unshift({ key: 'pinned', title: t('knowledgeList.sections.pinned'), items: pinned })
+  if (favorites.length) groups.unshift({ key: 'favorites', title: t('resourceFilter.favorites'), items: favorites })
   return groups
 })
 
@@ -224,11 +235,6 @@ const activeKbId = computed(() =>
 
 const isKbActive = (kbId: string) => isDetailRoute.value && activeKbId.value === kbId
 
-const setRowRef = (kbId: string, el: HTMLElement | null) => {
-  if (el) rowRefs.set(kbId, el)
-  else rowRefs.delete(kbId)
-}
-
 const setMenuVisible = (kbId: string, visible: boolean) => {
   if (visible) openMenuKbId.value = kbId
   else if (openMenuKbId.value === kbId) openMenuKbId.value = null
@@ -236,12 +242,21 @@ const setMenuVisible = (kbId: string, visible: boolean) => {
 
 const closeMenu = (kbId: string) => {
   openMenuKbId.value = null
-  rowRefs.get(kbId)?.querySelector<HTMLButtonElement>('.kb-row-more')?.focus()
+  findRow(kbId)?.querySelector<HTMLButtonElement>('.kb-row-more')?.focus()
 }
 
-const handleTogglePin = async (kbId: string) => {
+const handleToggleFavorite = async (kbId: string) => {
+  if (favoriteLoadState.value !== 'ready' || isFavoritePending(kbId)) return
   openMenuKbId.value = null
-  await togglePin(kbId)
+  const request = toggleFavoriteKb(kbId)
+  await nextTick()
+  const trigger = findRow(kbId)?.querySelector<HTMLButtonElement>('.kb-row-more')
+  trigger?.focus()
+  await request
+  // 失败回滚再次移动行时，仅在焦点丢失的情况下恢复。
+  if (trigger && !trigger.isConnected && document.activeElement === document.body && !openMenuKbId.value) {
+    closeMenu(kbId)
+  }
 }
 
 const handleOpenSettings = (kbId: string) => {
@@ -270,11 +285,11 @@ const loadKnowledgeBases = async (force = false) => {
 const scrollActiveIntoView = () => {
   if (props.collapsed || !activeKbId.value) return
   nextTick(() => {
-    rowRefs.get(activeKbId.value)?.scrollIntoView({ block: 'nearest' })
+    findRow(activeKbId.value)?.scrollIntoView({ block: 'nearest' })
   })
 }
 
-watch([activeKbId, allKnowledgeBases], scrollActiveIntoView)
+watch([activeKbId, switcherKnowledgeBases], scrollActiveIntoView)
 
 watch(
   () => props.collapsed,
@@ -291,6 +306,11 @@ onMounted(() => {
 </script>
 
 <style lang="less" scoped>
+button.popup-menu-item[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 button.popup-menu-item {
   border: 0;
   background: transparent;

@@ -1126,15 +1126,14 @@ export default {
       duplicateFailed: '지식베이스 복제본 생성 실패'
     },
     sections: {
-      pinned: '고정됨',
       mine: '내가 만듦',
     },
-    pin: {
-      pin: '상단 고정',
-      unpin: '고정 해제',
-      pinSuccess: '상단에 고정됨',
-      unpinSuccess: '고정 해제됨',
-      failed: '작업 실패'
+    favorite: {
+      latest: '최근 즐겨찾기',
+      add: '즐겨찾기에 추가',
+      remove: '즐겨찾기에서 삭제',
+      failed: '즐겨찾기를 변경하지 못했습니다. 다시 시도하세요.',
+      loadFailed: '즐겨찾기를 불러오지 못했습니다',
     },
     menu: {
       viewDetails: '세부 사항을 확인하세요',

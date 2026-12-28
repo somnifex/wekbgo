@@ -3,6 +3,12 @@
     overlay-class-name="resource-sort-popup" :overlay-inner-style="{ padding: 0 }">
     <template #content>
       <div class="resource-sort-panel" role="menu" :aria-label="t('resourceSort.title')">
+        <button v-if="defaultLabel" type="button" class="resource-sort-option resource-sort-default"
+          :class="{ active: modelValue === null }" role="menuitemradio" :aria-checked="modelValue === null"
+          @click.stop="selectOption(null)">
+          <span>{{ defaultLabel }}</span>
+          <AppIcon v-if="modelValue === null" name="check" size="14px" />
+        </button>
         <section v-for="group in groups" :key="group.key" class="resource-sort-group">
           <div class="resource-sort-group__label" :title="group.description">{{ group.label }}</div>
           <div class="resource-sort-group__options">
@@ -39,8 +45,8 @@ import {
   type ResourceSortValue,
 } from '@/utils/resourceSorting'
 
-const props = defineProps<{ modelValue: ResourceSortValue }>()
-const emit = defineEmits<{ 'update:modelValue': [value: ResourceSortValue] }>()
+const props = defineProps<{ modelValue: ResourceSortValue | null; defaultLabel?: string }>()
+const emit = defineEmits<{ 'update:modelValue': [value: ResourceSortValue | null] }>()
 const { t } = useI18n()
 const panelVisible = ref(false)
 
@@ -67,9 +73,9 @@ const groups = computed(() => [
   },
 ])
 
-const activeLabel = computed(() => optionLabel(getResourceSortOption(props.modelValue)))
+const activeLabel = computed(() => props.modelValue === null ? props.defaultLabel : optionLabel(getResourceSortOption(props.modelValue)))
 
-function selectOption(value: ResourceSortValue) {
+function selectOption(value: ResourceSortValue | null) {
   panelVisible.value = false
   emit('update:modelValue', value)
 }
@@ -144,6 +150,8 @@ function selectOption(value: ResourceSortValue) {
     gap: 2px;
   }
 }
+
+.resource-sort-default { width: 100%; }
 
 .resource-sort-option {
   display: inline-flex;

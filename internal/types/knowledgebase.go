@@ -104,10 +104,6 @@ type KnowledgeBase struct {
 	// IndexingStrategy controls which indexing pipelines are active for this knowledge base.
 	// Pipelines: vector search, keyword search, wiki generation, knowledge graph extraction.
 	IndexingStrategy IndexingStrategy `yaml:"indexing_strategy"       json:"indexing_strategy"       gorm:"column:indexing_strategy;type:json" extensions:"x-agent,x-agent-response"`
-	IsPinned         bool             `yaml:"is_pinned"               json:"is_pinned"               gorm:"-"`
-	// PinnedAt records when the current caller pinned this knowledge
-	// base; nil when they have not.
-	PinnedAt *time.Time `yaml:"pinned_at"               json:"pinned_at"               gorm:"-"`
 	// Creation time of the knowledge base
 	CreatedAt time.Time `yaml:"created_at"              json:"created_at"`
 	// Last updated time of the knowledge base

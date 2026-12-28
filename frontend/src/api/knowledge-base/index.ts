@@ -454,10 +454,6 @@ export function getKnowledgeMoveProgress(taskId: string) {
   return get(`/api/v1/knowledge/move/progress/${taskId}`);
 }
 
-export function togglePinKnowledgeBase(id: string) {
-  return put(`/api/v1/knowledge-bases/${id}/pin`);
-}
-
 // 知识文件 API（基于具体知识库）
 // data.tag_ids: 可选，指定知识所属的多个标签 ID
 export function uploadKnowledgeFile(

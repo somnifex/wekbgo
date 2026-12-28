@@ -2,6 +2,11 @@
 
 [项目首页](README.md) · [部署与运维](docs/deployment.md) · [权限指南](docs/permissions.md)
 
+## 未发布
+
+- 知识库置顶合并到收藏。卡片星标与侧栏菜单同步更新，总览保持原有归属和排序。升级会将个人置顶记录去重后写入收藏，详见[更新与回退](docs/deployment.md#更新与回退)。
+- 移除 `PUT /knowledge-bases/{id}/pin` 和知识库响应中的 `is_pinned`、`pinned_at`。请同步更新客户端。应用密钥无法管理个人收藏，用户令牌可用[收藏接口](docs/api.md)。
+
 ## v0.10.7 · 2026-12-28
 
 - 默认主库继续使用 PostgreSQL，单机可选 SQLite。新装默认使用本地文件，MinIO、Neo4j 和外置检索服务按需启用。配置见[主库与部署组合](docs/deployment.md#主库与部署组合)。

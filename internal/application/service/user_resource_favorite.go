@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
+	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 )
@@ -12,20 +15,20 @@ import (
 // Sentinel errors so the handler can map cleanly to HTTP status codes
 // without leaking GORM internals.
 var (
-	ErrFavoriteInvalidType = errors.New("invalid favorite resource type")
-	ErrFavoriteEmptyID     = errors.New("favorite resource id is required")
+	ErrFavoriteKBUnavailable = errors.New("knowledge base not found")
+	ErrFavoriteInvalidType   = errors.New("invalid favorite resource type")
+	ErrFavoriteEmptyID       = errors.New("favorite resource id is required")
 )
 
 type userResourceFavoriteService struct {
-	repo interfaces.UserResourceFavoriteRepository
+	repo   interfaces.UserResourceFavoriteRepository
+	kbRepo interfaces.KnowledgeBaseRepository
 }
 
-// NewUserResourceFavoriteService wraps the repository with input
-// validation (allowlist of resource types, non-empty resource id).
-// We keep service thin on purpose — favoriting is a non-business action
-// that doesn't need audit logging or cross-aggregate side effects.
-func NewUserResourceFavoriteService(repo interfaces.UserResourceFavoriteRepository) interfaces.UserResourceFavoriteService {
-	return &userResourceFavoriteService{repo: repo}
+// NewUserResourceFavoriteService 创建个人收藏服务。添加知识库收藏时检查可见性，
+// 失去访问权限后仍可取消收藏。
+func NewUserResourceFavoriteService(repo interfaces.UserResourceFavoriteRepository, kbRepo interfaces.KnowledgeBaseRepository) interfaces.UserResourceFavoriteService {
+	return &userResourceFavoriteService{repo: repo, kbRepo: kbRepo}
 }
 
 func (s *userResourceFavoriteService) List(
@@ -45,6 +48,26 @@ func (s *userResourceFavoriteService) Add(
 	}
 	if strings.TrimSpace(resourceID) == "" {
 		return ErrFavoriteEmptyID
+	}
+	if resourceType == types.ResourceTypeKB {
+		kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, resourceID)
+		if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+			return ErrFavoriteKBUnavailable
+		}
+		if err != nil {
+			return err
+		}
+		if kb.IsTemporary {
+			return ErrFavoriteKBUnavailable
+		}
+		// 收藏属于个人偏好，仅要求能看到该库。
+		allowed, err := access.CheckPolicy(ctx, kb.ID, policy.KBView)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return ErrFavoriteKBUnavailable
+		}
 	}
 	_, err := s.repo.Add(ctx, userID, resourceType, resourceID)
 	return err

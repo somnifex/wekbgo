@@ -1,18 +1,9 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
+import * as sorting from '../../utils/resourceSorting.ts'
 import * as helpers from '../../composables/knowledgeBaseSidebarHelpers.ts'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
-
-// The recents/favorites tabs resolve localStorage pin entries against the
-// knowledge bases the page can actually see (created and directly granted) and silently drop
-// the ones that are gone — deleted KB, revoked access. The tab counts used to
-// be computed from the raw pin entries instead, so after deleting a KB the
-// header kept saying 「最近 4」 above a list of 1 (Tencent/WeKnora#5278).
-//
-// The fixture mounts the real list page with 4 kb pins where only one KB (and
-// one directly granted KB) still resolves, and asserts both counts equal the resolved
-// lists. Before the fix kbRecentsCount reported 3 and kbFavoritesCount 2.
 
 function makePins(ids: Array<[string, string]>) {
   return ids.map(([type, id], i) => ({ type, id, ts: 1_700_000_000_000 + i }))
@@ -46,10 +37,6 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
       ['kb', 'kb-direct-live'],   // resolves via direct access
       ['kb', 'kb-revoked'],       // stale: access revoked
     ])),
-    touchRecent: t.mock.fn(),
-    toggleFavorite: t.mock.fn(),
-    isFavorite: () => false,
-    refresh: async () => {},
   }
 
   const creator = vue.ref('all')
@@ -63,7 +50,6 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
     '@/api/knowledge-base': {
       deleteKnowledgeBase: async () => ({}),
       duplicateKnowledgeBase: async () => ({}),
-      togglePinKnowledgeBase: async () => ({}),
     },
     '@/stores/chatResources': { useChatResourcesStore: () => resources },
     '@/composables/knowledgeBaseSidebarHelpers': helpers,
@@ -74,15 +60,10 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
     '@/stores/auth': { useAuthStore: () => ({
       isSystemAdmin: false, isLiteMode: false, user: { id: 'user-a' },
     }) },
-    '@/utils/index': { formatStringDate: (d: Date) => d.toISOString().slice(0, 10) },
     '@/utils/resourceListSearch': { matchesResourceQuery: () => true },
-    '@/utils/resourceSorting': { sortResourcesWithinGroups: (items: any[]) => items },
-    '@/utils/card-list-badge': { shouldShowResourceOriginBadge: () => false },
+    '@/utils/resourceSorting': sorting,
 
-    '@/config/contextualGuides': { isContextualGuideDone: () => true, markContextualGuideDone() {} },
-    '@/composables/useModelReadiness': { useModelReadiness: () => ({
-      loaded: vue.ref(true), isReadyForDocumentKb: vue.computed(() => true),
-    }) },
+    '@/config/contextualGuides': { isContextualGuideDone: () => true },
     '@/composables/useListUrlState': { useListUrlState: () => ({
       scope: vue.ref('all'), creator, query: vue.ref(''),
     }) },
@@ -91,10 +72,9 @@ async function setup(t: TestContext, kbsByCall: any[][], query: Record<string, s
       useKnowledgeBaseActions: () => ({
         openKnowledgeBase() {},
         openCreateKnowledgeBase() {},
-        togglePin: async () => false,
+        ...pins, favoriteLoadState: vue.ref('ready'),
       }),
     },
-    '@/composables/useResourcePins': { useResourcePins: () => pins },
   })
   await flush()
   await flush()
@@ -169,18 +149,40 @@ test('缺少模型的提示只针对当前分组可管理的库，撤权后关�
   assert.equal(vm.permissionKB, null)
 })
 
-test('侧栏置顶后总览跟随共享快照更新，创建者筛选不改变侧栏数据', async t => {
+test('侧栏收藏变更同步统计并保持归属分组，创建者筛选不改变侧栏数据', async t => {
   const kb = { id: 'kb-live', name: '文档', creator_id: 'user-a' }
-  const { vm, creator, resources } = await setup(t, [[kb]])
+  const { vm, creator, resources, pins } = await setup(t, [[kb]])
   creator.value = 'mine'
   assert.equal(vm.kbs.length, 1)
   assert.equal(vm.kbs[0].id, kb.id)
-  assert.equal(vm.sectionCounts.pinned, 0)
-  resources.rawKnowledgeBases = [{ ...kb, is_pinned: true }, resources.rawKnowledgeBases[1]]
-  assert.equal(vm.sectionCounts.pinned, 1)
+  assert.equal(vm.sectionCounts.mine, 1)
+  assert.equal(vm.kbFavoritesCount, 1)
+  pins.favorites.value = []
+  assert.equal(vm.kbFavoritesCount, 0)
+  assert.equal(vm.sectionCounts.mine, 1)
+  assert.equal(vm.hasKBCardActions(kb), false)
+  for (const action of ['asset.download', 'member.manage', 'kb.configure', 'kb.delete']) {
+    assert.equal(vm.hasKBCardActions({ ...kb, allowed_actions: [action] }), true)
+  }
   creator.value = 'others'
   assert.equal(vm.kbs[0].id, 'kb-direct-live')
   assert.equal(resources.rawKnowledgeBases.length, 2)
   creator.value = 'all'
   assert.equal(vm.kbs.length, 2)
+})
+
+test('最近收藏和最近更新分别排序，收藏页不改变全部页的选择', async t => {
+  const { vm, pins } = await setup(t, [[
+    { id: 'kb-live', name: 'A', updated_at: '2026-01-01T08:00:00Z' },
+    { id: 'kb-second', name: 'B', updated_at: '2026-01-01T09:00:00Z' },
+  ]])
+  pins.favorites.value = makePins([['kb', 'kb-live'], ['kb', 'kb-second']])
+  vm.activeSort = 'name_asc'
+  vm.listScope = 'favorites'
+  assert.equal(vm.activeSort, null)
+  assert.equal(vm.filteredKnowledgeBases[0].id, 'kb-live')
+  vm.activeSort = 'updated_desc'
+  assert.equal(vm.filteredKnowledgeBases[0].id, 'kb-second')
+  vm.listScope = 'all'
+  assert.equal(vm.activeSort, 'name_asc')
 })

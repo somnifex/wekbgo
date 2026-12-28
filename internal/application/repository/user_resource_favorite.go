@@ -7,6 +7,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type userResourceFavoriteRepository struct {
@@ -24,25 +25,23 @@ func (r *userResourceFavoriteRepository) List(
 	var list []*types.UserResourceFavorite
 	err := r.db.WithContext(ctx).
 		Where("user_id = ? AND resource_type = ?", userID, resourceType).
-		Order("created_at DESC").
+		Order("created_at DESC, resource_id ASC").
 		Find(&list).Error
 	return list, err
 }
 
-// Add upserts the favorite. We rely on the composite primary key + GORM's
-// FirstOrCreate to make the insertion idempotent — concurrent double-clicks
-// from the same user collapse into one row with no error path needed.
-// `created` reflects whether the row was newly inserted vs already present.
 func (r *userResourceFavoriteRepository) Add(
 	ctx context.Context, userID string, resourceType, resourceID string,
 ) (bool, error) {
 	rec := &types.UserResourceFavorite{
-		UserID: userID,
-
+		UserID:       userID,
 		ResourceType: resourceType,
 		ResourceID:   resourceID,
 	}
-	res := r.db.WithContext(ctx).Where(rec).FirstOrCreate(rec)
+	res := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "resource_type"}, {Name: "resource_id"}},
+		DoNothing: true,
+	}).Create(rec)
 	if res.Error != nil {
 		return false, res.Error
 	}

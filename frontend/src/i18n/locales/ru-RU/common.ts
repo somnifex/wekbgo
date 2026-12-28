@@ -350,7 +350,6 @@ export default {
     mine: "Созданные мной",
     direct: "Выдан доступ",
     allUsers: "Для всех",
-    pinned: "Закреплённые",
     access: "Права доступа",
     all: 'Все',
     favorites: 'Избранное',

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -431,10 +430,6 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		}
 	}
 
-	// Apply the current user's pins when ordering the knowledge base list.
-	if userID, ok := types.UserIDFromContext(ctx); ok && userID != "" {
-		s.applyUserKBPins(ctx, userID, kbs)
-	}
 	return kbs, nil
 }
 
@@ -714,109 +709,6 @@ func (s *knowledgeBaseService) rejectEmbeddingModelChange(
 		return apperrors.NewBadRequestError("知识库中已有文件，无法修改Embedding模型")
 	}
 	return nil
-}
-
-func (s *knowledgeBaseService) TogglePinKnowledgeBase(
-	ctx context.Context, id string,
-) (*types.KnowledgeBase, error) {
-	if id == "" {
-		return nil, errors.New("knowledge base ID cannot be empty")
-	}
-
-	userID, ok := types.UserIDFromContext(ctx)
-	if !ok || userID == "" {
-		return nil, errors.New("pin requires an authenticated user")
-	}
-
-	kb, err := s.repo.GetKnowledgeBaseByID(ctx, id)
-	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"knowledge_base_id": id,
-		})
-		return nil, err
-	}
-
-	// Read current pin state to decide direction. ListUserKBPinIDs is
-	// already optimised for the "many KBs at once" path; for a single-id
-	// check the round-trip is acceptable and avoids leaking a second
-	// repository method just for this.
-	if err := requireKBRead(ctx, kb); err != nil {
-		return nil, err
-	}
-	pins, err := s.repo.ListUserKBPinIDs(ctx, userID)
-	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"knowledge_base_id": id,
-
-			"user_id": userID,
-		})
-		return nil, err
-	}
-	_, currentlyPinned := pins[id]
-
-	pinnedAt, err := s.repo.SetUserKBPin(ctx, userID, id, !currentlyPinned)
-	if err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"knowledge_base_id": id,
-
-			"user_id":       userID,
-			"target_pinned": !currentlyPinned,
-		})
-		return nil, err
-	}
-
-	kb.EnsureDefaults()
-	kb.IsPinned = !currentlyPinned
-	kb.PinnedAt = pinnedAt
-	logger.Infof(ctx, "Knowledge base pin toggled, ID: %s, user: %s, is_pinned: %v",
-		id, userID, kb.IsPinned)
-	return kb, nil
-}
-
-// applyUserKBPins stamps IsPinned / PinnedAt onto each KB in the slice
-// from the caller's perspective and sorts the slice so pinned rows
-// float to the top (newest pin first, ties broken by created_at desc).
-// Safe to call with an empty userID (no-op stamp; default sort by
-// created_at preserved).
-func (s *knowledgeBaseService) applyUserKBPins(
-	ctx context.Context, userID string, kbs []*types.KnowledgeBase,
-) {
-	if len(kbs) == 0 || userID == "" {
-		return
-	}
-	pins, err := s.repo.ListUserKBPinIDs(ctx, userID)
-	if err != nil {
-		// Pin enrichment is best-effort: a transient DB blip here
-		// should not break listing KBs. Log and bail without altering
-		// the slice — caller still gets a valid list, just unsorted by
-		// pin.
-		logger.Warnf(ctx, "applyUserKBPins: failed to load pins user=%s: %v",
-			userID, err)
-		return
-	}
-	if len(pins) == 0 {
-		return
-	}
-	for _, kb := range kbs {
-		if ts, ok := pins[kb.ID]; ok {
-			kb.IsPinned = true
-			t := ts
-			kb.PinnedAt = &t
-		}
-	}
-	sort.SliceStable(kbs, func(i, j int) bool {
-		a, b := kbs[i], kbs[j]
-		if a.IsPinned != b.IsPinned {
-			return a.IsPinned
-		}
-		if a.IsPinned && b.IsPinned {
-			at, bt := a.PinnedAt, b.PinnedAt
-			if at != nil && bt != nil && !at.Equal(*bt) {
-				return at.After(*bt)
-			}
-		}
-		return a.CreatedAt.After(b.CreatedAt)
-	})
 }
 
 // DeleteKnowledgeBase deletes a knowledge base by its ID
@@ -1362,7 +1254,7 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 
 // DuplicateKnowledgeBase creates a new KB from the source KB's settings only.
 // Runtime/content state is deliberately reset so this path never copies
-// knowledge entries, chunks, FAQ content, wiki pages, indexes, shares or pins.
+// knowledge entries, chunks, FAQ content, wiki pages, indexes, shares or favorites.
 func (s *knowledgeBaseService) DuplicateKnowledgeBase(
 	ctx context.Context,
 	srcKB string,
@@ -1401,8 +1293,6 @@ func (s *knowledgeBaseService) DuplicateKnowledgeBase(
 	targetKB.DeletedAt.Valid = false
 	targetKB.DeletedAt.Time = time.Time{}
 	targetKB.IsTemporary = false
-	targetKB.IsPinned = false
-	targetKB.PinnedAt = nil
 	targetKB.KnowledgeCount = 0
 	targetKB.ChunkCount = 0
 	targetKB.IsProcessing = false

@@ -329,7 +329,6 @@ export default {
     mine: "自分が作成",
     direct: "直接付与された権限",
     allUsers: "全ユーザー",
-    pinned: "ピン留め",
     access: "アクセス権限",
     all: 'すべて',
     favorites: 'お気に入り',

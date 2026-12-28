@@ -10,7 +10,7 @@
             </h2>
             <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
               <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="listScope" v-model:query="keyword" />
-              <ResourceSortControl v-model="selectedResourceSort" />
+              <ResourceSortControl v-model="activeSort" :default-label="listScope === 'favorites' ? t('knowledgeList.favorite.latest') : undefined" />
               <t-tooltip :content="$t('knowledgeList.create')" placement="bottom">
                  <t-button theme="primary" size="small" class="header-action-btn"
                    data-guide="kb-list-create" style="--wails-draggable: no-drag" @click="handleCreateKnowledgeBase">
@@ -23,10 +23,14 @@
         </div>
       </div>
       <ResourceListToolbar v-if="!authStore.isLiteMode" v-model="listScope" v-model:query="keyword" :count-all="kbs.length"
-      :count-mine="created.length" :count-direct="direct.length" :count-favorites="kbFavoritesCount"
+      :count-mine="created.length" :count-direct="direct.length" :count-favorites="favoritesReady ? kbFavoritesCount : undefined"
       :count-recents="kbRecentsCount" />
       <div class="kb-list-main">
-        <EmptyState v-if="keyword.trim() && !loading && filteredKnowledgeBases.length === 0" icon="search"
+        <div v-if="favoriteLoadState === 'error'" class="warning-banner" role="alert">
+          {{ t('knowledgeList.favorite.loadFailed') }}
+          <t-button variant="text" size="small" @click="retryFavorites">{{ t('common.retry') }}</t-button>
+        </div>
+        <EmptyState v-if="(listScope !== 'favorites' || favoritesReady) && keyword.trim() && !loading && filteredKnowledgeBases.length === 0" icon="search"
           :title="$t('common.noResult')">
           <t-button variant="outline" @click="keyword = ''">{{ $t('common.clear') }}</t-button>
         </EmptyState>
@@ -75,19 +79,16 @@
               role="link" tabindex="0" @keydown.enter.self.prevent="handleCardClick(kb)" @keydown.space.self.prevent="handleCardClick(kb)" @click="handleCardClick(kb)">
               <!-- 行尾收藏操作，与更多菜单分开。 -->
               <button type="button" class="kb-favorite-star" :class="{ 'is-favorited': isKbFavorited(kb.id) }"
-                :aria-label="$t('resourceFilter.favorites')" :aria-pressed="isKbFavorited(kb.id)" @click.stop="toggleFavoriteKb(kb.id, $event)">
+                :aria-label="$t('resourceFilter.favorites')" :aria-pressed="isKbFavorited(kb.id)"
+                :disabled="!favoritesReady || isFavoritePending(kb.id)" @click.stop="toggleFavoriteKb(kb.id)">
                 <Star :fill="isKbFavorited(kb.id) ? 'currentColor' : 'none'" :size="14" aria-hidden="true" />
               </button>
-              <!-- 卡片头部 -->
               <div class="card-header">
                 <KbTypeAvatar :type="kb.type" />
                 <span class="card-title" :title="kb.name">
                   <span class="card-title-text">{{ kb.name }}</span>
                 </span>
-                <!-- The card menu always exists when the card is visible: pin
-                     is now per-user and available to anyone who can see the KB
-                     (backend route only requires KB read access). Settings and deletion check their respective permissions. -->
-                <t-popup :visible="openKbMenuId === kb.id" @visible-change="(visible: boolean) => setOpenKbMenu(kb.id, visible)"
+                <t-popup v-if="hasKBCardActions(kb)" :visible="openKbMenuId === kb.id" @visible-change="(visible: boolean) => setOpenKbMenu(kb.id, visible)"
                   overlayClassName="card-more-popup" trigger="click" destroy-on-close placement="bottom-right">
                   <button type="button" :aria-label="$t('common.expand')" class="more-wrap" @click.stop
                     :class="{ 'active-more': openKbMenuId === kb.id }" :aria-expanded="openKbMenuId === kb.id" aria-haspopup="true">
@@ -95,10 +96,6 @@
                   </button>
                   <template #content>
                     <div class="popup-menu" @click.stop>
-                      <div class="popup-menu-item" @click.stop="handleTogglePinById(kb.id)">
-                        <Pin class="menu-icon" :fill="kb.is_pinned ? 'currentColor' : 'none'" :size="16" aria-hidden="true" />
-                        <span>{{ kb.is_pinned ? $t('knowledgeList.pin.unpin') : $t('knowledgeList.pin.pin') }}</span>
-                      </div>
                       <div v-if="canDuplicateKBCard(kb)" class="popup-menu-item"
                         @click.stop="handleDuplicateById(kb.id)">
                         <Copy class="menu-icon" :size="16" aria-hidden="true" />
@@ -120,14 +117,12 @@
                 </t-popup>
               </div>
 
-              <!-- 卡片内容 -->
               <div class="card-content">
                 <div class="card-description" :class="{ 'is-empty': !kb.description }" :title="kb.description || $t('knowledgeBase.noDescription')">
                   {{ kb.description || $t('knowledgeBase.noDescription') }}
                 </div>
               </div>
 
-              <!-- 卡片底部 -->
               <div class="card-bottom">
                 <div class="bottom-left">
                   <div class="feature-badges">
@@ -179,7 +174,7 @@
 
         <!-- 收藏空状态：不放创建按钮——「没有收藏」 ≠ 「没有知识库」，
              正确引导是「去星标一下」，不是「再建一个」。 -->
-        <EmptyState v-if="!keyword.trim() && listScope === 'favorites' && filteredKnowledgeBases.length === 0 && !loading" icon="star" :title="$t('knowledgeList.empty.favoritesTitle')"
+        <EmptyState v-if="!keyword.trim() && listScope === 'favorites' && favoritesReady && filteredKnowledgeBases.length === 0 && !loading" icon="star" :title="$t('knowledgeList.empty.favoritesTitle')"
           :description="$t('knowledgeList.empty.favoritesDescription')" />
 
         <!-- 最近空状态：同理，引导是「去打开一个」。 -->
@@ -197,7 +192,7 @@
 <script setup lang="ts">
 import {
   ChevronDown, ChevronRight, CircleHelp, Copy, Ellipsis, FileText, FolderPlus, Image as ImageIcon,
-  Info, LoaderCircle, MessageCircleQuestion, Network, Pin, Settings, ShieldCheck, Star, Trash2,
+  Info, LoaderCircle, MessageCircleQuestion, Network, Settings, ShieldCheck, Star, Trash2,
 } from 'lucide-vue-next'
 import KBPermissions from './components/KBPermissions.vue'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
@@ -209,7 +204,6 @@ import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import { deleteKnowledgeBase, duplicateKnowledgeBase } from '@/api/knowledge-base'
 import { useChatResourcesStore } from '@/stores/chatResources'
-import { formatStringDate } from '@/utils/index'
 import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { KB_SAVED_EVENT, type KbSavedDetail, useKnowledgeBaseActions } from '@/composables/useKnowledgeBaseActions'
@@ -223,7 +217,6 @@ import { isContextualGuideDone } from '@/config/contextualGuides'
 import { canManageKb as canManageKBCard, isKbInitialized as isInitialized } from '@/composables/knowledgeBaseSidebarHelpers'
 import { useI18n } from 'vue-i18n'
 import { useListUrlState } from '@/composables/useListUrlState'
-import { useResourcePins } from '@/composables/useResourcePins'
 import {
   DEFAULT_RESOURCE_SORT,
   sortResourcesWithinGroups,
@@ -248,7 +241,17 @@ const { scope: listScope, creator: creatorFilter, query: keyword } = useListUrlS
   defaultScope: 'all',
   defaultCreator: 'all',
 })
-const pins = useResourcePins()
+const favoriteSort = ref<ResourceSortValue | null>(null)
+const activeSort = computed({
+  get: () => listScope.value === 'favorites' ? favoriteSort.value : selectedResourceSort.value,
+  set: (value: ResourceSortValue | null) => {
+    if (listScope.value === 'favorites') favoriteSort.value = value
+    else if (value) selectedResourceSort.value = value
+  },
+})
+const { openKnowledgeBase, openCreateKnowledgeBase, favorites, recents, isKbFavorited,
+  toggleFavoriteKb, isFavoritePending, favoriteLoadState, retryFavorites } = useKnowledgeBaseActions()
+const favoritesReady = computed(() => favoriteLoadState.value === 'ready')
 
 interface KB {
   directly_granted?: boolean;
@@ -258,7 +261,6 @@ interface KB {
   description?: string;
   updated_at?: string;
   created_at?: string;
-  pinned_at?: string;
   embedding_model_id?: string;
   summary_model_id?: string;
   type?: 'document' | 'faq';
@@ -270,15 +272,14 @@ interface KB {
   chunk_count?: number;
   isProcessing?: boolean;
   processing_count?: number;
-  is_pinned?: boolean;
   creator_id?: string;
   creator_name?: string;
 }
 
-const flatKnowledgeBaseSortAccessors: ResourceSortAccessors<any> = {
+const flatKnowledgeBaseSortAccessors: ResourceSortAccessors<KB> = {
   getName: item => item?.name,
-  getUpdatedAt: item => item?.updated_at ,
-  getCreatedAt: item => item?.created_at ,
+  getUpdatedAt: item => item.updated_at,
+  getCreatedAt: item => item.created_at,
 }
 
 // 侧栏和卡片共用全量快照，创建者筛选只影响总览。
@@ -287,7 +288,6 @@ const kbs = computed<KB[]>(() => chatResources.rawKnowledgeBases
     (kb.creator_id && isMyKb(kb) === (creatorFilter.value === 'mine')))
   .map(kb => ({
     ...kb,
-    updated_at: kb.updated_at ? formatStringDate(new Date(kb.updated_at)) : '',
     isProcessing: !!kb.is_processing,
     processing_count: kb.processing_count || 0,
   })))
@@ -304,25 +304,24 @@ const kbResourceIndex = computed(() => new Map(kbs.value.map(kb => [kb.id, kb]))
 function accessibleEntries(entries: readonly { id: string; type: string }[]) {
   return entries.filter(e => e.type === 'kb').map(e => kbResourceIndex.value.get(e.id)).filter((kb): kb is KB => !!kb)
 }
-const favoritesList = computed(() => accessibleEntries(pins.favorites.value))
-const recentsList = computed(() => accessibleEntries(pins.recents.value))
+const favoritesList = computed(() => accessibleEntries(favorites.value))
+const recentsList = computed(() => accessibleEntries(recents.value))
 const kbFavoritesCount = computed(() => favoritesList.value.length)
 const kbRecentsCount = computed(() => recentsList.value.length)
-type KbSectionKey = 'mine' | 'direct' | 'allUsers' | 'pinned' | 'recents' | 'favorites'
+type KbSectionKey = 'mine' | 'direct' | 'allUsers' | 'recents' | 'favorites'
 function kbSectionOf(kb: KB): KbSectionKey {
   if (listScope.value === 'recents' || listScope.value === 'favorites') return listScope.value
-  if (kb.is_pinned) return 'pinned'
   return isMyKb(kb) ? 'mine' : kb.directly_granted ? 'direct' : 'allUsers'
 }
 const unsearchedFilteredKnowledgeBases = computed<KB[]>(() => {
   const items = ({ mine: created.value, direct: direct.value, favorites: favoritesList.value,
     recents: recentsList.value } as Record<string, KB[]>)[listScope.value]
-  if (items && ['favorites', 'recents'].includes(listScope.value) && selectedResourceSort.value === DEFAULT_RESOURCE_SORT) return items
-  return sortResourcesWithinGroups(Array.isArray(items) ? items : kbs.value, selectedResourceSort.value, kbSectionOf,
-    ['pinned','mine','direct','allUsers','favorites','recents'], flatKnowledgeBaseSortAccessors)
+  if (items && (activeSort.value === null || (listScope.value === 'recents' && activeSort.value === DEFAULT_RESOURCE_SORT))) return items
+  return sortResourcesWithinGroups(Array.isArray(items) ? items : kbs.value, activeSort.value ?? DEFAULT_RESOURCE_SORT, kbSectionOf,
+    ['mine','direct','allUsers','favorites','recents'], flatKnowledgeBaseSortAccessors)
 })
 const sectionCounts = computed(() => {
-  const counts = { pinned: 0, mine: 0, direct: 0, allUsers: 0, favorites: 0, recents: 0 }
+  const counts = { mine: 0, direct: 0, allUsers: 0, favorites: 0, recents: 0 }
   for (const kb of filteredKnowledgeBases.value) counts[kbSectionOf(kb)]++
   return counts
 })
@@ -441,6 +440,11 @@ function kbCountLabel(kb: { type?: string; chunk_count?: number; knowledge_count
   return t(isFaq ? 'mentionDetail.faqCount' : 'knowledgeBase.documentCount', { count })
 }
 
+function hasKBCardActions(kb: KB): boolean {
+  return canDuplicateKBCard(kb) || canManageKBCard(kb) ||
+    !!kb.allowed_actions?.some(action => action === 'member.manage' || action === 'kb.delete')
+}
+
 function canDuplicateKBCard(kb: KB): boolean {
   return !!kb.allowed_actions?.includes('asset.download')
 }
@@ -459,13 +463,6 @@ const handleDeleteById = (id: string) => {
   openKbMenuId.value = null
   const kb = kbs.value.find(k => k.id === id)
   if (kb) requestDelete(kb)
-}
-
-const { openKnowledgeBase, openCreateKnowledgeBase, togglePin: togglePinKb } = useKnowledgeBaseActions()
-
-const handleTogglePinById = async (id: string) => {
-  openKbMenuId.value = null
-  await togglePinKb(id)
 }
 
 const handleDuplicateById = async (id: string) => {
@@ -526,15 +523,6 @@ const hasUninitializedKbs = computed(() => {
 const handleCardClick = (kb: KB) => {
   openKnowledgeBase(kb)
 }
-
-// toggleFavoriteKb is the click handler for the star icon rendered on
-// each card. Stops propagation so it doesn't bubble into the card's
-// own @click which would open the KB.
-const toggleFavoriteKb = (kbId: string, evt?: Event) => {
-  evt?.stopPropagation()
-  pins.toggleFavorite('kb', kbId)
-}
-const isKbFavorited = (kbId: string) => pins.isFavorite('kb', kbId)
 
 const goDetail = (id: string) => {
   router.push(`/platform/knowledge-bases/${id}`)
@@ -655,15 +643,6 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   .kb-create-btn { scroll-margin-block: 10px; }
 }
 
-.kb-list-main-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 200px;
-  padding: 12px;
-  background: var(--td-bg-color-container);
-}
-
 .header-actions {
   display: flex;
   align-items: center;
@@ -734,12 +713,6 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
     padding-top: 4px;
   }
 
-  :deep(.resource-origin-badge) {
-    background: transparent;
-    color: var(--td-text-color-secondary);
-    font-weight: 400;
-  }
-
   &.uninitialized {
     opacity: 0.9;
   }
@@ -786,7 +759,6 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   }
 }
 
-/* 三个列表卡片统一：描述字体 */
 .bottom-left {
   display: flex;
   align-items: center;
@@ -795,50 +767,11 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   min-width: 0;
 }
 
-.bottom-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-
-  .card-time {
-    font-size: var(--app-text-sm);
-    color: var(--td-text-color-placeholder);
-  }
-}
-
 .feature-badge {
   .resource-feature-badge();
 
   .processing-icon {
     animation: wk-spin 1s linear infinite;
-  }
-
-  &.role-admin {
-    background: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
-    color: var(--td-brand-color-active);
-
-    &:hover {
-      background: color-mix(in srgb, var(--td-brand-color) 15%, transparent);
-    }
-  }
-
-  &.role-editor {
-    background: color-mix(in srgb, var(--td-warning-color) 10%, transparent);
-    color: var(--td-warning-color);
-
-    &:hover {
-      background: color-mix(in srgb, var(--td-warning-color) 15%, transparent);
-    }
-  }
-
-  &.role-viewer {
-    background: var(--td-bg-color-container-hover);
-    color: var(--td-text-color-secondary);
-
-    &:hover {
-      background: var(--td-bg-color-component);
-    }
   }
 }
 

@@ -148,6 +148,9 @@ func PrepareSchema(dsn string, initialize bool) error {
 	if err := prepareRetiredFiles(tx, "postgres", initialize); err != nil {
 		return err
 	}
+	if err := prepareKBFavorites(tx, "postgres", initialize); err != nil {
+		return fmt.Errorf("prepare knowledge base favorites: %w", err)
+	}
 	return tx.Commit()
 }
 

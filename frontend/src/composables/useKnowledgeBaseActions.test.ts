@@ -6,16 +6,14 @@ import {
   splitSidebarKnowledgeBases,
 } from './knowledgeBaseSidebarHelpers.ts'
 
-test('splitSidebarKnowledgeBases separates pinned and regular items preserving order', () => {
-  const input = [
-    { id: '1', name: 'Pinned A', is_pinned: true },
-    { id: '2', name: 'Pinned B', is_pinned: true },
-    { id: '3', name: 'Regular A', is_pinned: false },
-    { id: '4', name: 'Regular B' },
-  ]
-  const result = splitSidebarKnowledgeBases(input)
-  assert.deepEqual(result.pinned.map((x) => x.id), ['1', '2'])
-  assert.deepEqual(result.regular.map((x) => x.id), ['3', '4'])
+test('侧栏只显示可见收藏，按收藏顺序去重并保持普通库顺序', () => {
+  const input = ['1', '2', '3', '4'].map(id => ({ id }))
+  const entries = ['3', 'deleted', '1', '3'].map(id => ({ type: 'kb', id }))
+  const result = splitSidebarKnowledgeBases(input, [...entries, { type: 'agent', id: '2' }])
+  assert.deepEqual(result.favorites.map(kb => kb.id), ['3', '1'])
+  assert.deepEqual(result.regular.map(kb => kb.id), ['2', '4'])
+  assert.deepEqual(splitSidebarKnowledgeBases(input, []).regular, input)
+  assert.deepEqual(splitSidebarKnowledgeBases(input, input.map(kb => ({ ...kb, type: 'kb' }))).regular, [])
 })
 
 test('isKbInitialized checks summary model and embedding requirement', () => {

@@ -52,18 +52,22 @@ function writeRecents(list: PinEntry[]): void {
   safeSetItem(recentsKey(), JSON.stringify(list))
 }
 
-// Module-level shared state: a single source of truth for the whole tab
-// so all list views stay in sync after a star toggle, and so two list
-// views don't double-fetch the same data.
+// 侧栏与总览共享同一份收藏状态，星标变化会同步显示。
 const favoritesByType: Record<ResourceType, Ref<PinEntry[]>> = {
   kb: ref<PinEntry[]>([]),
   agent: ref<PinEntry[]>([]),
 }
-const loaded: Record<ResourceType, boolean> = { kb: false, agent: false }
+type FavoriteLoadState = 'idle' | 'loading' | 'ready' | 'error'
+type FavoriteMutationResult =
+  | { status: 'changed' | 'failed'; favorited: boolean }
+  | { status: 'ignored' }
+
+const loadState = ref<Record<ResourceType, FavoriteLoadState>>({ kb: 'idle', agent: 'idle' })
+const pending = ref<Record<ResourceType, Set<string>>>({ kb: new Set(), agent: new Set() })
 const inFlight: Record<ResourceType, Promise<void> | null> = { kb: null, agent: null }
 let scopeGeneration = 0
 
-// recents revision counter — same bump-to-invalidate pattern as before.
+// 本地存储没有响应性，写入后通过版本号让最近访问列表重新计算。
 const recentsRevision = ref(0)
 function bumpRecents() {
   recentsRevision.value++
@@ -72,32 +76,34 @@ function bumpRecents() {
 if (typeof window !== 'undefined') {
   // Cross-tab sync for recents (localStorage event); favorites changes from
   // another tab are not propagated because the server is the source of
-  // truth and a manual refresh / next mutation will pull fresh state.
+  // truth and a manual refresh will pull fresh state.
   window.addEventListener('storage', (e) => {
     if (e.key?.endsWith(`_${RECENTS_SUFFIX}`)) bumpRecents()
   })
 }
 
 async function fetchFavorites(type: ResourceType): Promise<void> {
-  // Single-flight guard: list views mount in parallel and would otherwise
-  // each fire a request. Reuse the in-flight promise instead.
+  // 多个列表同时挂载时复用请求，写入期间跳过刷新，避免覆盖乐观更新。
   if (inFlight[type]) return inFlight[type]!
+  if (pending.value[type].size) return
+  loadState.value[type] = 'loading'
   const generation = scopeGeneration
   inFlight[type] = (async () => {
     try {
-      const res = (await listFavorites(type)) as unknown as { success: boolean; data?: any[] }
+      const res = await listFavorites(type)
       if (generation !== scopeGeneration) return
-      const data = res?.data || []
-      favoritesByType[type].value = data.map((e: any) => ({
-        type: e.resource_type as ResourceType,
-        id: e.resource_id as string,
+      if (!res?.success) throw new Error('Failed to load favorites')
+      const data = res.data ?? []
+      favoritesByType[type].value = data.map((e) => ({
+        type: e.resource_type,
+        id: e.resource_id,
         ts: e.created_at ? new Date(e.created_at).getTime() : Date.now(),
       }))
-      loaded[type] = true
+      loadState.value[type] = 'ready'
     } catch (err) {
       if (generation !== scopeGeneration) return
       console.warn(`[useResourcePins] failed to load ${type} favorites:`, err)
-      favoritesByType[type].value = []
+      loadState.value[type] = 'error'
     } finally {
       if (generation === scopeGeneration) inFlight[type] = null
     }
@@ -117,13 +123,12 @@ function installAccountWatcher(): void {
       ++scopeGeneration
       inFlight.kb = null
       inFlight.agent = null
-      loaded.kb = false
-      loaded.agent = false
+      loadState.value = { kb: 'idle', agent: 'idle' }
+      pending.value = { kb: new Set(), agent: new Set() }
       favoritesByType.kb.value = []
       favoritesByType.agent.value = []
-      // Eagerly refetch knowledge bases so any already-mounted list view sees
-      // fresh data without a manual refresh.
-      void fetchFavorites('kb')
+      // 切换账号时已挂载的列表不会重新初始化，需要主动加载新账号的收藏。
+      if (authStore.user?.id) void fetchFavorites('kb')
 
       // 切换账号后触发重新计算，改用新账号的本地记录。
       bumpRecents()
@@ -136,24 +141,22 @@ export interface UseResourcePinsResult {
   favorites: ComputedRef<PinEntry[]>
   recents: ComputedRef<PinEntry[]>
   isFavorite: (type: ResourceType, id: string) => boolean
-  toggleFavorite: (type: ResourceType, id: string) => Promise<boolean>
+  favoriteLoadState: ComputedRef<FavoriteLoadState>
+  isFavoritePending: (type: ResourceType, id: string) => boolean
+  toggleFavorite: (type: ResourceType, id: string) => Promise<FavoriteMutationResult>
   touchRecent: (type: ResourceType, id: string) => void
   removeRecent: (type: ResourceType, id: string) => void
-  /** Force a refetch (e.g. after a debug-y state mismatch). */
+  /** 刷新知识库收藏。写入期间跳过刷新。 */
   refresh: () => Promise<void>
 }
 
 export function useResourcePins(): UseResourcePinsResult {
   installAccountWatcher()
 
-  // Lazy first load. Calling the composable always kicks off (or reuses)
-  // the in-flight fetch for both types; the templates render with empty
-  // arrays until data lands, which is fine because the counts default to
-  // 0 and no view depends on a synchronous read.
-  if (!loaded.kb) void fetchFavorites('kb')
+  const favoriteLoadState = computed(() => loadState.value.kb)
+  if (favoriteLoadState.value === 'idle' && useAuthStore().user?.id) void fetchFavorites('kb')
 
   const favorites = computed<PinEntry[]>(() => {
-    // Merge both type lists and sort by ts desc.
     return [...favoritesByType.kb.value, ...favoritesByType.agent.value].sort(
       (a, b) => b.ts - a.ts
     )
@@ -169,40 +172,34 @@ export function useResourcePins(): UseResourcePinsResult {
     return favoritesByType[type].value.some((e) => e.id === id)
   }
 
-  const toggleFavorite = async (type: ResourceType, id: string): Promise<boolean> => {
+  const isFavoritePending = (type: ResourceType, id: string) => pending.value[type].has(id)
+
+  const toggleFavorite = async (type: ResourceType, id: string): Promise<FavoriteMutationResult> => {
     const generation = scopeGeneration
-    const list = favoritesByType[type].value
-    const idx = list.findIndex((e) => e.id === id)
-    // Optimistic update first so the star animation feels instant; on
-    // network failure we roll back to the previous state. Errors are
-    // swallowed here (logged + rollback) because callers wire this to a
-    // click handler that can't surface a useful message — the rolled-back
-    // UI itself is the error indication.
-    if (idx >= 0) {
-      const removed = list[idx]
-      favoritesByType[type].value = list.filter((_, i) => i !== idx)
-      try {
-        await removeFavorite(type, id)
-        return false
-      } catch (err) {
-        if (generation === scopeGeneration) {
-          favoritesByType[type].value = [removed, ...favoritesByType[type].value]
-        }
-        console.warn('[useResourcePins] removeFavorite failed:', err)
-        return true
-      }
+    if (type === 'agent' && loadState.value.agent !== 'ready') await fetchFavorites(type)
+    if (generation !== scopeGeneration || loadState.value[type] !== 'ready' || isFavoritePending(type, id)) {
+      return { status: 'ignored' }
     }
-    const optimistic: PinEntry = { type, id, ts: Date.now() }
-    favoritesByType[type].value = [optimistic, ...list]
+    const writes = pending.value[type]
+    writes.add(id)
+    const entries = favoritesByType[type]
+    const previous = entries.value.find(e => e.id === id)
+    entries.value = previous
+      ? entries.value.filter(e => e.id !== id)
+      : [{ type, id, ts: Date.now() }, ...entries.value]
     try {
-      await addFavorite(type, id)
-      return true
+      const res = await (previous ? removeFavorite(type, id) : addFavorite(type, id))
+      if (generation !== scopeGeneration) return { status: 'ignored' }
+      if (!res?.success) throw new Error('Failed to update favorites')
+      return { status: 'changed', favorited: !previous }
     } catch (err) {
-      if (generation === scopeGeneration) {
-        favoritesByType[type].value = favoritesByType[type].value.filter((e) => e.id !== id)
-      }
-      console.warn('[useResourcePins] addFavorite failed:', err)
-      return false
+      if (generation !== scopeGeneration) return { status: 'ignored' }
+      // 其他知识库也可能正在操作，只回滚本条。
+      entries.value = previous ? [previous, ...entries.value] : entries.value.filter(e => e.id !== id)
+      console.warn('[useResourcePins] update failed:', err)
+      return { status: 'failed', favorited: !!previous }
+    } finally {
+      writes.delete(id)
     }
   }
 
@@ -225,11 +222,7 @@ export function useResourcePins(): UseResourcePinsResult {
     }
   }
 
-  const refresh = async (): Promise<void> => {
-    loaded.kb = false
-    loaded.agent = false
-    await fetchFavorites('kb')
-  }
-
-  return { favorites, recents, isFavorite, toggleFavorite, touchRecent, removeRecent, refresh }
+  const refresh = () => fetchFavorites('kb')
+  return { favorites, recents, isFavorite, toggleFavorite, touchRecent, removeRecent,
+    favoriteLoadState, isFavoritePending, refresh }
 }

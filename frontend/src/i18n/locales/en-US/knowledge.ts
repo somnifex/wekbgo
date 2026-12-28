@@ -855,15 +855,14 @@ export default {
       viewDetails: 'View Details',
       duplicate: 'Duplicate'
     },
-    pin: {
-      pin: 'Pin to Top',
-      unpin: 'Unpin',
-      pinSuccess: 'Pinned',
-      unpinSuccess: 'Unpinned',
-      failed: 'Operation failed'
+    favorite: {
+      latest: 'Recently favorited',
+      add: 'Add to favorites',
+      remove: 'Remove from favorites',
+      failed: 'Could not update favorites. Please try again.',
+      loadFailed: 'Could not load favorites',
     },
     sections: {
-      pinned: 'Pinned',
       mine: 'Created by me',
     },
     messages: {

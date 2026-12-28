@@ -88,7 +88,11 @@ Swagger 的 `security` 数组列出可选认证方式。`Bearer` 表示用户会
 
 ### 获取可见知识库
 
-`GET /knowledge-bases` 返回当前身份可见的库，`creator=mine` 或 `creator=others` 按创建者过滤。用 `data[].id` 标识库，`allowed_actions` 判断可用操作。`PUT /knowledge-bases/{id}/pin` 会切换置顶状态，请求超时先重新读取列表，避免重复切换。
+`GET /knowledge-bases` 返回当前身份可见的库，`creator=mine` 或 `creator=others` 按创建者过滤。用 `data[].id` 标识库，`allowed_actions` 判断可用操作。
+
+个人收藏只接受用户令牌。使用 `GET /user/favorites?type=kb` 读取收藏记录，按 `resource_id` 与可见库取交集。发送 `POST /user/favorites` 和请求体 `{"type":"kb","id":"知识库 ID"}` 添加收藏，目标不可见时返回 404。用 `DELETE /user/favorites/kb/{id}` 取消收藏，失去权限后仍可移除记录。重复添加保留首次收藏时间。
+
+旧版 `PUT /knowledge-bases/{id}/pin` 已移除，知识库响应不再包含 `is_pinned` 和 `pinned_at`。应用密钥不能管理个人收藏。
 
 `GET /knowledge-bases?search_scope=true` 只返回允许检索的库。该模式采用精简响应，示例如下。
 

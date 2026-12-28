@@ -855,15 +855,14 @@ export default {
       viewDetails: '詳細を表示',
       duplicate: '複製'
     },
-    pin: {
-      pin: '先頭に固定',
-      unpin: '固定を解除',
-      pinSuccess: '固定しました',
-      unpinSuccess: '固定を解除しました',
-      failed: '操作に失敗しました'
+    favorite: {
+      latest: '最近追加したお気に入り',
+      add: 'お気に入りに追加',
+      remove: 'お気に入りから削除',
+      failed: 'お気に入りの更新に失敗しました。再試行してください。',
+      loadFailed: 'お気に入りを読み込めませんでした',
     },
     sections: {
-      pinned: '固定済み',
       mine: '自分が作成',
     },
     messages: {

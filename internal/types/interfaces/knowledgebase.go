@@ -6,7 +6,6 @@ package interfaces
 
 import (
 	"context"
-	"time"
 
 	"github.com/hibiken/asynq"
 	"github.com/somnifex/wekbgo/internal/types"
@@ -64,9 +63,6 @@ type KnowledgeBaseService interface {
 	// Returns:
 	//   - Possible errors such as not existing, insufficient permissions, etc.
 	DeleteKnowledgeBase(ctx context.Context, id string) error
-
-	// TogglePinKnowledgeBase toggles the pin status of a knowledge base
-	TogglePinKnowledgeBase(ctx context.Context, id string) (*types.KnowledgeBase, error)
 
 	// HybridSearch performs hybrid search (vector + keywords) in the knowledge base
 	// Parameters:
@@ -190,15 +186,8 @@ type KnowledgeBaseRepository interface {
 	// must cap the result at types.ModelUsageListLimit; callers that need the
 	// untruncated size should use CountByModelID.
 	ListModelUsages(ctx context.Context, modelID string) ([]types.ModelUsageResource, error)
-	SetUserKBPin(
-		ctx context.Context, userID string, kbID string, pinned bool,
-	) (pinnedAt *time.Time, err error)
 	// UpdateKnowledgeBaseGeneratedProfile writes only the generated_profile
 	// column so a background regeneration never races a concurrent settings
 	// save on the rest of the row.
 	UpdateKnowledgeBaseGeneratedProfile(ctx context.Context, id string, profile *types.KnowledgeBaseProfile) error
-
-	ListUserKBPinIDs(
-		ctx context.Context, userID string,
-	) (map[string]time.Time, error)
 }

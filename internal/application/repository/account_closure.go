@@ -63,7 +63,6 @@ func (r *userRepository) CloseAccount(ctx context.Context, proof types.AccountCl
 		}
 		for _, query := range []string{
 			"UPDATE auth_tokens SET is_revoked=true,close_digest=NULL,close_expires_at=NULL WHERE user_id=?",
-			"DELETE FROM user_kb_pins WHERE user_id=?",
 			"DELETE FROM user_resource_favorites WHERE user_id=?",
 			"UPDATE api_keys SET owner_id=NULL WHERE owner_id=?",
 		} {

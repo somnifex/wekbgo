@@ -35,7 +35,8 @@ func TestStandaloneRouteSurface(t *testing.T) {
 		}
 	}
 	assertSwaggerRoutes(t, paths)
-	for _, required := range []string{"GET /api/v1/knowledge-bases", "GET /api/v1/knowledge-bases/:id/files/download", "GET /api/v1/knowledge-bases/:id/permissions/users", "GET /api/v1/api-keys", "GET /api/v1/system/admin/storage-usage", "POST /api/v1/auth/me/close/verify", "POST /api/v1/auth/me/close"} {
+	require.False(t, paths["PUT /api/v1/knowledge-bases/:id/pin"])
+	for _, required := range []string{"GET /api/v1/user/favorites", "POST /api/v1/user/favorites", "DELETE /api/v1/user/favorites/:type/:id", "GET /api/v1/knowledge-bases", "GET /api/v1/knowledge-bases/:id/files/download", "GET /api/v1/knowledge-bases/:id/permissions/users", "GET /api/v1/api-keys", "GET /api/v1/system/admin/storage-usage", "POST /api/v1/auth/me/close/verify", "POST /api/v1/auth/me/close"} {
 		require.True(t, paths[required], required)
 	}
 }
