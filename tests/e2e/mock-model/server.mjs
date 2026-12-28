@@ -64,6 +64,29 @@ createServer(async (req, res) => {
   if (path.endsWith('/audio/transcriptions')) return reply(200, {text:'OK'})
   const body = JSON.parse(raw || '{}')
   const model = body.model || ''
+  if (path === '/mineru/v1/chat/completions' || path === '/mineru-check/chat/completions') {
+    const parts = body.messages?.[1]?.content
+    const url = parts?.[0]?.image_url?.url || ''
+    if (model !== 'MinerU-4.0' || body.temperature !== 0 || body.skip_special_tokens !== false ||
+        parts?.[0]?.type !== 'image_url' || !url.startsWith('data:image/png;base64,') || parts?.[1]?.type !== 'text') {
+      return reply(400, { error: 'unexpected MinerU request' })
+    }
+    const png = Buffer.from(url.split(',')[1], 'base64')
+    const width = png.readUInt32BE(16)
+    const content = {
+      '\nLayout Detection:': path.startsWith('/mineru-check/')
+        ? '70 245 500 330text'
+        : '<|box_start|>50 90 950 900<|box_end|><|ref_start|>table<|ref_end|>',
+      '\nText Recognition:': 'Document 6729',
+      '\nFormula Recognition:': 'x + 23 = 49',
+      '\nImage Analysis:': 'FIG 8723',
+      '\nTable Recognition:': width === 1036 ? '<fcel>A<fcel>B<fcel>C<nl><fcel>17<ecel><fcel>89<nl>' :
+        (width >= 1800 ? '序号\t说明\n1\t北岸站事故调查' : '序号\t说明\n2\t南岸站安全整改'),
+    }[parts[1].text]
+    if (!content) return reply(400, { error: 'unexpected MinerU instruction' })
+    return reply(200, { choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 90, completion_tokens: 25, total_tokens: 115 } })
+  }
   const key = path.split('/v1/')[0]
   if (key.startsWith('/pause-') && !released.has(key) && (path.endsWith('/embeddings') || path.endsWith('/chat/completions'))) {
     const pending = waiting.get(key) ?? new Set()

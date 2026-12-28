@@ -1782,6 +1782,24 @@ export default {
           name: 'MinerU',
           desc: 'MinerU self-hosted service'
         },
+        mineru_compatible: {
+          name: 'MinerU Compatible',
+          desc: 'Parse PDFs and images in Go using MinerU recognition prompts',
+          model: 'Vision model (Chat Completions)',
+          merge: 'Merge continued tables',
+          probe: 'Test with synthetic samples. Model usage is billed.',
+          basic: 'Basic (2 calls)',
+          full: 'Full (5 calls)',
+          layout: 'Layout',
+          text: 'Text',
+          table: 'Table',
+          formula: 'Formula',
+          image: 'Image',
+          calls: 'Requests',
+          passed: 'Passed',
+          mismatch: 'Sample mismatch',
+          unknown: 'Unconfirmed'
+        },
         mineru_cloud: {
           name: 'MinerU Cloud',
           desc: 'MinerU Cloud API'

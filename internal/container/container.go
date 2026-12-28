@@ -5,6 +5,7 @@ package container
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -145,6 +146,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewGovernedModelService))
 	must(container.Provide(service.NewUserService))
 	must(container.Provide(service.NewSystemSettingService))
+	must(container.Invoke(func(models interfaces.ModelService, ledger *governance.Service, settings interfaces.SystemSettingRepository) {
+		docparser.RegisterEngine(docparser.NewMinerUCompatibleEngine(models, ledger, func(ctx context.Context) *types.MinerUCompatibleConfig {
+			row, err := settings.Get(ctx, service.ParserConfigKey)
+			var cfg types.ParserEngineConfig
+			if err != nil || row == nil || json.Unmarshal(row.Value, &cfg) != nil {
+				return nil
+			}
+			return cfg.MinerUCompatible
+		}))
+	}))
 	must(container.Provide(service.NewModelCatalogService))
 
 	// Extract / Enrichment / Post-process services

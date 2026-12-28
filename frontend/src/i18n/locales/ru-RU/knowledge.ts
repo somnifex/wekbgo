@@ -221,6 +221,24 @@ export default {
           name: 'PaddleOCR-VL',
           desc: 'Самостоятельно развёрнутый сервис PaddleOCR-VL'
         },
+        mineru_compatible: {
+          name: 'MinerU Compatible',
+          desc: 'Разбор PDF и изображений на Go с командами MinerU',
+          model: 'Модель для изображений (Chat Completions)',
+          merge: 'Объединять продолжения таблиц',
+          probe: 'Проверка на синтетических примерах расходует квоту модели',
+          basic: 'Базовая (2 запроса)',
+          full: 'Полная (5 запросов)',
+          layout: 'Макет',
+          text: 'Текст',
+          table: 'Таблица',
+          formula: 'Формула',
+          image: 'Изображение',
+          calls: 'Запросы',
+          passed: 'Успешно',
+          mismatch: 'Несовпадение',
+          unknown: 'Не подтверждено'
+        },
         mineru_cloud: {
           name: 'MinerU Cloud',
           desc: 'MinerU Cloud API'

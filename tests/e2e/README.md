@@ -55,6 +55,10 @@ E2E_LIVE=0 npm test --prefix tests/e2e -- --grep-invert '微盘|数据源'
 
 确认不再需要测试数据后，使用 `sq down -v` 清理该测试项目，在切回 PostgreSQL 前取消这三个端口变量。
 
+## MinerU Compatible
+
+使用本目录的模拟服务镜像和包含 Poppler、ImageMagick 的应用镜像。启动隔离测试栈后，在仓库根目录执行 `npm test --prefix tests/e2e -- mineru-compatible.spec.mjs`。测试会临时绑定解析模型，结束时还原原有解析设置。覆盖分项检测、系统设置抽屉、双页合成 PDF、表格合并、跨页来源、检索、重解析和停用渠道后的旧数据保护。无需真实网关密钥。
+
 ## 真实模型（可选）
 
 Wiki 图片来源测试默认使用固定 OCR 文本。需要验证真实图片识别时，在当前测试进程中设置 `WEKBGO_TEST_VISION_URL`、`WEKBGO_TEST_VISION_MODEL` 和 `WEKBGO_TEST_VISION_KEY`，然后运行 `go test -mod=readonly -tags sqlite_fts5 -count=1 -run '^TestWikiImageSourceSelection$' ./internal/application/service`。该用例只将仓库中的 `docreader/testdata/images/test_text.png` 发送给视觉模型，随后在本机 SQLite 和模拟聊天模型上核对标题、正文与禁用来源过滤。

@@ -493,8 +493,10 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Param        body  body  types.ParserEngineConfig  true  "解析引擎配置（与保存接口同结构）"
-// @Success      200 {object} handler.ListParserEnginesResponse "引擎列表与连接状态"
-// @Failure      400 {object} object{code=integer,msg=string} "请求体格式错误"
+// @Param        probe query string false "指定 mineru_compatible 时，仅用合成样张检测模型，data 返回 capabilities 和 calls" Enums(mineru_compatible)
+// @Param        mode query string false "检测项目，默认 basic" Enums(basic,full,layout,text,table,formula,image)
+// @Success      200 {object} handler.ListParserEnginesResponse "默认返回引擎列表与连接状态。指定 probe 时 data 为分项检测结果"
+// @Failure      400 {object} object{code=integer,msg=string} "请求体或检测参数错误"
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"platform","anyOf":["manage_vector_stores"]}
@@ -510,10 +512,26 @@ func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 		return
 	}
 	merged := types.MergeParserEngineConfigForUpdate(&body, existing)
+	if c.Query("probe") == docparser.MinerUCompatibleEngineName {
+		result, err := docparser.ProbeMinerUCompatible(c.Request.Context(), h.modelService, modelLedger(h.modelService), merged.MinerUCompatible, c.Query("mode"))
+		if err != nil {
+			c.JSON(400, gin.H{"code": 1, "msg": err.Error()})
+			return
+		}
+		c.JSON(200, gin.H{"code": 0, "msg": "success", "data": result})
+		return
+	}
 	overrides := merged.ToOverridesMap()
 	reader := h.documentReader
 	docreaderAddr, docreaderTransport, connected := h.getDocReaderConnInfo()
 	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), reader, overrides)
+	// 草稿模型仅供本地校验，不随 overrides 发送至 DocReader。
+	if mc := merged.MinerUCompatible; mc != nil {
+		if overrides == nil {
+			overrides = make(map[string]string)
+		}
+		overrides[docparser.MinerUCompatibleEngineName] = mc.ModelID
+	}
 	engines := docparser.ListAllEngines(connected, overrides, remoteEngines)
 	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
 }

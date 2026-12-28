@@ -36,6 +36,8 @@
 node_modules/
 /wekbgo
 /wekbgo.exe
+/wekbgo-lite
+/wekbgo-lite.exe
 /server
 /server.exe
 /bin/
@@ -59,6 +61,7 @@ playwright-report/
 test-results/
 blob-report/
 **/playwright/.auth/
+/artifacts/browserskill/
 
 # 上游同步仅保留进度说明，防止旧方案和验收表重新入库
 /docs/weknora/20??-??-??-*/

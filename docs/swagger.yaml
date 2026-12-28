@@ -4300,6 +4300,17 @@ definitions:
       use_ssl:
         type: boolean
     type: object
+  github_com_somnifex_wekbgo_internal_types.MinerUCompatibleConfig:
+    properties:
+      enable_formula:
+        type: boolean
+      enable_table:
+        type: boolean
+      merge_tables:
+        type: boolean
+      model_id:
+        type: string
+    type: object
   github_com_somnifex_wekbgo_internal_types.ModelSource:
     enum:
     - remote
@@ -4527,6 +4538,8 @@ definitions:
       mineru_cloud_model:
         description: MinerU 云 API 解析参数
         type: string
+      mineru_compatible:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.MinerUCompatibleConfig'
       mineru_effort:
         description: 'hybrid: medium/high; empty = server default'
         type: string
@@ -21321,7 +21334,7 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: 配置
+      - description: 仅提交 mineru_compatible 时保留其他引擎的配置
         in: body
         name: request
         required: true
@@ -22631,15 +22644,33 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.ParserEngineConfig'
+      - description: 指定 mineru_compatible 时，仅用合成样张检测模型，data 返回 capabilities 和 calls
+        enum:
+        - mineru_compatible
+        in: query
+        name: probe
+        type: string
+      - description: 检测项目，默认 basic
+        enum:
+        - basic
+        - full
+        - layout
+        - text
+        - table
+        - formula
+        - image
+        in: query
+        name: mode
+        type: string
       produces:
       - application/json
       responses:
         "200":
-          description: 引擎列表与连接状态
+          description: 默认返回引擎列表与连接状态。指定 probe 时 data 为分项检测结果
           schema:
             $ref: '#/definitions/internal_handler.ListParserEnginesResponse'
         "400":
-          description: 请求体格式错误
+          description: 请求体或检测参数错误
           schema:
             properties:
               code:

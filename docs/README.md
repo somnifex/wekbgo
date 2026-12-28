@@ -13,7 +13,7 @@
 | --- | --- |
 | 首次安装 | [准备源码](../README.md#快速开始) → [配置环境](deployment.md#初次配置) → [启动服务](deployment.md#启动与检查) → [创建管理员](deployment.md#首位系统管理员) |
 | 部署选择 | [PostgreSQL 与 SQLite](deployment.md#主库与部署组合) · [存储、图谱与队列](deployment.md#服务选择与隔离) · [检索实例](integrations.md#选择检索实例) · [Doris 单机示例](deployment.md#doris-单机示例) |
-| 使用知识库 | [建库与首次检索](getting-started.md) · [切换与收藏](getting-started.md#切换与收藏知识库) · [切换主题](getting-started.md#切换主题) · [图库设置](getting-started.md#图库设置) |
+| 使用知识库 | [建库与首次检索](getting-started.md) · [MinerU Compatible](deployment.md#mineru-compatible) · [切换与收藏](getting-started.md#切换与收藏知识库) · [切换主题](getting-started.md#切换主题) · [图库设置](getting-started.md#图库设置) |
 | 团队协作 | [分配权限](permissions.md#给团队分配权限) · [选择角色模板](permissions.md#选择角色模板) · [核对权限变更](permissions.md#核对权限变更) · [可见范围与发布](permissions.md#可见范围与发布) · [交接与注销](permissions.md#交接与注销) |
 | 接入应用 | [授权给应用](permissions.md#给应用和-mcp-客户端授权) · [可见知识库与个人收藏](api.md#获取可见知识库) · [REST API 示例](integrations.md) · [代用户调用](integrations.md#应用代用户调用) · [MCP 客户端](integrations.md#连接-mcp-客户端) |
 | 运行维护 | [端口与服务](deployment.md#端口与服务) · [子路径部署](deployment.md#子路径部署) · [备份与恢复](deployment.md#备份与恢复) · [故障排查](deployment.md#故障排查) |

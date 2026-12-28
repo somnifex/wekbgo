@@ -135,7 +135,8 @@
         配置/状态时才挂载。
       -->
       <template v-if="needsTestButton" #footer-left>
-        <t-button variant="outline" :loading="checking" @click="onCheck">
+        <t-button variant="outline" :loading="checking" @click="onCheck"
+          :disabled="currentEngine?.Name === 'mineru_compatible' && !mc.model_id">
           <template #icon>
             <AppIcon v-if="!checking && saveSuccess && checkMessage" name="check-circle-filled"
               class="status-icon available" />
@@ -193,6 +194,35 @@
               </span>
             </div>
             <p class="form-desc">{{ $t('settings.parser.envVarHint') }}</p>
+          </div>
+        </section>
+
+        <section v-if="currentEngine.Name === 'mineru_compatible'" class="setting-drawer__section">
+          <div class="form-item">
+            <label class="form-label">{{ mcLabel('model') }}</label>
+            <ModelSelector v-model:selected-model-id="mc.model_id" model-type="VLLM" clearable />
+          </div>
+          <div class="form-item">
+            <div class="form-toggles">
+              <t-checkbox v-model="mc.enable_formula">{{ $t('settings.parser.formulaRecognition') }}</t-checkbox>
+              <t-checkbox v-model="mc.enable_table">{{ $t('settings.parser.tableRecognition') }}</t-checkbox>
+              <t-checkbox v-model="mc.merge_tables" :disabled="!mc.enable_table">{{ mcLabel('merge') }}</t-checkbox>
+            </div>
+          </div>
+          <div class="form-item">
+            <label class="form-label">{{ mcLabel('probe') }}</label>
+            <t-select v-model="mcMode" :disabled="checking">
+              <t-option v-for="mode in ['basic', 'full', 'layout', 'text', 'table', 'formula', 'image']"
+                :key="mode" :value="mode" :label="mcLabel(mode)" />
+            </t-select>
+          </div>
+          <p v-if="saveMessage && !saveSuccess" class="footer-test-message error" role="alert">{{ saveMessage }}</p>
+          <div v-if="mcResult" class="form-toggles" aria-live="polite">
+            <span>{{ mcLabel('calls') }} {{ mcResult.calls }}</span>
+            <t-tag v-for="(status, key) in mcResult.capabilities" :key="key" variant="light"
+              :theme="status === 'passed' ? 'success' : 'warning'">
+              {{ mcLabel(String(key)) }} · {{ mcLabel(status) }}
+            </t-tag>
           </div>
         </section>
 
@@ -390,15 +420,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import ModelSelector from '@/components/ModelSelector.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import {
   getParserEngines,
   getParserEngineConfig,
   updateParserEngineConfig,
   checkParserEngines,
+  probeMinerU,
+  type MinerUProbe,
   type ParserEngineInfo,
   type ParserEngineConfig,
 } from '@/api/system'
@@ -406,7 +439,7 @@ import {
 const { t } = useI18n()
 const authStore = useAuthStore()
 
-const CONFIGURABLE_ENGINES = new Set(['mineru', 'mineru_cloud', 'paddleocr_vl', 'paddleocr_vl_cloud'])
+const CONFIGURABLE_ENGINES = new Set(['mineru', 'mineru_compatible', 'mineru_cloud', 'paddleocr_vl', 'paddleocr_vl_cloud'])
 
 /** 各解析引擎的项目/官方文档地址 */
 const ENGINE_DOC_LINKS: Record<string, string> = {
@@ -418,6 +451,14 @@ const ENGINE_DOC_LINKS: Record<string, string> = {
 }
 
 /** 解析引擎配置默认值（与 DocReader/Python 侧一致） */
+const mcDefaults = { model_id: '', enable_table: true, enable_formula: true, merge_tables: true }
+const mc = ref({ ...mcDefaults })
+let savedMC = { ...mcDefaults }
+const mcMode = ref('basic')
+const mcResult = ref<MinerUProbe>()
+const mcLabel = (key: string) => t('kbSettings.parser.engines.mineru_compatible.' + key)
+watch([() => mc.value.model_id, mcMode], () => { mcResult.value = undefined })
+
 const DEFAULT_PARSER_CONFIG: ParserEngineConfig = {
   docreader_addr: '',
   docreader_transport: 'grpc',
@@ -489,6 +530,7 @@ const ENGINE_ORDER: Record<string, number> = {
   markitdown: 4,
   mineru: 5,
   mineru_cloud: 6,
+  mineru_compatible: 6.5,
   paddleocr_vl: 7,
   paddleocr_vl_cloud: 8,
 }
@@ -534,6 +576,10 @@ function getEngineDisplayDesc(engineName: string, fallback: string): string {
 }
 
 function openDrawer(engine: ParserEngineInfo) {
+  if (engine.Name === 'mineru_compatible') {
+    mc.value = { ...savedMC }
+    mcResult.value = undefined
+  }
   currentEngine.value = engine
   drawerVisible.value = true
   saveMessage.value = ''
@@ -559,6 +605,7 @@ async function loadConfig() {
   try {
     const res = await getParserEngineConfig()
     const data = res?.data
+    savedMC = { ...mcDefaults, ...data?.mineru_compatible }
     config.value = {
       docreader_addr: data?.docreader_addr ?? DEFAULT_PARSER_CONFIG.docreader_addr ?? '',
       docreader_transport: data?.docreader_transport ?? DEFAULT_PARSER_CONFIG.docreader_transport ?? 'grpc',
@@ -600,6 +647,9 @@ async function loadAll() {
 }
 
 function buildConfigPayload(): ParserEngineConfig {
+  if (currentEngine.value?.Name === 'mineru_compatible') {
+    return { mineru_compatible: { ...mc.value, model_id: mc.value.model_id?.trim() || '' } }
+  }
   return {
     docreader_addr: config.value.docreader_addr?.trim() ?? '',
     docreader_transport: (config.value.docreader_transport ?? 'grpc').trim() || 'grpc',
@@ -632,14 +682,18 @@ function buildConfigPayload(): ParserEngineConfig {
 }
 
 async function onCheck() {
-  if (!connected) {
-    checkMessage.value = t('settings.parser.ensureDocreaderConnected')
-    return
-  }
   checking.value = true
   checkMessage.value = ''
   saveMessage.value = ''
   try {
+    if (currentEngine.value?.Name === 'mineru_compatible') {
+      const id = mc.value.model_id
+      const mode = mcMode.value
+      mcResult.value = undefined
+      const { data } = await probeMinerU(buildConfigPayload(), mode)
+      if (id === mc.value.model_id && mode === mcMode.value) mcResult.value = data
+      return
+    }
     const res = await checkParserEngines(buildConfigPayload())
     engines.value = res?.data ?? []
     if (res?.connected !== undefined) {
@@ -688,7 +742,9 @@ async function onSave() {
   saving.value = true
   saveMessage.value = ''
   try {
-    await updateParserEngineConfig(buildConfigPayload())
+    const payload = buildConfigPayload()
+    await updateParserEngineConfig(payload)
+    if (payload.mineru_compatible) savedMC = { ...mcDefaults, ...payload.mineru_compatible }
     saveSuccess.value = true
     saveMessage.value = t('settings.parser.saveSuccess')
     drawerVisible.value = false
@@ -782,6 +838,8 @@ onMounted(loadAll)
   .provider-card-badge-color(#0089ff);
 }
 .engine-card--mineru .engine-card__badge,
+.engine-card--mineru_compatible .engine-card__badge,
+.parser-engine-drawer--mineru_compatible .setting-drawer__header-icon,
 .engine-card--mineru_cloud .engine-card__badge,
 .engine-card--paddleocr_vl .engine-card__badge,
 .engine-card--paddleocr_vl_cloud .engine-card__badge {

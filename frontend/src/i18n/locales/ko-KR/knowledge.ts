@@ -221,6 +221,24 @@ export default {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VL 자체 호스팅 서비스'
         },
+        mineru_compatible: {
+          name: 'MinerU Compatible',
+          desc: 'Go에서 MinerU 명령으로 PDF 및 이미지 분석',
+          model: '비전 모델 (Chat Completions)',
+          merge: '페이지에 걸친 표 병합',
+          probe: '합성 샘플로 테스트하며 모델 사용량이 차감됩니다.',
+          basic: '기본 (2회)',
+          full: '전체 (5회)',
+          layout: '레이아웃',
+          text: '문자',
+          table: '표',
+          formula: '수식',
+          image: '이미지',
+          calls: '요청 수',
+          passed: '통과',
+          mismatch: '샘플 불일치',
+          unknown: '미확인'
+        },
         mineru_cloud: {
           name: 'MinerU Cloud',
           desc: 'MinerU Cloud API'

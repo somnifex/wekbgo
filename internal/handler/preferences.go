@@ -12,6 +12,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/config"
 	"github.com/somnifex/wekbgo/internal/errors"
+	"github.com/somnifex/wekbgo/internal/infrastructure/docparser"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	secutils "github.com/somnifex/wekbgo/internal/utils"
@@ -22,14 +23,19 @@ import (
 // @Tags 系统设置
 // @Produce json
 // @Accept json
-// @Param request body types.ParserEngineConfig true "配置"
+// @Param request body types.ParserEngineConfig true "仅提交 mineru_compatible 时保留其他引擎的配置"
 // @Success 200 {object} handler.DataResponse{data=types.ParserEngineConfig}
 // @Security Bearer
 // @Router /system/admin/parser-config [put]
 func (h *SystemHandler) UpdateParserConfig(c *gin.Context) {
 	ctx := c.Request.Context()
+	var fields map[string]json.RawMessage
+	if err := c.ShouldBindBodyWithJSON(&fields); err != nil || fields == nil {
+		c.Error(errors.NewValidationError("Invalid request data"))
+		return
+	}
 	var cfg types.ParserEngineConfig
-	if err := c.ShouldBindJSON(&cfg); err != nil {
+	if err := c.ShouldBindBodyWithJSON(&cfg); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
 		c.Error(errors.NewValidationError("Invalid request data").WithDetails(err.Error()))
 		return
@@ -38,7 +44,23 @@ func (h *SystemHandler) UpdateParserConfig(c *gin.Context) {
 	if !h.loadPreference(c, service.ParserConfigKey, &previous) {
 		return
 	}
+	// 单独保存本地模型绑定时保留其他渠道未在表单中展示的参数和凭证。
+	if _, ok := fields[docparser.MinerUCompatibleEngineName]; ok && len(fields) == 1 {
+		mc := cfg.MinerUCompatible
+		if mc == nil {
+			c.Error(errors.NewValidationError("mineru_compatible must be an object"))
+			return
+		}
+		cfg = previous
+		cfg.MinerUCompatible = mc
+	}
 	merged := types.MergeParserEngineConfigForUpdate(&cfg, &previous)
+	if mc := merged.MinerUCompatible; mc != nil && mc.ModelID != "" && (previous.MinerUCompatible == nil || previous.MinerUCompatible.ModelID != mc.ModelID) {
+		if err := docparser.ValidateMinerUCompatible(c.Request.Context(), h.modelService, mc); err != nil {
+			c.Error(errors.NewValidationError(err.Error()))
+			return
+		}
+	}
 	if err := validateParserEngineOutboundURLs(merged); err != nil {
 		c.Error(errors.NewValidationError(err.Error()))
 		return

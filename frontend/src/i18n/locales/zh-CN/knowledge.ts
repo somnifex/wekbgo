@@ -221,6 +221,24 @@ export default {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VL 自部署服务'
         },
+        mineru_compatible: {
+          name: 'MinerU Compatible',
+          desc: 'Go 逐页解析 PDF 和图片，支持 MinerU 专用识别指令',
+          model: '视觉模型（Chat Completions）',
+          merge: '合并跨页续表',
+          probe: '使用合成样张检测，会消耗模型额度',
+          basic: '基础检测（2 次）',
+          full: '完整检测（5 次）',
+          layout: '版面',
+          text: '文字',
+          table: '表格',
+          formula: '公式',
+          image: '图片',
+          calls: '请求次数',
+          passed: '通过',
+          mismatch: '样张不匹配',
+          unknown: '未确认'
+        },
         mineru_cloud: {
           name: 'MinerU Cloud',
           desc: 'MinerU Cloud API'

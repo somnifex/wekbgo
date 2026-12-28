@@ -110,6 +110,7 @@ export interface ParserEngineInfo {
 export type MinerUParseMethod = 'auto' | 'ocr' | 'txt'
 
 export interface ParserEngineConfig {
+  mineru_compatible?: { model_id: string; enable_table?: boolean; enable_formula?: boolean; merge_tables?: boolean }
   docreader_addr?: string
   docreader_transport?: string
   mineru_endpoint?: string
@@ -156,6 +157,15 @@ export function getParserEngines(): Promise<ParserEnginesResponse> {
 }
 
 /** 使用当前填写的参数检测引擎可用性（不保存），用于填写新参数后即时测试 */
+export interface MinerUProbe {
+  capabilities: Record<string, 'passed' | 'mismatch' | 'unknown'>
+  calls: number
+}
+
+export function probeMinerU(config: ParserEngineConfig, mode: string): Promise<{ data: MinerUProbe }> {
+  return post(`/api/v1/system/parser-engines/check?probe=mineru_compatible&mode=${encodeURIComponent(mode)}`, config, { timeout: 65000 })
+}
+
 export function checkParserEngines(config: ParserEngineConfig): Promise<ParserEnginesResponse> {
   return post('/api/v1/system/parser-engines/check', config)
 }

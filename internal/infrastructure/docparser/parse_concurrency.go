@@ -29,6 +29,8 @@ type gatedParseReader struct {
 func gateParseReader(engine string, reader interfaces.DocReader) interfaces.DocReader {
 	var endpoint string
 	switch r := reader.(type) {
+	case *mcReader:
+		endpoint = r.url
 	case *MinerUReader:
 		endpoint = r.endpoint
 	case *PaddleOCRVLReader:

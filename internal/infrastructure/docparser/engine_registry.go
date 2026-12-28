@@ -35,7 +35,7 @@ type ReaderDeps struct {
 // order — which is also the order the engine list is shown in.
 var localEngines []EngineRegistration
 
-// RegisterEngine adds an engine to the local registry. Called from init().
+// RegisterEngine 在后台任务和请求处理启动前注册本地引擎。
 func RegisterEngine(e EngineRegistration) {
 	localEngines = append(localEngines, e)
 }
@@ -88,6 +88,11 @@ func NewReader(
 	ctx context.Context, engine, fileType string, isURL bool, deps ReaderDeps,
 ) (interfaces.DocReader, error) {
 	if registration, ok := lookupEngine(engine); ok {
+		if p, ok := registration.(interface{ Preflight(string, bool) error }); ok {
+			if err := p.Preflight(fileType, isURL); err != nil {
+				return nil, err
+			}
+		}
 		reader, err := registration.NewReader(ctx, deps)
 		if err != nil {
 			return nil, err
@@ -114,9 +119,7 @@ func remoteReader(deps ReaderDeps) (interfaces.DocReader, error) {
 //
 // Merge rules:
 //   - Local engines are always included, with Go-side availability checks.
-//   - For a remote engine whose name matches a local one, the remote's
-//     file_types and description take precedence (the remote service is
-//     authoritative for its own capabilities).
+//   - 同名引擎通常采用远程声明的类型和描述。MinerU Compatible 只使用本地渲染能力。
 //   - Remote engines not present locally are appended as-is, enabling
 //     auto-discovery of newly added docreader engines without Go changes.
 func ListAllEngines(
@@ -137,7 +140,7 @@ func ListAllEngines(
 		fileTypes := e.FileTypes(docreaderConnected)
 		description := e.Description()
 
-		if re, ok := remoteMap[name]; ok {
+		if re, ok := remoteMap[name]; ok && name != MinerUCompatibleEngineName {
 			if len(re.FileTypes) > 0 {
 				fileTypes = re.FileTypes
 			}

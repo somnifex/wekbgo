@@ -149,7 +149,15 @@ func (c *RetrieverEngines) Scan(value interface{}) error {
 	return nil
 }
 
+type MinerUCompatibleConfig struct {
+	ModelID       string `json:"model_id"`
+	EnableFormula *bool  `json:"enable_formula,omitempty"`
+	EnableTable   *bool  `json:"enable_table,omitempty"`
+	MergeTables   *bool  `json:"merge_tables,omitempty"`
+}
+
 type ParserEngineConfig struct {
+	MinerUCompatible *MinerUCompatibleConfig `json:"mineru_compatible,omitempty"`
 	// ChatParserEngineRules selects parser engines for session-scoped chat
 	// documents. Knowledge bases keep their own rules in ChunkingConfig.
 	ChatParserEngineRules []ParserEngineRule `json:"chat_parser_engine_rules,omitempty"`

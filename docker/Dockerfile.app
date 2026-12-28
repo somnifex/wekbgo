@@ -58,7 +58,7 @@ RUN if [ -n "$APK_MIRROR_ARG" ]; then \
     fi && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-        tzdata sed curl bash libsqlite3-0 gosu ffmpeg qpdf && \
+        tzdata sed curl bash libsqlite3-0 gosu ffmpeg qpdf poppler-utils imagemagick && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

@@ -1782,6 +1782,24 @@ export default {
           name: 'MinerU',
           desc: 'MinerUセルフホストサービス'
         },
+        mineru_compatible: {
+          name: 'MinerU Compatible',
+          desc: 'Go で MinerU 専用指示を使い PDF と画像を解析',
+          model: '視覚モデル（Chat Completions）',
+          merge: 'ページをまたぐ表を結合',
+          probe: '合成サンプルでテストします。モデルの利用枠を消費します。',
+          basic: '基本（2 回）',
+          full: '全項目（5 回）',
+          layout: 'レイアウト',
+          text: '文字',
+          table: '表',
+          formula: '数式',
+          image: '画像',
+          calls: 'リクエスト数',
+          passed: '成功',
+          mismatch: '不一致',
+          unknown: '未確認'
+        },
         mineru_cloud: {
           name: 'MinerU Cloud',
           desc: 'MinerU Cloud API'
