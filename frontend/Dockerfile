@@ -48,6 +48,11 @@ ARG VITE_BASE_PATH=/
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 RUN npm run build
 
+# Vite preserves public/ file modes, including owner-only modes from offline archives.
+# Normalize only published assets so the unprivileged nginx worker can read them.
+RUN find dist -type d -exec chmod 755 {} + && \
+    find dist -type f -exec chmod 644 {} +
+
 # ---------------------------------------------------------------------------
 # Stage 2: nginx runtime
 # ---------------------------------------------------------------------------

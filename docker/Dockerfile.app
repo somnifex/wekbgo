@@ -71,7 +71,11 @@ COPY --from=builder /app/config ./config
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/wekbgo .
 
-RUN chmod +x ./scripts/*.sh
+# Offline archives may be owner-only. Grant the runtime group read access
+# to bundled files without changing the permissions of host-mounted data.
+RUN chgrp -R appuser config scripts LICENSE LICENSE-WeKnora && \
+    chmod -R g+rX config scripts LICENSE LICENSE-WeKnora && \
+    chmod 755 ./scripts/*.sh
 
 ENV SERVER_PORT=8080
 EXPOSE 8080
