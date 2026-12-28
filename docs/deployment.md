@@ -41,6 +41,14 @@ PostgreSQL 的 Wiki 来源查询使用 `pg_trgm`。升级会为带标题的来�
 
 PostgreSQL 支持 `DB_SSLMODE=disable`、`require`、`verify-ca` 和 `verify-full`。远程服务建议校验证书和主机名。业务表依赖 `uuid-ossp`、`pg_trgm`，内置检索另需 `vector`、`pg_search`。SQLite 内置检索需要 CGO、FTS5 和 sqlite-vec，仓库应用镜像已指定 `sqlite_fts5` 构建标签。内置检索驱动必须与主库一致。外置驱动和连接参数见[集成说明](integrations.md)。
 
+### 只读预检
+
+如果正在运行 v0.10.9 或支持预检的后续版本，在变更默认检索引擎、外置实例或部署服务前，用原配置执行 `docker compose exec app ./wekbgo --preflight --report-only`。报告列出默认检索实例、跟随默认值的知识库、显式绑定的实例 ID、引擎类型和记录是否存在。未显式绑定的旧库会跟随 `RETRIEVE_DRIVER`，改动前必须核对原实例与数据。显式绑定不会因环境变量变化自动迁移。
+
+报告还列出环境中的文件存储类型、逐库文件存储绑定和状态、任务队列类型。外部后端连通性与 Redis 持久化均标为 `not_checked`，内存队列的持久化为 `none`。请另查[Redis 命名卷](#redis-命名卷迁移)。预检不输出连接地址或凭据，不改绑、不迁移、不初始化数据库、不启动后台恢复。去掉 `--report-only` 后，存在待核对项时返回非零；读取失败在两种模式下均报错。
+
+### 表格取样与解析服务
+
 表格取样默认使用本地读取器。启用 DuckDB 需要在支持该驱动的环境中用 `CGO_ENABLED=1 go build -tags 'sqlite_fts5 duckdb' ./cmd/server` 构建应用，再设置 `WEKBGO_DUCKDB_ENABLED=true`。它只负责取样，不承担业务主库存储。`DUCKDB_SKIP_EXTENSION_LOAD=true` 跳过在线安装，仍尝试从本地加载 excel 和 spatial，可用 `DUCKDB_EXTENSION_DIRECTORY` 指定应用内可访问的扩展目录。未设置离线开关时会尝试安装扩展。启动最多等待 30 秒，之后在后台继续加载。excel 不可用时 XLSX 仍由本地读取器取样。
 
 内置 DocReader 使用独立网络，初始化容器只在私有卷缺少令牌时创建。应用和解析服务只读挂载该卷。外接解析服务时同步设置 `GRPC_AUTH_TOKEN`，确认服务地址与传输协议。不要将令牌写进命令行、日志或测试报告。升级时同步更新应用、解析服务与初始化镜像。
@@ -74,7 +82,13 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:18080/
 
 ## 更新与回退
 
-**从 v0.10.1 至 v0.10.7 的任一版本升级到 v0.10.8** 时，先停止所有旧应用实例并备份数据库。同步更新前后端，禁止混跑旧实例。默认启动事务将个人置顶合入收藏，冲突保留原收藏时间，核对无遗漏后删除 `user_kb_pins`。存量 `knowledge_bases` 的两个历史置顶列没有账号归属，保留且不读取。升级后抽查两个账号的收藏、取消收藏后重启及账号权限。回退需恢复升级前备份和旧版应用。
+**从 v0.10.8 升级到 v0.10.9**：暂停写入并等待在途任务完成，备份主库、原件、索引、队列、卷和配置。保留旧镜像。随包 Redis 改用命名卷，重建前必须核对原 `/data` 挂载；需要迁移时先按[迁移步骤](#redis-命名卷迁移)操作，不要执行 `docker compose down -v`。单进程内存队列部署显式设置 `REDIS_ADDR=` 和 `STREAM_MANAGER_TYPE=memory`。
+
+核对[检索与存储绑定](#只读预检)。关闭 `AUTO_INIT_DB` 时，PostgreSQL 不会自动补建向量索引。升级不需要重建全库向量；外置或混合配置中存在不支持原子替换的引擎时，[重建向量索引](api.md#上传与异步任务)会返回 HTTP 409。
+
+### 跨过 v0.10.8 的收藏迁移
+
+**从 v0.10.1 至 v0.10.7 的任一版本升级到 v0.10.8 或更新版本** 时，先停止所有旧应用实例并备份数据库。同步更新前后端，禁止混跑旧实例。默认启动事务将个人置顶合入收藏，冲突保留原收藏时间，核对无遗漏后删除 `user_kb_pins`。存量 `knowledge_bases` 的两个历史置顶列没有账号归属，保留且不读取。升级后抽查两个账号的收藏、取消收藏后重启及账号权限。回退需恢复升级前备份和旧版应用。
 
 关闭 `AUTO_INIT_DB` 时，若目标库仍有 `user_kb_pins`，应用会拒绝启动。停服备份后从源码根目录按主库类型选一条命令执行一次。PostgreSQL 连接的当前 schema 必须是应用所在的 schema，SQLite 请指定现有主库文件。
 
@@ -92,17 +106,28 @@ sqlite3 -bail "$DB_PATH" 'BEGIN IMMEDIATE;' '.read internal/database/kb_favorite
 ### 使用 Compose 更新与回退
 
 1. 按[备份与恢复](#备份与恢复)保留数据、配置和当前镜像，记录镜像 ID。切换到目标版本源码，沿用当前 Compose 项目和环境配置。
-2. 原部署若连接 `minio:9000` 或 `neo4j:7687`，先启用对应服务块，沿用原项目名、卷、桶和凭据。核对旧库绑定的实例，包括当前已不作为默认存储的实例。保留原索引名和 `RETRIEVE_DRIVER`。运行 `bash scripts/check-env.sh` 检查开发环境，核对 `docker compose config --services`。再同步更新镜像和服务。
+2. 原部署若连接 `minio:9000` 或 `neo4j:7687`，先启用对应服务块，沿用原项目名、卷、桶和凭据。核对旧库绑定的实例，包括当前已不作为默认存储的实例。保留原索引名和 `RETRIEVE_DRIVER`。运行 `bash scripts/check-env.sh` 检查开发环境，核对 `docker compose config --services`。使用随包 Redis 的旧部署还须运行 `bash scripts/check-redis-volume.sh`，需人工核对时先完成[Redis 命名卷迁移](#redis-命名卷迁移)，再同步更新镜像和服务。
 
 ```bash
 docker compose config --quiet
 docker compose build docreader app frontend
+```
+
+3. 使用刚构建的目标镜像和原有配置做只读预检。旧版本容器不识别新参数。确保原主库可访问，SQLite 须挂载原数据库目录。审阅报告并解决绑定、卷和队列问题后再启动服务。
+
+```bash
+docker compose run --rm --no-deps --entrypoint /app/wekbgo app --preflight --report-only
+```
+
+4. 确认预检结果后同步切换服务。
+
+```bash
 docker compose up -d --no-build
 docker compose restart frontend
 ```
 
-3. 按[启动与检查](#启动与检查)核对服务状态和版本。刷新页面，核对模型目录及历史版本，抽查已有渠道的模型调用和文档更新检测。
-4. 如需回退，先按[文档更新回退要求](#首次启用文档更新)停止写入并核对暂存件与维护队列。恢复升级前同一时间点的数据库、文件、向量索引和配置，再部署对应版本的应用和前端。回退会丢失备份后的变更，请提前留存。
+5. 按[启动与检查](#启动与检查)核对服务状态和版本。刷新页面，核对模型目录及历史版本，抽查已有渠道的模型调用和文档更新检测。
+6. 如需回退，先按[文档更新回退要求](#首次启用文档更新)停止写入并核对暂存件与维护队列。恢复升级前同一时间点的数据库、文件、向量索引、队列和配置，再部署对应版本的应用和前端。回退会丢失备份后的变更，请提前留存。
 
 从 v0.10.3 或 v0.10.4 更新时，请额外抽查已有角色的权限与管理范围，在「个人设置 → 用户信息」中[核对权限来源](permissions.md#查看我的权限)。
 
@@ -164,22 +189,82 @@ Compose 端口映射未限定为回环地址。请按环境限制入站访问，
 - **模型**。在模型渠道中配置外部服务，并从后端测试连接。应用不负责安装或下载模型。图谱使用 Neo4j 和可用的抽取模型。使用内置图谱时启用 neo4j 服务块，设置 `NEO4J_ENABLE=true`，确认 APOC 就绪后按库启用。
 - **存储**。新库使用系统默认实例或指定实例，原件和衍生资源按实例定位。修改全局默认桶不会搬迁旧文件。凭据轮换时应先确认原实例物理位置，分别抽查旧文件下载和新文件上传，再停用旧凭据。
 - **同机部署**。Compose 项目名和多个容器名固定。并行运行另一套实例时，要分别配置项目名、容器名、端口、网络、卷、数据库、桶、向量集合和密钥。只改变 `-p` 不能消除固定容器名冲突。
-- **Redis**。Asynq 需要独立实例或 DB。默认 `REDIS_DB=1`，`REDIS_PREFIX=wekbgo:stream:` 只区分流。Pub/Sub 跨 DB，多个部署共用 Redis 时为每个部署设置独立的 `WEKBGO_REDIS_NAMESPACE`。当前 Compose 没有为 Redis 显式配置命名数据卷，重建前核对队列持久化安排。
+- **Redis**。Asynq 需要独立实例或 DB。默认 `REDIS_DB=1`，`REDIS_PREFIX=wekbgo:stream:` 只区分流。Pub/Sub 跨 DB，多个部署共用 Redis 时为每个部署设置独立的 `WEKBGO_REDIS_NAMESPACE`。Compose 将 AOF 保存在 `redis-data` 命名卷中。旧部署升级前先运行只读检查，再按下方步骤迁移旧容器数据；在新卷恢复并验证前保留旧容器和备份。
 
 - **Qdrant** 的容器 gRPC 端口为 6334。宿主发布端口优先读取 `QDRANT_PUBLISH_PORT`，未设置时兼容旧 `QDRANT_PORT`。应用使用 `QDRANT_HOST` 和 `QDRANT_CLIENT_PORT`，同一网络内使用服务名与容器端口。
 - **Milvus** 单机模板使用内嵌 etcd 和本地卷，保留大写的 `DEPLOY_MODE=STANDALONE`。启用后检查 9091 健康状态，核对库名、集合、度量与 `MILVUS_ANALYZER_MODE`。**Weaviate** 同时配置 HTTP 和 gRPC 地址，启用 `ENABLE_TOKENIZER_GSE=true` 后再创建集合，保留数据卷。启用各块后先校验配置，再对新建测试库执行写入、检索、重启后回读。
 
 完整变量见[配置模板](../.env.example)。解析并发、PDF 渲染和预处理见 [DocReader](../docreader/README.md)。
 
+### Redis 命名卷迁移
+
+新部署会自动创建 `redis-data` 命名卷并挂载到 Redis 的 `/data`。升级现有部署时，先从仓库根目录运行只读检查：
+
+```bash
+bash scripts/check-redis-volume.sh
+```
+
+该脚本只查询 Docker 容器状态和挂载，不连接业务主库、不读取 AOF 或队列内容，也不自动执行迁移。退出码 0 表示未发现旧容器或挂载符合预期，1 表示需要迁移或人工核对，2 表示检查失败。`--report-only` 仅将人工核对项改为退出码 0，检查失败仍返回 2；它不能代替迁移。默认检查 `wekbgo-redis` 和 `wekbgo_redis-data`，自定义部署可显式设置 `REDIS_CONTAINER_NAME`、`COMPOSE_PROJECT_NAME` 或 `REDIS_DATA_VOLUME`，必须与目标 Compose 配置一致。
+
+若提示旧容器没有预期的可写命名卷，先暂停所有新写入和外部队列生产者。可在旧应用中排空任务后停机，也可按下列步骤完整迁移；排空时同时核对定时、重试任务及其他 Redis 数据。旧镜像可能为 `/data` 自动创建匿名卷，`docker inspect` 中的 `Type=volume` 本身不能证明数据已进入新命名卷。
+
+以下 Bash 命令以默认项目名 `wekbgo`、容器名 `wekbgo-redis` 和目标卷 `wekbgo_redis-data` 为例；自定义项目名或卷名时同步调整卷名和标签。备份放在仓库外新的绝对路径。先记录旧 Redis 的 keyspace，停止应用后再单独停止 Redis，复制完整 `/data`。Redis 7 的 `appendonlydir`、manifest、基础 RDB 和增量 AOF 必须一起保留，不能只复制单个 AOF 文件。
+
+```bash
+docker compose stop app
+docker exec -it wekbgo-redis redis-cli --askpass INFO keyspace
+docker compose stop -t 60 redis
+mkdir -m 700 /absolute/path/redis-migration
+docker cp wekbgo-redis:/data/. /absolute/path/redis-migration/
+```
+
+逐条执行并确认成功，停止失败时不要继续。旧容器与原匿名卷保持原样，先校验新 Compose 配置、恢复新卷并逐文件比较备份：
+
+```bash
+docker compose config --quiet
+docker volume create --label com.docker.compose.project=wekbgo --label com.docker.compose.volume=redis-data wekbgo_redis-data
+docker run --rm --network none --user 0:0 --mount type=volume,src=wekbgo_redis-data,dst=/data --mount type=bind,src=/absolute/path/redis-migration,dst=/redis-backup,readonly --entrypoint sh redis:7.0-alpine -c 'test -n "$(ls -A /redis-backup)" && test -z "$(ls -A /data)" && cp -a /redis-backup/. /data/ && chown -R redis:redis /data && diff -qr /redis-backup /data'
+```
+
+恢复命令只向空的新卷复制数据；失败时不要清空或覆盖已有卷。先用无网络、无应用连接的临时 Redis 加载新卷，等待 `PING` 返回 `PONG`，核对日志、`loading:0`、`aof_enabled:1` 及与停机前一致的 keyspace（带过期时间的键可能减少）：
+
+```bash
+docker run -d --name wekbgo-redis-verify --network none --mount type=volume,src=wekbgo_redis-data,dst=/data redis:7.0-alpine redis-server --appendonly yes
+docker logs --tail=100 wekbgo-redis-verify
+docker exec wekbgo-redis-verify redis-cli PING
+docker exec wekbgo-redis-verify redis-cli INFO persistence
+docker exec wekbgo-redis-verify redis-cli INFO keyspace
+```
+
+全部通过后才停止临时实例，并允许 Compose 替换旧 Redis 容器。不要提前执行 `compose up`、`compose down -v`、`docker rm -v` 或卷清理。只重命名旧容器也不能防止 Compose 按服务标签将其重建。
+
+```bash
+docker stop -t 60 wekbgo-redis-verify
+docker rm wekbgo-redis-verify
+docker compose up -d --no-deps redis
+bash scripts/check-redis-volume.sh
+docker compose logs --tail=100 redis
+```
+
+确认 Redis 已就绪后，保持应用停机。返回[使用 Compose 更新与回退](#使用-compose-更新与回退)，从构建目标镜像继续。完成只读预检并核对报告后再启动应用。
+
+应用恢复后核对待处理任务与重试任务；恢复失败时保持停机并从备份调查，不要清空数据。旧匿名卷和宿主备份至少保留到队列恢复及重启回读验证完成。
+
 ### Doris 单机示例
 
 Doris 用于检索。模板采用 [Doris 4.1.0 官方入口](https://github.com/apache/doris/tree/4.1.0/docker/runtime) 的单节点初始化方式，使用隔离网络和镜像自带的空密码 root 账户，仅供本机试用。生产环境应接入已配置认证的集群，使用专用账户，保留原有库名、表前缀和兼容模式。
 
-1. 使用 Compose 2.23.1 或更新版本。在 `docker-compose.yml` 中同时取消 `doris-fe` 和 `doris-be` 服务块、`app.depends_on` 下的 `doris-be`、`app.networks` 下的 `doris-network`、底部的 `doris-network` 和 `configs` 块的注释。保留 FE 元数据卷和 BE 数据卷。
+1. 使用 Compose 2.23.1 或更新版本。在 `docker-compose.yml` 中同时取消 `doris-fe` 和 `doris-be` 服务块、`app.depends_on` 下的 `doris-be`、`app.networks` 下的 `doris-network`、底部的 `doris-network` 和 `configs` 块的注释。保留 FE 元数据卷和 BE 数据卷。应用对 BE 的 `service_healthy` 依赖必须一起启用。
 2. 在 `.env` 中启用示例的 `DORIS_*` 配置，将 `doris` 加入 `RETRIEVE_DRIVER`。选择一个未使用的私有 /24 网段，例如 `DORIS_SUBNET_PREFIX=172.29.86`。FE 使用尾号 10，BE 使用尾号 11。首次部署后保持地址稳定。应用通过 `doris-fe:9030` 查询，通过 8030 导入。Compose 会将 BE 地址加入应用的额外白名单，以便导入请求转到 8040。若自定义白名单，须保留 `doris-fe`。
-3. 运行 `docker compose config --quiet` 和 `docker compose up -d --wait doris-be`。BE 注册后执行建库脚本，默认创建 `wekbgo`。修改 `DORIS_DATABASE` 时同步修改 `configs.doris-init.content` 中的库名。健康检查会核对目标库及指定 BE 的在线状态。随后按正常流程启动应用，上传测试文档，执行关键词与向量检索，重启后再次检索。
+3. 运行 `docker compose config --quiet` 和 `docker compose up -d --wait doris-be`。BE 注册后执行建库脚本，默认创建 `wekbgo`。修改 `DORIS_DATABASE` 时同步修改 `configs.doris-init.content` 中的库名。BE 探针同时检查本地 HTTP、`SHOW BACKENDS` 中目标 `BE_ADDR` 的 `Host`、`HeartbeatPort` 和 `Alive`；应用依赖 BE 健康后才会启动。随后上传测试文档，执行关键词与向量检索，重启后再次检索。
 
-FE 使用 `SHOW FRONTENDS` 检查就绪状态。Doris 4.1.0 在 BE 注册前执行 `SELECT 1` 会失败，导致 BE 无法按依赖顺序启动。
+FE 使用 `SHOW FRONTENDS` 检查自身就绪状态。FE healthy 不代表 Doris 整组就绪；验收整组时等待 `doris-be` healthy，并让应用依赖 BE。Doris 4.1.0 在 BE 注册前执行 `SELECT 1` 会失败，导致 BE 无法按依赖顺序启动。只启动 FE 时可用下列命令检查缺失的 BE 注册状态：
+
+```bash
+docker compose ps doris-fe doris-be
+docker compose logs --tail=100 doris-fe doris-be
+docker compose exec doris-fe mysql -uroot -h127.0.0.1 -P9030 -e 'SHOW BACKENDS'
+```
 
 官方 FE 镜像的初始堆和最大堆均为 8 GiB。小内存环境需预先评估资源。本次 WSL 测试限制 FE 为 1,800 MiB，在 `fe.conf` 中保留其余 JVM 参数，将堆改为 `-Xms256m -Xmx1024m`。镜像内 JDK 读取 cgroup v2 报错时，测试额外使用 `-XX:-UseContainerSupport -XX:ActiveProcessorCount=2`。BE 限制为 2,400 MiB，默认批量下构建 768 维 ANN 索引曾申请 4 GiB 内存。将 `ann_index_build_chunk_size` 调至 2048 后写入成功。通过 BE 接口临时调整的参数重启后需重新设置，长期使用请写入 `be.conf` 并按实际负载验证。
 

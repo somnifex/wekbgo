@@ -6,11 +6,8 @@
 *.tsbuildinfo
 *.local
 
-# 测试报告与浏览器录制
+# 前端覆盖率与 Cypress 录制
 /coverage/
-/playwright-report/
-/test-results/
-/blob-report/
 /cypress/videos/
 /cypress/screenshots/
 

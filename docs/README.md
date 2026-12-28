@@ -17,7 +17,7 @@
 | 团队协作 | [分配权限](permissions.md#给团队分配权限) · [选择角色模板](permissions.md#选择角色模板) · [核对权限变更](permissions.md#核对权限变更) · [可见范围与发布](permissions.md#可见范围与发布) · [交接与注销](permissions.md#交接与注销) |
 | 接入应用 | [授权给应用](permissions.md#给应用和-mcp-客户端授权) · [可见知识库与个人收藏](api.md#获取可见知识库) · [REST API 示例](integrations.md) · [代用户调用](integrations.md#应用代用户调用) · [MCP 客户端](integrations.md#连接-mcp-客户端) |
 | 运行维护 | [端口与服务](deployment.md#端口与服务) · [子路径部署](deployment.md#子路径部署) · [备份与恢复](deployment.md#备份与恢复) · [故障排查](deployment.md#故障排查) |
-| 切换版本 | [更新与回退](deployment.md#更新与回退) · [从 v0.10.0 及更早版本迁移](../CHANGELOG.md#部署与回退) · [发布前检查](../CONTRIBUTING.md#发布前检查) |
+| 切换版本 | [更新与回退](deployment.md#更新与回退) · [只读预检](deployment.md#只读预检) · [Redis 命名卷迁移](deployment.md#redis-命名卷迁移) · [从 v0.10.0 及更早版本迁移](../CHANGELOG.md#部署与回退) · [发布前检查](../CONTRIBUTING.md#发布前检查) |
 
 默认部署可直接打开 [WeKBGo 使用指南](http://localhost:18080/help.html)。使用子路径部署时，请保留站点前缀，例如 `/wekbgo/help.html`。
 
@@ -26,8 +26,8 @@
 | 模块 | 参考资料 |
 | --- | --- |
 | 参与开发 | [本地环境](../CONTRIBUTING.md#本地开发) · [回归测试](../CONTRIBUTING.md#回归测试) · [提交前检查](../CONTRIBUTING.md#提交前检查) |
-| 上游跟踪 | [WeKnora 审阅规则与已审提交](weknora/README.md) · [兼容与适配规划](weknora/2026-12-27-e3f42576c/plan.md) · [实现复核](weknora/verification.md#实现复核) |
-| 验收与复现 | [分项清单](weknora/acceptance.csv) · [双库验收记录](weknora/verification.md#双库功能验证) · [端到端测试环境](../tests/e2e/README.md) |
+| 上游跟踪 | [相对 WeKnora 功能演进](feature-evolution.md) · [同步进度与增量范围](weknora/README.md) · [本地适配原则](weknora/README.md#本地适配原则) |
+| 验收与复现 | [双库端到端测试](../tests/e2e/README.md) · [隔离服务回归](../tests/e2e/README.md#隔离服务回归) |
 | 接口契约 | [API 手册](api.md) · [全部 REST 接口](api-index.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml) · [生成与验证](../CONTRIBUTING.md#接口和文档) |
 | 前端 | [标志与主题](design/branding.md) · [来源定位测试](../frontend/tests/source-locate/README.md) |
 | 导入与解析 | [数据源连接器](../internal/datasource/README.md) · [DocReader](../docreader/README.md) · [离线安装包](../packages/README.md) · [图片处理管线](design/image-pipeline-naming.md) |

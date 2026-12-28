@@ -50,10 +50,16 @@ node_modules/
 # 离线 API 手册发布附件
 /wekbgo-api.html
 
-# 在仓库根目录执行浏览器测试时生成的报告
-/playwright-report/
-/test-results/
-/blob-report/
+# Playwright 报告、浏览器状态和测试产物
+playwright-report/
+test-results/
+blob-report/
+**/playwright/.auth/
+
+# 上游同步仅保留进度说明，防止旧方案和验收表重新入库
+/docs/weknora/20??-??-??-*/
+/docs/weknora/acceptance.csv
+/docs/weknora/verification.md
 
 # DocReader 虚拟环境、缓存与构建产物
 /docreader/bin/

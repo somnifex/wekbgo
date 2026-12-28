@@ -122,6 +122,10 @@ Swagger 的 `security` 数组列出可选认证方式。`Bearer` 表示用户会
 }
 ```
 
+跨库检索、单库混合检索和 FAQ 检索遇到部分后端失败时，仍可返回 HTTP 200 和可用结果，同时返回 `"meta":{"partial":true,"failed_store_count":1,"incomplete_reason":"store_failure"}`。计数按失败的检索实例去重，不包含实例 ID、地址或原始错误。重排诊断仍在 `meta.rerank`。MCP 的 `search_knowledge` 和 `grep_chunks` 在 `structuredContent.meta` 中提供同样的部分失败标识。
+
+完整召回没有命中时不返回这三个字段；没有重排诊断时也省略 `meta`。若结果为空但 `partial=true`，只能说明成功执行的部分没有命中。多实例召回全部不可用时返回错误码 `2201`，不作为零命中处理。
+
 | 目标 | 调用方式 |
 | --- | --- |
 | 单库混合检索 | 推荐 `POST /knowledge-bases/{id}/hybrid-search`，在 JSON 中传 `query_text`。同路径的 GET 也读取 JSON 请求体，部分客户端会丢弃该请求体 |
@@ -150,6 +154,8 @@ Swagger 的 `security` 数组列出可选认证方式。`Bearer` 表示用户会
 用 `GET /knowledge/{id}/stages` 查看处理阶段，`GET /knowledge/{id}/spans?attempt=2` 查询指定尝试，省略 `attempt` 查看最新记录。按库重新解析可用 `POST /knowledge-bases/{id}/knowledge/{knowledge_id}/reparse`。文档 ID 与任务 ID 分开保存。
 
 `POST /knowledge-bases/{id}/rebuild-index` 默认用 `reparse` 重新解析全库。传 `{"mode":"reembed"}` 可利用已有分块和问题重建向量索引。响应 `data.task_ids` 是任务数组，每批最多处理 200 个文档。
+
+`reembed` 仅支持内置 PostgreSQL 和 SQLite，按每窗最多 100 个分块事务替换。当前窗口写入失败会保留该窗口的旧索引，不回滚已经提交的其他窗口。外置或混合配置中有不支持原子替换的引擎时，接口在入队前返回 HTTP 409，不删除旧索引。请先备份，再使用对应引擎的维护工具。已被知识库引用且维度已确定的向量模型，修改维度也会返回 HTTP 409。
 
 | 任务 | 进度接口 |
 | --- | --- |

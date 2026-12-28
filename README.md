@@ -21,7 +21,7 @@ WeKBGo 是可独立部署的知识库。将文件、网页和协作平台的资�
 已有可用实例的用户可直接从[首次检索](docs/getting-started.md)开始，或查看[团队授权](docs/permissions.md)和[常见问题](docs/deployment.md#故障排查)。
 
 > [!IMPORTANT]
-> 首次安装默认使用独立的空 PostgreSQL 数据库。单机可按[部署说明](docs/deployment.md#主库与部署组合)启用 SQLite。已有部署请先阅读[更新与回退](docs/deployment.md#更新与回退)，备份数据并核对存储、图谱和检索配置。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
+> 首次安装默认使用独立的空 PostgreSQL 数据库。单机可按[部署说明](docs/deployment.md#主库与部署组合)启用 SQLite。已有部署请先阅读[更新与回退](docs/deployment.md#更新与回退)，备份数据并核对存储、图谱和检索配置。使用随包 Redis 的旧部署须先[核对数据卷](docs/deployment.md#redis-命名卷迁移)，再重建容器。v0.10.0 及更早版本请按[独立部署说明](CHANGELOG.md#部署与回退)操作，不支持原地升级。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/knowledge-bases-dark.png">
@@ -86,7 +86,7 @@ flowchart LR
 
 ## 项目来源
 
-WeKBGo 从腾讯 [WeKnora](https://github.com/Tencent/WeKnora) 的知识库模块独立演进。每套部署独立管理账号、权限、模型和存储。标准服务聚焦知识管理和检索，对话编排、Agent 运行时、IM 机器人和沙箱执行由外部系统承担。
+WeKBGo 从腾讯 [WeKnora](https://github.com/Tencent/WeKnora) 的知识库模块独立演进。每套部署独立管理账号、权限、模型和存储。标准服务聚焦知识管理和检索，对话编排、Agent 运行时、IM 机器人和沙箱执行由外部系统承担。项目取舍与后续方向见[功能演进说明](docs/feature-evolution.md)。
 
 ## 许可证
 

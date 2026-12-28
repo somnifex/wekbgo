@@ -1,4 +1,0 @@
-# 环境文件和依赖目录由仓库根目录的 .gitignore 统一处理
-/playwright-report/
-/test-results/
-/blob-report/

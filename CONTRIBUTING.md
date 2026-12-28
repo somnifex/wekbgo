@@ -74,7 +74,7 @@ go test -mod=readonly -tags sqlite_fts5 -count=1 ./docs ./internal/router
 
 ## 回归测试
 
-按[端到端测试指南](tests/e2e/README.md)启动独立环境，按改动范围验证 PostgreSQL 和 SQLite 上的用户操作。上游适配工作对照[复核记录](docs/weknora/verification.md#实现复核)与[分项清单](docs/weknora/acceptance.csv)，分别记录已验证的行为和未覆盖条件。
+按[端到端测试指南](tests/e2e/README.md)启动独立环境，按改动范围验证 PostgreSQL 和 SQLite 上的用户操作。适配 WeKnora 前先读[同步进度与本地适配原则](docs/weknora/README.md)，只扫描截止点之后的增量。中间方案、审计表和验证报告放在仓库外。
 
 PostgreSQL 集成测试需要可丢弃的独立数据库。不要使用开发库或生产库。通过环境变量传入连接字符串，未设置时部分测试会跳过。先运行 `go test -mod=readonly -tags sqlite_fts5 -count=1 ./internal/database` 初始化临时库，再按上面的 `-p 1` 串行执行全量测试。关键词检索测试需单独准备空库。
 
