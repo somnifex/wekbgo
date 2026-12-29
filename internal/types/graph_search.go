@@ -9,6 +9,7 @@ import (
 
 // Internal candidate budgets are independent of the caller's response limits.
 const (
+	GraphOverviewMaxSources      = 20
 	GraphSearchMaxSeeds          = 100
 	GraphSearchMaxRows           = 512
 	GraphSearchMaxEvidence       = 512
@@ -96,6 +97,7 @@ type GraphSearchSourceChunk struct {
 
 // GraphSearchMeta reports effective limits and observed clipping, not totals.
 type GraphSearchMeta struct {
+	Mode              string   `json:"mode,omitempty"`
 	Truncated         bool     `json:"truncated"`
 	TruncationReasons []string `json:"truncation_reasons"`
 	MaxNodes          int      `json:"max_nodes"`

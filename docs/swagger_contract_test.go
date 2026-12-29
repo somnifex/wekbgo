@@ -176,7 +176,7 @@ func TestGraphSearchContract(t *testing.T) {
 			if err := tt.parse(tt.loadSpec(t), &spec); err != nil {
 				t.Fatal(err)
 			}
-			methods := spec.Paths["/knowledge-bases/{id}/graph-search"]
+			methods := spec.Paths["/knowledge-bases/{id}/graph/search"]
 			if methods["post"] == nil || len(methods) != 1 {
 				t.Fatal("graph-search must be documented as a POST-only endpoint")
 			}
@@ -239,7 +239,7 @@ func TestWikiPageBacklinkTitlesContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			const detail = "github_com_somnifex_wekbgo_internal_types.WikiPageDetail"
-			get := spec.Paths["/knowledgebase/{kb_id}/wiki/pages/{slug}"]["get"]
+			get := spec.Paths["/knowledge-bases/{id}/wiki/pages/{slug}"]["get"]
 			if get.Responses["200"].Schema.Ref != "#/definitions/"+detail {
 				t.Fatal("page detail response must expose backlink titles")
 			}
@@ -254,7 +254,7 @@ func TestWikiPageBacklinkTitlesContract(t *testing.T) {
 					t.Errorf("page detail dropped existing field %s", field)
 				}
 			}
-			if _, ok := spec.Paths["/knowledgebase/{kb_id}/wiki/page-titles"]; ok {
+			if _, ok := spec.Paths["/knowledge-bases/{id}/wiki/page-titles"]; ok {
 				t.Fatal("obsolete standalone title endpoint remains documented")
 			}
 		})
@@ -391,5 +391,49 @@ func swaggerInteger(value any) int {
 		return int(number)
 	default:
 		return 0
+	}
+}
+
+func TestGraphRouteAliases(t *testing.T) {
+	var spec struct {
+		Paths map[string]map[string]map[string]any
+	}
+	if err := json.Unmarshal([]byte(docs.SwaggerInfo.ReadDoc()), &spec); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	count := 0
+	for path, methods := range spec.Paths {
+		for method, op := range methods {
+			if agent, ok := op["x-agent"].(map[string]any); ok && strings.HasPrefix(path, "/knowledge-bases/{id}/wiki/") {
+				id := agent["id"].(string)
+				if ids[id] {
+					t.Fatal(id)
+				}
+				ids[id] = true
+			}
+			legacy := ""
+			switch {
+			case strings.HasPrefix(path, "/knowledge-bases/{id}/wiki/"):
+				legacy = strings.Replace(path, "/knowledge-bases/", "/knowledgebase/", 1)
+			case path == "/knowledge-bases/{id}/graph/search":
+				legacy = "/knowledge-bases/{id}/graph-search"
+			default:
+				continue
+			}
+			count++
+			alias := spec.Paths[legacy][method]
+			if alias["deprecated"] != true || op["deprecated"] == true || alias["x-agent"] != nil {
+				t.Errorf("invalid alias %s %s", method, legacy)
+			}
+			for _, field := range []string{"responses", "security", "x-api-key"} {
+				if !reflect.DeepEqual(alias[field], op[field]) {
+					t.Errorf("%s %s differs: %s", method, legacy, field)
+				}
+			}
+		}
+	}
+	if count != 24 || len(ids) != 10 || spec.Paths["/knowledge-bases/{id}/graph/overview"]["get"] == nil {
+		t.Fatalf("%d aliases, %d wiki operations", count, len(ids))
 	}
 }

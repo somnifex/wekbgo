@@ -62,7 +62,10 @@ unset WEKBGO_API_KEY
 | `POST /api/v1/knowledge-search` | 单库或跨库检索 |
 | `POST /api/v1/knowledge-bases/{id}/knowledge/file` | 上传文件 |
 | `GET /api/v1/knowledge-bases/{id}/faq/entries` | 读取问答条目 |
-| `GET /api/v1/knowledgebase/{kb_id}/wiki/pages` | 读取 Wiki 页面列表。注意路径中的单数 `knowledgebase` |
+| `GET /api/v1/knowledge-bases/{id}/wiki/pages` | 读取 Wiki 页面列表 |
+| `GET /api/v1/knowledge-bases/{id}/wiki/graph` | 查看 Wiki 页面引用 |
+| `GET /api/v1/knowledge-bases/{id}/graph/overview` | 查看实体关系概览 |
+| `POST /api/v1/knowledge-bases/{id}/graph/search` | 按实体名称搜索，参见[图谱与旧接口迁移](api.md#图谱与旧接口迁移) |
 | `GET /api/v1/mcp-endpoints` | 列出当前用户的 MCP 端点 |
 
 | 身份 | 认证方式 |

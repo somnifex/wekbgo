@@ -33,7 +33,7 @@ export async function wikiFixture(auto = false, base = 'wiki-default/v1', conten
     indexing_strategy: { vector_enabled: true, keyword_enabled: true, wiki_enabled: true },
     wiki_config: { auto_generate: auto, max_pages_per_ingest: 4 },
   }, 201)
-  const path = '/knowledgebase/' + kb.id + '/wiki'
+  const path = '/knowledge-bases/' + kb.id + '/wiki'
   const browser = origin + '/platform/knowledge-bases/' + kb.id + '?tab=wiki'
   const { data: doc } = await api('POST', '/knowledge-bases/' + kb.id + '/knowledge/manual', {
     title: unique('潮汐记录'), status: 'publish', content: content ?? '潮汐是海水周期性涨落的现象。潮位由潮汐观测站记录。'.repeat(10),

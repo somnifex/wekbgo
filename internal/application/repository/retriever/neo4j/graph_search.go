@@ -42,10 +42,21 @@ func (n *Neo4jRepository) graphSearchLabel(namespace types.NameSpace) (string, e
 	return strings.Join(labels, ":"), nil
 }
 
+// Skip placeholder types from older extractions before they consume a result slot.
+const validRelationType = `NOT (toLower(trim(type(r))) IN ['', 'nil', '<nil>', 'null', '<null>'])`
+
 // SearchGraph returns ranked seed entities and a bounded one-hop neighbourhood.
 func (n *Neo4jRepository) SearchGraph(
 	ctx context.Context, namespace types.NameSpace, query string,
 ) (*types.GraphSearchCandidates, error) {
+	return n.readGraph(ctx, namespace, query, false)
+}
+
+func (n *Neo4jRepository) OverviewGraph(ctx context.Context, namespace types.NameSpace) (*types.GraphSearchCandidates, error) {
+	return n.readGraph(ctx, namespace, "", true)
+}
+
+func (n *Neo4jRepository) readGraph(ctx context.Context, namespace types.NameSpace, query string, overview bool) (*types.GraphSearchCandidates, error) {
 	if n.driver == nil {
 		return nil, nil // Distinguished from an available backend with no matches.
 	}
@@ -61,6 +72,9 @@ func (n *Neo4jRepository) SearchGraph(
 	}()
 	value, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
 		out := &types.GraphSearchCandidates{Graph: &types.GraphData{}}
+		if overview {
+			return out, readOverview(ctx, tx, label, out)
+		}
 		seedResult, err := tx.Run(ctx, `
 			MATCH (n:`+label+`)
 			WHERE n.name CONTAINS $query
@@ -100,7 +114,7 @@ func (n *Neo4jRepository) SearchGraph(
 			UNWIND range(0, size($seeds) - 1) AS seed_index
 			MATCH (n:`+label+`) WHERE elementId(n) = $seeds[seed_index]
 			MATCH (n)-[r]-(m:`+label+`)
-			WHERE NOT elementId(m) IN $seeds[0..seed_index]
+			WHERE NOT elementId(m) IN $seeds[0..seed_index] AND `+validRelationType+`
 			WITH n, r, m, seed_index ORDER BY seed_index, elementId(r)
 			LIMIT $probeLimit
 			RETURN `+graphSearchProjection("n")+` AS n, `+graphSearchProjection("m")+` AS m,
@@ -110,48 +124,52 @@ func (n *Neo4jRepository) SearchGraph(
 		if err != nil {
 			return nil, err
 		}
-		count := 0
-		for rows.Next(ctx) {
-			if count == types.GraphSearchMaxRows {
-				out.TruncationReasons = append(out.TruncationReasons, "candidate_relations")
-				continue
-			}
-			count++
-			for _, alias := range []string{"n", "m"} {
-				node, err := decodeGraphSearchProjection(rows.Record(), alias)
-				if err != nil {
-					return nil, err
-				}
-				if !seen[node.ID] {
-					out.Graph.Node = append(out.Graph.Node, node)
-					seen[node.ID] = true
-				}
-			}
-			relation := &types.GraphRelation{}
-			for field, dest := range map[string]*string{
-				"id": &relation.ID, "source_id": &relation.SourceID,
-				"target_id": &relation.TargetID, "type": &relation.Type,
-			} {
-				v, _, err := neo4j.GetRecordValue[string](rows.Record(), field)
-				if err != nil || v == "" {
-					return nil, fmt.Errorf("invalid graph relationship field %s", field)
-				}
-				*dest = v
-			}
-			if !seen[relation.SourceID] || !seen[relation.TargetID] {
-				return nil, fmt.Errorf("graph relationship has an unreturned endpoint")
-			}
-			out.Graph.Relation = append(out.Graph.Relation, relation)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		return out, nil
+		return out, readGraphEdges(ctx, rows, out, seen)
 	}, neo4j.WithTxTimeout(types.GraphSearchTimeout))
 	if err != nil {
 		return nil, err
 	}
 	return value.(*types.GraphSearchCandidates), nil
+}
+
+func readGraphEdges(ctx context.Context, rows neo4j.Result, out *types.GraphSearchCandidates, seen map[string]bool) error {
+	count := 0
+	for rows.Next(ctx) {
+		if count == types.GraphSearchMaxRows {
+			out.TruncationReasons = append(out.TruncationReasons, "candidate_relations")
+			continue
+		}
+		count++
+		for _, alias := range []string{"n", "m"} {
+			node, err := decodeGraphSearchProjection(rows.Record(), alias)
+			if err != nil {
+				return err
+			}
+			if !seen[node.ID] {
+				out.Graph.Node = append(out.Graph.Node, node)
+				seen[node.ID] = true
+			}
+		}
+		relation := &types.GraphRelation{}
+		for field, dest := range map[string]*string{
+			"id": &relation.ID, "source_id": &relation.SourceID,
+			"target_id": &relation.TargetID, "type": &relation.Type,
+		} {
+			v, _, err := neo4j.GetRecordValue[string](rows.Record(), field)
+			if err != nil || v == "" {
+				return fmt.Errorf("invalid graph relationship field %s", field)
+			}
+			*dest = v
+		}
+		if !seen[relation.SourceID] || !seen[relation.TargetID] {
+			return fmt.Errorf("graph relationship has an unreturned endpoint")
+		}
+		out.Graph.Relation = append(out.Graph.Relation, relation)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return nil
 }
 
 func decodeGraphSearchProjection(record *neo4j.Record, alias string) (*types.GraphNode, error) {

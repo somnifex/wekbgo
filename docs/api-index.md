@@ -2,9 +2,9 @@
 
 [API 手册](api.md) · [接入示例](integrations.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)
 
-共 28 组、310 个操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
+共 29 组、311 个推荐操作、24 个兼容操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
 
-[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（12）](#group-10) · [审计日志（2）](#group-11) · [知识管理（8）](#group-12) · [检索（4）](#group-13) · [文档管理（30）](#group-14) · [知识库授权（3）](#group-15) · [标签（4）](#group-16) · [Wiki（24）](#group-17) · [MCP 端点（7）](#group-18) · [模型渠道（10）](#group-19) · [模型管理（19）](#group-20) · [文件存储（10）](#group-21) · [用户管理（7）](#group-22) · [系统设置（11）](#group-23) · [任务管理（8）](#group-24) · [服务账号（11）](#group-25) · [系统信息（9）](#group-26) · [收藏（3）](#group-27) · [向量存储（8）](#group-28)
+[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（12）](#group-10) · [审计日志（2）](#group-11) · [知识管理（8）](#group-12) · [检索（5）](#group-13) · [文档管理（30）](#group-14) · [知识库授权（3）](#group-15) · [标签（4）](#group-16) · [Wiki（24）](#group-17) · [MCP 端点（7）](#group-18) · [模型渠道（10）](#group-19) · [模型管理（19）](#group-20) · [文件存储（10）](#group-21) · [用户管理（7）](#group-22) · [系统设置（11）](#group-23) · [任务管理（8）](#group-24) · [服务账号（11）](#group-25) · [系统信息（9）](#group-26) · [收藏（3）](#group-27) · [向量存储（8）](#group-28) · [已弃用的兼容接口（24）](#group-29)
 
 <a id="group-1"></a>
 
@@ -238,7 +238,8 @@
 
 | 方法 | 路径 | 操作 | 凭据 | 密钥能力 |
 | --- | --- | --- | --- | --- |
-| `POST` | `/knowledge-bases/{id}/graph-search` | 查询知识图谱 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledge-bases/{id}/graph/overview` | 获取实体关系图谱概览 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledge-bases/{id}/graph/search` | 查询知识图谱 | 用户令牌或应用密钥 | retrieve |
 | `GET` | `/knowledge-bases/{id}/hybrid-search` | 混合搜索 | 用户令牌或应用密钥 | retrieve |
 | `POST` | `/knowledge-bases/{id}/hybrid-search` | 混合搜索 | 用户令牌或应用密钥 | retrieve |
 | `POST` | `/knowledge-search` | 跨知识库检索 | 用户令牌或应用密钥 | retrieve |
@@ -307,29 +308,29 @@
 
 | 方法 | 路径 | 操作 | 凭据 | 密钥能力 |
 | --- | --- | --- | --- | --- |
-| `POST` | `/knowledgebase/{kb_id}/wiki/auto-fix` | 自动修复 Wiki 问题 | 用户令牌或应用密钥 | ingest |
-| `GET` | `/knowledgebase/{kb_id}/wiki/documents` | 查询 Wiki 文档处理进度 | 用户令牌或应用密钥 | retrieve |
-| `POST` | `/knowledgebase/{kb_id}/wiki/documents/retry` | 重试指定 Wiki 文档 | 用户令牌或应用密钥 | ingest |
-| `GET` | `/knowledgebase/{kb_id}/wiki/folders` | 列出 Wiki 文件夹 | 用户令牌或应用密钥 | retrieve |
-| `POST` | `/knowledgebase/{kb_id}/wiki/folders` | 创建 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
-| `PUT` | `/knowledgebase/{kb_id}/wiki/folders/{folder_id}` | 重命名或移动 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
-| `DELETE` | `/knowledgebase/{kb_id}/wiki/folders/{folder_id}` | 删除空的 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
-| `GET` | `/knowledgebase/{kb_id}/wiki/graph` | 获取 Wiki 链接图谱 | 用户令牌或应用密钥 | retrieve |
-| `GET` | `/knowledgebase/{kb_id}/wiki/index` | 获取 Wiki 目录 | 用户令牌或应用密钥 | retrieve |
-| `GET` | `/knowledgebase/{kb_id}/wiki/issues` | 列出 Wiki 页面问题 | 用户令牌或应用密钥 | retrieve |
-| `PUT` | `/knowledgebase/{kb_id}/wiki/issues/{issue_id}/status` | 更新 Wiki 问题状态 | 用户令牌或应用密钥 | ingest |
-| `GET` | `/knowledgebase/{kb_id}/wiki/lint` | 检查 Wiki 内容 | 用户令牌或应用密钥 | retrieve |
-| `PUT` | `/knowledgebase/{kb_id}/wiki/move-page` | 将 Wiki 页面移入文件夹 | 用户令牌或应用密钥 | ingest |
-| `GET` | `/knowledgebase/{kb_id}/wiki/pages` | 列出 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
-| `POST` | `/knowledgebase/{kb_id}/wiki/pages` | 创建 Wiki 页面 | 用户令牌或应用密钥 | ingest |
-| `GET` | `/knowledgebase/{kb_id}/wiki/pages/{slug}` | 读取 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
-| `PUT` | `/knowledgebase/{kb_id}/wiki/pages/{slug}` | 更新 Wiki 页面 | 用户令牌或应用密钥 | ingest |
-| `DELETE` | `/knowledgebase/{kb_id}/wiki/pages/{slug}` | 删除 Wiki 页面 | 用户令牌或应用密钥 | ingest |
-| `POST` | `/knowledgebase/{kb_id}/wiki/rebuild-links` | 重建 Wiki 链接 | 用户令牌或应用密钥 | ingest |
-| `POST` | `/knowledgebase/{kb_id}/wiki/revert` | 恢复 Wiki 页面历史版本 | 用户令牌或应用密钥 | ingest |
-| `GET` | `/knowledgebase/{kb_id}/wiki/revisions/{slug}` | 列出 Wiki 页面历史版本 | 用户令牌或应用密钥 | retrieve |
-| `GET` | `/knowledgebase/{kb_id}/wiki/search` | 搜索 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
-| `GET` | `/knowledgebase/{kb_id}/wiki/stats` | 获取 Wiki 统计信息 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledge-bases/{id}/wiki/auto-fix` | 自动修复 Wiki 问题 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledge-bases/{id}/wiki/documents` | 查询 Wiki 文档处理进度 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledge-bases/{id}/wiki/documents/retry` | 重试指定 Wiki 文档 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledge-bases/{id}/wiki/folders` | 列出 Wiki 文件夹 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledge-bases/{id}/wiki/folders` | 创建 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
+| `PUT` | `/knowledge-bases/{id}/wiki/folders/{folder_id}` | 重命名或移动 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
+| `DELETE` | `/knowledge-bases/{id}/wiki/folders/{folder_id}` | 删除空的 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledge-bases/{id}/wiki/graph` | 获取 Wiki 链接图谱 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledge-bases/{id}/wiki/index` | 获取 Wiki 目录 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledge-bases/{id}/wiki/issues` | 列出 Wiki 页面问题 | 用户令牌或应用密钥 | retrieve |
+| `PUT` | `/knowledge-bases/{id}/wiki/issues/{issue_id}/status` | 更新 Wiki 问题状态 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledge-bases/{id}/wiki/lint` | 检查 Wiki 内容 | 用户令牌或应用密钥 | retrieve |
+| `PUT` | `/knowledge-bases/{id}/wiki/move-page` | 将 Wiki 页面移入文件夹 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledge-bases/{id}/wiki/pages` | 列出 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledge-bases/{id}/wiki/pages` | 创建 Wiki 页面 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledge-bases/{id}/wiki/pages/{slug}` | 读取 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
+| `PUT` | `/knowledge-bases/{id}/wiki/pages/{slug}` | 更新 Wiki 页面 | 用户令牌或应用密钥 | ingest |
+| `DELETE` | `/knowledge-bases/{id}/wiki/pages/{slug}` | 删除 Wiki 页面 | 用户令牌或应用密钥 | ingest |
+| `POST` | `/knowledge-bases/{id}/wiki/rebuild-links` | 重建 Wiki 链接 | 用户令牌或应用密钥 | ingest |
+| `POST` | `/knowledge-bases/{id}/wiki/revert` | 恢复 Wiki 页面历史版本 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledge-bases/{id}/wiki/revisions/{slug}` | 列出 Wiki 页面历史版本 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledge-bases/{id}/wiki/search` | 搜索 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledge-bases/{id}/wiki/stats` | 获取 Wiki 统计信息 | 用户令牌或应用密钥 | retrieve |
 | `POST` | `/wiki-search` | 跨知识库搜索 Wiki | 用户令牌或应用密钥 | retrieve |
 
 <a id="group-18"></a>
@@ -511,3 +512,34 @@
 | `PUT` | `/vector-stores/{id}` | 更新向量存储 | 用户令牌或平台密钥 | manage_vector_stores |
 | `DELETE` | `/vector-stores/{id}` | 删除向量存储 | 用户令牌或平台密钥 | manage_vector_stores |
 | `POST` | `/vector-stores/{id}/test` | 测试已保存的向量存储连接 | 用户令牌或平台密钥 | manage_vector_stores |
+
+<a id="group-29"></a>
+
+## 已弃用的兼容接口
+
+| 方法 | 路径 | 操作 | 凭据 | 密钥能力 |
+| --- | --- | --- | --- | --- |
+| `POST` | `/knowledge-bases/{id}/graph-search` | 查询知识图谱 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledgebase/{id}/wiki/auto-fix` | 自动修复 Wiki 问题 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{id}/wiki/documents` | 查询 Wiki 文档处理进度 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledgebase/{id}/wiki/documents/retry` | 重试指定 Wiki 文档 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{id}/wiki/folders` | 列出 Wiki 文件夹 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledgebase/{id}/wiki/folders` | 创建 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
+| `PUT` | `/knowledgebase/{id}/wiki/folders/{folder_id}` | 重命名或移动 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
+| `DELETE` | `/knowledgebase/{id}/wiki/folders/{folder_id}` | 删除空的 Wiki 文件夹 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{id}/wiki/graph` | 获取 Wiki 链接图谱 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledgebase/{id}/wiki/index` | 获取 Wiki 目录 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledgebase/{id}/wiki/issues` | 列出 Wiki 页面问题 | 用户令牌或应用密钥 | retrieve |
+| `PUT` | `/knowledgebase/{id}/wiki/issues/{issue_id}/status` | 更新 Wiki 问题状态 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{id}/wiki/lint` | 检查 Wiki 内容 | 用户令牌或应用密钥 | retrieve |
+| `PUT` | `/knowledgebase/{id}/wiki/move-page` | 将 Wiki 页面移入文件夹 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{id}/wiki/pages` | 列出 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
+| `POST` | `/knowledgebase/{id}/wiki/pages` | 创建 Wiki 页面 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{id}/wiki/pages/{slug}` | 读取 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
+| `PUT` | `/knowledgebase/{id}/wiki/pages/{slug}` | 更新 Wiki 页面 | 用户令牌或应用密钥 | ingest |
+| `DELETE` | `/knowledgebase/{id}/wiki/pages/{slug}` | 删除 Wiki 页面 | 用户令牌或应用密钥 | ingest |
+| `POST` | `/knowledgebase/{id}/wiki/rebuild-links` | 重建 Wiki 链接 | 用户令牌或应用密钥 | ingest |
+| `POST` | `/knowledgebase/{id}/wiki/revert` | 恢复 Wiki 页面历史版本 | 用户令牌或应用密钥 | ingest |
+| `GET` | `/knowledgebase/{id}/wiki/revisions/{slug}` | 列出 Wiki 页面历史版本 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledgebase/{id}/wiki/search` | 搜索 Wiki 页面 | 用户令牌或应用密钥 | retrieve |
+| `GET` | `/knowledgebase/{id}/wiki/stats` | 获取 Wiki 统计信息 | 用户令牌或应用密钥 | retrieve |

@@ -12,6 +12,7 @@
 /docker-compose.override.yaml
 /compose.override.yml
 /compose.override.yaml
+/tests/e2e/compose.*.local.yaml
 /tests/e2e/compose.*.local.yml
 /docreader-auth/
 *.pem
@@ -70,6 +71,7 @@ playwright-report/
 test-results/
 blob-report/
 **/playwright/.auth/
+/tests/e2e/.playwright-artifacts-*/
 /artifacts/browserskill/
 
 # 上游同步仅保留进度说明，防止旧方案和验收表重新入库

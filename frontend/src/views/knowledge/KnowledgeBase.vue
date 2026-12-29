@@ -56,6 +56,9 @@ import BatchTagDialog from './components/BatchTagDialog.vue';
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
 import { useUploadConfirmStore, type UploadConfirmResult } from '@/stores/uploadConfirm';
 import { useUploadTasksStore } from '@/stores/uploadTasks';
+import GraphSourceSwitch from './graph/GraphSourceSwitch.vue'
+import EntityGraphView from './graph/EntityGraphView.vue'
+import { resolveGraphSource, type GraphSource } from './graph/graphSource'
 import WikiBrowser from './wiki/WikiBrowser.vue';
 import ImageGallery from './gallery/ImageGallery.vue';
 import { getWikiStats } from '@/api/wiki';
@@ -97,7 +100,24 @@ const uploadSourceRef = ref<InstanceType<typeof KbUploadSourceDropdown> | null>(
 const kbLoading = ref(false);
 const docListLoading = ref(true);
 const isFAQ = computed(() => (kbInfo.value?.type || '') === 'faq');
-const isWiki = computed(() => !!kbInfo.value?.indexing_strategy?.wiki_enabled);
+const isWiki = computed(() => !!(kbInfo.value?.capabilities?.wiki ?? kbInfo.value?.indexing_strategy?.wiki_enabled)
+  && kbInfo.value?.allowed_actions?.includes('asset.view'))
+const canReadGraph = computed(() => {
+  const kb = kbInfo.value
+  return !!(kb?.capabilities?.graph ?? (kb?.indexing_strategy?.graph_enabled && kb?.extract_config?.enabled))
+    && !!kb?.allowed_actions?.includes('search.execute')
+})
+const graphPreference = computed(() => `wekbgo.graph.source.${authStore.currentUserId}.${kbId.value}`)
+const graphSource = computed(() => {
+  let preference: string | null = null
+  try { preference = localStorage.getItem(graphPreference.value) } catch { /* storage disabled */ }
+  return resolveGraphSource(isWiki.value, canReadGraph.value, route.query, preference)
+})
+const dualGraph = computed(() => isWiki.value && canReadGraph.value)
+function switchGraph(source: GraphSource) {
+  try { localStorage.setItem(graphPreference.value, source) } catch { /* URL remains authoritative */ }
+  void router.replace({ query: { ...route.query, tab: 'graph', graphSource: source, slug: undefined } })
+}
 const validTabs = ['documents', 'updates', 'wiki', 'graph', 'gallery'] as const
 type KbTab = typeof validTabs[number]
 const initTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents'
@@ -115,9 +135,6 @@ const wikiIndexingTip = computed(() => {
   if (!wikiIsIndexing.value) return ''
   return t('knowledgeEditor.wikiBrowser.queueStatus', { count: wikiStatus.value.pendingTasks || 0 })
 })
-// The views of this knowledge base, in header order. Wiki and graph only
-// exist on wiki KBs; a stale wiki/graph tab on another KB renders documents,
-// so the header marks documents active then too.
 const kbViewTabs = computed(() => {
   const w = 'knowledgeEditor.wikiBrowser'
   const tabs: Array<{ key: KbTab; icon: string; label: string; tip: string; indexing?: boolean }> = [
@@ -126,10 +143,12 @@ const kbViewTabs = computed(() => {
   if (canReview.value) tabs.push({ key: 'updates', icon: 'file-diff', label: t('updates.title'), tip: t('updates.title') })
   if (isWiki.value) {
     const indexing = wikiIsIndexing.value
-    tabs.push(
-      { key: 'wiki', icon: 'book-open', label: 'Wiki', tip: indexing ? wikiIndexingTip.value : t(`${w}.tabWikiTip`), indexing },
-      { key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), tip: indexing ? wikiIndexingTip.value : t(`${w}.tabGraphTip`), indexing },
-    )
+    tabs.push({ key: 'wiki', icon: 'book-open', label: 'Wiki', tip: indexing ? wikiIndexingTip.value : t(`${w}.tabWikiTip`), indexing })
+  }
+  if (graphSource.value) {
+    const indexing = graphSource.value === 'wiki' && wikiIsIndexing.value
+    const tip = dualGraph.value ? 'bothTip' : graphSource.value + 'Tip'
+    tabs.push({ key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), tip: indexing ? wikiIndexingTip.value : t(`${w}.dual.${tip}`), indexing })
   }
   tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`), tip: t(`${w}.tabGalleryTip`) })
   return tabs
@@ -143,7 +162,7 @@ const onWikiStatusChange = (payload: { pendingTasks: number; isActive: boolean; 
 const onViewWikiInGraph = async (slug: string) => {
   // Write tab+slug first so the activeKbTab watcher's later replace
   // (which spreads route.query) preserves slug instead of clobbering it.
-  await router.replace({ query: { ...route.query, tab: 'graph', slug } })
+  await router.replace({ query: { ...route.query, tab: 'graph', graphSource: 'wiki', slug } })
   activeKbTab.value = 'graph'
 }
 
@@ -1159,7 +1178,19 @@ const loadKnowledgeList = async () => {
 };
 
 // 监听路由参数变化，重新获取知识库内容
-// Sync activeKbTab to URL query so it survives page refresh
+const entityActive = computed(() => shownKbTab.value === 'graph' && graphSource.value === 'entity')
+const graphScope = computed(() => `${graphPreference.value}:${isWiki.value}:${canReadGraph.value}`)
+const entitySession = ref({})
+watch(graphScope, () => { entitySession.value = {} }, { flush: 'sync' })
+watch(() => route.query.tab, tab => {
+  activeKbTab.value = validTabs.includes(tab as KbTab) ? tab as KbTab : 'documents'
+})
+watch([graphSource, () => route.query.graphSource, () => route.query.tab, kbInfo], ([source, requested, tab, kb]) => {
+  if (!kb || tab !== 'graph') return
+  if (source && source !== requested) {
+    void router.replace({ query: { ...route.query, graphSource: source, slug: source === 'wiki' ? route.query.slug : undefined } })
+  } else if (!source) activeKbTab.value = 'documents'
+})
 watch(activeKbTab, (tab) => {
   const query = { ...route.query }
   if (tab === 'documents') {
@@ -1167,7 +1198,10 @@ watch(activeKbTab, (tab) => {
   } else {
     query.tab = tab
   }
-  router.replace({ query })
+  if (tab !== 'graph') delete query.graphSource
+  if (tab !== 'wiki' && tab !== 'graph') delete query.slug
+  if (tab === 'graph' && graphSource.value) query.graphSource = graphSource.value
+  if (query.tab !== route.query.tab || query.graphSource !== route.query.graphSource) void router.replace({ query })
 })
 
 watch(() => kbId.value, (newKbId, oldKbId) => {
@@ -2582,11 +2616,16 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
         </div>
       </div>
 
-      <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
-      <div v-if="isWiki && (shownKbTab === 'wiki' || shownKbTab === 'graph')" class="wiki-main-area">
-        <WikiBrowser v-if="kbId" :key="kbId" :can-delete="docPermissions.remove" :knowledge-base-id="kbId" :view="shownKbTab === 'graph' ? 'graph' : 'browser'"
-          :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange"
-          @view-graph="onViewWikiInGraph" />
+      <div v-if="kbId && (shownKbTab === 'wiki' || shownKbTab === 'graph')" :key="graphScope" class="wiki-main-area">
+        <WikiBrowser v-if="isWiki" v-show="!entityActive" :can-delete="docPermissions.remove" :knowledge-base-id="kbId"
+          :view="entityActive ? 'idle' : shownKbTab === 'graph' ? 'graph' : 'browser'"
+          :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange" @view-graph="onViewWikiInGraph">
+          <template v-if="dualGraph" #switch><GraphSourceSwitch source="wiki" @change="switchGraph" /></template>
+        </WikiBrowser>
+        <EntityGraphView v-if="entityActive" :kb-id="kbId" :session="entitySession" :can-open="docPermissions.view"
+          @refresh="loadKnowledgeBaseInfo(kbId, true)" @open-source-doc="openSourceDoc">
+          <template v-if="dualGraph" #switch><GraphSourceSwitch source="entity" @change="switchGraph" /></template>
+        </EntityGraphView>
       </div>
 
       <!-- Image Gallery (4th tab) -->
@@ -2594,8 +2633,6 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
         :knowledge-base-id="kbId" :can-edit="canEdit" :can-preview="docPermissions.preview"
         :can-download="docPermissions.download" @open-source-doc="openSourceDoc" />
 
-      <!-- wiki/graph tabs only exist on wiki KBs; a stale tab (?tab= or one
-           carried over from a previous KB) falls back to documents. -->
       <DocumentReview v-if="kbId && !isFAQ && shownKbTab === 'documents'" ref="review" :key="'review-' + kbId" :kb-id="kbId" :kb="kbInfo" :folders="folderOptions"
         @changed="reviewChanged" @tasks="openDetectionTasks" />
       <DocumentUpdates v-if="shownKbTab === 'updates' && kbId" :show-tasks="showDetectionTasks" :key="kbId + ':' + canEdit + ':' + docPermissions.task" :kb-id="kbId" :kb="kbInfo" :folders="folderOptions"

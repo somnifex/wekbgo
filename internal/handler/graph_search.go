@@ -41,7 +41,8 @@ func NewGraphSearchHandler(kbHandler *KnowledgeBaseHandler, service interfaces.G
 // @Security Bearer
 // @Security ApiKeyAuth
 // @x-api-key {"scope":"application","anyOf":["retrieve"]}
-// @Router       /knowledge-bases/{id}/graph-search [post]
+// @Router       /knowledge-bases/{id}/graph/search [post]
+// @DeprecatedRouter /knowledge-bases/{id}/graph-search [post]
 func (h *GraphSearchHandler) Search(c *gin.Context) {
 	kb, _, _, err := h.kbHandler.validateAndGetKnowledgeBase(c)
 	if err != nil {
@@ -66,6 +67,38 @@ func (h *GraphSearchHandler) Search(c *gin.Context) {
 		return
 	}
 	result, err := h.service.Search(c.Request.Context(), kb, req)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
+// Overview godoc
+// @Summary      获取实体关系图谱概览
+// @Tags 检索
+// @Description 返回经过来源校验的局部图谱，优先保留完整关系。结果不代表全库统计。
+// @Produce      json
+// @Param        id       path string                   true "知识库ID"
+// @Success      200 {object} handler.DataResponse{data=types.GraphSearchResult}
+// @Failure      401 {object} handler.ErrorResponse "未登录"
+// @Failure      403 {object} handler.ErrorResponse "无权访问知识库"
+// @Failure      404 {object} handler.ErrorResponse "知识库不存在"
+// @Failure      409 {object} handler.ErrorResponse "知识图谱未启用"
+// @Failure      500 {object} handler.ErrorResponse "来源校验失败"
+// @Failure      503 {object} handler.ErrorResponse "图谱服务不可用"
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"application","anyOf":["retrieve"]}
+// @Router       /knowledge-bases/{id}/graph/overview [get]
+func (h *GraphSearchHandler) Overview(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	kb, _, _, err := h.kbHandler.validateAndGetKnowledgeBase(c)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	result, err := h.service.Overview(c.Request.Context(), kb)
 	if err != nil {
 		_ = c.Error(err)
 		return

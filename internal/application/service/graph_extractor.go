@@ -305,6 +305,15 @@ func (f *Formater) parseGraph(ctx context.Context, text, finishReason string) (*
 	return graph, nil
 }
 
+// Older model responses may contain a literal placeholder instead of a type.
+func validGraphType(kind string) bool {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "", "nil", "<nil>", "null", "<null>":
+		return false
+	}
+	return true
+}
+
 func asGraphString(value any) (string, bool) {
 	if value == nil {
 		return "", false
@@ -384,7 +393,7 @@ func (f *Formater) rebuildGraph(_ context.Context, graph *types.GraphData) {
 		relation.Node1 = strings.TrimSpace(relation.Node1)
 		relation.Node2 = strings.TrimSpace(relation.Node2)
 		relation.Type = strings.TrimSpace(relation.Type)
-		if relation.Node1 == "" || relation.Node2 == "" || relation.Type == "" || relation.Node1 == relation.Node2 {
+		if relation.Node1 == "" || relation.Node2 == "" || !validGraphType(relation.Type) || relation.Node1 == relation.Node2 {
 			continue
 		}
 		key := relationKey{relation.Node1, relation.Node2, relation.Type}

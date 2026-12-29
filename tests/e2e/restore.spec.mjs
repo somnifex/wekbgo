@@ -64,7 +64,7 @@ if (process.env.E2E_RESTORE_STACK) test('主库、原件、检索、图谱、读
   if (phase === 'write') state.doc = await upload(api, kb, station)
   const { doc } = state
   await verifySearch(api, kb, doc, station)
-  const graph = async () => (await api('POST', base + '/graph-search', { query: '松林' })).data
+  const graph = async () => (await api('POST', base + '/graph/search', { query: '松林' })).data
   const verifyGraph = async (id, text) => {
     const result = await graph()
     expect(result.entities.map(row => row.name).sort()).toEqual(['东港', '松林站'])

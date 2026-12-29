@@ -13,7 +13,7 @@ export function buildKnowledgeExample(base: string, signed: boolean): string {
       String.raw`-d "{\"query\":\"example\",\"knowledge_base_ids\":[\"$KB_ID\"]}"`,
     '',
     curl + ' "$API/knowledge-bases/$FAQ_ID/faq/entries"',
-    curl + ' "$API/knowledgebase/$WIKI_ID/wiki/pages"',
+    curl + ' "$API/knowledge-bases/$WIKI_ID/wiki/pages"',
     '',
     curl + ' "$API/knowledge-bases/$KB_ID/knowledge/file" -F "file=@$FILE"',
   ].join('\n')

@@ -7,6 +7,7 @@ const read = path => readFileSync(new URL(path, root), 'utf8').replaceAll('\r\n'
 const spec = JSON.parse(read('docs/swagger.json'))
 const groups = new Map()
 const operations = []
+const legacy = []
 
 function credentials(path, op) {
   if (path === '/files/presigned') return '签名链接'
@@ -26,13 +27,18 @@ for (const [path, verbs] of Object.entries(spec.paths)) {
     const auth = credentials(path, op)
     const ability = op['x-api-key']?.anyOf.join(' 或 ') || ''
     const row = ['`' + method + '`', '`' + path + '`', op.summary, auth, ability || '—']
+    if (op.deprecated) {
+      legacy.push('| ' + row.join(' | ') + ' |')
+      continue
+    }
     if (!groups.has(group)) groups.set(group, [])
     groups.get(group).push('| ' + row.join(' | ') + ' |')
     operations.push({ ...op, group, method, path, auth, ability })
   }
 }
 
-const stats = groups.size + ' 组、' + operations.length + ' 个操作'
+if (legacy.length) groups.set('已弃用的兼容接口', legacy)
+const stats = groups.size + ' 组、' + operations.length + ' 个推荐操作、' + legacy.length + ' 个兼容操作'
 const index = [
   '# REST 接口索引', '',
   '[API 手册](api.md) · [接入示例](integrations.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)', '',

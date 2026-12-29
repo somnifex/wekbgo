@@ -129,14 +129,28 @@ Swagger 的 `security` 数组列出可选认证方式。`Bearer` 表示用户会
 | 目标 | 调用方式 |
 | --- | --- |
 | 单库混合检索 | 推荐 `POST /knowledge-bases/{id}/hybrid-search`，在 JSON 中传 `query_text`。同路径的 GET 也读取 JSON 请求体，部分客户端会丢弃该请求体 |
-| 知识图谱 | `POST /knowledge-bases/{id}/graph-search`，返回实体、关系与来源片段 |
+| 知识图谱 | `GET /knowledge-bases/{id}/graph/overview` 查看实体概览，`POST /knowledge-bases/{id}/graph/search` 按实体名称搜索 |
 | 问答库检索 | `POST /knowledge-bases/{id}/faq/search`，例如 `{"query_text":"如何申请权限","match_count":5}` |
-| Wiki | `GET /knowledgebase/{kb_id}/wiki/pages` 获取列表，`GET /knowledgebase/{kb_id}/wiki/pages/{slug}` 读取页面。此处用单数 `knowledgebase`，多段路径保留分隔符 |
+| Wiki | `GET /knowledge-bases/{id}/wiki/pages` 获取列表，`GET /knowledge-bases/{id}/wiki/pages/{slug}` 读取页面。多段路径保留分隔符 |
+
+### 图谱与旧接口迁移
+
+单库接口使用 `/api/v1/knowledge-bases/{id}` 前缀。以下路径均相对此前缀。
+
+| 用途 | 请求 | 结果 |
+| --- | --- | --- |
+| Wiki 引用 | `GET /wiki/graph?mode=overview` | 页面节点和页面之间的引用 |
+| 实体概览 | `GET /graph/overview` | 最多 50 个实体、100 条有向关系、20 个来源片段 |
+| 实体搜索 | `POST /graph/search`，提交 `{"query":"泄漏"}` | 按区分大小写的实体名子串匹配，并返回一跳邻居 |
+
+实体接口需要知识库读取与检索权限。应用密钥需要 `retrieve` 和目标库授权。读取 `data.entities`、`data.relationships` 和 `data.source_chunks`，用 `source_id`、`target_id` 连接实体，用 `source_chunk_ids` 定位来源。结果仅包含来源校验通过的实体。遇到 `data.meta.truncated=true` 时，可从 `truncation_reasons` 查看限制原因。概览是局部样本，不能据此统计全库。
+
+自 v0.10.15 起，旧的 `/knowledgebase/{kb_id}/wiki/…` 与 `/knowledge-bases/{id}/graph-search` 仍可用。迁移时分别替换为 `/knowledge-bases/{id}/wiki/…` 和 `/knowledge-bases/{id}/graph/search`。HTTP 方法、请求体和授权要求沿用原约定。跨库 `POST /wiki-search` 保持原路径。
 
 ### Wiki 文档进度与重试
 
-1. 调用 `GET /knowledgebase/{kb_id}/wiki/documents?status=failed` 查询失败文档，部分完成的文档使用 `status=partial`。默认每页 20 条，`page_size` 上限为 100。使用应用密钥时需要 `retrieve`。
-2. 向 `POST /knowledgebase/{kb_id}/wiki/documents/retry` 提交 `{"knowledge_ids":["文档 ID"]}`，单次选择同库的 1 至 100 份文档。需要写入权限，应用密钥还需 `ingest`。
+1. 调用 `GET /knowledge-bases/{id}/wiki/documents?status=failed` 查询失败文档，部分完成的文档使用 `status=partial`。默认每页 20 条，`page_size` 上限为 100。使用应用密钥时需要 `retrieve`。
+2. 向 `POST /knowledge-bases/{id}/wiki/documents/retry` 提交 `{"knowledge_ids":["文档 ID"]}`，单次选择同库的 1 至 100 份文档。需要写入权限，应用密钥还需 `ingest`。
 3. 成功后从 `data.requeued` 读取重新排队的数量，再查询文档进度。收到 409 时刷新文档状态并重新选择。若返回 503 且提示重试任务已保存，可再次提交相同选择以唤醒调度。
 
 ### 上传与异步任务

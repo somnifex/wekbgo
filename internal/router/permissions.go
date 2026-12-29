@@ -69,6 +69,8 @@ func routeAction(path, method string) policy.Action {
 			return policy.KBDelete
 		}
 		return policy.KBConfigure
+	case path == "/knowledge-bases/:id/graph/overview" && method == http.MethodGet:
+		return policy.SearchExecute
 	case strings.HasSuffix(path, "/search"), strings.HasSuffix(path, "-search"), strings.Contains(path, "/mcp/"):
 		return policy.SearchExecute
 	case strings.HasSuffix(path, "/reparse"), strings.HasSuffix(path, "/batch-reparse"):

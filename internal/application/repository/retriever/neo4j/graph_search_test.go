@@ -82,6 +82,7 @@ func TestGraphSearchIntegration(t *testing.T) {
 		       (b2:`+label+` {name:'Acme Shanghai', kg:'doc2', chunks:['c2'], attributes:[]}),
 		       (isolated:`+label+` {name:'Isolated', kg:'doc1', chunks:['c1'], attributes:[]}),
 		       (outside:`+outsideLabel+` {name:'Outside', kg:'secret', chunks:['secret']}),
+		       (a)-[:`+"` <NiL> `"+`]->(b), (a)-[:NULL]->(b),
 		       (a)-[:HEADQUARTERED_IN]->(b), (b)-[:RELATED_TO]->(a), (a)-[:SELF]->(a),
 		       (a2)-[:HAS_BRANCH_IN]->(b2), (a)-[:MUST_NOT_LEAK]->(outside)
 	`, nil, neo4j.EagerResultTransformer)
@@ -91,6 +92,10 @@ func TestGraphSearchIntegration(t *testing.T) {
 			"MATCH (n:"+outsideLabel+") DETACH DELETE n", nil, neo4j.EagerResultTransformer)
 		assert.NoError(t, err)
 	})
+	overview, err := repo.OverviewGraph(ctx, ns)
+	require.NoError(t, err)
+	require.Len(t, overview.Graph.Relation, 4)
+	require.Len(t, overview.Graph.Node, 5)
 	for _, query := range []string{"Acme", "Shanghai"} {
 		result, err := repo.SearchGraph(ctx, ns, query)
 		require.NoError(t, err)

@@ -1148,7 +1148,7 @@ const wikiGraphHref = computed(() => {
   if (!currentWikiKbId.value || !wikiDrawerPage.value?.slug) return '';
   return router.resolve({
     path: `/platform/knowledge-bases/${currentWikiKbId.value}`,
-    query: { tab: 'graph', slug: wikiDrawerPage.value.slug },
+    query: { tab: 'graph', graphSource: 'wiki', slug: wikiDrawerPage.value.slug },
   }).href;
 });
 

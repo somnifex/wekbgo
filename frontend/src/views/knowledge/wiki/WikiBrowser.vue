@@ -29,8 +29,9 @@
           </div>
 
           <!-- Graph Search Overlay -->
-          <div v-if="graphControlsVisible" class="wiki-graph-search-container">
-            <div class="wiki-graph-search-row">
+          <div v-if="graphControlsVisible || $slots.switch" class="wiki-graph-search-container" :class="{ dual: $slots.switch }">
+            <slot name="switch" />
+            <div v-if="graphControlsVisible" class="wiki-graph-search-row">
               <div class="wiki-graph-search">
                 <t-select v-model="graphSearchValue" filterable :options="graphSearchEffectiveOptions"
                   :loading="graphSearchLoading" :on-search="handleGraphRemoteSearch"
@@ -215,7 +216,7 @@
     </template>
 
     <!-- Browser view (left list + right reader) -->
-    <template v-else>
+    <template v-else-if="view !== 'idle'">
       <!-- Left Panel: Page List -->
       <aside class="wiki-sidebar">
         <div class="wiki-sidebar-header">
@@ -922,7 +923,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   knowledgeBaseId: string
-  view?: 'browser' | 'graph'
+  view?: 'browser' | 'graph' | 'idle'
   canDelete?: boolean
   canEdit?: boolean
 }>()
@@ -5511,17 +5512,42 @@ watch(() => props.knowledgeBaseId, () => {
   indexAvailable.value = false
   indexFailed.value = false
   stats.value = null
-  if (!props.knowledgeBaseId) return
+  if (!props.knowledgeBaseId || props.view === 'idle') return
   void loadPages()
   void loadStats()
   if (props.view === 'graph') void loadGraph()
 }, { flush: 'sync' })
 
-watch(() => props.view, view => {
+// Retain the reader draft, but release the canvas and outstanding graph requests.
+let savedGraph: { x: number; y: number; scale: number; center: string; selected: string | null } | undefined
+watch(() => props.view, async (view, previous) => {
+  if (view === 'idle') {
+    ++statsSeq
+    if (statsTimer) clearInterval(statsTimer)
+    statsTimer = null
+  } else if (previous === 'idle') {
+    void loadPages()
+    void loadStats()
+  }
   if (view === 'graph') {
     ++navigation
-    void loadGraph()
-  } else leaveGraph()
+    const snapshot = route.query.slug ? undefined : savedGraph
+    savedGraph = undefined
+    if (snapshot?.center) await loadEgoGraph(snapshot.center)
+    else await loadGraph()
+    if (snapshot && props.view === 'graph' && graphPanZoomRef && graphReady.value) {
+      graphPanZoomRef.setScale(snapshot.scale)
+      graphPanZoomRef.setTranslate(snapshot.x, snapshot.y)
+      graphPanZoomRef.apply()
+      if (snapshot.selected && graphNodes.some(n => n.slug === snapshot.selected)) graphSelectedSlug.value = snapshot.selected
+    }
+  } else {
+    if (previous === 'graph' && view === 'idle' && graphPanZoomRef) {
+      savedGraph = { ...graphPanZoomRef.getTranslate(), scale: graphPanZoomRef.getScale(),
+        center: graphCenter.value, selected: graphSelectedSlug.value }
+    }
+    leaveGraph()
+  }
 }, { flush: 'sync' })
 
 watch(() => route.query.slug, (newSlug) => {
@@ -5537,7 +5563,7 @@ watch(() => route.query.slug, (newSlug) => {
 })
 
 useAssistantDataChange((changes) => {
-  if (!changes.some(change => change.ids.knowledgeBaseIds.includes(props.knowledgeBaseId))) return
+  if (props.view === 'idle' || !changes.some(change => change.ids.knowledgeBaseIds.includes(props.knowledgeBaseId))) return
   void loadPages()
   void refreshSelectedPage()
   void loadStats()
@@ -5545,6 +5571,7 @@ useAssistantDataChange((changes) => {
 }, { areas: ['wiki'] })
 
 onMounted(() => {
+  if (props.view === 'idle') return
   loadPages()
   loadStats()
   if (props.view === 'graph') loadGraph()
@@ -7149,6 +7176,19 @@ span.graph-focus-name {
   gap: 12px;
   z-index: 10;
   width: 320px;
+  &.dual {
+    width: fit-content;
+    flex-flow: row wrap;
+    align-items: center;
+    .wiki-graph-search-row { width: min(320px, 100%); }
+    .graph-issues-badge { flex-basis: 100%; }
+  }
+}
+@container graph-controls (min-width: 624px) {
+  .wiki-graph-search-container.dual { max-width: calc(100% - 304px); }
+}
+@container graph-controls (max-width: 827px) {
+  .wiki-graph-search-container.dual { flex-direction: column; width: 320px; }
 }
 
 .wiki-graph-search {
@@ -7260,6 +7300,8 @@ span.graph-focus-name {
     top: 104px;
     max-height: calc(100% - 120px);
   }
+  .wiki-graph-search-container.dual + .wiki-graph-legend { top: 104px; max-height: calc(100% - 120px); }
+  .wiki-graph-search-container.dual:has(.graph-issues-badge) + .wiki-graph-legend { top: 148px; max-height: calc(100% - 164px); }
   .graph-navigation-hint { display: none; }
 }
 @container graph-controls (max-width: 180px) {

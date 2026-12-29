@@ -213,7 +213,7 @@ func Logger() gin.HandlerFunc {
 		path := c.Request.URL.Path
 		raw := c.Request.URL.RawQuery
 
-		isWikiStats := strings.HasPrefix(path, "/api/v1/knowledgebase/") && strings.HasSuffix(path, "/wiki/stats")
+		isWikiStats := c.FullPath() == "/api/v1/knowledgebase/:id/wiki/stats" || c.FullPath() == "/api/v1/knowledge-bases/:id/wiki/stats"
 		if strings.HasPrefix(path, "/assets/") || isWikiStats {
 			c.Next()
 			return

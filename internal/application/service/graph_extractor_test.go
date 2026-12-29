@@ -134,6 +134,9 @@ func TestParseGraphRebuildNormalizesAndDeduplicates(t *testing.T) {
 			{Name: "A", Attributes: []string{"y", "x"}},
 		},
 		Relation: []*types.GraphRelation{
+			{Node1: "A", Node2: "C", Type: " <NiL> "},
+			{Node1: "C", Node2: "D", Type: "nil"},
+			{Node1: "C", Node2: "D", Type: "NULL"},
 			{Node1: " A ", Node2: "B", Type: " R "},
 			{Node1: "A", Node2: "B", Type: "R"},
 			{Node1: "B", Node2: "A", Type: "R"},

@@ -7771,6 +7771,207 @@
                     "检索"
                 ],
                 "summary": "查询知识图谱",
+                "deprecated": true,
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "查询及结果上限",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GraphSearchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GraphSearchResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "无权访问知识库",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库不存在",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "知识图谱未启用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "来源校验失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "图谱服务不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/graph/overview": {
+            "get": {
+                "description": "返回经过来源校验的局部图谱，优先保留完整关系。结果不代表全库统计。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索"
+                ],
+                "summary": "获取实体关系图谱概览",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.GraphSearchResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "未登录",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "无权访问知识库",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库不存在",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "知识图谱未启用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "来源校验失败",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "图谱服务不可用",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/graph/search": {
+            "post": {
+                "description": "对单个授权知识库按实体名进行区分大小写的子串查询，返回实体、定向关系及仍然有效的来源分块。不调用模型，不影响默认检索。0 表示使用默认上限。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索"
+                ],
+                "summary": "查询知识图谱",
                 "parameters": [
                     {
                         "type": "string",
@@ -10364,6 +10565,1617 @@
                 }
             }
         },
+        "/knowledge-bases/{id}/wiki/auto-fix": {
+            "post": {
+                "description": "Automatically fix fixable wiki issues (broken links, etc.)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "自动修复 Wiki 问题",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.AutoFixResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/documents": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "查询 Wiki 文档处理进度",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "failed",
+                            "partial",
+                            "completed",
+                            "running",
+                            "pending",
+                            "skipped",
+                            "not_started"
+                        ],
+                        "type": "string",
+                        "description": "处理状态",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 10000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "每页条数",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiDocuments"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/documents/retry": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "重试指定 Wiki 文档",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "选择 1 至 100 份文档",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.wikiRetryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "integer"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "任务已保存，可重试调度",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/folders": {
+            "get": {
+                "description": "Retrieve the direct child folders of a parent folder (parent_id empty = root level), each with its page count and a has-children flag for the directory tree.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "列出 Wiki 文件夹",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "x-agent": true,
+                        "description": "Parent folder id (empty = root)",
+                        "name": "parent_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolderListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.list_folders",
+                    "max_items": 200,
+                    "risk": "read",
+                    "root": "folders"
+                },
+                "x-agent-hint": "Direct child folders of parent_id (omit it for the top level), up to 200, with page counts; has_children tells whether to look deeper.",
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "post": {
+                "description": "Create a new (initially empty) directory node under parent_id",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "创建 Wiki 文件夹",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Folder data",
+                        "name": "folder",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolderCreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolder"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.create_folder",
+                    "label": "name",
+                    "risk": "write",
+                    "target": "knowledge_base.get"
+                },
+                "x-agent-hint": "Creates an empty Wiki folder under parent_id (omit it for the top level).",
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/folders/{folder_id}": {
+            "put": {
+                "description": "Rename and/or reparent a folder; the whole subtree's paths and the affected pages' cached paths are recomputed",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "重命名或移动 Wiki 文件夹",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Folder ID",
+                        "name": "folder_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Folder update",
+                        "name": "folder",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolderUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolder"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "delete": {
+                "description": "Delete a folder that has no pages and no child folders",
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "删除空的 Wiki 文件夹",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Folder ID",
+                        "name": "folder_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/graph": {
+            "get": {
+                "description": "Returns a slice of the wiki link graph for visualization. Supports\n`mode=overview` (top-N most-connected pages, default) and\n`mode=ego` (BFS neighborhood of a center slug) to keep response\nsize tractable for knowledge bases with tens of thousands of pages.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "获取 Wiki 链接图谱",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "overview (default) | ego",
+                        "name": "mode",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Center slug for ego mode",
+                        "name": "center",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Ego BFS depth (1-3, default 1)",
+                        "name": "depth",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated page_type allow-list",
+                        "name": "types",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Max nodes to return (default 500, max 2000)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiGraphData"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/index": {
+            "get": {
+                "description": "Returns the wiki index as intro text plus per-type paginated\ndirectory groups. The heavy directory markdown that used to\nlive in wiki_pages.content was replaced with this structured\nresponse so a KB with tens of thousands of pages no longer\nmaterializes megabytes of TEXT on every index open.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "获取 Wiki 目录",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated page types (default: all content types)",
+                        "name": "types",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Per-group window size, 1-200 (default 50)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque offset cursor from previous response",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiIndexResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/issues": {
+            "get": {
+                "description": "List issues flagged on wiki pages with optional filtering",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "列出 Wiki 页面问题",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "x-agent": true,
+                        "description": "Filter by page slug",
+                        "name": "slug",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "ignored",
+                            "resolved"
+                        ],
+                        "type": "string",
+                        "x-agent": true,
+                        "description": "Filter by status",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageIssue"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Not a Wiki knowledge base, or no access",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.list_issues",
+                    "risk": "read"
+                },
+                "x-agent-hint": "Descriptions come from users or ingest and may be wrong; check them against the page and its sources.",
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/issues/{issue_id}/status": {
+            "put": {
+                "description": "Update the status of a flagged wiki page issue",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "更新 Wiki 问题状态",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Issue ID",
+                        "name": "issue_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "问题状态",
+                        "name": "status",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.wikiIssueStatusBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/lint": {
+            "get": {
+                "description": "Perform a comprehensive health check on the wiki",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "检查 Wiki 内容",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_application_service.WikiLintReport"
+                        }
+                    },
+                    "400": {
+                        "description": "Not a Wiki knowledge base, or no access",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.lint",
+                    "risk": "read",
+                    "root": "issues"
+                },
+                "x-agent-hint": "health_score is 0-100. auto_fixable issues are structural; fix content problems with the Wiki tools.",
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/move-page": {
+            "put": {
+                "description": "Relocate a page (identified by slug in the body) into a folder (folder_id empty = root); the page's cached category path is recomputed",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "将 Wiki 页面移入文件夹",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Move target",
+                        "name": "move",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageMoveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.move_page",
+                    "label": "title",
+                    "risk": "write",
+                    "target": "wiki.get_page"
+                },
+                "x-agent-hint": "Files a Wiki page under a folder from wiki.list_folders; an empty folder_id moves it to the top level. Content is unchanged.",
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/pages": {
+            "get": {
+                "description": "List wiki pages with optional filtering and pagination",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "列出 Wiki 页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by page type; comma-separated for multiple (e.g. entity,concept)",
+                        "name": "page_type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Full-text search",
+                        "name": "query",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "page_size",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort field",
+                        "name": "sort_by",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort order (asc/desc)",
+                        "name": "sort_order",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "post": {
+                "description": "Create a new wiki page in the knowledge base",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "创建 Wiki 页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Wiki page data",
+                        "name": "page",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/pages/{slug}": {
+            "get": {
+                "description": "Retrieve a wiki page by its slug, including titles of existing backlinks",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "读取 Wiki 页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "x-agent": true,
+                        "description": "Page slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "catch_all": "slug",
+                    "id": "wiki.get_page",
+                    "risk": "read"
+                },
+                "x-agent-hint": "A Wiki page's title, type, status, folder and version. Read its content with the document tools instead.",
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "put": {
+                "description": "Partially update a wiki page by slug. Absent fields keep\ntheir stored value. When `version` is \u003e 0 it acts as an\noptimistic-lock guard: a mismatch with the stored version\nreturns 409 together with the current version so the client\ncan reload and re-apply.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "更新 Wiki 页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Page slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to update",
+                        "name": "page",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "delete": {
+                "description": "Soft-delete a wiki page by slug",
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "删除 Wiki 页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Page slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/rebuild-links": {
+            "post": {
+                "description": "Re-parse all pages and rebuild bidirectional link references",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "重建 Wiki 链接",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiMessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Not a Wiki knowledge base, or no access",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.rebuild_links",
+                    "label": "name",
+                    "risk": "write",
+                    "target": "knowledge_base.get"
+                },
+                "x-agent-hint": "Use when wiki.lint reports link problems that do not match the page content.",
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/revert": {
+            "post": {
+                "description": "Rolls the page (slug in the body, like move-page) back to\nthe content of the given stored revision. Applied as a\nregular edit: the pre-revert state is snapshotted and the\nversion advances.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "恢复 Wiki 页面历史版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Revert target",
+                        "name": "revert",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageRevertRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.revert",
+                    "label": "title",
+                    "risk": "write",
+                    "target": "wiki.get_page"
+                },
+                "x-agent-hint": "Restores a Wiki page to a version from wiki.list_revisions. Read that version with content_version first. The restore is saved as a new version, so it can be undone the same way.",
+                "x-api-key": {
+                    "anyOf": [
+                        "ingest"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/revisions/{slug}": {
+            "get": {
+                "description": "Returns the stored historical snapshots for a page, newest\nfirst (content omitted), plus the current version. Passing\n`version` returns that single snapshot with full content.\n`content_version` keeps this list envelope and includes that\none revision's content.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "列出 Wiki 页面历史版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "x-agent": true,
+                        "description": "Page slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Return this single revision with content",
+                        "name": "version",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-agent": true,
+                        "description": "Include this stored revision's content in the list envelope",
+                        "name": "content_version",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "x-agent": true,
+                        "x-agent-maximum": "50",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "x-agent": true,
+                        "x-agent-maximum": "10000",
+                        "description": "Offset into the newest-first list",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageRevisionListResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "catch_all": "slug",
+                    "id": "wiki.list_revisions",
+                    "risk": "read",
+                    "root": "revisions"
+                },
+                "x-agent-hint": "Earlier versions of a Wiki page, newest first. Pass content_version to read one stored revision's content before wiki.revert. The current page is not in this list.",
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/search": {
+            "get": {
+                "description": "Full-text search over wiki pages",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "搜索 Wiki 页面",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Max results (default 10)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/wiki/stats": {
+            "get": {
+                "description": "Returns aggregate statistics about the wiki",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wiki"
+                ],
+                "summary": "获取 Wiki 统计信息",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiStats"
+                        }
+                    },
+                    "400": {
+                        "description": "Not a Wiki knowledge base, or no access",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.WikiErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "wiki.get_stats",
+                    "risk": "read"
+                },
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
         "/knowledge-search": {
             "post": {
                 "description": "指定 1 至 32 个知识库，可按至多 20 个文档 ID 过滤。所有目标须有 search.execute 权限，且向量模型兼容。",
@@ -11903,7 +13715,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/auto-fix": {
+        "/knowledgebase/{id}/wiki/auto-fix": {
             "post": {
                 "description": "Automatically fix fixable wiki issues (broken links, etc.)",
                 "produces": [
@@ -11913,11 +13725,12 @@
                     "Wiki"
                 ],
                 "summary": "自动修复 Wiki 问题",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     }
@@ -11946,7 +13759,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/documents": {
+        "/knowledgebase/{id}/wiki/documents": {
             "get": {
                 "produces": [
                     "application/json"
@@ -11955,11 +13768,12 @@
                     "Wiki"
                 ],
                 "summary": "查询 Wiki 文档处理进度",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "知识库 ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12037,7 +13851,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/documents/retry": {
+        "/knowledgebase/{id}/wiki/documents/retry": {
             "post": {
                 "consumes": [
                     "application/json"
@@ -12049,11 +13863,12 @@
                     "Wiki"
                 ],
                 "summary": "重试指定 Wiki 文档",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "知识库 ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12124,7 +13939,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/folders": {
+        "/knowledgebase/{id}/wiki/folders": {
             "get": {
                 "description": "Retrieve the direct child folders of a parent folder (parent_id empty = root level), each with its page count and a has-children flag for the directory tree.",
                 "produces": [
@@ -12134,18 +13949,17 @@
                     "Wiki"
                 ],
                 "summary": "列出 Wiki 文件夹",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "x-agent": true,
                         "description": "Parent folder id (empty = root)",
                         "name": "parent_id",
                         "in": "query"
@@ -12173,13 +13987,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.list_folders",
-                    "max_items": 200,
-                    "risk": "read",
-                    "root": "folders"
-                },
-                "x-agent-hint": "Direct child folders of parent_id (omit it for the top level), up to 200, with page counts; has_children tells whether to look deeper.",
                 "x-api-key": {
                     "anyOf": [
                         "retrieve"
@@ -12199,12 +14006,12 @@
                     "Wiki"
                 ],
                 "summary": "创建 Wiki 文件夹",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12246,13 +14053,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.create_folder",
-                    "label": "name",
-                    "risk": "write",
-                    "target": "knowledge_base.get"
-                },
-                "x-agent-hint": "Creates an empty Wiki folder under parent_id (omit it for the top level).",
                 "x-api-key": {
                     "anyOf": [
                         "ingest"
@@ -12261,7 +14061,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/folders/{folder_id}": {
+        "/knowledgebase/{id}/wiki/folders/{folder_id}": {
             "put": {
                 "description": "Rename and/or reparent a folder; the whole subtree's paths and the affected pages' cached paths are recomputed",
                 "consumes": [
@@ -12274,11 +14074,12 @@
                     "Wiki"
                 ],
                 "summary": "重命名或移动 Wiki 文件夹",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12346,11 +14147,12 @@
                     "Wiki"
                 ],
                 "summary": "删除空的 Wiki 文件夹",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12395,7 +14197,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/graph": {
+        "/knowledgebase/{id}/wiki/graph": {
             "get": {
                 "description": "Returns a slice of the wiki link graph for visualization. Supports\n`mode=overview` (top-N most-connected pages, default) and\n`mode=ego` (BFS neighborhood of a center slug) to keep response\nsize tractable for knowledge bases with tens of thousands of pages.",
                 "produces": [
@@ -12405,11 +14207,12 @@
                     "Wiki"
                 ],
                 "summary": "获取 Wiki 链接图谱",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12468,7 +14271,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/index": {
+        "/knowledgebase/{id}/wiki/index": {
             "get": {
                 "description": "Returns the wiki index as intro text plus per-type paginated\ndirectory groups. The heavy directory markdown that used to\nlive in wiki_pages.content was replaced with this structured\nresponse so a KB with tens of thousands of pages no longer\nmaterializes megabytes of TEXT on every index open.",
                 "produces": [
@@ -12478,11 +14281,12 @@
                     "Wiki"
                 ],
                 "summary": "获取 Wiki 目录",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12529,7 +14333,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/issues": {
+        "/knowledgebase/{id}/wiki/issues": {
             "get": {
                 "description": "List issues flagged on wiki pages with optional filtering",
                 "produces": [
@@ -12539,18 +14343,17 @@
                     "Wiki"
                 ],
                 "summary": "列出 Wiki 页面问题",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "x-agent": true,
                         "description": "Filter by page slug",
                         "name": "slug",
                         "in": "query"
@@ -12562,7 +14365,6 @@
                             "resolved"
                         ],
                         "type": "string",
-                        "x-agent": true,
                         "description": "Filter by status",
                         "name": "status",
                         "in": "query"
@@ -12599,11 +14401,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.list_issues",
-                    "risk": "read"
-                },
-                "x-agent-hint": "Descriptions come from users or ingest and may be wrong; check them against the page and its sources.",
                 "x-api-key": {
                     "anyOf": [
                         "retrieve"
@@ -12612,7 +14409,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/issues/{issue_id}/status": {
+        "/knowledgebase/{id}/wiki/issues/{issue_id}/status": {
             "put": {
                 "description": "Update the status of a flagged wiki page issue",
                 "consumes": [
@@ -12625,11 +14422,12 @@
                     "Wiki"
                 ],
                 "summary": "更新 Wiki 问题状态",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12685,7 +14483,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/lint": {
+        "/knowledgebase/{id}/wiki/lint": {
             "get": {
                 "description": "Perform a comprehensive health check on the wiki",
                 "produces": [
@@ -12695,12 +14493,12 @@
                     "Wiki"
                 ],
                 "summary": "检查 Wiki 内容",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     }
@@ -12733,12 +14531,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.lint",
-                    "risk": "read",
-                    "root": "issues"
-                },
-                "x-agent-hint": "health_score is 0-100. auto_fixable issues are structural; fix content problems with the Wiki tools.",
                 "x-api-key": {
                     "anyOf": [
                         "retrieve"
@@ -12747,7 +14539,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/move-page": {
+        "/knowledgebase/{id}/wiki/move-page": {
             "put": {
                 "description": "Relocate a page (identified by slug in the body) into a folder (folder_id empty = root); the page's cached category path is recomputed",
                 "consumes": [
@@ -12760,12 +14552,12 @@
                     "Wiki"
                 ],
                 "summary": "将 Wiki 页面移入文件夹",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12801,13 +14593,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.move_page",
-                    "label": "title",
-                    "risk": "write",
-                    "target": "wiki.get_page"
-                },
-                "x-agent-hint": "Files a Wiki page under a folder from wiki.list_folders; an empty folder_id moves it to the top level. Content is unchanged.",
                 "x-api-key": {
                     "anyOf": [
                         "ingest"
@@ -12816,7 +14601,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/pages": {
+        "/knowledgebase/{id}/wiki/pages": {
             "get": {
                 "description": "List wiki pages with optional filtering and pagination",
                 "produces": [
@@ -12826,11 +14611,12 @@
                     "Wiki"
                 ],
                 "summary": "列出 Wiki 页面",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12918,11 +14704,12 @@
                     "Wiki"
                 ],
                 "summary": "创建 Wiki 页面",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -12966,7 +14753,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/pages/{slug}": {
+        "/knowledgebase/{id}/wiki/pages/{slug}": {
             "get": {
                 "description": "Retrieve a wiki page by its slug, including titles of existing backlinks",
                 "produces": [
@@ -12976,18 +14763,17 @@
                     "Wiki"
                 ],
                 "summary": "读取 Wiki 页面",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "x-agent": true,
                         "description": "Page slug",
                         "name": "slug",
                         "in": "path",
@@ -13016,12 +14802,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "catch_all": "slug",
-                    "id": "wiki.get_page",
-                    "risk": "read"
-                },
-                "x-agent-hint": "A Wiki page's title, type, status, folder and version. Read its content with the document tools instead.",
                 "x-api-key": {
                     "anyOf": [
                         "retrieve"
@@ -13041,11 +14821,12 @@
                     "Wiki"
                 ],
                 "summary": "更新 Wiki 页面",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -13113,11 +14894,12 @@
                     "Wiki"
                 ],
                 "summary": "删除 Wiki 页面",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -13156,7 +14938,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/rebuild-links": {
+        "/knowledgebase/{id}/wiki/rebuild-links": {
             "post": {
                 "description": "Re-parse all pages and rebuild bidirectional link references",
                 "produces": [
@@ -13166,12 +14948,12 @@
                     "Wiki"
                 ],
                 "summary": "重建 Wiki 链接",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     }
@@ -13204,13 +14986,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.rebuild_links",
-                    "label": "name",
-                    "risk": "write",
-                    "target": "knowledge_base.get"
-                },
-                "x-agent-hint": "Use when wiki.lint reports link problems that do not match the page content.",
                 "x-api-key": {
                     "anyOf": [
                         "ingest"
@@ -13219,7 +14994,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/revert": {
+        "/knowledgebase/{id}/wiki/revert": {
             "post": {
                 "description": "Rolls the page (slug in the body, like move-page) back to\nthe content of the given stored revision. Applied as a\nregular edit: the pre-revert state is snapshotted and the\nversion advances.",
                 "consumes": [
@@ -13232,12 +15007,12 @@
                     "Wiki"
                 ],
                 "summary": "恢复 Wiki 页面历史版本",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -13285,13 +15060,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.revert",
-                    "label": "title",
-                    "risk": "write",
-                    "target": "wiki.get_page"
-                },
-                "x-agent-hint": "Restores a Wiki page to a version from wiki.list_revisions. Read that version with content_version first. The restore is saved as a new version, so it can be undone the same way.",
                 "x-api-key": {
                     "anyOf": [
                         "ingest"
@@ -13300,7 +15068,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/revisions/{slug}": {
+        "/knowledgebase/{id}/wiki/revisions/{slug}": {
             "get": {
                 "description": "Returns the stored historical snapshots for a page, newest\nfirst (content omitted), plus the current version. Passing\n`version` returns that single snapshot with full content.\n`content_version` keeps this list envelope and includes that\none revision's content.",
                 "produces": [
@@ -13310,18 +15078,17 @@
                     "Wiki"
                 ],
                 "summary": "列出 Wiki 页面历史版本",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "x-agent": true,
                         "description": "Page slug",
                         "name": "slug",
                         "in": "path",
@@ -13336,23 +15103,18 @@
                     {
                         "minimum": 1,
                         "type": "integer",
-                        "x-agent": true,
                         "description": "Include this stored revision's content in the list envelope",
                         "name": "content_version",
                         "in": "query"
                     },
                     {
                         "type": "integer",
-                        "x-agent": true,
-                        "x-agent-maximum": "50",
                         "description": "Page size (default 50, max 200)",
                         "name": "limit",
                         "in": "query"
                     },
                     {
                         "type": "integer",
-                        "x-agent": true,
-                        "x-agent-maximum": "10000",
                         "description": "Offset into the newest-first list",
                         "name": "offset",
                         "in": "query"
@@ -13380,13 +15142,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "catch_all": "slug",
-                    "id": "wiki.list_revisions",
-                    "risk": "read",
-                    "root": "revisions"
-                },
-                "x-agent-hint": "Earlier versions of a Wiki page, newest first. Pass content_version to read one stored revision's content before wiki.revert. The current page is not in this list.",
                 "x-api-key": {
                     "anyOf": [
                         "retrieve"
@@ -13395,7 +15150,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/search": {
+        "/knowledgebase/{id}/wiki/search": {
             "get": {
                 "description": "Full-text search over wiki pages",
                 "produces": [
@@ -13405,11 +15160,12 @@
                     "Wiki"
                 ],
                 "summary": "搜索 Wiki 页面",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     },
@@ -13454,7 +15210,7 @@
                 }
             }
         },
-        "/knowledgebase/{kb_id}/wiki/stats": {
+        "/knowledgebase/{id}/wiki/stats": {
             "get": {
                 "description": "Returns aggregate statistics about the wiki",
                 "produces": [
@@ -13464,12 +15220,12 @@
                     "Wiki"
                 ],
                 "summary": "获取 Wiki 统计信息",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
-                        "x-agent": "knowledge_base_id",
                         "description": "Knowledge base ID",
-                        "name": "kb_id",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     }
@@ -13502,10 +15258,6 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "x-agent": {
-                    "id": "wiki.get_stats",
-                    "risk": "read"
-                },
                 "x-api-key": {
                     "anyOf": [
                         "retrieve"
@@ -24014,6 +25766,9 @@
                 },
                 "max_source_chunks": {
                     "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
                 },
                 "truncated": {
                     "type": "boolean"

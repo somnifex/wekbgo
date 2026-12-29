@@ -30,6 +30,14 @@ func NewGraphSearchService(graph interfaces.GraphSearchRepository,
 func (s *graphSearchService) Search(
 	ctx context.Context, kb *types.KnowledgeBase, req types.GraphSearchRequest,
 ) (*types.GraphSearchResult, error) {
+	return s.query(ctx, kb, req, false)
+}
+
+func (s *graphSearchService) Overview(ctx context.Context, kb *types.KnowledgeBase) (*types.GraphSearchResult, error) {
+	return s.query(ctx, kb, types.GraphSearchRequest{MaxNodes: 50, MaxRelations: 100, MaxSourceChunks: types.GraphOverviewMaxSources}, true)
+}
+
+func (s *graphSearchService) query(ctx context.Context, kb *types.KnowledgeBase, req types.GraphSearchRequest, overview bool) (*types.GraphSearchResult, error) {
 	if kb == nil || !access.HasKBGrant(ctx, kb.ID, types.KBRead) {
 		return nil, apperrors.NewForbiddenError("An explicit read grant for this knowledge base is required")
 	}
@@ -37,15 +45,24 @@ func (s *graphSearchService) Search(
 		!scope.HasCapability(types.APIKeyCapabilityRetrieve) {
 		return nil, apperrors.NewForbiddenError("The API key requires retrieve capability")
 	}
-	if err := req.Normalize(); err != nil {
-		return nil, apperrors.NewBadRequestError(err.Error())
+	if !overview {
+		if err := req.Normalize(); err != nil {
+			return nil, apperrors.NewBadRequestError(err.Error())
+		}
 	}
 	if !kb.IsGraphEnabled() {
 		return nil, apperrors.NewConflictError("Knowledge graph is not enabled for this knowledge base")
 	}
 	ctx, cancel := context.WithTimeout(ctx, types.GraphSearchTimeout)
 	defer cancel()
-	candidates, err := s.graph.SearchGraph(ctx, types.NameSpace{KnowledgeBase: kb.ID}, req.Query)
+	var candidates *types.GraphSearchCandidates
+	var err error
+	ns := types.NameSpace{KnowledgeBase: kb.ID}
+	if overview {
+		candidates, err = s.graph.OverviewGraph(ctx, ns)
+	} else {
+		candidates, err = s.graph.SearchGraph(ctx, ns, req.Query)
+	}
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		return nil, apperrors.NewServiceUnavailableError("Knowledge graph query is temporarily unavailable")
@@ -129,6 +146,10 @@ func (s *graphSearchService) Search(
 	// Conservative provenance: every cited chunk must still be enabled, live
 	// and in this exact document/KB. Attributes are document-level aggregates;
 	// validating just one surviving chunk could expose disabled-source facts.
+	if overview {
+		result.Meta.Mode = "overview"
+		candidates.Graph.Node = prioritizePairs(candidates.Graph, eligible, sources, req)
+	}
 	nodes := map[string]types.GraphSearchEntity{}
 	publicIDs := map[string]bool{}
 	returnedSources := map[string]bool{}
@@ -203,7 +224,7 @@ func (s *graphSearchService) Search(
 		}
 		source, sourceOK := nodes[relation.SourceID]
 		target, targetOK := nodes[relation.TargetID]
-		if !sourceOK || !targetOK || source.KnowledgeID != target.KnowledgeID || relation.Type == "" {
+		if !sourceOK || !targetOK || source.KnowledgeID != target.KnowledgeID || !validGraphType(relation.Type) {
 			continue
 		}
 		if utf8.RuneCountInString(relation.Type) > 128 {

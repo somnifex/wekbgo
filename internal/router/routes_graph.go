@@ -13,6 +13,9 @@ func RegisterGraphSearchRoutes(r *gin.RouterGroup, h *handler.GraphSearchHandler
 	if h == nil {
 		return
 	}
+	graph := g.apiKeyGroup(r.Group("/knowledge-bases/:id/graph"), apiKeyRetrieve(apiKeyPolicy()))
+	graph.GET("/overview", g.KBAccessRead("id"), h.Overview)
+	graph.POST("/search", g.KBAccessRead("id"), h.Search)
 	g.apiKeyRoute(r, http.MethodPost, "/knowledge-bases/:id/graph-search",
 		apiKeyRetrieve(apiKeyPolicy()), g.KBAccessRead("id"), h.Search)
 }

@@ -2898,6 +2898,8 @@ definitions:
         type: integer
       max_source_chunks:
         type: integer
+      mode:
+        type: string
       truncated:
         type: boolean
       truncation_reasons:
@@ -15265,6 +15267,129 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
+      description: 对单个授权知识库按实体名进行区分大小写的子串查询，返回实体、定向关系及仍然有效的来源分块。不调用模型，不影响默认检索。0 表示使用默认上限。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 查询及结果上限
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GraphSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GraphSearchResult'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 无权访问知识库
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: 知识图谱未启用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 来源校验失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "503":
+          description: 图谱服务不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 查询知识图谱
+      tags:
+      - 检索
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/graph/overview:
+    get:
+      description: 返回经过来源校验的局部图谱，优先保留完整关系。结果不代表全库统计。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.GraphSearchResult'
+              type: object
+        "401":
+          description: 未登录
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "403":
+          description: 无权访问知识库
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: 知识图谱未启用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "500":
+          description: 来源校验失败
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "503":
+          description: 图谱服务不可用
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取实体关系图谱概览
+      tags:
+      - 检索
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/graph/search:
+    post:
+      consumes:
+      - application/json
       description: 对单个授权知识库按实体名进行区分大小写的子串查询，返回实体、定向关系及仍然有效的来源分块。不调用模型，不影响默认检索。0 表示使用默认上限。
       parameters:
       - description: 知识库ID
@@ -16946,6 +17071,1077 @@ paths:
         anyOf:
         - ingest
         scope: application
+  /knowledge-bases/{id}/wiki/auto-fix:
+    post:
+      description: Automatically fix fixable wiki issues (broken links, etc.)
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.AutoFixResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 自动修复 Wiki 问题
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/documents:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 处理状态
+        enum:
+        - failed
+        - partial
+        - completed
+        - running
+        - pending
+        - skipped
+        - not_started
+        in: query
+        name: status
+        type: string
+      - description: 页码
+        in: query
+        maximum: 10000
+        minimum: 1
+        name: page
+        type: integer
+      - description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiDocuments'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 查询 Wiki 文档处理进度
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/wiki/documents/retry:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 选择 1 至 100 份文档
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.wikiRetryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.SuccessResponse'
+            - properties:
+                data:
+                  additionalProperties:
+                    type: integer
+                  type: object
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "503":
+          description: 任务已保存，可重试调度
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 重试指定 Wiki 文档
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/folders:
+    get:
+      description: Retrieve the direct child folders of a parent folder (parent_id
+        empty = root level), each with its page count and a has-children flag for
+        the directory tree.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: Parent folder id (empty = root)
+        in: query
+        name: parent_id
+        type: string
+        x-agent: true
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolderListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出 Wiki 文件夹
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.list_folders
+        max_items: 200
+        risk: read
+        root: folders
+      x-agent-hint: Direct child folders of parent_id (omit it for the top level),
+        up to 200, with page counts; has_children tells whether to look deeper.
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+    post:
+      consumes:
+      - application/json
+      description: Create a new (initially empty) directory node under parent_id
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: Folder data
+        in: body
+        name: folder
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolderCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolder'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 创建 Wiki 文件夹
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.create_folder
+        label: name
+        risk: write
+        target: knowledge_base.get
+      x-agent-hint: Creates an empty Wiki folder under parent_id (omit it for the
+        top level).
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/folders/{folder_id}:
+    delete:
+      description: Delete a folder that has no pages and no child folders
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Folder ID
+        in: path
+        name: folder_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 删除空的 Wiki 文件夹
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+    put:
+      consumes:
+      - application/json
+      description: Rename and/or reparent a folder; the whole subtree's paths and
+        the affected pages' cached paths are recomputed
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Folder ID
+        in: path
+        name: folder_id
+        required: true
+        type: string
+      - description: Folder update
+        in: body
+        name: folder
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolderUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiFolder'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 重命名或移动 Wiki 文件夹
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/graph:
+    get:
+      description: |-
+        Returns a slice of the wiki link graph for visualization. Supports
+        `mode=overview` (top-N most-connected pages, default) and
+        `mode=ego` (BFS neighborhood of a center slug) to keep response
+        size tractable for knowledge bases with tens of thousands of pages.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: overview (default) | ego
+        in: query
+        name: mode
+        type: string
+      - description: Center slug for ego mode
+        in: query
+        name: center
+        type: string
+      - description: Ego BFS depth (1-3, default 1)
+        in: query
+        name: depth
+        type: integer
+      - description: Comma-separated page_type allow-list
+        in: query
+        name: types
+        type: string
+      - description: Max nodes to return (default 500, max 2000)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiGraphData'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取 Wiki 链接图谱
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/wiki/index:
+    get:
+      description: |-
+        Returns the wiki index as intro text plus per-type paginated
+        directory groups. The heavy directory markdown that used to
+        live in wiki_pages.content was replaced with this structured
+        response so a KB with tens of thousands of pages no longer
+        materializes megabytes of TEXT on every index open.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 'Comma-separated page types (default: all content types)'
+        in: query
+        name: types
+        type: string
+      - description: Per-group window size, 1-200 (default 50)
+        in: query
+        name: limit
+        type: integer
+      - description: Opaque offset cursor from previous response
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiIndexResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取 Wiki 目录
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/wiki/issues:
+    get:
+      description: List issues flagged on wiki pages with optional filtering
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: Filter by page slug
+        in: query
+        name: slug
+        type: string
+        x-agent: true
+      - description: Filter by status
+        enum:
+        - pending
+        - ignored
+        - resolved
+        in: query
+        name: status
+        type: string
+        x-agent: true
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageIssue'
+            type: array
+        "400":
+          description: Not a Wiki knowledge base, or no access
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出 Wiki 页面问题
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.list_issues
+        risk: read
+      x-agent-hint: Descriptions come from users or ingest and may be wrong; check
+        them against the page and its sources.
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/wiki/issues/{issue_id}/status:
+    put:
+      consumes:
+      - application/json
+      description: Update the status of a flagged wiki page issue
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Issue ID
+        in: path
+        name: issue_id
+        required: true
+        type: string
+      - description: 问题状态
+        in: body
+        name: status
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.wikiIssueStatusBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              message:
+                type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 更新 Wiki 问题状态
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/lint:
+    get:
+      description: Perform a comprehensive health check on the wiki
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_application_service.WikiLintReport'
+        "400":
+          description: Not a Wiki knowledge base, or no access
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 检查 Wiki 内容
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.lint
+        risk: read
+        root: issues
+      x-agent-hint: health_score is 0-100. auto_fixable issues are structural; fix
+        content problems with the Wiki tools.
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/wiki/move-page:
+    put:
+      consumes:
+      - application/json
+      description: Relocate a page (identified by slug in the body) into a folder
+        (folder_id empty = root); the page's cached category path is recomputed
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: Move target
+        in: body
+        name: move
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageMoveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 将 Wiki 页面移入文件夹
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.move_page
+        label: title
+        risk: write
+        target: wiki.get_page
+      x-agent-hint: Files a Wiki page under a folder from wiki.list_folders; an empty
+        folder_id moves it to the top level. Content is unchanged.
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/pages:
+    get:
+      description: List wiki pages with optional filtering and pagination
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Filter by page type; comma-separated for multiple (e.g. entity,concept)
+        in: query
+        name: page_type
+        type: string
+      - description: Filter by status
+        in: query
+        name: status
+        type: string
+      - description: Full-text search
+        in: query
+        name: query
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: page_size
+        type: integer
+      - description: Sort field
+        in: query
+        name: sort_by
+        type: string
+      - description: Sort order (asc/desc)
+        in: query
+        name: sort_order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出 Wiki 页面
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+    post:
+      consumes:
+      - application/json
+      description: Create a new wiki page in the knowledge base
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Wiki page data
+        in: body
+        name: page
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 创建 Wiki 页面
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/pages/{slug}:
+    delete:
+      description: Soft-delete a wiki page by slug
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 删除 Wiki 页面
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+    get:
+      description: Retrieve a wiki page by its slug, including titles of existing
+        backlinks
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: Page slug
+        in: path
+        name: slug
+        required: true
+        type: string
+        x-agent: true
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 读取 Wiki 页面
+      tags:
+      - Wiki
+      x-agent:
+        catch_all: slug
+        id: wiki.get_page
+        risk: read
+      x-agent-hint: A Wiki page's title, type, status, folder and version. Read its
+        content with the document tools instead.
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Partially update a wiki page by slug. Absent fields keep
+        their stored value. When `version` is > 0 it acts as an
+        optimistic-lock guard: a mismatch with the stored version
+        returns 409 together with the current version so the client
+        can reload and re-apply.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: Fields to update
+        in: body
+        name: page
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 更新 Wiki 页面
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/rebuild-links:
+    post:
+      description: Re-parse all pages and rebuild bidirectional link references
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.WikiMessageResponse'
+        "400":
+          description: Not a Wiki knowledge base, or no access
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 重建 Wiki 链接
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.rebuild_links
+        label: name
+        risk: write
+        target: knowledge_base.get
+      x-agent-hint: Use when wiki.lint reports link problems that do not match the
+        page content.
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/revert:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Rolls the page (slug in the body, like move-page) back to
+        the content of the given stored revision. Applied as a
+        regular edit: the pre-revert state is snapshotted and the
+        version advances.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: Revert target
+        in: body
+        name: revert
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageRevertRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 恢复 Wiki 页面历史版本
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.revert
+        label: title
+        risk: write
+        target: wiki.get_page
+      x-agent-hint: Restores a Wiki page to a version from wiki.list_revisions. Read
+        that version with content_version first. The restore is saved as a new version,
+        so it can be undone the same way.
+      x-api-key:
+        anyOf:
+        - ingest
+        scope: application
+  /knowledge-bases/{id}/wiki/revisions/{slug}:
+    get:
+      description: |-
+        Returns the stored historical snapshots for a page, newest
+        first (content omitted), plus the current version. Passing
+        `version` returns that single snapshot with full content.
+        `content_version` keeps this list envelope and includes that
+        one revision's content.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: Page slug
+        in: path
+        name: slug
+        required: true
+        type: string
+        x-agent: true
+      - description: Return this single revision with content
+        in: query
+        name: version
+        type: integer
+      - description: Include this stored revision's content in the list envelope
+        in: query
+        minimum: 1
+        name: content_version
+        type: integer
+        x-agent: true
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+        x-agent: true
+        x-agent-maximum: "50"
+      - description: Offset into the newest-first list
+        in: query
+        name: offset
+        type: integer
+        x-agent: true
+        x-agent-maximum: "10000"
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPageRevisionListResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_handler.ErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出 Wiki 页面历史版本
+      tags:
+      - Wiki
+      x-agent:
+        catch_all: slug
+        id: wiki.list_revisions
+        risk: read
+        root: revisions
+      x-agent-hint: Earlier versions of a Wiki page, newest first. Pass content_version
+        to read one stored revision's content before wiki.revert. The current page
+        is not in this list.
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/wiki/search:
+    get:
+      description: Full-text search over wiki pages
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Search query
+        in: query
+        name: q
+        required: true
+        type: string
+      - description: Max results (default 10)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiPage'
+            type: array
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 搜索 Wiki 页面
+      tags:
+      - Wiki
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/wiki/stats:
+    get:
+      description: Returns aggregate statistics about the wiki
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiStats'
+        "400":
+          description: Not a Wiki knowledge base, or no access
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_handler.WikiErrorResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取 Wiki 统计信息
+      tags:
+      - Wiki
+      x-agent:
+        id: wiki.get_stats
+        risk: read
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
   /knowledge-bases/copy:
     post:
       consumes:
@@ -18025,13 +19221,14 @@ paths:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/auto-fix:
+  /knowledgebase/{id}/wiki/auto-fix:
     post:
+      deprecated: true
       description: Automatically fix fixable wiki issues (broken links, etc.)
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       produces:
@@ -18051,12 +19248,13 @@ paths:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/documents:
+  /knowledgebase/{id}/wiki/documents:
     get:
+      deprecated: true
       parameters:
       - description: 知识库 ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: 处理状态
@@ -18109,14 +19307,15 @@ paths:
         anyOf:
         - retrieve
         scope: application
-  /knowledgebase/{kb_id}/wiki/documents/retry:
+  /knowledgebase/{id}/wiki/documents/retry:
     post:
       consumes:
       - application/json
+      deprecated: true
       parameters:
       - description: 知识库 ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: 选择 1 至 100 份文档
@@ -18161,23 +19360,22 @@ paths:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/folders:
+  /knowledgebase/{id}/wiki/folders:
     get:
+      deprecated: true
       description: Retrieve the direct child folders of a parent folder (parent_id
         empty = root level), each with its page count and a has-children flag for
         the directory tree.
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       - description: Parent folder id (empty = root)
         in: query
         name: parent_id
         type: string
-        x-agent: true
       produces:
       - application/json
       responses:
@@ -18195,13 +19393,6 @@ paths:
       summary: 列出 Wiki 文件夹
       tags:
       - Wiki
-      x-agent:
-        id: wiki.list_folders
-        max_items: 200
-        risk: read
-        root: folders
-      x-agent-hint: Direct child folders of parent_id (omit it for the top level),
-        up to 200, with page counts; has_children tells whether to look deeper.
       x-api-key:
         anyOf:
         - retrieve
@@ -18209,14 +19400,14 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
       description: Create a new (initially empty) directory node under parent_id
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       - description: Folder data
         in: body
         name: folder
@@ -18244,24 +19435,18 @@ paths:
       summary: 创建 Wiki 文件夹
       tags:
       - Wiki
-      x-agent:
-        id: wiki.create_folder
-        label: name
-        risk: write
-        target: knowledge_base.get
-      x-agent-hint: Creates an empty Wiki folder under parent_id (omit it for the
-        top level).
       x-api-key:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/folders/{folder_id}:
+  /knowledgebase/{id}/wiki/folders/{folder_id}:
     delete:
+      deprecated: true
       description: Delete a folder that has no pages and no child folders
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Folder ID
@@ -18293,12 +19478,13 @@ paths:
     put:
       consumes:
       - application/json
+      deprecated: true
       description: Rename and/or reparent a folder; the whole subtree's paths and
         the affected pages' cached paths are recomputed
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Folder ID
@@ -18341,8 +19527,9 @@ paths:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/graph:
+  /knowledgebase/{id}/wiki/graph:
     get:
+      deprecated: true
       description: |-
         Returns a slice of the wiki link graph for visualization. Supports
         `mode=overview` (top-N most-connected pages, default) and
@@ -18351,7 +19538,7 @@ paths:
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: overview (default) | ego
@@ -18391,8 +19578,9 @@ paths:
         anyOf:
         - retrieve
         scope: application
-  /knowledgebase/{kb_id}/wiki/index:
+  /knowledgebase/{id}/wiki/index:
     get:
+      deprecated: true
       description: |-
         Returns the wiki index as intro text plus per-type paginated
         directory groups. The heavy directory markdown that used to
@@ -18402,7 +19590,7 @@ paths:
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: 'Comma-separated page types (default: all content types)'
@@ -18434,21 +19622,20 @@ paths:
         anyOf:
         - retrieve
         scope: application
-  /knowledgebase/{kb_id}/wiki/issues:
+  /knowledgebase/{id}/wiki/issues:
     get:
+      deprecated: true
       description: List issues flagged on wiki pages with optional filtering
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       - description: Filter by page slug
         in: query
         name: slug
         type: string
-        x-agent: true
       - description: Filter by status
         enum:
         - pending
@@ -18457,7 +19644,6 @@ paths:
         in: query
         name: status
         type: string
-        x-agent: true
       produces:
       - application/json
       responses:
@@ -18481,24 +19667,20 @@ paths:
       summary: 列出 Wiki 页面问题
       tags:
       - Wiki
-      x-agent:
-        id: wiki.list_issues
-        risk: read
-      x-agent-hint: Descriptions come from users or ingest and may be wrong; check
-        them against the page and its sources.
       x-api-key:
         anyOf:
         - retrieve
         scope: application
-  /knowledgebase/{kb_id}/wiki/issues/{issue_id}/status:
+  /knowledgebase/{id}/wiki/issues/{issue_id}/status:
     put:
       consumes:
       - application/json
+      deprecated: true
       description: Update the status of a flagged wiki page issue
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Issue ID
@@ -18536,16 +19718,16 @@ paths:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/lint:
+  /knowledgebase/{id}/wiki/lint:
     get:
+      deprecated: true
       description: Perform a comprehensive health check on the wiki
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       produces:
       - application/json
       responses:
@@ -18567,29 +19749,23 @@ paths:
       summary: 检查 Wiki 内容
       tags:
       - Wiki
-      x-agent:
-        id: wiki.lint
-        risk: read
-        root: issues
-      x-agent-hint: health_score is 0-100. auto_fixable issues are structural; fix
-        content problems with the Wiki tools.
       x-api-key:
         anyOf:
         - retrieve
         scope: application
-  /knowledgebase/{kb_id}/wiki/move-page:
+  /knowledgebase/{id}/wiki/move-page:
     put:
       consumes:
       - application/json
+      deprecated: true
       description: Relocate a page (identified by slug in the body) into a folder
         (folder_id empty = root); the page's cached category path is recomputed
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       - description: Move target
         in: body
         name: move
@@ -18613,24 +19789,18 @@ paths:
       summary: 将 Wiki 页面移入文件夹
       tags:
       - Wiki
-      x-agent:
-        id: wiki.move_page
-        label: title
-        risk: write
-        target: wiki.get_page
-      x-agent-hint: Files a Wiki page under a folder from wiki.list_folders; an empty
-        folder_id moves it to the top level. Content is unchanged.
       x-api-key:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/pages:
+  /knowledgebase/{id}/wiki/pages:
     get:
+      deprecated: true
       description: List wiki pages with optional filtering and pagination
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Filter by page type; comma-separated for multiple (e.g. entity,concept)
@@ -18685,11 +19855,12 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
       description: Create a new wiki page in the knowledge base
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Wiki page data
@@ -18719,13 +19890,14 @@ paths:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/pages/{slug}:
+  /knowledgebase/{id}/wiki/pages/{slug}:
     delete:
+      deprecated: true
       description: Soft-delete a wiki page by slug
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Page slug
@@ -18751,21 +19923,20 @@ paths:
         - ingest
         scope: application
     get:
+      deprecated: true
       description: Retrieve a wiki page by its slug, including titles of existing
         backlinks
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       - description: Page slug
         in: path
         name: slug
         required: true
         type: string
-        x-agent: true
       produces:
       - application/json
       responses:
@@ -18783,12 +19954,6 @@ paths:
       summary: 读取 Wiki 页面
       tags:
       - Wiki
-      x-agent:
-        catch_all: slug
-        id: wiki.get_page
-        risk: read
-      x-agent-hint: A Wiki page's title, type, status, folder and version. Read its
-        content with the document tools instead.
       x-api-key:
         anyOf:
         - retrieve
@@ -18796,6 +19961,7 @@ paths:
     put:
       consumes:
       - application/json
+      deprecated: true
       description: |-
         Partially update a wiki page by slug. Absent fields keep
         their stored value. When `version` is > 0 it acts as an
@@ -18805,7 +19971,7 @@ paths:
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Page slug
@@ -18848,16 +20014,16 @@ paths:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/rebuild-links:
+  /knowledgebase/{id}/wiki/rebuild-links:
     post:
+      deprecated: true
       description: Re-parse all pages and rebuild bidirectional link references
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       produces:
       - application/json
       responses:
@@ -18879,21 +20045,15 @@ paths:
       summary: 重建 Wiki 链接
       tags:
       - Wiki
-      x-agent:
-        id: wiki.rebuild_links
-        label: name
-        risk: write
-        target: knowledge_base.get
-      x-agent-hint: Use when wiki.lint reports link problems that do not match the
-        page content.
       x-api-key:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/revert:
+  /knowledgebase/{id}/wiki/revert:
     post:
       consumes:
       - application/json
+      deprecated: true
       description: |-
         Rolls the page (slug in the body, like move-page) back to
         the content of the given stored revision. Applied as a
@@ -18902,10 +20062,9 @@ paths:
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       - description: Revert target
         in: body
         name: revert
@@ -18937,20 +20096,13 @@ paths:
       summary: 恢复 Wiki 页面历史版本
       tags:
       - Wiki
-      x-agent:
-        id: wiki.revert
-        label: title
-        risk: write
-        target: wiki.get_page
-      x-agent-hint: Restores a Wiki page to a version from wiki.list_revisions. Read
-        that version with content_version first. The restore is saved as a new version,
-        so it can be undone the same way.
       x-api-key:
         anyOf:
         - ingest
         scope: application
-  /knowledgebase/{kb_id}/wiki/revisions/{slug}:
+  /knowledgebase/{id}/wiki/revisions/{slug}:
     get:
+      deprecated: true
       description: |-
         Returns the stored historical snapshots for a page, newest
         first (content omitted), plus the current version. Passing
@@ -18960,16 +20112,14 @@ paths:
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       - description: Page slug
         in: path
         name: slug
         required: true
         type: string
-        x-agent: true
       - description: Return this single revision with content
         in: query
         name: version
@@ -18979,19 +20129,14 @@ paths:
         minimum: 1
         name: content_version
         type: integer
-        x-agent: true
       - description: Page size (default 50, max 200)
         in: query
         name: limit
         type: integer
-        x-agent: true
-        x-agent-maximum: "50"
       - description: Offset into the newest-first list
         in: query
         name: offset
         type: integer
-        x-agent: true
-        x-agent-maximum: "10000"
       produces:
       - application/json
       responses:
@@ -19009,25 +20154,18 @@ paths:
       summary: 列出 Wiki 页面历史版本
       tags:
       - Wiki
-      x-agent:
-        catch_all: slug
-        id: wiki.list_revisions
-        risk: read
-        root: revisions
-      x-agent-hint: Earlier versions of a Wiki page, newest first. Pass content_version
-        to read one stored revision's content before wiki.revert. The current page
-        is not in this list.
       x-api-key:
         anyOf:
         - retrieve
         scope: application
-  /knowledgebase/{kb_id}/wiki/search:
+  /knowledgebase/{id}/wiki/search:
     get:
+      deprecated: true
       description: Full-text search over wiki pages
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
       - description: Search query
@@ -19058,16 +20196,16 @@ paths:
         anyOf:
         - retrieve
         scope: application
-  /knowledgebase/{kb_id}/wiki/stats:
+  /knowledgebase/{id}/wiki/stats:
     get:
+      deprecated: true
       description: Returns aggregate statistics about the wiki
       parameters:
       - description: Knowledge base ID
         in: path
-        name: kb_id
+        name: id
         required: true
         type: string
-        x-agent: knowledge_base_id
       produces:
       - application/json
       responses:
@@ -19089,9 +20227,6 @@ paths:
       summary: 获取 Wiki 统计信息
       tags:
       - Wiki
-      x-agent:
-        id: wiki.get_stats
-        risk: read
       x-api-key:
         anyOf:
         - retrieve
