@@ -3,6 +3,7 @@ package nextcloud
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/somnifex/wekbgo/internal/datasource/webdavclient"
 	"maps"
 	"time"
 
@@ -37,7 +38,7 @@ func decodeCursor(old *types.SyncCursor) (cursor, error) {
 	}
 	for _, files := range []map[string]string{c.Files, c.FullSyncBaseline} {
 		for p := range files {
-			if normalized, err := normalizePath(p); err != nil || normalized != p {
+			if normalized, err := webdavclient.NormalizePath(p); err != nil || normalized != p {
 				return cursor{}, fmt.Errorf("%w: invalid Nextcloud cursor path", datasource.ErrInvalidConfig)
 			}
 		}

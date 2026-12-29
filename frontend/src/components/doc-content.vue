@@ -895,6 +895,10 @@ const channelLabelMap: Record<string, string> = {
   gitlab: 'knowledgeBase.channelGitLab',
   seafile: 'knowledgeBase.channelSeafile',
   nextcloud: 'knowledgeBase.channelNextcloud',
+  webdav: 'datasource.connector.webdav',
+  s3_source: 'datasource.connector.s3_source',
+  sftp: 'datasource.connector.sftp',
+  ftp: 'datasource.connector.ftp',
   confluence: 'knowledgeBase.channelConfluence',
   // Drive (云盘) connectors get their own channel so Drive docs show
   // "飞书云盘" / "Lark 云盘", distinct from the wiki connector's "飞书".

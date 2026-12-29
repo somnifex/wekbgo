@@ -20,6 +20,7 @@ import {
 } from '@/api/datasource'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import DataSourceTypeIcon from './DataSourceTypeIcon.vue'
+import RemoteFilePicker from './RemoteFilePicker.vue'
 import WeComDrivePicker from './WeComDrivePicker.vue'
 import { getDatasourceIconUrl } from './datasourceIcons'
 
@@ -89,7 +90,7 @@ async function confirmRemoveCredentials() {
   if (!props.dataSource?.id) return
   removingCredentials.value = true
   try {
-    const drive = form.value.type === 'wecom_drive'
+    const drive = remote.value || form.value.type === 'wecom_drive'
     await deleteDataSourceCredentials(props.dataSource.id, drive ? driveRevision.value : undefined)
     credentialsConfigured.value = false
     replaceCredentialsMode.value = false
@@ -97,6 +98,7 @@ async function confirmRemoveCredentials() {
     form.value.config.credentials = {}
     MessagePlugin.success(t('credential.removedToast'))
     if (drive) emit('saved')
+    if (remote.value) visible.value = false
   } catch (e: any) {
     if (e?.status === 409) return showSettingsConflict()
     MessagePlugin.error(e?.message || t('credential.removeFailed'))
@@ -191,6 +193,7 @@ function syncConfluencePublicFieldsToSettings() {
 function enterReplaceCredentials() {
   pendingRemoveCredentials.value = false
   replaceCredentialsMode.value = true
+  if (remote.value) form.value.config.credentials = { ...remoteDefaults[form.value.type] }
   hydrateConfluenceCredentialsFromSettings()
   testResult.value = ''
   testErrorMsg.value = ''
@@ -645,10 +648,37 @@ interface ConnectorDef {
     optional?: boolean
     hintKey?: string
     multiline?: boolean
+    options?: string[]
     fieldType?: 'custom_headers'
   }[]
 }
 
+const remoteTypes = ['webdav', 's3_source', 'sftp', 'ftp']
+const remote = computed(() => remoteTypes.includes(form.value.type))
+const remoteDefaults: Record<string, Record<string, string>> = {
+  sftp: { auth_type: 'password', port: '22', root_path: '/' },
+  ftp: { mode: 'ftps_explicit', encoding: 'utf-8', port: '21', root_path: '/' },
+  s3_source: { region: 'us-east-1', addressing_style: 'auto' },
+}
+function remoteField(key: string, placeholder = '', options?: string[], optional = false) {
+  return { key, labelKey: 'datasource.remote.' + key, placeholder, options, optional,
+    secret: ['password','private_key','passphrase','secret_access_key','session_token','access_key_id'].includes(key),
+    multiline: key === 'private_key' }
+}
+function remoteDef(type: string, fields: ConnectorDef['fields']): ConnectorDef {
+  return { type, available: true, docUrl: '', permissionDocUrl: '', permissionPageUrl: '', requiredPermissions: [], fields }
+}
+function changeMode(key: string, value: string) {
+  const creds = form.value.config.credentials
+  if (key === 'mode' && ['21','990'].includes(creds.port)) creds.port = value === 'ftps_implicit' ? '990' : '21'
+  if (key === 'auth_type') {
+    delete creds.private_key
+    delete creds.passphrase
+    delete creds.password
+  }
+  creds[key] = value
+}
+const serverFields = [remoteField('host', 'files.example.com'), remoteField('port'), remoteField('username')]
 const connectorDefs = computed<ConnectorDef[]>(() => [
   {
     type: 'wecom_drive', available: true,
@@ -844,13 +874,24 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
       { key: 'app_password', labelKey: 'datasource.nextcloud.appPassword', placeholder: '', secret: true, hintKey: 'datasource.nextcloud.appPasswordHint' },
     ],
   },
+  remoteDef('webdav', [remoteField('base_url', 'https://nas.example.com/dav/'), remoteField('username'), remoteField('password')]),
+  remoteDef('s3_source', [remoteField('endpoint', 'https://minio.example.com', undefined, true), remoteField('region'),
+    remoteField('bucket'), remoteField('prefix', 'documents/', undefined, true), remoteField('access_key_id'),
+    remoteField('secret_access_key'), remoteField('session_token', '', undefined, true), remoteField('addressing_style', '', ['auto','path','virtual'])]),
+  remoteDef('sftp', [...serverFields, remoteField('auth_type', '', ['password','private_key']), remoteField('password'),
+    remoteField('private_key'), remoteField('passphrase', '', undefined, true), remoteField('host_key_fingerprint', 'SHA256:…'), remoteField('root_path')]),
+  remoteDef('ftp', [remoteField('mode', '', ['ftps_explicit','ftps_implicit','ftp']), ...serverFields, remoteField('password'),
+    remoteField('root_path'), remoteField('encoding', '', ['utf-8','gbk'])]),
 ])
-
 
 const currentDef = computed(() => connectorDefs.value.find(d => d.type === form.value.type))
 
 const displayedCredentialFields = computed(() => {
   const fields = currentDef.value?.fields || []
+  if (form.value.type === 'sftp') {
+    const privateKey = form.value.config.credentials.auth_type === 'private_key'
+    return fields.filter(f => privateKey ? f.key !== 'password' : !['private_key','passphrase'].includes(f.key))
+  }
   if (form.value.type !== "confluence") return fields
 
   return fields.filter((field) => {
@@ -979,6 +1020,7 @@ watch(visible, async (v) => {
 watch(
   () => form.value.config.credentials,
   () => {
+    if (remote.value) draftDirty = true
     if (needsConnectionTest()) {
       testResult.value = ''
       testErrorMsg.value = ''
@@ -1019,9 +1061,13 @@ function selectType(def: ConnectorDef) {
     form.value.config.settings = {}
   }
   form.value.type = def.type
-  form.value.sync_deletions = def.type !== 'wecom_drive'
+  form.value.sync_deletions = !remote.value && def.type !== 'wecom_drive'
   form.value.name = t(`datasource.connector.${def.type}`)
   form.value.config.credentials = def.type === "confluence" ? { edition: "server" } : {}
+  if (remote.value) {
+    form.value.config.credentials = { ...remoteDefaults[def.type] }
+    form.value.config.settings = { recursive: true, skip_hidden: true }
+  }
   if (isFeishuFamilyConnector(def.type)) {
     form.value.config.settings.parse_mode = form.value.config.settings.parse_mode || 'blocks'
   } else {
@@ -1067,7 +1113,7 @@ async function testConnection() {
     // connection when keeping its credentials; test replacements directly
     // without persisting them until the user saves the data source.
     if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
-      await updateDataSource(tempDsId.value, {
+      if (!remote.value) await updateDataSource(tempDsId.value, {
         ...form.value,
         knowledge_base_id: props.kbId,
       } as any)
@@ -1179,7 +1225,7 @@ async function ensureTempDataSource(persist = false): Promise<string> {
         // tempDsId unset, so the next attempt can create a usable draft.
         throw new Error(t('datasource.saveFailed'))
       }
-      if (form.value.type === 'wecom_drive') driveRevision.value = created.updated_at ?? ''
+      if (remote.value || form.value.type === 'wecom_drive') driveRevision.value = created.updated_at ?? ''
       tempDsId.value = createdId
       return createdId
     })().finally(() => {
@@ -1475,9 +1521,45 @@ async function prepareWeComDrive() {
   }
 }
 
+let draftDirty = false
+async function prepareRemote() {
+  const session = drawerSession
+  submitting.value = true
+  try {
+    if (!isEdit.value) {
+      if (tempDsId.value && draftDirty) {
+        await deleteDataSource(tempDsId.value)
+        if (session !== drawerSession) return
+        tempDsId.value = ''
+        selectedResourceIds.value = []
+        form.value.config.resource_ids = []
+      }
+      draftDirty = false
+      if (!tempDsId.value) await ensureTempDataSource()
+      if (session !== drawerSession || !tempDsId.value || draftDirty) return
+    } else if (needsConnectionTest()) {
+      const saved = await putDataSourceCredentials(tempDsId.value, { ...form.value.config.credentials }, driveRevision.value)
+      if (session !== drawerSession) return
+      driveRevision.value = saved.updated_at ?? ''
+      credentialsConfigured.value = true
+      replaceCredentialsMode.value = false
+      form.value.config.credentials = {}
+      emit('saved')
+    }
+    step.value = 2
+  } catch (e: any) {
+    if (session !== drawerSession) return
+    if (e?.status === 409) return showSettingsConflict()
+    MessagePlugin.error(e?.message || t('datasource.saveFailed'))
+  } finally {
+    if (session === drawerSession) submitting.value = false
+  }
+}
+
 async function nextStep() {
   if (step.value === 1) {
     if (!validateStep1Fields()) return
+    if (remote.value) return prepareRemote()
     if (form.value.type === 'wecom_drive') return prepareWeComDrive()
     if (needsConnectionTest() && testResult.value !== 'success') {
       await testConnection()
@@ -1509,7 +1591,7 @@ async function nextStep() {
     MessagePlugin.warning(t('datasource.wecom.selectionRequired'))
     return
   }
-  if (step.value === 2 && form.value.type === 'nextcloud' && selectedResourceIds.value.length === 0) {
+  if (step.value === 2 && (remote.value || form.value.type === 'nextcloud') && selectedResourceIds.value.length === 0) {
     MessagePlugin.warning(t('datasource.nextcloud.selectionRequired'))
     return
   }
@@ -1547,7 +1629,7 @@ function buildConfigPayload(): Record<string, unknown> {
   syncGitLabProjectsToSettings()
   syncConfluencePublicFieldsToSettings()
   return {
-    credentials: isEdit.value || form.value.type === 'wecom_drive' ? {} : { ...form.value.config.credentials },
+    credentials: isEdit.value || remote.value || form.value.type === 'wecom_drive' ? {} : { ...form.value.config.credentials },
     resource_ids: form.value.config.resource_ids,
     settings: form.value.config.settings,
   }
@@ -1598,7 +1680,7 @@ async function handleSubmit() {
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: isEdit.value && (form.value.type === 'wecom_drive' ? drivePaused.value : props.dataSource?.status === 'paused') ? 'paused' : 'active',
-        ...(form.value.type === 'wecom_drive' ? { updated_at: driveRevision.value } : {}),
+        ...(remote.value || form.value.type === 'wecom_drive' ? { updated_at: driveRevision.value } : {}),
       } as any)
     } else {
       const res = await createDataSource({
@@ -1783,6 +1865,7 @@ const drawerConfirmText = computed(() => {
   if (step.value === 3) {
     return isEdit.value ? t('datasource.save') : t('datasource.createAndSync')
   }
+  if (step.value === 1 && remote.value && isEdit.value && needsConnectionTest()) return t('datasource.remote.saveCredentials')
   if (step.value >= 1) return t('datasource.next')
   return t('common.save')
 })
@@ -1866,9 +1949,11 @@ const drawerConfirmText = computed(() => {
     <!-- Step 0: Select connector type -->
     <section v-if="step === 0" class="setting-drawer__section">
       <h4 class="setting-drawer__section-title">{{ t('datasource.step.selectType') }}</h4>
+      <template v-for="files in [false,true]" :key="String(files)">
+      <h4 v-if="files" class="setting-drawer__section-title">{{ t('datasource.remote.group') }}</h4>
       <div class="ds-type-grid">
         <button
-          v-for="def in connectorDefs"
+          v-for="def in connectorDefs.filter(d => remoteTypes.includes(d.type) === files)"
           :key="def.type"
           type="button"
           :class="['ds-type-card', { disabled: !def.available }]"
@@ -1883,10 +1968,13 @@ const drawerConfirmText = computed(() => {
           <div v-if="def.type !== 'wecom_drive'" class="ds-type-desc">{{ t(`datasource.connectorDesc.${def.type}`) }}</div>
         </button>
       </div>
+    </template>
     </section>
 
     <!-- Step 1: Credentials -->
     <template v-if="step === 1">
+      <p v-if="remote" class="form-desc">{{ t('datasource.remote.readonly') }}</p>
+      <t-alert v-if="form.type === 'ftp' && form.config.credentials.mode === 'ftp'" theme="warning">{{ t('datasource.remote.plain') }}</t-alert>
       <div
         v-if="currentDef && currentDef.requiredPermissions.length > 0"
         class="ds-setup-guide ds-setup-guide--standalone"
@@ -2104,8 +2192,11 @@ const drawerConfirmText = computed(() => {
               <label class="form-label" :class="{ required: !field.optional }">
                 {{ t(field.labelKey) }}
               </label>
+              <t-select v-if="field.options" :model-value="form.config.credentials[field.key]" @change="(v: any) => changeMode(field.key, String(v))">
+                <t-option v-for="opt in field.options" :key="opt" :value="opt" :label="['utf-8','gbk','ftp'].includes(opt) ? opt.toUpperCase() : t('datasource.remote.' + opt)" />
+              </t-select>
               <t-textarea
-                v-if="field.multiline"
+                v-else-if="field.multiline"
                 v-model="form.config.credentials[field.key]"
                 :placeholder="field.placeholder || t('credential.inputPlaceholder')"
                 :autosize="{ minRows: 2, maxRows: 6 }"
@@ -2134,7 +2225,7 @@ const drawerConfirmText = computed(() => {
       </section>
     </template>
 
-    <section v-if="step === 1 && form.type === 'nextcloud'" class="setting-drawer__section">
+    <section v-if="(step === 1 && form.type === 'nextcloud') || (step === 3 && remote)" class="setting-drawer__section">
       <div class="form-item">
         <label class="form-label">{{ t('datasource.nextcloud.includeExtensions') }}</label>
         <t-input v-model="form.config.settings.include_extensions" placeholder=".pdf, .md" />
@@ -2144,11 +2235,18 @@ const drawerConfirmText = computed(() => {
         <t-input v-model="form.config.settings.exclude_extensions" placeholder=".html" />
       </div>
       <p class="form-desc">{{ t('datasource.nextcloud.extensionsHint') }}</p>
+      <template v-if="remote">
+        <label class="form-label">{{ t('datasource.remote.exclude') }}</label>
+        <t-input v-model="form.config.settings.exclude_directories" placeholder=".git, #recycle, @eaDir" />
+        <t-checkbox v-model="form.config.settings.skip_hidden">{{ t('datasource.remote.hidden') }}</t-checkbox>
+      </template>
     </section>
 
     <!-- Step 2: Select resources -->
     <section v-if="step === 2" class="setting-drawer__section ds-resource-section">
-      <WeComDrivePicker v-if="form.type === 'wecom_drive'" :id="tempDsId" :revision="driveRevision"
+      <t-checkbox v-if="remote" v-model="form.config.settings.recursive">{{ t('datasource.remote.recursive') }}</t-checkbox>
+      <RemoteFilePicker v-if="remote" :recursive="form.config.settings.recursive !== false" :id="tempDsId" v-model="selectedResourceIds" />
+      <WeComDrivePicker v-else-if="form.type === 'wecom_drive'" :id="tempDsId" :revision="driveRevision"
         v-model="selectedResourceIds" v-model:names="form.config.settings.wecom_names" />
       <template v-else-if="isGitLabConnector(form.type)">
         <h4 class="setting-drawer__section-title">{{ t('datasource.gitlab.projects') }}</h4>
@@ -2462,7 +2560,7 @@ const drawerConfirmText = computed(() => {
           <p class="form-desc">{{ t('datasource.parseModeHint') }}</p>
         </div>
 
-        <div v-if="form.type !== 'wecom_drive'" class="form-item form-item--flat">
+        <div v-if="!remote && form.type !== 'wecom_drive'" class="form-item form-item--flat">
           <t-checkbox v-model="form.sync_deletions">{{ t('datasource.syncDeletions') }}</t-checkbox>
         </div>
       </section>

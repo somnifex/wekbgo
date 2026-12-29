@@ -66,16 +66,16 @@ func TestListingLimitsDuplicateAndDefaultNamespace(t *testing.T) {
 	root := `<response><href>` + testDAVPrefix + `/</href><propstat><prop><resourcetype><collection/>` +
 		`</resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>`
 	wrap := func(s string) []byte { return []byte(`<multistatus xmlns="DAV:">` + s + `</multistatus>`) }
-	if _, err := c.parseListing(wrap(root), "/", 0, 1); err != nil {
+	if _, err := c.ParseListing(wrap(root), "/", 0, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.parseListing(wrap(root+root), "/", 1, 3); err == nil {
+	if _, err := c.ParseListing(wrap(root+root), "/", 1, 3); err == nil {
 		t.Fatal("duplicate accepted")
 	}
-	if _, err := c.parseListing(wrap(root+root), "/", 1, 1); err == nil {
+	if _, err := c.ParseListing(wrap(root+root), "/", 1, 1); err == nil {
 		t.Fatal("listing limit ignored")
 	}
-	if _, err := c.parseListing(append(wrap(root), []byte("<extra/>")...), "/", 0, 1); err == nil {
+	if _, err := c.ParseListing(append(wrap(root), []byte("<extra/>")...), "/", 0, 1); err == nil {
 		t.Fatal("trailing XML accepted")
 	}
 }

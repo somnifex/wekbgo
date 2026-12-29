@@ -3,6 +3,7 @@ package nextcloud
 import (
 	"context"
 	"fmt"
+	"github.com/somnifex/wekbgo/internal/datasource/webdavclient"
 	"net/http"
 	"path"
 	"sort"
@@ -43,9 +44,9 @@ func (*Connector) Validate(ctx context.Context, ds *types.DataSourceConfig) erro
 		}
 	}
 	c := newClient(cfg)
-	defer c.http.CloseIdleConnections()
-	_, err = c.propfind(ctx, "/", 0)
-	if statusOf(err) == http.StatusForbidden {
+	defer c.Close()
+	_, err = c.Propfind(ctx, "/", 0)
+	if webdavclient.StatusOf(err) == http.StatusForbidden {
 		return fmt.Errorf("%w: Nextcloud account access denied", datasource.ErrInvalidCredentials)
 	}
 	return err
@@ -62,16 +63,16 @@ func (*Connector) ListResources(
 		return nil, err
 	}
 	c := newClient(cfg)
-	defer c.http.CloseIdleConnections()
+	defer c.Close()
 	p, depth := "/", 0
 	if parentID != "" {
-		p, err = normalizePath(parentID)
+		p, err = webdavclient.NormalizePath(parentID)
 		if err != nil {
 			return nil, err
 		}
 		depth = 1
 	}
-	entries, err := c.propfind(ctx, p, depth)
+	entries, err := c.Propfind(ctx, p, depth)
 	if err != nil {
 		return nil, mapListingError(err)
 	}
@@ -101,7 +102,7 @@ func (*Connector) ResolveResourceAncestors(
 ) ([]string, error) {
 	seen := map[string]bool{}
 	for _, id := range ids {
-		p, err := normalizePath(id)
+		p, err := webdavclient.NormalizePath(id)
 		if err != nil {
 			continue
 		}

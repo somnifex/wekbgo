@@ -15,6 +15,10 @@
 /tests/e2e/compose.*.local.yaml
 /tests/e2e/compose.*.local.yml
 /docreader-auth/
+# SSH 客户端私钥与本地凭证
+id_ed25519
+id_rsa
+*.ppk
 *.pem
 *.key
 *.crt
@@ -28,6 +32,10 @@
 /data/db/
 /data/*.db
 /data/*.db-*
+/data/*.sqlite
+/data/*.sqlite-*
+/wekbgo.sqlite
+/wekbgo.sqlite-*
 /wekbgo.db
 /wekbgo.db-*
 /.duckdb/

@@ -51,6 +51,7 @@ import (
 	seafileConnector "github.com/somnifex/wekbgo/internal/datasource/connector/seafile"
 	"github.com/somnifex/wekbgo/internal/datasource/connector/wecomdrive"
 	yuqueConnector "github.com/somnifex/wekbgo/internal/datasource/connector/yuque"
+	"github.com/somnifex/wekbgo/internal/datasource/remotefile"
 	"github.com/somnifex/wekbgo/internal/handler"
 	"github.com/somnifex/wekbgo/internal/infrastructure/docparser"
 	"github.com/somnifex/wekbgo/internal/logger"
@@ -830,6 +831,11 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	}
 	if err := registry.Register(seafileConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register seafile connector: %w", err))
+	}
+	for _, source := range remotefile.Connectors() {
+		if err := registry.Register(source); err != nil {
+			return nil, err
+		}
 	}
 	if err := registry.Register(nextcloudConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register nextcloud connector: %w", err))

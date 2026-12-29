@@ -118,6 +118,10 @@ const getSourceInfo = (item: KnowledgeItem): { icon: string; label: string } => 
   if (ch === 'gitlab') return { icon: 'cloud-download', label: t('knowledgeBase.channelGitLab') };
   if (ch === 'seafile') return { icon: 'cloud-download', label: t('knowledgeBase.channelSeafile') };
   if (ch === 'nextcloud') return { icon: 'cloud-download', label: t('knowledgeBase.channelNextcloud') };
+  if (ch === 'webdav') return { icon: 'cloud-download', label: t('datasource.connector.webdav') };
+  if (ch === 's3_source') return { icon: 'cloud-download', label: t('datasource.connector.s3_source') };
+  if (ch === 'sftp') return { icon: 'cloud-download', label: t('datasource.connector.sftp') };
+  if (ch === 'ftp') return { icon: 'cloud-download', label: t('datasource.connector.ftp') };
   if (ch === 'ima') return { icon: 'cloud-download', label: t('knowledgeBase.channelIma') };
   if (ch === 'wechat') return { icon: 'cloud-download', label: t('knowledgeBase.channelWechat') };
   if (ch === 'wecom') return { icon: 'cloud-download', label: t('knowledgeBase.channelWecom') };

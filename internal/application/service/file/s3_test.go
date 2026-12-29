@@ -97,8 +97,8 @@ func TestS3UsePathStyle(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := s3UsePathStyle(tt.endpoint, tt.forcePathStyle); got != tt.wantPathStyle {
-				t.Errorf("s3UsePathStyle(%q, %v) = %v, want %v", tt.endpoint, tt.forcePathStyle, got, tt.wantPathStyle)
+			if got := utils.S3UsePathStyle(tt.endpoint, tt.forcePathStyle); got != tt.wantPathStyle {
+				t.Errorf("utils.S3UsePathStyle(%q, %v) = %v, want %v", tt.endpoint, tt.forcePathStyle, got, tt.wantPathStyle)
 			}
 		})
 	}

@@ -400,7 +400,7 @@ func (r *SyncLogRepository) Update(ctx context.Context, log *types.SyncLog) erro
 // SaveDriveProgress commits the file cursor and counters together. Both rows
 // must still belong to the running attempt observed by the worker.
 func (r *SyncLogRepository) SaveDriveProgress(ctx context.Context, ds *types.DataSource, l *types.SyncLog, expectedStatus string, finish bool) error {
-	if ds == nil || l == nil || l.DataSourceID != ds.ID || ds.Type != types.ConnectorTypeWeComDrive {
+	if ds == nil || l == nil || l.DataSourceID != ds.ID || !types.UsesConditionalProgress(ds.Type) {
 		return datasource.ErrDataSourceInvalid
 	}
 	now := nextSyncRevision(r.db.NowFunc(), l.UpdatedAt)
@@ -551,7 +551,7 @@ func (r *DataSourceRepository) PatchSyncSettings(
 	values := map[string]any{}
 	query := r.db.WithContext(ctx).Model(&types.DataSource{}).
 		Where("id = ?", ds.ID)
-	if ds.Type == types.ConnectorTypeWeComDrive {
+	if types.UsesConditionalProgress(ds.Type) {
 		query = query.Where("updated_at = ?", ds.UpdatedAt)
 		values["updated_at"] = nextSyncRevision(r.db.NowFunc(), ds.UpdatedAt)
 	}

@@ -375,6 +375,10 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "token",
 		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
 	},
+	types.ConnectorTypeWebDAV:   {Type: types.ConnectorTypeWebDAV, Name: "WebDAV", Priority: 15, AuthType: "password", Capabilities: []string{"incremental", "hierarchical", "pagination", "read_only"}},
+	types.ConnectorTypeS3Source: {Type: types.ConnectorTypeS3Source, Name: "S3", Priority: 16, AuthType: "access_key", Capabilities: []string{"incremental", "hierarchical", "pagination", "read_only"}},
+	types.ConnectorTypeSFTP:     {Type: types.ConnectorTypeSFTP, Name: "SFTP", Priority: 17, AuthType: "ssh", Capabilities: []string{"incremental", "hierarchical", "pagination", "read_only"}},
+	types.ConnectorTypeFTP:      {Type: types.ConnectorTypeFTP, Name: "FTP / FTPS", Priority: 18, AuthType: "password", Capabilities: []string{"incremental", "hierarchical", "pagination", "read_only"}},
 	types.ConnectorTypeNextcloud: {
 		Type:         types.ConnectorTypeNextcloud,
 		Name:         "Nextcloud",

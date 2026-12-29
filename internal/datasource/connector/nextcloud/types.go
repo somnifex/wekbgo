@@ -5,11 +5,12 @@ package nextcloud
 import (
 	"crypto/sha256"
 	"fmt"
+	"github.com/somnifex/wekbgo/internal/datasource/webdavclient"
 	"net/url"
 	"path"
 	"sort"
 	"strings"
-	"time"
+
 	"unicode"
 
 	"github.com/somnifex/wekbgo/internal/datasource"
@@ -66,7 +67,7 @@ func normalizeBaseURL(raw string) (string, error) {
 		return "", fmt.Errorf("%w: base_url must be an HTTP(S) installation URL without credentials, query or fragment",
 			datasource.ErrInvalidConfig)
 	}
-	deployment, err := normalizePath("/" + strings.Trim(u.Path, "/"))
+	deployment, err := webdavclient.NormalizePath("/" + strings.Trim(u.Path, "/"))
 	if err != nil || strings.Contains(deployment, "/remote.php") {
 		return "", fmt.Errorf("%w: base_url must point to the installation, without a WebDAV endpoint",
 			datasource.ErrInvalidConfig)
@@ -123,30 +124,13 @@ func (c config) scope() string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(c.baseURL+"\x00"+c.username)))
 }
 
-func normalizePath(p string) (string, error) {
-	if !strings.HasPrefix(p, "/") || strings.Contains(p, "\\") || strings.ContainsFunc(p, unicode.IsControl) {
-		return "", fmt.Errorf("%w: Nextcloud paths must be absolute and contain no control characters or backslashes",
-			datasource.ErrInvalidConfig)
-	}
-	var segments []string
-	for _, segment := range strings.Split(p, "/") {
-		if segment == "." || segment == ".." {
-			return "", fmt.Errorf("%w: Nextcloud paths must not contain dot segments", datasource.ErrInvalidConfig)
-		}
-		if segment != "" {
-			segments = append(segments, segment)
-		}
-	}
-	return "/" + strings.Join(segments, "/"), nil
-}
-
 func collapseRoots(ids []string) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("%w: select at least one Nextcloud folder or file", datasource.ErrInvalidConfig)
 	}
 	selected := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		p, err := normalizePath(id)
+		p, err := webdavclient.NormalizePath(id)
 		if err != nil {
 			return nil, err
 		}
@@ -168,13 +152,6 @@ func collapseRoots(ids []string) ([]string, error) {
 	}
 	sort.Strings(roots)
 	return roots, nil
-}
-
-type entry struct {
-	Path, FileID, ETag string
-	ModifiedAt         time.Time
-	Size               int64
-	IsDir              bool
 }
 
 const (

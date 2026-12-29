@@ -2,6 +2,7 @@ package nextcloud
 
 import (
 	"errors"
+	"github.com/somnifex/wekbgo/internal/datasource/webdavclient"
 	"slices"
 	"testing"
 
@@ -58,14 +59,14 @@ func TestPathsAndRoots(t *testing.T) {
 		t.Fatalf("roots = %v, %v", roots, err)
 	}
 	for _, p := range []string{"relative", "/../x", "/a/./b", "/a\\b", "/a\x00b"} {
-		if _, err := normalizePath(p); err == nil {
+		if _, err := webdavclient.NormalizePath(p); err == nil {
 			t.Fatalf("unsafe path accepted: %q", p)
 		}
 	}
 	if _, err := collapseRoots(nil); !errors.Is(err, datasource.ErrInvalidConfig) {
 		t.Fatalf("empty selection = %v", err)
 	}
-	if got, _ := normalizePath("//产品//100% 文档/"); got != "/产品/100% 文档" {
+	if got, _ := webdavclient.NormalizePath("//产品//100% 文档/"); got != "/产品/100% 文档" {
 		t.Fatalf("normalized path = %q", got)
 	}
 }

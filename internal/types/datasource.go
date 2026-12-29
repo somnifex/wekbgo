@@ -43,6 +43,10 @@ const (
 	ConnectorTypeIMA         = "ima"
 	ConnectorTypeSeafile     = "seafile"
 	ConnectorTypeNextcloud   = "nextcloud"
+	ConnectorTypeWebDAV      = "webdav"
+	ConnectorTypeS3Source    = "s3_source"
+	ConnectorTypeSFTP        = "sftp"
+	ConnectorTypeFTP         = "ftp"
 
 	// Sync modes
 	SyncModeIncremental = "incremental"
@@ -708,4 +712,16 @@ func (s *SyncLog) ParseResult() (*SyncResult, error) {
 		return nil, err
 	}
 	return &result, nil
+}
+
+func IsRemoteFileSource(kind string) bool {
+	switch kind {
+	case ConnectorTypeWebDAV, ConnectorTypeS3Source, ConnectorTypeSFTP, ConnectorTypeFTP:
+		return true
+	}
+	return false
+}
+
+func UsesConditionalProgress(kind string) bool {
+	return kind == ConnectorTypeWeComDrive || IsRemoteFileSource(kind)
 }

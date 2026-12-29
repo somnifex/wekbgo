@@ -347,16 +347,21 @@ func (h *DataSourceHandler) ListAvailableResources(c *gin.Context) {
 	id := c.Param("id")
 	parentID := c.Query("parent_id")
 
-	if _, status, msg := h.getOwnedDataSource(ctx, id); status != http.StatusOK {
+	ds, status, msg := h.getOwnedDataSource(ctx, id)
+	if status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
 	}
 
+	maxParent := 520
+	if types.IsRemoteFileSource(ds.Type) {
+		maxParent = 4096
+	}
 	params := c.Request.URL.Query()
 	if params.Has("page_size") || params.Has("cursor") || params.Has("query") {
 		size, err := strconv.Atoi(c.DefaultQuery("page_size", "100"))
 		cursor, query := c.Query("cursor"), c.Query("query")
-		if err != nil || size < 1 || size > 100 || len(parentID) > 520 || strings.TrimSpace(parentID) != parentID || len(cursor) > 4096 || strings.TrimSpace(cursor) != cursor || strings.ContainsAny(cursor, "\r\n\x00") || len(query) > 512 {
+		if err != nil || size < 1 || size > 100 || len(parentID) > maxParent || strings.TrimSpace(parentID) != parentID || len(cursor) > 4096 || strings.TrimSpace(cursor) != cursor || strings.ContainsAny(cursor, "\r\n\x00") || len(query) > 512 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid resource page"})
 			return
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/somnifex/wekbgo/internal/datasource/webdavclient"
 	"net/http"
 	"sort"
 	"strconv"
@@ -22,7 +23,7 @@ const (
 
 type syncRun struct {
 	ctx              context.Context
-	client           *client
+	client           *webdavclient.Client
 	cfg              config
 	h                datasource.StreamHandler
 	cur              cursor
@@ -50,7 +51,7 @@ func (*Connector) runSync(
 		ctx: ctx, client: newClient(cfg), cfg: cfg, h: h, cur: cur,
 		seen: make(map[string]bool), limit: utils.GetMaxFileSize(), unsaved: 1,
 	}
-	defer r.client.http.CloseIdleConnections()
+	defer r.client.Close()
 	for _, root := range roots {
 		if err := r.scanRoot(root); err != nil {
 			return nil, err
@@ -113,7 +114,7 @@ func (r *syncRun) emit(item types.FetchedItem) error {
 }
 
 func mapListingError(err error) error {
-	switch statusOf(err) {
+	switch webdavclient.StatusOf(err) {
 	case http.StatusNotFound:
 		return fmt.Errorf("%w: selected Nextcloud resource was not found", datasource.ErrResourceNotFound)
 	case http.StatusForbidden:
@@ -127,7 +128,7 @@ func (r *syncRun) scanRoot(root string) error {
 	if err := r.canceledOr(nil); err != nil {
 		return err
 	}
-	entries, err := r.client.propfind(r.ctx, root, 0)
+	entries, err := r.client.Propfind(r.ctx, root, 0)
 	if err != nil {
 		return r.abort(mapListingError(err))
 	}
@@ -142,20 +143,20 @@ func (r *syncRun) scanRoot(root string) error {
 		dir := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if strings.Count(dir, "/") > maxTraversalDepth {
-			return r.abort(invalidResponse())
+			return r.abort(webdavclient.InvalidResponse())
 		}
-		entries, err := r.client.propfind(r.ctx, dir, 1)
+		entries, err := r.client.Propfind(r.ctx, dir, 1)
 		if err != nil {
 			return r.abort(mapListingError(err))
 		}
 		r.scanned += len(entries)
 		if r.scanned > maxTraversalEntries {
-			return r.abort(invalidResponse())
+			return r.abort(webdavclient.InvalidResponse())
 		}
 		for _, e := range entries {
 			if e.Path == dir {
 				if !e.IsDir {
-					return r.abort(invalidResponse())
+					return r.abort(webdavclient.InvalidResponse())
 				}
 				continue
 			}
@@ -187,7 +188,7 @@ func (r *syncRun) syncFile(e entry) error {
 		datasource.RecordUnchangedItem(r.h)
 		return nil
 	}
-	body, err := r.client.download(r.ctx, e, r.limit)
+	body, err := r.client.Download(r.ctx, e, r.limit)
 	if err != nil {
 		fatal := errors.Is(err, datasource.ErrInvalidCredentials) ||
 			errors.Is(r.canceledOr(err), datasource.ErrSyncCanceled)
@@ -199,7 +200,7 @@ func (r *syncRun) syncFile(e entry) error {
 		item.Metadata["error"] = reasonText[code]
 		item.Metadata["error_reason"] = reasonText[code]
 		item.Metadata["error_reason_code"] = code
-		if status := statusOf(err); status > 0 {
+		if status := webdavclient.StatusOf(err); status > 0 {
 			item.Metadata["error_reason_code_value"] = strconv.Itoa(status)
 		}
 		if err := r.emit(item); err != nil {
@@ -231,19 +232,19 @@ func (r *syncRun) markFailed(filePath string) error {
 
 func fetchReason(err error) string {
 	switch {
-	case errors.Is(err, errSSRFBlocked):
+	case errors.Is(err, webdavclient.ErrSSRFBlocked):
 		return reasonSSRFBlocked
-	case errors.Is(err, errTooLarge):
+	case errors.Is(err, webdavclient.ErrTooLarge):
 		return reasonFileTooLarge
-	case errors.Is(err, errEmptyFile):
+	case errors.Is(err, webdavclient.ErrEmptyFile):
 		return reasonEmptyFile
-	case errors.Is(err, errSourceChanged):
+	case errors.Is(err, webdavclient.ErrSourceChanged):
 		return reasonSourceChanged
-	case errors.Is(err, errInvalidResponse):
+	case errors.Is(err, webdavclient.ErrInvalidResponse):
 		return reasonInvalidResponse
-	case statusOf(err) == http.StatusForbidden:
+	case webdavclient.StatusOf(err) == http.StatusForbidden:
 		return reasonPermissionDenied
-	case statusOf(err) == http.StatusNotFound:
+	case webdavclient.StatusOf(err) == http.StatusNotFound:
 		return reasonNotFound
 	default:
 		return reasonFetchFailed

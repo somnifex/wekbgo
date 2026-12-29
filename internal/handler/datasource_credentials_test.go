@@ -61,7 +61,7 @@ func checkCredentialEdits(t *testing.T, db *gorm.DB) {
 		require.NoError(t, registry.Register(credentialProbe{kind: kind}))
 	}
 	kb := &searchKBStub{}
-	svc := service.NewDataSourceService(repo, nil, nil, kb, nil, registry, nil, nil, nil)
+	svc := service.NewDataSourceService(repo, nil, nil, kb, nil, registry, nil, nil, nil, nil)
 	sources := NewDataSourceHandler(svc, kb)
 	credentials := NewDataSourceCredentialsHandler(svc, kb)
 	router := gin.New()

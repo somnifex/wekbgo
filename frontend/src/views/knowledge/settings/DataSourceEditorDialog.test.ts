@@ -839,3 +839,28 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
   } finally { f.close() }
 })
+
+test('remote sources always start with read-only sync and independent credentials', async () => {
+  const f = await fixture({ create: true })
+  try {
+    for (const type of ['webdav', 's3_source', 'sftp', 'ftp']) {
+      f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === type))
+      const config = f.vm.form.config
+      assert.equal(f.vm.form.sync_deletions, false)
+      assert.equal(config.settings.recursive, true)
+      assert.equal(config.credentials.password, undefined)
+      if (type === 'sftp') {
+        config.credentials.password = 'temporary'
+        f.vm.changeMode('auth_type', 'private_key')
+        assert.equal(config.credentials.password, undefined)
+        assert.ok(f.vm.displayedCredentialFields.some((field: any) => field.key === 'private_key'))
+      }
+      if (type === 'ftp') {
+        assert.equal(config.credentials.mode, 'ftps_explicit')
+        f.vm.changeMode('mode', 'ftps_implicit')
+        assert.equal(config.credentials.port, '990')
+      }
+      config.credentials.password = 'previous'
+    }
+  } finally { f.close() }
+})

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { HardDrive } from 'lucide-vue-next'
+import { HardDrive, CloudDownload, Server, FolderLock, FolderSync } from 'lucide-vue-next'
 import { getDatasourceIconUrl, datasourceIconMap } from './datasourceIcons'
 import { useConnectorLabel } from '@/composables/useConnectorLabel'
 
@@ -45,6 +45,10 @@ function fallbackText(type: string) {
     :style="variant === 'inline' ? { width: `${size}px`, height: `${size}px` } : undefined"
   >
     <HardDrive v-if="type === 'wecom_drive'" :size="size" :aria-label="connectorLabel(type)" />
+    <CloudDownload v-else-if="type === 's3_source'" :size="size" />
+    <Server v-else-if="type === 'webdav'" :size="size" />
+    <FolderLock v-else-if="type === 'sftp'" :size="size" />
+    <FolderSync v-else-if="type === 'ftp'" :size="size" />
     <img
       v-else-if="iconMap[type]"
       :src="iconMap[type]"
