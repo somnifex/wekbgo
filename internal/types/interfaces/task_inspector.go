@@ -119,6 +119,9 @@ type RuntimeTaskInspector interface {
 	// operator-facing AllowedActions. Used when the business row is already
 	// gone but a retry/pending task survived (orphan cleanup).
 	ForceDeleteRuntimeTask(ctx context.Context, queue, taskID string) (supported bool, err error)
+	// RetryArchivedRuntimeTasks requeues only archived tasks in the selected queue.
+	RetryArchivedRuntimeTasks(ctx context.Context, queue string) (requeued int, supported bool, err error)
+
 	// PurgeArchivedRuntimeTasks removes every archived (finally-failed) task
 	// from one queue in a single call and returns how many records were
 	// deleted. It only ever touches the archived (dead-letter) set, so live

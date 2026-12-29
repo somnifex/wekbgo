@@ -1422,6 +1422,7 @@ definitions:
     - system.queue_task_deleted
     - system.queue_task_run_now
     - system.queue_task_cancelled
+    - system.queue_archived_retried
     - system.queue_archived_purged
     - kb.created
     - kb.updated
@@ -1501,6 +1502,7 @@ definitions:
     - AuditActionSystemQueueTaskDeleted
     - AuditActionSystemQueueTaskRunNow
     - AuditActionSystemQueueTaskCancelled
+    - AuditActionSystemQueueArchivedRetried
     - AuditActionSystemQueueArchivedPurged
     - AuditActionKBCreated
     - AuditActionKBUpdated
@@ -4687,6 +4689,8 @@ definitions:
         type: integer
         x-agent: true
       completed:
+        description: Completed counts retained records only. SucceededTotal counts
+          successful executions.
         type: integer
         x-agent: true
       failed:
@@ -4727,6 +4731,9 @@ definitions:
         description: |-
           Size is the total number of tasks in the queue (pending + active +
           scheduled + retry + aggregating + archived).
+        type: integer
+        x-agent: true
+      succeeded_total:
         type: integer
         x-agent: true
       weight:
@@ -9258,6 +9265,14 @@ definitions:
     properties:
       message:
         type: string
+    type: object
+  internal_handler.RetryArchivedRuntimeTasksResponse:
+    properties:
+      requeued:
+        type: integer
+      success:
+        example: true
+        type: boolean
     type: object
   internal_handler.RevertChunkRequest:
     properties:
@@ -21683,6 +21698,31 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 清空队列中的归档任务
+      tags:
+      - 任务管理
+      x-api-key:
+        anyOf:
+        - system_runtime_manage
+        scope: platform
+  /system/admin/runtime/queues/{queue}/archived/retry:
+    post:
+      parameters:
+      - description: Queue name
+        in: path
+        name: queue
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.RetryArchivedRuntimeTasksResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 重试当前队列的全部最终失败任务
       tags:
       - 任务管理
       x-api-key:

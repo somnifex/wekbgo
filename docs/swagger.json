@@ -17743,6 +17743,48 @@
                 }
             }
         },
+        "/system/admin/runtime/queues/{queue}/archived/retry": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "任务管理"
+                ],
+                "summary": "重试当前队列的全部最终失败任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Queue name",
+                        "name": "queue",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.RetryArchivedRuntimeTasksResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "system_runtime_manage"
+                    ],
+                    "scope": "platform"
+                }
+            }
+        },
         "/system/admin/runtime/queues/{queue}/tasks": {
             "get": {
                 "produces": [
@@ -22056,6 +22098,7 @@
                 "system.queue_task_deleted",
                 "system.queue_task_run_now",
                 "system.queue_task_cancelled",
+                "system.queue_archived_retried",
                 "system.queue_archived_purged",
                 "kb.created",
                 "kb.updated",
@@ -22135,6 +22178,7 @@
                 "AuditActionSystemQueueTaskDeleted",
                 "AuditActionSystemQueueTaskRunNow",
                 "AuditActionSystemQueueTaskCancelled",
+                "AuditActionSystemQueueArchivedRetried",
                 "AuditActionSystemQueueArchivedPurged",
                 "AuditActionKBCreated",
                 "AuditActionKBUpdated",
@@ -26236,6 +26280,7 @@
                     "x-agent": true
                 },
                 "completed": {
+                    "description": "Completed counts retained records only. SucceededTotal counts successful executions.",
                     "type": "integer",
                     "x-agent": true
                 },
@@ -26285,6 +26330,10 @@
                 },
                 "size": {
                     "description": "Size is the total number of tasks in the queue (pending + active +\nscheduled + retry + aggregating + archived).",
+                    "type": "integer",
+                    "x-agent": true
+                },
+                "succeeded_total": {
                     "type": "integer",
                     "x-agent": true
                 },
@@ -32424,6 +32473,18 @@
             "properties": {
                 "message": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handler.RetryArchivedRuntimeTasksResponse": {
+            "type": "object",
+            "properties": {
+                "requeued": {
+                    "type": "integer"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },

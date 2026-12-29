@@ -244,15 +244,17 @@
               </t-button>
               <span v-else class="rq-number">0</span>
             </template>
-            <template #completed="{ row }">
+            <template #succeeded_total="{ row }">
+              <span class="rq-number">{{ row.succeeded_total?.toLocaleString(locale) ?? '—' }}</span>
               <t-button
                 v-if="row.completed > 0"
                 variant="text"
                 size="small"
                 class="rq-task-count rq-task-count--completed"
+                :title="taskStateLabel('completed')"
+                :aria-label="t('system.globalSettings.runtime.tasks.openAria', { state: taskStateLabel('completed'), queue: queueLabel(row.name), count: row.completed })"
                 @click="openRuntimeTasks(row, 'completed')"
-              >{{ row.completed }}<AppIcon name="chevron-right" /></t-button>
-              <span v-else class="rq-number">0</span>
+              ><AppIcon name="chevron-right" /></t-button>
             </template>
             <template #latency_ms="{ row }">
               <span class="rq-latency">{{ formatLatency(row.latency_ms) }}</span>
@@ -334,6 +336,7 @@
             role="tab"
             class="rq-task-state-option"
             :class="{ 'is-active': taskState === state }"
+            :title="taskStateLabel(state)"
             :aria-selected="taskState === state"
             @click="selectTaskState(state)"
           >
@@ -356,17 +359,34 @@
           </h4>
           <div class="rq-failed-section-actions">
             <t-popconfirm
-              v-if="taskState === 'archived' && tasks.length > 0"
+              v-if="taskState === 'archived' && taskQueue && taskQueue.archived > 0"
+              theme="warning"
+              :content="t('system.globalSettings.runtime.tasks.retryArchivedConfirm', { count: taskQueue.archived, queue: taskQueueLabel })"
+              @confirm="runArchiveAction('retry')"
+            >
+              <t-button
+                variant="text"
+                size="small"
+                theme="primary"
+                :loading="archiveAction === 'retry'"
+                :disabled="taskActionBusy"
+              >
+                <template #icon><AppIcon name="refresh" /></template>
+                {{ t('system.globalSettings.runtime.tasks.retryArchived') }}
+              </t-button>
+            </t-popconfirm>
+            <t-popconfirm
+              v-if="taskState === 'archived' && tasks.length > 0 && taskQueue && taskQueue.archived > 0"
               theme="danger"
               :content="t('system.globalSettings.runtime.tasks.purgeArchivedConfirm', { count: taskStateCount(taskQueue, 'archived') })"
-              @confirm="purgeArchivedTasks"
+              @confirm="runArchiveAction('purge')"
             >
               <t-button
                 variant="text"
                 size="small"
                 theme="danger"
-                :loading="purging"
-                :disabled="Boolean(taskActionID)"
+                :loading="archiveAction === 'purge'"
+                :disabled="taskActionBusy"
               >
                 <template #icon><AppIcon name="clear" /></template>
                 {{ t('system.globalSettings.runtime.tasks.purgeArchived') }}
@@ -446,7 +466,7 @@
                   :title="t('system.globalSettings.runtime.tasks.cancel')"
                   :aria-label="t('system.globalSettings.runtime.tasks.cancel')"
                   :loading="taskActionID === task.id && taskAction === 'cancel'"
-                  :disabled="Boolean(taskActionID)"
+                  :disabled="taskActionBusy"
                 >
                   <template #icon><AppIcon name="close-circle" /></template>
                 </t-button>
@@ -465,7 +485,7 @@
                   :title="t('system.globalSettings.runtime.tasks.runNow')"
                   :aria-label="t('system.globalSettings.runtime.tasks.runNow')"
                   :loading="taskActionID === task.id && taskAction === 'run_now'"
-                  :disabled="Boolean(taskActionID)"
+                  :disabled="taskActionBusy"
                 >
                   <template #icon><AppIcon name="refresh" /></template>
                 </t-button>
@@ -485,7 +505,7 @@
                   :title="t('system.globalSettings.runtime.tasks.deleteRecord')"
                   :aria-label="t('system.globalSettings.runtime.tasks.deleteRecord')"
                   :loading="taskActionID === task.id && taskAction === 'delete'"
-                  :disabled="Boolean(taskActionID)"
+                  :disabled="taskActionBusy"
                 >
                   <template #icon><AppIcon name="delete" /></template>
                 </t-button>
@@ -537,6 +557,7 @@ import {
   getRuntimeQueues,
   mutateRuntimeTask,
   purgeArchivedRuntimeTasks,
+  retryArchivedRuntimeTasks,
   type ModelRuntimeStat,
   type QueueStat,
   type RuntimeTask,
@@ -579,7 +600,8 @@ const tasksHasMore = ref(false)
 const tasksSentinelRef = ref<HTMLElement | null>(null)
 const taskActionID = ref('')
 const taskAction = ref<RuntimeTaskAction | ''>('')
-const purging = ref(false)
+const archiveAction = ref<'retry' | 'purge' | ''>('')
+const taskActionBusy = computed(() => Boolean(taskActionID.value || archiveAction.value))
 
 const TASK_PAGE_SIZE = 20
 const taskStates: RuntimeTaskState[] = ['active', 'pending', 'scheduled', 'retry', 'archived', 'completed']
@@ -619,7 +641,7 @@ const columns = computed(() => [
   { colKey: 'pending', title: t('system.globalSettings.runtime.columns.pending'), width: 84, align: 'center' as const },
   { colKey: 'retry', title: t('system.globalSettings.runtime.columns.retry'), width: 68, align: 'center' as const },
   { colKey: 'archived', title: t('system.globalSettings.runtime.columns.archived'), width: 96, align: 'center' as const },
-  { colKey: 'completed', title: t('system.globalSettings.runtime.columns.completed'), width: 84, align: 'center' as const },
+  { colKey: 'succeeded_total', title: t('system.globalSettings.runtime.columns.succeededTotal'), width: 118, align: 'center' as const },
   { colKey: 'latency_ms', title: t('system.globalSettings.runtime.columns.latency'), width: 104, align: 'center' as const },
   { colKey: 'status', title: t('system.globalSettings.runtime.columns.status'), width: 96 },
 ])
@@ -891,14 +913,13 @@ function loadMoreRuntimeTasks() {
 
 async function runTaskAction(task: RuntimeTask, action: RuntimeTaskAction) {
   const queue = taskQueue.value?.name
-  if (!queue) return
+  if (!queue || taskActionBusy.value) return
   taskActionID.value = task.id
   taskAction.value = action
   try {
     await mutateRuntimeTask(queue, task.id, action)
     MessagePlugin.success(t(`system.globalSettings.runtime.tasks.actionSuccess.${action}`))
     await Promise.all([reloadRuntimeTasks(), load(false)])
-    taskQueue.value = queues.value.find((item) => item.name === queue) ?? taskQueue.value
   } catch (err: any) {
     MessagePlugin.error(err?.message || t(`system.globalSettings.runtime.tasks.actionError.${action}`))
   } finally {
@@ -907,19 +928,26 @@ async function runTaskAction(task: RuntimeTask, action: RuntimeTaskAction) {
   }
 }
 
-async function purgeArchivedTasks() {
+async function runArchiveAction(action: 'retry' | 'purge') {
   const queue = taskQueue.value?.name
-  if (!queue || purging.value) return
-  purging.value = true
+  if (!queue || taskState.value !== 'archived' || taskActionBusy.value) return
+  archiveAction.value = action
   try {
-    const { deleted } = await purgeArchivedRuntimeTasks(queue)
-    MessagePlugin.success(t('system.globalSettings.runtime.tasks.purgeArchivedSuccess', { count: deleted }))
+    if (action === 'retry') {
+      const { requeued } = await retryArchivedRuntimeTasks(queue)
+      MessagePlugin.success(t('system.globalSettings.runtime.tasks.retryArchivedSuccess', { count: requeued }))
+    } else {
+      const { deleted } = await purgeArchivedRuntimeTasks(queue)
+      MessagePlugin.success(t('system.globalSettings.runtime.tasks.purgeArchivedSuccess', { count: deleted }))
+    }
     await Promise.all([reloadRuntimeTasks(), load(false)])
-    taskQueue.value = queues.value.find((item) => item.name === queue) ?? taskQueue.value
   } catch (err: any) {
-    MessagePlugin.error(err?.message || t('system.globalSettings.runtime.tasks.purgeArchivedError'))
+    const message = action === 'retry'
+      ? t('system.globalSettings.runtime.tasks.retryArchivedError')
+      : t('system.globalSettings.runtime.tasks.purgeArchivedError')
+    MessagePlugin.error(err?.message || message)
   } finally {
-    purging.value = false
+    archiveAction.value = ''
   }
 }
 
@@ -1526,6 +1554,10 @@ onUnmounted(() => {
   }
 }
 
+.rq-task-state-option:last-child {
+  flex-grow: 1.6;
+}
+
 .rq-task-state-option__label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1551,6 +1583,7 @@ onUnmounted(() => {
 
 .rq-failed-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1565,7 +1598,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .rq-failed-loading {

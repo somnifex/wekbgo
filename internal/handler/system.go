@@ -1994,6 +1994,42 @@ func (h *SystemHandler) MutateRuntimeTask(c *gin.Context) {
 	h.mutateRuntimeTask(c, types.RuntimeTaskAction(c.Param("action")))
 }
 
+// RetryArchivedRuntimeTasks requeues all archived tasks in one queue, including unloaded pages.
+// @Summary 重试当前队列的全部最终失败任务
+// @Tags 任务管理
+// @Produce      json
+// @Param        queue path string true "Queue name"
+// @Success      200 {object} handler.RetryArchivedRuntimeTasksResponse
+// @Security Bearer
+// @Security ApiKeyAuth
+// @x-api-key {"scope":"platform","anyOf":["system_runtime_manage"]}
+// @Router       /system/admin/runtime/queues/{queue}/archived/retry [post]
+func (h *SystemHandler) RetryArchivedRuntimeTasks(c *gin.Context) {
+	queue := c.Param("queue")
+	if !isKnownRuntimeQueue(queue) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid queue"})
+		return
+	}
+	inspector, supported := h.taskInspector.(interfaces.RuntimeTaskInspector)
+	if !supported {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Task queue is unavailable"})
+		return
+	}
+	requeued, available, err := inspector.RetryArchivedRuntimeTasks(c.Request.Context(), queue)
+	if !available {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Task queue is unavailable"})
+		return
+	}
+	if err != nil {
+		logger.Errorf(c.Request.Context(), "retry archived queue tasks queue=%s: %v", queue, err)
+		c.JSON(http.StatusConflict, gin.H{"error": "Archived tasks could not be requeued"})
+		return
+	}
+	h.emitQueueTaskAudit(c.Request.Context(), types.AuditActionSystemQueueArchivedRetried, queue, "",
+		map[string]string{"requeued": strconv.Itoa(requeued)})
+	c.JSON(http.StatusOK, gin.H{"success": true, "requeued": requeued})
+}
+
 // PurgeArchivedRuntimeTasks clears every archived (finally-failed) task in one
 // queue. It only touches the archived dead-letter set — live pending/active/
 // scheduled/retry tasks are untouched — and mirrors single-record delete

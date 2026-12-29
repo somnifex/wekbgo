@@ -73,10 +73,11 @@ const (
 	// Runtime queue mutations are privileged SystemAdmin actions. Retrying an
 	// archived task can repeat its original side effects; deleting one removes
 	// the Redis failure record. Both must leave a platform audit trail.
-	AuditActionSystemQueueTaskRetried   AuditAction = "system.queue_task_retried"
-	AuditActionSystemQueueTaskDeleted   AuditAction = "system.queue_task_deleted"
-	AuditActionSystemQueueTaskRunNow    AuditAction = "system.queue_task_run_now"
-	AuditActionSystemQueueTaskCancelled AuditAction = "system.queue_task_cancelled"
+	AuditActionSystemQueueTaskRetried     AuditAction = "system.queue_task_retried"
+	AuditActionSystemQueueTaskDeleted     AuditAction = "system.queue_task_deleted"
+	AuditActionSystemQueueTaskRunNow      AuditAction = "system.queue_task_run_now"
+	AuditActionSystemQueueTaskCancelled   AuditAction = "system.queue_task_cancelled"
+	AuditActionSystemQueueArchivedRetried AuditAction = "system.queue_archived_retried"
 	// AuditActionSystemQueueArchivedPurged fires when an operator clears every
 	// archived (finally-failed) task in one queue in a single action. The
 	// detail payload records the queue and how many records were removed.

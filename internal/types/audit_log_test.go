@@ -33,6 +33,7 @@ func TestAuditAction_DotNamespaceConvention(t *testing.T) {
 		AuditActionSystemQueueTaskDeleted,
 		AuditActionSystemQueueTaskRunNow,
 		AuditActionSystemQueueTaskCancelled,
+		AuditActionSystemQueueArchivedRetried,
 		AuditActionSystemQueueArchivedPurged,
 	}
 	for _, a := range all {
@@ -106,6 +107,7 @@ func TestAuditAction_NoCollisionsAcrossNamespaces(t *testing.T) {
 	register("AuditActionSystemQueueTaskDeleted", AuditActionSystemQueueTaskDeleted)
 	register("AuditActionSystemQueueTaskRunNow", AuditActionSystemQueueTaskRunNow)
 	register("AuditActionSystemQueueTaskCancelled", AuditActionSystemQueueTaskCancelled)
+	register("AuditActionSystemQueueArchivedRetried", AuditActionSystemQueueArchivedRetried)
 	register("AuditActionSystemQueueArchivedPurged", AuditActionSystemQueueArchivedPurged)
 }
 
@@ -120,6 +122,7 @@ func TestAuditAction_SystemNamespacePrefix(t *testing.T) {
 		AuditActionSystemQueueTaskDeleted,
 		AuditActionSystemQueueTaskRunNow,
 		AuditActionSystemQueueTaskCancelled,
+		AuditActionSystemQueueArchivedRetried,
 		AuditActionSystemQueueArchivedPurged,
 	}
 	for _, a := range cases {
@@ -148,6 +151,7 @@ func TestAuditAction_SystemWireValues(t *testing.T) {
 		{AuditActionSystemQueueTaskDeleted, "system.queue_task_deleted"},
 		{AuditActionSystemQueueTaskRunNow, "system.queue_task_run_now"},
 		{AuditActionSystemQueueTaskCancelled, "system.queue_task_cancelled"},
+		{AuditActionSystemQueueArchivedRetried, "system.queue_archived_retried"},
 		{AuditActionSystemQueueArchivedPurged, "system.queue_archived_purged"},
 	}
 	for _, c := range cases {

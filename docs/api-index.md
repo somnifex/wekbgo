@@ -2,9 +2,9 @@
 
 [API 手册](api.md) · [接入示例](integrations.md) · [Swagger JSON](swagger.json) · [Swagger YAML](swagger.yaml)
 
-共 28 组、309 个操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
+共 28 组、310 个操作。以下路径均以 `/api/v1` 开头。密钥能力仅约束 API Key，满足任一列出的能力后仍需通过[权限检查](api.md#选择凭据)。
 
-[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（12）](#group-10) · [审计日志（2）](#group-11) · [知识管理（8）](#group-12) · [检索（4）](#group-13) · [文档管理（30）](#group-14) · [知识库授权（3）](#group-15) · [标签（4）](#group-16) · [Wiki（24）](#group-17) · [MCP 端点（7）](#group-18) · [模型渠道（10）](#group-19) · [模型管理（19）](#group-20) · [文件存储（10）](#group-21) · [用户管理（7）](#group-22) · [系统设置（11）](#group-23) · [任务管理（7）](#group-24) · [服务账号（11）](#group-25) · [系统信息（9）](#group-26) · [收藏（3）](#group-27) · [向量存储（8）](#group-28)
+[API 密钥（13）](#group-1) · [认证与账号（16）](#group-2) · [文档分块（11）](#group-3) · [数据源（18）](#group-4) · [问答库（14）](#group-5) · [文件访问（5）](#group-6) · [角色与授权（26）](#group-7) · [图库与图片处理（6）](#group-8) · [初始化与模型测试（11）](#group-9) · [知识库（12）](#group-10) · [审计日志（2）](#group-11) · [知识管理（8）](#group-12) · [检索（4）](#group-13) · [文档管理（30）](#group-14) · [知识库授权（3）](#group-15) · [标签（4）](#group-16) · [Wiki（24）](#group-17) · [MCP 端点（7）](#group-18) · [模型渠道（10）](#group-19) · [模型管理（19）](#group-20) · [文件存储（10）](#group-21) · [用户管理（7）](#group-22) · [系统设置（11）](#group-23) · [任务管理（8）](#group-24) · [服务账号（11）](#group-25) · [系统信息（9）](#group-26) · [收藏（3）](#group-27) · [向量存储（8）](#group-28)
 
 <a id="group-1"></a>
 
@@ -449,6 +449,7 @@
 | `GET` | `/system/admin/runtime/documents/{knowledge_id}` | 查看文档处理阶段与历史失败记录 | 用户令牌 | — |
 | `GET` | `/system/admin/runtime/queues` | 获取解析任务队列运行时状态 | 用户令牌或平台密钥 | system_runtime_read 或 system_runtime_manage |
 | `DELETE` | `/system/admin/runtime/queues/{queue}/archived` | 清空队列中的归档任务 | 用户令牌或平台密钥 | system_runtime_manage |
+| `POST` | `/system/admin/runtime/queues/{queue}/archived/retry` | 重试当前队列的全部最终失败任务 | 用户令牌或平台密钥 | system_runtime_manage |
 | `GET` | `/system/admin/runtime/queues/{queue}/tasks` | 查询队列任务与失败记录 | 用户令牌或平台密钥 | system_runtime_read 或 system_runtime_manage |
 | `POST` | `/system/admin/runtime/queues/{queue}/tasks/{task_id}/actions/{action}` | 执行队列任务操作 | 用户令牌或平台密钥 | system_runtime_manage |
 

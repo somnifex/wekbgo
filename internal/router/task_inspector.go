@@ -309,6 +309,7 @@ func (a *asynqTaskInspector) QueueStats(
 		stat.Retry = info.Retry
 		stat.Archived = info.Archived
 		stat.Completed = info.Completed
+		stat.SucceededTotal = info.ProcessedTotal - info.FailedTotal
 		stat.Processed = info.Processed
 		stat.Failed = info.Failed
 		stat.Paused = info.Paused
@@ -787,6 +788,15 @@ func (a *asynqTaskInspector) ForceDeleteRuntimeTask(ctx context.Context, queue, 
 		return true, fmt.Errorf("task still exists")
 	}
 	return true, a.inspector.DeleteTask(queue, taskID)
+}
+
+// RetryArchivedRuntimeTasks moves the queue's entire archived set to pending atomically.
+func (a *asynqTaskInspector) RetryArchivedRuntimeTasks(ctx context.Context, queue string) (int, bool, error) {
+	if a == nil || a.inspector == nil {
+		return 0, false, nil
+	}
+	count, err := a.inspector.RunAllArchivedTasks(queue)
+	return count, true, err
 }
 
 // PurgeArchivedRuntimeTasks clears the whole archived (dead-letter) set for one

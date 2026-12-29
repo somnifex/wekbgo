@@ -97,7 +97,16 @@ function onPaste(e: ClipboardEvent) {
 </script>
 
 <style scoped lang="less">
-.relation-tags { flex: 1 1 320px; min-width: 0; max-width: 100%; position: relative; }
+.relation-tags {
+  flex: 1 1 320px;
+  min-width: 0;
+  max-width: 100%;
+  position: relative;
+  /* 与 TDesign 悬停时测得的清空图标宽度和间距保持一致。 */
+  --t-tag-input-suffix-icon-width: calc(var(--td-font-size-body-large) + 8px);
+  /* 预留悬停时的输入宽度，避免末行刚好填满时多出一行。 */
+  :deep(.t-input__inner) { min-width: 20px; }
+}
 .choices {
   position: absolute; inset: calc(100% + 4px) 0 auto; z-index: 5; padding: 4px;
   border: 1px solid var(--td-component-border); border-radius: var(--td-radius-medium);

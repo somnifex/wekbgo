@@ -202,6 +202,7 @@ export default {
           'opensearch.index_created': '创建 OpenSearch 索引',
           'opensearch.index_deleted': '删除 OpenSearch 索引',
           'opensearch.reindex_executed': '重建 OpenSearch 索引',
+          'system.queue_archived_retried': '批量重试最终失败任务',
           'system.queue_archived_purged': '清除全部失败任务'
         },
         columns: {
@@ -503,6 +504,10 @@ export default {
           runNowConfirm: '该任务将立即进入待执行队列，重试次数不会重置。确认继续？',
           deleteRecord: '清除记录',
           deleteConfirm: '仅从当前队列移除这条失败记录，不会执行或完成原任务，历史日志仍会保留。确认清除？',
+          retryArchived: '全部重试',
+          retryArchivedConfirm: '确认将「{queue}」的全部最终失败任务重新入队？当前共 {count} 条，包括尚未加载的记录。请先修复失败原因。',
+          retryArchivedSuccess: '已将 {count} 条任务重新入队',
+          retryArchivedError: '批量重试失败',
           purgeArchived: '清除全部失败任务',
           purgeArchivedConfirm: '将从当前队列一次性移除全部 {count} 条失败记录，仅清理队列里的失败任务，不影响运行中或排队中的任务，也不会回滚已失败文档的业务状态。确认清除？',
           purgeArchivedSuccess: '已清除 {count} 条失败任务',
@@ -532,7 +537,7 @@ export default {
             scheduled: '定时执行',
             retry: '重试中',
             archived: '最终失败',
-            completed: '已完成'
+            completed: '已保留的完成记录'
           },
           taskTypes: {
             documentProcess: '文档解析',
@@ -579,7 +584,7 @@ export default {
           scheduled: '定时',
           retry: '重试',
           archived: '最终失败',
-          completed: '已完成',
+          succeededTotal: '累计成功',
           latency: '最早等待',
           status: '状态'
         },

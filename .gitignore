@@ -63,6 +63,7 @@ node_modules/
 /wekbgo-*.tar.gz.sha256
 /wekbgo-*.tar.zst.sha256
 /wekbgo-*.zip
+/wekbgo-*.zip.sha256
 
 # Playwright 报告、浏览器状态和测试产物
 playwright-report/

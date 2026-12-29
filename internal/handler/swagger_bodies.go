@@ -121,6 +121,12 @@ type ResetUserPasswordResponse struct {
 	Message string `json:"message"`
 }
 
+// RetryArchivedRuntimeTasksResponse is the JSON body written by this handler.
+type RetryArchivedRuntimeTasksResponse struct {
+	Success  bool `json:"success" example:"true"`
+	Requeued int  `json:"requeued"`
+}
+
 // PurgeArchivedRuntimeTasksResponse is the JSON body written by this handler.
 type PurgeArchivedRuntimeTasksResponse struct {
 	Success bool `json:"success" example:"true"`

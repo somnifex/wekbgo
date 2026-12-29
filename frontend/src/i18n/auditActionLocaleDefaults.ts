@@ -60,6 +60,7 @@ const SYSTEM_GLOBAL_AUDIT_ACTION_LABELS_EN: Record<string, string> = {
   'opensearch.index_created': 'OpenSearch index created',
   'opensearch.index_deleted': 'OpenSearch index deleted',
   'opensearch.reindex_executed': 'OpenSearch index rebuilt',
+  'system.queue_archived_retried': 'All failed tasks requeued',
   'system.queue_archived_purged': 'All failed tasks cleared',
 }
 

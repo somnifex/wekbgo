@@ -474,6 +474,7 @@ export interface QueueStat {
   retry: number
   archived: number
   completed: number
+  succeeded_total: number
   processed: number
   failed: number
   paused: boolean
@@ -587,6 +588,12 @@ export async function mutateRuntimeTask(
 ): Promise<void> {
   await post(
     `/api/v1/system/admin/runtime/queues/${encodeURIComponent(queue)}/tasks/${encodeURIComponent(taskID)}/actions/${encodeURIComponent(action)}`,
+  )
+}
+
+export function retryArchivedRuntimeTasks(queue: string) {
+  return post<{ success: boolean; requeued: number }>(
+    `/api/v1/system/admin/runtime/queues/${encodeURIComponent(queue)}/archived/retry`,
   )
 }
 

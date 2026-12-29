@@ -182,7 +182,7 @@ export default {
           scheduled: '予約済み',
           retry: '再試行',
           archived: '失敗',
-          completed: '完了',
+          succeededTotal: '累計成功数',
           latency: '最長待ち時間',
           status: 'ステータス'
         },
@@ -237,6 +237,10 @@ export default {
           runNowConfirm: 'このタスクは再試行回数をリセットせずに、すぐ保留中に移動します。続行しますか？',
           deleteRecord: 'レコードを削除',
           deleteConfirm: 'このキューからレコードを削除するだけです。元のタスクが実行・完了されることはなく、履歴ログは残ります。削除しますか？',
+          retryArchived: 'すべて再試行',
+          retryArchivedConfirm: '「{queue}」の失敗タスクをすべて再投入しますか？未読込分を含めて現在 {count} 件です。先に失敗原因を解消してください。',
+          retryArchivedSuccess: '{count} 件のタスクを再投入しました',
+          retryArchivedError: '一括再試行に失敗しました',
           purgeArchived: '失敗したタスクをすべて削除',
           purgeArchivedConfirm: 'このキューから失敗レコード{count}件をまとめて削除します。キュー内の失敗タスクのみを削除するもので、実行中や保留中のタスクには影響せず、すでに失敗したドキュメントの業務ステータスも戻りません。削除しますか？',
           purgeArchivedSuccess: '失敗したタスク{count}件を削除しました',
@@ -248,7 +252,7 @@ export default {
             scheduled: '予約済み',
             retry: '再試行中',
             archived: '失敗',
-            completed: '完了'
+            completed: '保存済みの完了記録'
           },
           guides: {
             active: '実行インスタンス、開始日時、実行期限、接続切れの状態を確認できます。業務ステータスを安全に更新できる場合にのみ中止できます。',
@@ -634,6 +638,7 @@ export default {
           'opensearch.index_created': 'OpenSearch インデックスを作成',
           'opensearch.index_deleted': 'OpenSearch インデックスを削除',
           'opensearch.reindex_executed': 'OpenSearch インデックスを再構築',
+          'system.queue_archived_retried': '失敗タスクの一括再試行',
           'system.queue_archived_purged': '失敗タスクの一括削除'
         },
         outcome: {

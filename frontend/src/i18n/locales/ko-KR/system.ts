@@ -202,6 +202,7 @@ export default {
           'opensearch.index_created': 'OpenSearch 인덱스 생성',
           'opensearch.index_deleted': 'OpenSearch 인덱스 삭제',
           'opensearch.reindex_executed': 'OpenSearch 인덱스 재생성',
+          'system.queue_archived_retried': '최종 실패 작업 일괄 재시도',
           'system.queue_archived_purged': '실패 작업 모두 지우기'
         },
         columns: {
@@ -503,6 +504,10 @@ export default {
           runNowConfirm: '재시도 횟수를 초기화하지 않고 즉시 대기 상태로 이동합니다. 계속할까요?',
           deleteRecord: '기록 지우기',
           deleteConfirm: '현재 큐에서만 기록을 제거합니다. 원래 작업은 실행되거나 완료되지 않으며 기록 로그는 유지됩니다. 지울까요?',
+          retryArchived: '모두 재시도',
+          retryArchivedConfirm: '「{queue}」의 최종 실패 작업을 모두 다시 대기열에 넣을까요? 아직 불러오지 않은 작업을 포함해 현재 {count}개입니다. 먼저 실패 원인을 해결하세요.',
+          retryArchivedSuccess: '작업 {count}개를 대기열에 다시 넣었습니다',
+          retryArchivedError: '일괄 재시도 실패',
           purgeArchived: '실패 작업 모두 지우기',
           purgeArchivedConfirm: '현재 큐의 실패 기록 {count}건을 한 번에 제거합니다. 큐의 실패 작업만 정리하며 실행 중이거나 대기 중인 작업에는 영향이 없고, 이미 실패한 문서의 비즈니스 상태도 되돌리지 않습니다. 지울까요?',
           purgeArchivedSuccess: '실패 작업 {count}건을 지웠습니다',
@@ -532,7 +537,7 @@ export default {
             scheduled: '예약',
             retry: '재시도 중',
             archived: '최종 실패',
-            completed: '완료'
+            completed: '보관된 완료 기록'
           },
           taskTypes: {
             documentProcess: '문서 파싱',
@@ -579,7 +584,7 @@ export default {
           scheduled: '예약',
           retry: '재시도',
           archived: '실패',
-          completed: '완료',
+          succeededTotal: '누적 성공',
           latency: '최장 대기',
           status: '상태'
         },

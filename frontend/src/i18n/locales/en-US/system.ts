@@ -182,7 +182,7 @@ export default {
           scheduled: 'Scheduled',
           retry: 'Retry',
           archived: 'Failed',
-          completed: 'Completed',
+          succeededTotal: 'Total successes',
           latency: 'Oldest wait',
           status: 'Status'
         },
@@ -237,6 +237,10 @@ export default {
           runNowConfirm: 'This task will move to pending immediately without resetting its retry count. Continue?',
           deleteRecord: 'Clear record',
           deleteConfirm: 'This only removes the record from this queue. It will not run or complete the original task, and historical logs remain. Clear it?',
+          retryArchived: 'Retry all',
+          retryArchivedConfirm: 'Requeue all failed tasks in {queue}? The current count of {count} includes tasks not yet loaded. Fix the cause first.',
+          retryArchivedSuccess: 'Requeued {count} tasks',
+          retryArchivedError: 'Failed to requeue tasks',
           purgeArchived: 'Clear all failed tasks',
           purgeArchivedConfirm: 'Remove all {count} failed records from this queue at once. This only clears failed tasks in the queue — it does not affect running or pending tasks, nor does it roll back the business status of documents that already failed. Clear them?',
           purgeArchivedSuccess: 'Cleared {count} failed tasks',
@@ -248,7 +252,7 @@ export default {
             scheduled: 'Scheduled',
             retry: 'Retrying',
             archived: 'Failed',
-            completed: 'Completed'
+            completed: 'Retained completions'
           },
           guides: {
             active: 'Inspect the worker, start time, deadline, and orphan status. Cancel is offered only when the business state can be updated safely.',
@@ -634,6 +638,7 @@ export default {
           'opensearch.index_created': 'OpenSearch index created',
           'opensearch.index_deleted': 'OpenSearch index deleted',
           'opensearch.reindex_executed': 'OpenSearch index rebuilt',
+          'system.queue_archived_retried': 'All failed tasks requeued',
           'system.queue_archived_purged': 'All failed tasks cleared'
         },
         outcome: {

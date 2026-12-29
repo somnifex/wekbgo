@@ -202,6 +202,7 @@ export default {
           'opensearch.index_created': 'Индекс OpenSearch создан',
           'opensearch.index_deleted': 'Индекс OpenSearch удалён',
           'opensearch.reindex_executed': 'Индекс OpenSearch перестроен',
+          'system.queue_archived_retried': 'Все сбойные задачи возвращены в очередь',
           'system.queue_archived_purged': 'Очищены все сбойные задачи'
         },
         columns: {
@@ -503,6 +504,10 @@ export default {
           runNowConfirm: 'Задача сразу перейдёт в ожидание без сброса счётчика повторов. Продолжить?',
           deleteRecord: 'Очистить запись',
           deleteConfirm: 'Запись будет удалена только из этой очереди; исходная задача не будет выполнена, а исторические журналы сохранятся. Очистить?',
+          retryArchived: 'Повторить все',
+          retryArchivedConfirm: 'Вернуть в очередь «{queue}» все сбойные задачи? Сейчас их {count}, включая ещё не загруженные. Сначала устраните причину сбоя.',
+          retryArchivedSuccess: 'Возвращено в очередь задач: {count}',
+          retryArchivedError: 'Не удалось вернуть задачи в очередь',
           purgeArchived: 'Очистить все сбойные задачи',
           purgeArchivedConfirm: 'Удалить сразу все {count} сбойных записей из этой очереди. Очищаются только сбойные задачи в очереди — это не затронет выполняемые или ожидающие задачи и не откатит бизнес-статус уже сбойных документов. Очистить?',
           purgeArchivedSuccess: 'Очищено сбойных задач: {count}',
@@ -532,7 +537,7 @@ export default {
             scheduled: 'Запланированы',
             retry: 'Повтор',
             archived: 'Окончательный сбой',
-            completed: 'Завершены'
+            completed: 'Сохранённые записи'
           },
           taskTypes: {
             documentProcess: 'Разбор документа',
@@ -579,7 +584,7 @@ export default {
           scheduled: 'Запланир.',
           retry: 'Повтор',
           archived: 'Сбой',
-          completed: 'Завершено',
+          succeededTotal: 'Всего успешных',
           latency: 'Макс. ожидание',
           status: 'Статус'
         },

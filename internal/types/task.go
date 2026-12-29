@@ -208,7 +208,9 @@ type QueueStat struct {
 	Scheduled int `json:"scheduled" extensions:"x-agent"`
 	Retry     int `json:"retry" extensions:"x-agent"`
 	Archived  int `json:"archived" extensions:"x-agent"`
-	Completed int `json:"completed" extensions:"x-agent"`
+	// Completed counts retained records only. SucceededTotal counts successful executions.
+	Completed      int `json:"completed" extensions:"x-agent"`
+	SucceededTotal int `json:"succeeded_total" extensions:"x-agent"`
 	// Processed / Failed are today's counters (reset daily).
 	Processed int `json:"processed" extensions:"x-agent"`
 	Failed    int `json:"failed" extensions:"x-agent"`

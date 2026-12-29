@@ -64,6 +64,7 @@ export const SYSTEM_GLOBAL_AUDIT_ACTIONS = [
   'opensearch.index_created',
   'opensearch.index_deleted',
   'opensearch.reindex_executed',
+  'system.queue_archived_retried',
   'system.queue_archived_purged',
 ] as const
 
