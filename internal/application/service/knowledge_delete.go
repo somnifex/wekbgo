@@ -184,19 +184,7 @@ func (s *knowledgeService) DeleteKnowledge(ctx context.Context, id string) error
 //   - Wiki pages whose source_refs include this knowledge
 //   - Pending/in-flight wiki_ingest tasks that may create *new* pages pointing at it
 //
-// The function is deliberately best-effort and idempotent:
-//   - It writes a tombstone + scrubs pending ingest ops so new pages cannot be
-//     born with a stale source_ref (guards (a) queued ingest and (b) ingest
-//     tasks mid-LLM call — both consult the tombstone before writing).
-//   - It persists a retract task before reconciling existing pages (delete
-//     if only source, or strip the source if shared), preserving retry evidence.
-//     Crucially we DO NOT gate
-//     enqueue on "pages currently exist": in the ingest/delete race the
-//     knowledge may have pages that exist only after this function returns
-//     (the ingest task fires later and, absent the tombstone, would have
-//     created them). The retract handler re-queries ListPagesBySourceRef at
-//     run time, so even with an empty PageSlugs it will do the right thing —
-//     and at worst it's a cheap no-op.
+// Dependency invalidation is transactional. Cleanup never enqueues model work.
 func (s *knowledgeService) cleanupWikiOnKnowledgeDelete(ctx context.Context, knowledge *types.Knowledge) {
 	if err := s.cleanupWikiReferences(ctx, knowledge, s.wikiChunkRefsForKnowledge(ctx, knowledge)); err != nil {
 		logger.Warnf(ctx, "wiki cleanup failed: %v", err)
@@ -219,67 +207,12 @@ func (s *knowledgeService) cleanupWikiReferences(
 
 	var cleanupErr error
 
-	// Write the tombstone and clear pending ingest before enqueueing the
-	// retract so a concurrent ingest can detect the deleted knowledge.
-	if s.redisClient != nil {
-		key := WikiDeletedTombstoneKey(kbID, knowledgeID)
-		if err := s.redisClient.Set(ctx, key, "1", wikiDeletedTTL).Err(); err != nil {
-			cleanupErr = errors.Join(cleanupErr, err)
-		}
+	if s.wikiRepo == nil {
+		return nil
 	}
-	if s.taskPendingRepo != nil {
-		err := s.taskPendingRepo.DeleteByDedupKey(ctx, wikiTaskType, wikiTaskScope, kbID, knowledgeID, WikiOpIngest)
-		if err != nil {
-			cleanupErr = errors.Join(cleanupErr, err)
-		}
-	}
-
-	// Use the knowledge row for the retract title and fallback summary.
-	// Wiki pages may not exist yet when deletion races with ingestion.
-	docTitle := knowledge.Title
-	if docTitle == "" {
-		docTitle = knowledge.FileName
-	}
-	if docTitle == "" {
-		docTitle = knowledgeID
-	}
-	docSummary := knowledge.Description
-
-	// An empty page list can mean ingestion has not finished yet.
-	// Enqueue the retract even when no pages currently reference the document.
 	pages, err := s.wikiRepo.ListBySourceRef(ctx, kbID, knowledgeID)
 	if err != nil {
 		logger.Warnf(ctx, "wiki cleanup: failed to list pages by source ref %s: %v", knowledgeID, err)
-		return errors.Join(cleanupErr, err)
-	}
-
-	// Prefer the on-disk summary if the summary page already exists (it's
-	// richer than the raw user-provided description). Leave docSummary
-	// untouched otherwise so we still pass something meaningful downstream.
-	for _, page := range pages {
-		if page.PageType == types.WikiPageTypeSummary && page.Summary != "" {
-			docSummary = page.Summary
-			break
-		}
-	}
-
-	// Persist the retract page set before removing source refs. Otherwise an
-	// enqueue failure would leave the retry unable to rediscover those pages.
-	pageIDs := map[string]string{}
-	var pageSlugs, folderIDs []string
-	for _, page := range pages {
-		if page.PageType != types.WikiPageTypeIndex {
-			pageIDs[page.Slug] = page.ID
-			pageSlugs = append(pageSlugs, page.Slug)
-			folderIDs = append(folderIDs, page.FolderID)
-		}
-	}
-	lang := types.LanguageFromContextOrDefault(ctx)
-	if err := enqueueWikiRetract(ctx, s.task, s.taskPendingRepo, WikiRetractPayload{
-		KnowledgeBaseID: kbID, KnowledgeID: knowledgeID,
-		DocTitle: docTitle, DocSummary: docSummary, Language: lang,
-		PageIDs: pageIDs, PageSlugs: pageSlugs, FolderIDs: uniqueWikiFolderIDs(folderIDs),
-	}); err != nil {
 		return errors.Join(cleanupErr, err)
 	}
 
@@ -363,17 +296,8 @@ func (s *knowledgeService) wikiChunkRefsForKnowledge(ctx context.Context, knowle
 	return refs
 }
 
-// scrubWikiPendingIngest removes queued WikiOpIngest entries for a knowledge
-// from task_pending_ops. Used by both the delete path (we're about to
-// soft-delete the doc, no point ingesting it) and the reparse path (the
-// old chunks are about to vanish, so any pending ingest would either race
-// with the cleanup or no-op on an empty chunk set — and the post-process
-// task will enqueue a fresh ingest once new chunks land anyway).
-//
-// Retract entries stay put — delete still needs them to unlink referencing
-// pages, and reparse never enqueues retracts for the doc being reparsed.
-// We pass op=WikiOpIngest so DeleteByDedupKey filters to the ingest rows
-// only.
+// scrubWikiPendingIngest removes only legacy ingest operations for this document.
+// Retractions use a different operation and must survive cleanup.
 func (s *knowledgeService) scrubWikiPendingIngest(ctx context.Context, kbID, knowledgeID, reason string) {
 	if s.taskPendingRepo == nil || kbID == "" || knowledgeID == "" {
 		return
@@ -386,22 +310,8 @@ func (s *knowledgeService) scrubWikiPendingIngest(ctx context.Context, kbID, kno
 	logger.Infof(ctx, "wiki %s: scrubbed pending ingest ops for knowledge %s", reason, knowledgeID)
 }
 
-// prepareWikiForReparse is the reparse counterpart to
-// cleanupWikiOnKnowledgeDelete. It aligns reparse with the same "pending
-// queue hygiene" the delete path already enforces, without taking any
-// destructive action against existing pages.
-//
-// Why no retract / tombstone here: reparse is not a "K is gone" event, it's
-// a "K's contribution is about to be swapped for a new version" event. The
-// actual swap happens asynchronously inside mapOneDocument (see its
-// oldPageSlugs handling) — that's where we have both the old page set and
-// the freshly extracted candidate slugs, which is exactly the information
-// the WikiPageModifyUserPrompt needs to do a correct replace-not-append.
-//
-// So the only thing worth doing synchronously at reparse time is keeping
-// the Redis pending list clean so the re-ingest enqueued by
-// KnowledgePostProcess doesn't race with a stale ingest op that would
-// fire mid-flight against zero chunks.
+// prepareWikiForReparse clears legacy ingest work before replacing chunks.
+// The next manual build reconciles page contributions from the new revision.
 func (s *knowledgeService) prepareWikiForReparse(ctx context.Context, knowledge *types.Knowledge) {
 	if knowledge == nil {
 		return
@@ -567,6 +477,16 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		kbImageURLs[kbID] = mergeKnowledgeReleaseURLs(ctx, s.resourceCatalog, ids, kbImageURLs[kbID])
 	}
 
+	// Do not discard source chunks, Wiki references or vectors on a graph failure.
+	if s.graphEngine != nil {
+		spaces := make([]types.NameSpace, 0, len(knowledgeList))
+		for _, k := range knowledgeList {
+			spaces = append(spaces, types.NameSpace{KnowledgeBase: k.KnowledgeBaseID, Knowledge: k.ID})
+		}
+		if err := s.graphEngine.DelGraph(ctx, spaces); err != nil {
+			return fmt.Errorf("delete knowledge graph: %w", err)
+		}
+	}
 	wg := errgroup.Group{}
 	wg.Go(func() error {
 
@@ -616,22 +536,6 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	wg.Go(func() error {
 		if err := s.chunkRepo.DeleteByKnowledgeList(ctx, ids); err != nil {
 			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete chunks failed")
-			return err
-		}
-		return nil
-	})
-
-	// Delete the knowledge graph
-	wg.Go(func() error {
-		namespaces := []types.NameSpace{}
-		for _, knowledge := range knowledgeList {
-			namespaces = append(
-				namespaces,
-				types.NameSpace{KnowledgeBase: knowledge.KnowledgeBaseID, Knowledge: knowledge.ID},
-			)
-		}
-		if err := s.graphEngine.DelGraph(ctx, namespaces); err != nil {
-			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete knowledge graph failed")
 			return err
 		}
 		return nil
@@ -750,6 +654,11 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	if err != nil {
 		return fmt.Errorf("resolve cleanup knowledge base: %w", err)
 	}
+	if s.graphEngine != nil {
+		if err := s.graphEngine.DelGraph(ctx, []types.NameSpace{{KnowledgeBase: kb.ID, Knowledge: knowledge.ID}}); err != nil {
+			return fmt.Errorf("delete manual graph: %w", err)
+		}
+	}
 	if knowledge.EmbeddingModelID != "" {
 		retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
 			ctx, s.retrieveEngine, s.ownership, kb.VectorStoreID)
@@ -795,12 +704,6 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 		cleanupErr = errors.Join(cleanupErr, err)
 	} else if len(imageURLs) > 0 && s.db != nil {
 		s.retryRetiredFiles(ctx, knowledge.ID)
-	}
-
-	namespace := types.NameSpace{KnowledgeBase: knowledge.KnowledgeBaseID, Knowledge: knowledge.ID}
-	if err := s.graphEngine.DelGraph(ctx, []types.NameSpace{namespace}); err != nil {
-		logger.GetLogger(ctx).WithField("error", err).Error("Failed to delete manual knowledge graph data")
-		cleanupErr = errors.Join(cleanupErr, err)
 	}
 
 	if knowledge.StorageSize > 0 {

@@ -200,6 +200,7 @@ export default {
       capabilityRetrieveHint: '允許讀取、查詢和檢索所選知識庫範圍內的資料；不建立會話，也不修改內容。',
       capabilityIngest: '寫入知識庫內容',
       capabilityIngestHint: '允許向授權範圍內的知識庫寫入內容（上傳文件、編輯切塊/FAQ/標籤/wiki）；不能新建知識庫、不能新建智慧代理、不能清空知識庫，且僅限所選知識庫範圍。',
+      retrievalTest: '檢索測試', evaluation: '檢索評測', evaluationHint: '還需要檢索能力及知識庫權限',
       capabilityManageKbs: '管理知識庫',
       capabilityManageKbsHint: "允許管理已授權的知識庫。建立新庫時必須指定有效負責人。",
       capabilityManageModels: '管理模型',
@@ -254,6 +255,9 @@ export default {
       tools: {
         list_knowledge_bases: '列出知識庫',
         list_knowledge_basesDesc: '返回端點範圍內的知識庫及其支援的檢索方式',
+        retrieval_search: '統一檢索', retrieval_searchDesc: '統一檢索 · Hybrid / Wiki / Graph',
+        graph_search: '圖譜查詢', graph_searchDesc: '圖譜查詢 · 1 hop',
+        graph_find_paths: '多跳路徑', graph_find_pathsDesc: '多跳路徑 · 1–4 hops',
         search_knowledge: '語義搜尋',
         search_knowledgeDesc: '按自然語言問題在知識庫中檢索相關片段並附來源',
         grep_chunks: '關鍵字/正則搜尋',

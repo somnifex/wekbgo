@@ -232,7 +232,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewModelHandler))
 	must(container.Provide(handler.NewInitializationHandler))
 	must(container.Provide(handler.NewAuthHandler))
-	must(container.Provide(service.NewDocumentProgressService))
+	must(container.Provide(service.NewBuildProgressService))
 	must(container.Provide(handler.NewSystemHandler))
 	must(container.Provide(handler.NewModelChannelHandler))
 	must(container.Provide(handler.NewDataSourceCredentialsHandler))
@@ -253,12 +253,29 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	} else {
 		must(container.Invoke(router.RegisterSyncHandlers))
 	}
-	must(container.Invoke(recoverPendingWikiTasks))
 	// Scanners must see registered handlers, and stop before workers drain.
 	must(container.Invoke(startDataSourceScheduler))
 	must(container.Invoke(startAuditLogRetention))
 	must(container.Invoke(startHousekeepingService))
 	must(container.Invoke(startDocumentDetections))
+	must(container.Invoke(func(s interfaces.KnowledgeBaseService, l *router.WorkerLifecycle) {
+		ctx, cancel := context.WithCancel(context.Background())
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			tick := time.NewTicker(15 * time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick.C:
+					s.DispatchEvaluations(ctx)
+					s.DispatchAssociations(ctx)
+				}
+			}
+		})
+		l.Register(cancel, wg.Wait)
+	}))
 
 	logger.Infof(ctx, "[Container] WeKBGo container initialization completed successfully")
 	return container
@@ -424,6 +441,9 @@ func initDatabase(cleaner interfaces.ResourceCleaner) (*gorm.DB, error) {
 	}
 	cleaner.RegisterWithName("Database", closeDB)
 	if auto {
+		if err := service.MigrateAssociationQueue(db); err != nil {
+			return nil, fmt.Errorf("migrate Wiki queue: %w", err)
+		}
 		// Recover tasks interrupted by an application restart.
 		resetPendingTasks(db)
 

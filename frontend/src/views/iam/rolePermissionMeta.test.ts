@@ -12,10 +12,10 @@ const catalog = Array.from(policy('catalog').matchAll(/\{Action:\s*(\w+),[^}]*Ca
 } as ActionDefinition))
 const [reader, writer, admin, sync, custom] = templates
 
-test('12 modules cover all 56 assignable policy actions exactly once', () => {
+test('12 modules cover all 63 assignable policy actions exactly once', () => {
   const actions = Object.values(modules).flat()
   const assigned = catalog.filter(d => d.assignable).map(d => d.action)
-  assert.equal(assigned.length, 56)
+  assert.equal(assigned.length, 63)
   assert.equal(new Set(actions).size, actions.length)
   assert.deepEqual(actions.sort(), assigned.sort())
   assert.equal(groupCatalog(catalog, 'hybrid').length, 12)
@@ -38,7 +38,7 @@ test('presets match policy, risk counts and delegation limits', () => {
     }
     const s = summary(p)
     return [s.allowed, s.delegable, s.high, s.sensitive, s.global]
-  }), [[8, 0, 0, 0, false], [14, 0, 0, 0, false], [33, 0, 4, 5, false], [6, 33, 6, 5, true], [0, 0, 0, 0, false]])
+  }), [[8, 0, 0, 0, false], [14, 0, 0, 0, false], [40, 0, 4, 8, false], [6, 40, 6, 8, true], [0, 0, 0, 0, false]])
   assert.deepEqual(sync.scopes, [{ resource_type: 'all', resource_id: '' }])
   assert.equal(summary(sync).missingGrant, false)
   assert.equal(summary({ permissions: sync.permissions.filter(p => p.delegable), scopes: [] }).missingGrant, true)
@@ -59,7 +59,7 @@ test('kind changes prune only incompatible flags and scopes, with column-level d
   const diff = diffGrants(mixed, business)
   assert.ok(diff.kind)
   assert.equal(diff.allowed.removed.length, 6)
-  assert.equal(diff.delegable.removed.length, 33)
+  assert.equal(diff.delegable.removed.length, 40)
   assert.deepEqual(diff.scopes.removed, sync.scopes)
   assert.equal(diffGrants(reader, writer).allowed.added.length, 6)
   assert.equal(diffGrants(custom, custom).changed, false)

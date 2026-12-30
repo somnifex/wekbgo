@@ -17,6 +17,9 @@ const (
 // external contract is simpler (one query, server-side session handling).
 const (
 	MCPEndpointToolListKnowledgeBases = "list_knowledge_bases"
+	MCPEndpointToolUnified            = "retrieval_search"
+	MCPEndpointToolGraphSearch        = "graph_search"
+	MCPEndpointToolGraphPaths         = "graph_find_paths"
 	MCPEndpointToolSearchKnowledge    = "search_knowledge"
 	MCPEndpointToolGrepChunks         = "grep_chunks"
 	MCPEndpointToolListDocuments      = "list_documents"
@@ -42,6 +45,9 @@ type MCPEndpointToolDefinition struct {
 var mcpEndpointToolCatalog = []MCPEndpointToolDefinition{
 	{Name: MCPEndpointToolListKnowledgeBases, Group: MCPEndpointToolGroupRetrieve},
 	{Name: MCPEndpointToolSearchKnowledge, Group: MCPEndpointToolGroupRetrieve},
+	{Name: MCPEndpointToolUnified, Group: MCPEndpointToolGroupRetrieve},
+	{Name: MCPEndpointToolGraphSearch, Group: MCPEndpointToolGroupRetrieve},
+	{Name: MCPEndpointToolGraphPaths, Group: MCPEndpointToolGroupRetrieve},
 	{Name: MCPEndpointToolGrepChunks, Group: MCPEndpointToolGroupRetrieve},
 	{Name: MCPEndpointToolListDocuments, Group: MCPEndpointToolGroupRetrieve},
 	{Name: MCPEndpointToolReadDocument, Group: MCPEndpointToolGroupRetrieve},
@@ -71,12 +77,11 @@ func MCPEndpointToolGroups() []MCPEndpointToolGroup {
 	}
 }
 
-// DefaultMCPEndpointTools is the allowlist a new endpoint starts with: every
-// read-only tool, nothing that writes.
+// DefaultMCPEndpointTools preserves the original read-only allowlist. New retrieval tools require opt-in.
 func DefaultMCPEndpointTools() []string {
 	out := make([]string, 0, len(mcpEndpointToolCatalog))
 	for _, def := range mcpEndpointToolCatalog {
-		if !def.Destructive {
+		if !def.Destructive && def.Name != MCPEndpointToolUnified && def.Name != MCPEndpointToolGraphSearch && def.Name != MCPEndpointToolGraphPaths {
 			out = append(out, def.Name)
 		}
 	}

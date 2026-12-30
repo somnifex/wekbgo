@@ -45,6 +45,13 @@ definitions:
     - asset.convert
     - asset.export
     - asset.move
+    - graph.entity.manage
+    - evaluation.view
+    - evaluation.dataset.manage
+    - evaluation.manage
+    - evaluation.export
+    - evaluation.run
+    - search.diagnostics.view
     - search.execute
     - search.citation.view
     - search.answer.use
@@ -105,6 +112,13 @@ definitions:
     - AssetConvert
     - AssetExport
     - AssetMove
+    - GraphEntityManage
+    - EvaluationView
+    - EvaluationDataset
+    - EvaluationManage
+    - EvaluationExport
+    - EvaluationRun
+    - SearchDiagnostics
     - SearchExecute
     - SearchCitationView
     - SearchAnswerUse
@@ -360,6 +374,10 @@ definitions:
         type: integer
       requested:
         type: integer
+      run_ids:
+        items:
+          type: string
+        type: array
       started:
         type: integer
     type: object
@@ -1321,6 +1339,48 @@ definitions:
     x-enum-varnames:
     - AnswerStrategyAll
     - AnswerStrategyRandom
+  github_com_somnifex_wekbgo_internal_types.AssociationRequest:
+    properties:
+      mode:
+        type: string
+      operation:
+        type: string
+      targets:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types.AssociationRun:
+    properties:
+      candidates:
+        type: integer
+      completed:
+        type: integer
+      created:
+        type: integer
+      failed:
+        type: integer
+      finished:
+        type: integer
+      id:
+        type: string
+      knowledge_base_id:
+        type: string
+      mode:
+        type: string
+      pages:
+        type: integer
+      parent_id:
+        type: string
+      snapshot:
+        type: integer
+      state:
+        type: string
+      targets:
+        type: string
+      total:
+        type: integer
+    type: object
   github_com_somnifex_wekbgo_internal_types.AttrInject:
     enum:
     - always
@@ -2237,6 +2297,72 @@ definitions:
       truncate_prompt_tokens:
         type: integer
     type: object
+  github_com_somnifex_wekbgo_internal_types.EntityMapping:
+    properties:
+      id:
+        type: string
+      knowledge_base_id:
+        type: string
+      left_doc:
+        type: string
+      left_name:
+        type: string
+      right_doc:
+        type: string
+      right_name:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types.EvaluationInput:
+    properties:
+      dataset_id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalTest'
+        type: array
+      name:
+        type: string
+      run_ids:
+        items:
+          type: string
+        type: array
+      search:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery'
+      version:
+        type: integer
+    type: object
+  github_com_somnifex_wekbgo_internal_types.EvidenceEdge:
+    properties:
+      chunk_ids:
+        items:
+          type: string
+        type: array
+      knowledge_id:
+        type: string
+      relation:
+        type: string
+      reverse:
+        type: boolean
+      source:
+        type: string
+      target:
+        type: string
+    type: object
+  github_com_somnifex_wekbgo_internal_types.EvidencePath:
+    properties:
+      edges:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EvidenceEdge'
+        type: array
+      id:
+        type: string
+      knowledge_base_id:
+        type: string
+      start:
+        type: string
+      target:
+        type: string
+    type: object
   github_com_somnifex_wekbgo_internal_types.ExtractConfig:
     properties:
       custom_instructions:
@@ -2853,6 +2979,10 @@ definitions:
     - GrantModeRestricted
   github_com_somnifex_wekbgo_internal_types.GraphNode:
     properties:
+      aliases:
+        items:
+          type: string
+        type: array
       attributes:
         items:
           type: string
@@ -2861,6 +2991,8 @@ definitions:
         items:
           type: string
         type: array
+      entity_type:
+        type: string
       name:
         type: string
     type: object
@@ -4644,6 +4776,27 @@ definitions:
         type: boolean
         x-agent: true
     type: object
+  github_com_somnifex_wekbgo_internal_types.PathOptions:
+    properties:
+      direction:
+        type: string
+      intersection:
+        type: boolean
+      max_hops:
+        type: integer
+      max_paths:
+        type: integer
+      relations:
+        items:
+          type: string
+        type: array
+      starts:
+        items:
+          type: string
+        type: array
+      target:
+        type: string
+    type: object
   github_com_somnifex_wekbgo_internal_types.QuestionGenerationConfig:
     properties:
       custom_instructions:
@@ -4947,6 +5100,19 @@ definitions:
         type: boolean
       rerank:
         $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RerankDiagnostics'
+    type: object
+  github_com_somnifex_wekbgo_internal_types.RetrievalTest:
+    properties:
+      expected:
+        items:
+          type: string
+        type: array
+      kind:
+        type: string
+      no_answer:
+        type: boolean
+      search:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery'
     type: object
   github_com_somnifex_wekbgo_internal_types.RetrieverEngineType:
     enum:
@@ -5686,6 +5852,85 @@ definitions:
       temp_region:
         type: string
     type: object
+  github_com_somnifex_wekbgo_internal_types.UnifiedHit:
+    properties:
+      content:
+        type: string
+      id:
+        type: string
+      knowledge_base_id:
+        type: string
+      knowledge_id:
+        type: string
+      knowledge_title:
+        type: string
+      ranks:
+        additionalProperties:
+          type: integer
+        type: object
+      revision:
+        type: integer
+      score:
+        type: number
+      sources:
+        items:
+          type: string
+        type: array
+    type: object
+  github_com_somnifex_wekbgo_internal_types.UnifiedQuery:
+    properties:
+      graph:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.PathOptions'
+      include_diagnostics:
+        type: boolean
+      knowledge_base_ids:
+        items:
+          type: string
+        type: array
+      knowledge_ids:
+        items:
+          type: string
+        type: array
+      mode:
+        type: string
+      query:
+        type: string
+      rerank:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RerankOptions'
+      sources:
+        items:
+          type: string
+        type: array
+      top_k:
+        type: integer
+      wiki:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiOptions'
+    type: object
+  github_com_somnifex_wekbgo_internal_types.UnifiedResult:
+    properties:
+      diagnostics:
+        $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RerankDiagnostics'
+      graph_paths:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EvidencePath'
+        type: array
+      partial:
+        type: boolean
+      results:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedHit'
+        type: array
+      sources:
+        additionalProperties:
+          type: string
+        type: object
+      truncated:
+        type: boolean
+      wiki_pages:
+        items:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.WikiHit'
+        type: array
+    type: object
   github_com_somnifex_wekbgo_internal_types.UpdateDecision:
     properties:
       action:
@@ -6238,6 +6483,27 @@ definitions:
       title:
         type: string
     type: object
+  github_com_somnifex_wekbgo_internal_types.WikiHit:
+    properties:
+      chunk_ids:
+        items:
+          type: string
+        type: array
+      depth:
+        type: integer
+      id:
+        type: string
+      knowledge_base_id:
+        type: string
+      section:
+        type: string
+      snippet:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
   github_com_somnifex_wekbgo_internal_types.WikiIndexEntry:
     properties:
       category_path:
@@ -6281,6 +6547,13 @@ definitions:
       intro:
         type: string
       version:
+        type: integer
+    type: object
+  github_com_somnifex_wekbgo_internal_types.WikiOptions:
+    properties:
+      max_depth:
+        type: integer
+      seed_limit:
         type: integer
     type: object
   github_com_somnifex_wekbgo_internal_types.WikiPage:
@@ -7525,13 +7798,6 @@ definitions:
   internal_handler.AuthErrorResponse:
     properties:
       error:
-        type: string
-    type: object
-  internal_handler.AutoFixResponse:
-    properties:
-      fixed:
-        type: integer
-      message:
         type: string
     type: object
   internal_handler.BatchDeleteKnowledgeRequest:
@@ -9725,12 +9991,6 @@ definitions:
     properties:
       error:
         type: string
-    type: object
-  internal_handler.WikiMessageResponse:
-    properties:
-      message:
-        type: string
-        x-agent: true
     type: object
   internal_handler.WikiSearchHit:
     properties:
@@ -14156,6 +14416,272 @@ paths:
       summary: 查询知识库活动记录
       tags:
       - 审计日志
+  /knowledge-bases/{id}/associations/builds:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 分页游标
+        in: query
+        name: cursor
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看构建历史
+      tags:
+      - 跨文件关联
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 构建请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRequest'
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 创建跨文件关联任务
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/builds/{run_id}:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 任务 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看构建进度
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/builds/{run_id}/cancel:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 任务 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 取消构建
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/builds/{run_id}/items:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 任务 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      - description: 分页游标
+        in: query
+        name: cursor
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看构建明细
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/builds/{run_id}/retry:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 任务 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      - description: 幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 重试失败项
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/entities/candidates:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 分页游标
+        in: query
+        name: cursor
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看实体候选
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/entities/candidates/{candidate_id}/confirm:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 候选 ID
+        in: path
+        name: candidate_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 确认实体对应关系
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/entities/candidates/{candidate_id}/reject:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 候选 ID
+        in: path
+        name: candidate_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 拒绝实体候选
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/maintenance:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 幂等键
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 构建请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRequest'
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 修复 Wiki
+      tags:
+      - 跨文件关联
+  /knowledge-bases/{id}/associations/status:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看跨文件关联状态
+      tags:
+      - 跨文件关联
   /knowledge-bases/{id}/document-updates:
     get:
       description: tab=summary 返回 pending 数量，其他视图返回 items 与 total。
@@ -14480,6 +15006,484 @@ paths:
       x-api-key:
         anyOf:
         - manage_kbs
+        scope: application
+  /knowledge-bases/{id}/evaluations/compare:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 评测参数
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 同版本实验对比
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/datasets:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出评测集
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 评测参数
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 新建评测集
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/datasets/{dataset_id}:
+    delete:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: dataset_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 归档评测集
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: dataset_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 读取评测集
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: dataset_id
+        required: true
+        type: string
+      - description: 评测参数
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 保存评测集新版本
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/datasets/{dataset_id}/import:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: dataset_id
+        required: true
+        type: string
+      - description: CSV、XLSX 或 JSONL
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 导入评测题目
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/datasets/{dataset_id}/versions:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: dataset_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出评测集版本
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/runs:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 列出评测任务
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 评测参数
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 提交批量检索评测
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/runs/{run_id}:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 读取评测报告
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/runs/{run_id}/cancel:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 取消评测任务
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/runs/{run_id}/export:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 导出评测报告
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/runs/{run_id}/items:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 资源 ID
+        in: path
+        name: run_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 查看逐题评测结果
+      tags:
+      - 检索评测
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
+        scope: application
+  /knowledge-bases/{id}/evaluations/test:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 标注及检索策略
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalTest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 运行单题检索评测
+      tags:
+      - 检索
+      x-api-key:
+        allOf:
+        - retrieve
+        - run_evaluations
         scope: application
   /knowledge-bases/{id}/faq/entries:
     delete:
@@ -15331,6 +16335,97 @@ paths:
         anyOf:
         - retrieve
         scope: application
+  /knowledge-bases/{id}/graph/entities/confirm:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 确认传两端文档及名称，拆分传映射 ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 确认或拆分跨文档实体映射
+      tags:
+      - 检索
+  /knowledge-bases/{id}/graph/entities/mappings:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 查看已确认的文档实体映射
+      tags:
+      - 检索
+  /knowledge-bases/{id}/graph/entities/split:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 确认传两端文档及名称，拆分传映射 ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping'
+                  type: array
+              type: object
+      security:
+      - Bearer: []
+      summary: 确认或拆分跨文档实体映射
+      tags:
+      - 检索
   /knowledge-bases/{id}/graph/overview:
     get:
       description: 返回经过来源校验的局部图谱，优先保留完整关系。结果不代表全库统计。
@@ -15380,6 +16475,44 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 获取实体关系图谱概览
+      tags:
+      - 检索
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
+  /knowledge-bases/{id}/graph/paths:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 查询及 graph 配置
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedResult'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 按知识库检索多跳路径
       tags:
       - 检索
       x-api-key:
@@ -16840,6 +17973,64 @@ paths:
         anyOf:
         - ingest
         scope: application
+  /knowledge-bases/{id}/retrieval/capabilities:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看检索能力或索引状态
+      tags:
+      - 检索
+  /knowledge-bases/{id}/retrieval/indexes:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 查看检索能力或索引状态
+      tags:
+      - 检索
+  /knowledge-bases/{id}/retrieval/indexes/rebuild:
+    post:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 幂等键
+        in: header
+        name: Idempotency-Key
+        type: string
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      summary: 提交 Wiki 检索索引重建任务
+      tags:
+      - 检索
   /knowledge-bases/{id}/tags:
     get:
       consumes:
@@ -17073,7 +18264,6 @@ paths:
         scope: application
   /knowledge-bases/{id}/wiki/auto-fix:
     post:
-      description: Automatically fix fixable wiki issues (broken links, etc.)
       parameters:
       - description: Knowledge base ID
         in: path
@@ -17083,20 +18273,20 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
-            $ref: '#/definitions/internal_handler.AutoFixResponse'
+            allOf:
+            - $ref: '#/definitions/internal_handler.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun'
+              type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 自动修复 Wiki 问题
       tags:
       - Wiki
-      x-api-key:
-        anyOf:
-        - ingest
-        scope: application
   /knowledge-bases/{id}/wiki/documents:
     get:
       parameters:
@@ -17174,16 +18364,14 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
             allOf:
             - $ref: '#/definitions/internal_handler.SuccessResponse'
             - properties:
                 data:
-                  additionalProperties:
-                    type: integer
-                  type: object
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun'
               type: object
         "400":
           description: Bad Request
@@ -17193,20 +18381,11 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/internal_handler.ErrorResponse'
-        "503":
-          description: 任务已保存，可重试调度
-          schema:
-            $ref: '#/definitions/internal_handler.ErrorResponse'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 重试指定 Wiki 文档
       tags:
       - Wiki
-      x-api-key:
-        anyOf:
-        - ingest
-        scope: application
   /knowledge-bases/{id}/wiki/folders:
     get:
       description: Retrieve the direct child folders of a parent folder (parent_id
@@ -17896,7 +19075,6 @@ paths:
         scope: application
   /knowledge-bases/{id}/wiki/rebuild-links:
     post:
-      description: Re-parse all pages and rebuild bidirectional link references
       parameters:
       - description: Knowledge base ID
         in: path
@@ -17907,10 +19085,15 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
-            $ref: '#/definitions/internal_handler.WikiMessageResponse'
+            allOf:
+            - $ref: '#/definitions/internal_handler.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun'
+              type: object
         "400":
           description: Not a Wiki knowledge base, or no access
           schema:
@@ -17921,21 +19104,9 @@ paths:
             $ref: '#/definitions/internal_handler.WikiErrorResponse'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 重建 Wiki 链接
       tags:
       - Wiki
-      x-agent:
-        id: wiki.rebuild_links
-        label: name
-        risk: write
-        target: knowledge_base.get
-      x-agent-hint: Use when wiki.lint reports link problems that do not match the
-        page content.
-      x-api-key:
-        anyOf:
-        - ingest
-        scope: application
   /knowledge-bases/{id}/wiki/revert:
     post:
       consumes:
@@ -19224,7 +20395,6 @@ paths:
   /knowledgebase/{id}/wiki/auto-fix:
     post:
       deprecated: true
-      description: Automatically fix fixable wiki issues (broken links, etc.)
       parameters:
       - description: Knowledge base ID
         in: path
@@ -19234,20 +20404,20 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
-            $ref: '#/definitions/internal_handler.AutoFixResponse'
+            allOf:
+            - $ref: '#/definitions/internal_handler.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun'
+              type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 自动修复 Wiki 问题
       tags:
       - Wiki
-      x-api-key:
-        anyOf:
-        - ingest
-        scope: application
   /knowledgebase/{id}/wiki/documents:
     get:
       deprecated: true
@@ -19327,16 +20497,14 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
             allOf:
             - $ref: '#/definitions/internal_handler.SuccessResponse'
             - properties:
                 data:
-                  additionalProperties:
-                    type: integer
-                  type: object
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun'
               type: object
         "400":
           description: Bad Request
@@ -19346,20 +20514,11 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/internal_handler.ErrorResponse'
-        "503":
-          description: 任务已保存，可重试调度
-          schema:
-            $ref: '#/definitions/internal_handler.ErrorResponse'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 重试指定 Wiki 文档
       tags:
       - Wiki
-      x-api-key:
-        anyOf:
-        - ingest
-        scope: application
   /knowledgebase/{id}/wiki/folders:
     get:
       deprecated: true
@@ -20017,7 +21176,6 @@ paths:
   /knowledgebase/{id}/wiki/rebuild-links:
     post:
       deprecated: true
-      description: Re-parse all pages and rebuild bidirectional link references
       parameters:
       - description: Knowledge base ID
         in: path
@@ -20027,10 +21185,15 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
-            $ref: '#/definitions/internal_handler.WikiMessageResponse'
+            allOf:
+            - $ref: '#/definitions/internal_handler.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun'
+              type: object
         "400":
           description: Not a Wiki knowledge base, or no access
           schema:
@@ -20041,14 +21204,9 @@ paths:
             $ref: '#/definitions/internal_handler.WikiErrorResponse'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 重建 Wiki 链接
       tags:
       - Wiki
-      x-api-key:
-        anyOf:
-        - ingest
-        scope: application
   /knowledgebase/{id}/wiki/revert:
     post:
       consumes:
@@ -21722,6 +22880,39 @@ paths:
         anyOf:
         - manage_models
         scope: platform
+  /retrieval/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 检索范围与策略
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedResult'
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 统一检索文档、Wiki 与关系路径
+      tags:
+      - 检索
+      x-api-key:
+        anyOf:
+        - retrieve
+        scope: application
   /storage-backends:
     get:
       description: List all storage backend instances, with credentials masked. The
@@ -22754,8 +23945,8 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
             allOf:
             - $ref: '#/definitions/internal_handler.DataResponse'

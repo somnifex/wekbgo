@@ -29,6 +29,9 @@ test('空标签和空示例的图谱预览、后台抽取和批量标签输入',
     .toMatchObject({ parse_status: 'completed', pending_subtasks_count: 0 })
   const { data: graph } = await api('POST', base + '/graph/search', { query: '松林' })
   expect(graph.relationships).toHaveLength(1)
+  const paths = (await api('POST', base + '/graph/paths', { query: '松林站', graph: { direction: 'out', max_hops: 2 } })).data
+  expect(paths.graph_paths[0].edges[0]).toMatchObject({ source: '松林站', target: '东港', relation: '位于', knowledge_id: doc.id })
+  expect(paths.results[0].id).toBe(paths.graph_paths[0].edges[0].chunk_ids[0])
   expect(graph.relationships[0].type).toBe('位于')
   expect(graph.entities.find(n => n.name === '松林站').attributes).toContain('类型：车站')
   expect(graph.source_chunks[0].knowledge_id).toBe(doc.id)

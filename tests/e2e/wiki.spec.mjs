@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 import { mockOrigin } from './client.mjs'
 import { signIn, wikiFixture } from './wiki-fixture.mjs'
 
@@ -223,7 +224,22 @@ async function expectDocumentSummary(api, doc) {
     { timeout: 40000 }).toMatchObject({ summary_status: 'completed', description: '验潮站记录潮位变化。' })
 }
 
-test('Wiki 自动任务独立于文档解析，文档结果可展开关联页面', async ({ page }, info) => {
+async function buildWiki(api, path, ids, expected = 'succeeded') {
+  const base = path.slice(0, -5) + '/associations/builds'
+  await expect.poll(async () => {
+    const rows = (await api('GET', path + '/documents')).data.documents
+    return ids.every(id => rows.some(row => row.knowledge_id === id && row.parse_status === 'completed'))
+  }, { timeout: 60000 }).toBe(true)
+  const { data } = await api('POST', base, { mode: 'incremental', targets: ['wiki'] }, 202, { 'Idempotency-Key': randomUUID() })
+  const url = base + '/' + data.id
+  await expect.poll(async () => (await api('GET', url)).data.state, { timeout: 90000 }).not.toMatch(/^(pending|running|canceling)$/)
+  const { data: run } = await api('GET', url)
+  const detail = (await api('GET', url + '/items')).data.items
+  expect(run.state, JSON.stringify(detail.map(i => [i.kind, i.state, i.reason]))).toBe(expected)
+  expect(detail.some(item => item.kind === 'wiki' && item.title)).toBe(true)
+}
+
+test('Wiki 手动构建独立于文档解析，文档结果可展开关联页面', async ({ page }, info) => {
   test.setTimeout(180000)
   const { api, browser, path, source, doc, provider } = await wikiFixture(true)
   const current = async () => (await api('GET', path + '/documents')).data.documents.find(row => row.knowledge_id === doc.id)
@@ -238,16 +254,18 @@ test('Wiki 自动任务独立于文档解析，文档结果可展开关联页面
   await page.screenshot({ path: info.outputPath('wiki-documents.png') })
   await row.locator('section .t-link').filter({ hasText: source.title }).click()
   await expect(page.locator('.wiki-reader-body:visible').first()).toContainText('沿岸站点')
+  expect((await current()).wiki_status).toBe('not_started')
+  await buildWiki(api, path, [doc.id], 'partial')
   // The default fixture returns plain text for JSON extraction. The document
   // must remain readable once the Wiki's bounded generation budget runs out.
   const polling = { timeout: 90000, intervals: [1000, 2000, 4000] }
   await expect.poll(async () => (await current())?.can_retry, polling).toBe(true)
   await expectDocumentSummary(api, doc)
   const latest = await current()
-  expect(latest).toMatchObject({ attempts: 3, parse_status: 'completed', wiki_status: 'failed', reported_calls: 0 })
+  expect(latest).toMatchObject({ attempts: 1, parse_status: 'completed', wiki_status: 'failed', reported_calls: 0 })
   expect(latest.model_calls).toBeGreaterThan(0)
   await api('POST', path + '/documents/retry', { knowledge_ids: [doc.id, 'zz-missing'] }, 409)
-  expect(await current()).toMatchObject({ can_retry: true, attempts: 3, wiki_status: 'failed' })
+  expect(await current()).toMatchObject({ can_retry: true, attempts: 1, wiki_status: 'failed' })
   await api('PUT', provider.path, { base_url: mockOrigin + '/wiki/v1' })
   await page.locator('.wiki-sidebar .wiki-document-button').click()
   await expect(row.locator('dd.failed')).toBeVisible()
@@ -260,10 +278,10 @@ test('Wiki 自动任务独立于文档解析，文档结果可展开关联页面
   await expect(row.locator('header button')).toBeEnabled()
   const retry = retryResponse()
   await row.locator('header button').click()
-  expect((await retry).status()).toBe(200)
+  expect((await retry).status()).toBe(202)
   await expect.poll(async () => (await current())?.wiki_status, polling).toBe('completed')
   const recovered = await current()
-  expect(recovered.model_calls).toBeGreaterThan(latest.model_calls)
+  expect(recovered.model_calls).toBeGreaterThan(0)
   expect(recovered.reported_calls).toBeGreaterThan(0)
   expect(recovered.tokens).toBe(recovered.reported_calls * 15)
   expect(recovered.pages_done).toBeGreaterThan(0)
@@ -274,7 +292,8 @@ test('Wiki 自动任务独立于文档解析，文档结果可展开关联页面
 test('Wiki 渠道明确返回零令牌时，文档显示零且按实际用量结算', async ({ page }) => {
   test.setTimeout(120000)
   const text = '潮汐记录。'.repeat(7000) + '\n末行潮位为三米。'
-  const { api, browser, path, doc, provider, source } = await wikiFixture(true, 'wiki-zero/v1', text)
+  const { api, browser, path, doc, provider, source } = await wikiFixture(false, 'wiki-zero/v1', text)
+  await buildWiki(api, path, [doc.id])
   const current = async () => (await api('GET', path + '/documents')).data.documents.find(row => row.knowledge_id === doc.id)
   await expect.poll(async () => (await current())?.wiki_status, { timeout: 90000 }).toBe('completed')
   await expectDocumentSummary(api, doc)
@@ -358,7 +377,7 @@ test('Wiki 目录失败可重试，删除回包不打断其他页面阅读', asy
   await expect(page.locator('.wiki-index-body')).toBeVisible()
 })
 
-test('Wiki 同库两篇文档各自限制页数，缩小上限后保留历史来源', async () => {
+test('Wiki 同库两篇文档各自限制页数，缩小上限后撤回失效贡献', async () => {
   test.setTimeout(210000)
   const { api, kb, path } = await wikiFixture(false, 'wiki-limit/v1')
   const base = '/knowledge-bases/' + kb.id
@@ -372,6 +391,7 @@ test('Wiki 同库两篇文档各自限制页数，缩小上限后保留历史来
   const ids = await Promise.all([1, 2].map(async i =>
     (await api('POST', base + '/knowledge/manual', body(i, 1))).data.id))
   const check = async expected => {
+    await buildWiki(api, path, ids)
     await expect.poll(async () => {
       const rows = (await api('GET', path + '/documents')).data.documents
       return ids.map(id => {
@@ -383,11 +403,11 @@ test('Wiki 同库两篇文档各自限制页数，缩小上限后保留历史来
       const { pages } = await api('GET', path + '/pages?source_ref=' + id)
       expect(pages.filter(page => page.page_type === 'summary')).toHaveLength(1)
       expect(pages.filter(page => page.page_type !== 'summary').map(page => page.slug).sort())
-        .toEqual(['concept/range', 'entity/bay', 'entity/north'])
+        .toEqual(['concept/range', 'entity/bay', 'entity/north'].slice(0, expected - 1))
     }
   }
   await check(4)
-  for (const max of [2, 1]) {
+  for (const max of [2, 1, 4]) {
     await limit(max)
     await Promise.all(ids.map((id, i) => api('PUT', '/knowledge/manual/' + id, body(i + 1, 4 - max))))
     await check(max)

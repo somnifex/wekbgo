@@ -133,10 +133,16 @@ func PrepareSchema(dsn string, initialize bool) error {
 			return err
 		}
 	}
+	if err := prepareRetrieval(tx, initialize); err != nil {
+		return err
+	}
 	if err := prepareWiki(tx, "postgres", initialize); err != nil {
 		return err
 	}
 	if err := preparePostgresSearch(tx, initialize); err != nil {
+		return err
+	}
+	if err := prepareAssociations(tx, "postgres", initialize); err != nil {
 		return err
 	}
 	if err := prepareModels(tx, "postgres", initialize); err != nil {

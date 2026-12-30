@@ -768,6 +768,9 @@ export default {
       tools: {
         list_knowledge_bases: 'ナレッジベース一覧',
         list_knowledge_basesDesc: '範囲内のナレッジベースと対応する検索方式を返します',
+        retrieval_search: '統合検索', retrieval_searchDesc: '統合検索 · Hybrid / Wiki / Graph',
+        graph_search: 'グラフ検索', graph_searchDesc: 'グラフ検索 · 1 hop',
+        graph_find_paths: '経路検索', graph_find_pathsDesc: '経路検索 · 1–4 hops',
         search_knowledge: 'セマンティック検索',
         search_knowledgeDesc: '自然言語の質問に関連する箇所を出典付きで検索します',
         grep_chunks: 'キーワード / 正規表現検索',
@@ -856,6 +859,7 @@ export default {
       capabilityRetrieveHint: '選択したナレッジベースの範囲内でデータの読み取り、クエリ、検索を行います。セッションの作成やコンテンツの変更はできません。',
       capabilityIngest: 'ナレッジベースへの書き込み',
       capabilityIngestHint: '許可されたナレッジベースにコンテンツを書き込めます（ドキュメントのアップロード、チャンク・FAQ・タグ・Wikiの編集）。ナレッジベースやエージェントの作成、ナレッジベースの中身の一括削除はできず、選択したナレッジベースの範囲に限定されます。',
+      retrievalTest: '検索テスト', evaluation: '検索評価', evaluationHint: '検索とライブラリの権限も必要です',
       capabilityManageKbs: 'ナレッジベースの管理',
       capabilityManageKbsHint: "許可されたナレッジベースを管理します。新規作成には有効な所有者が必要です。",
       capabilityManageModels: 'モデルの管理',

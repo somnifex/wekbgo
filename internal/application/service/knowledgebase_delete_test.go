@@ -161,21 +161,22 @@ func TestKBDeleteWorkerStopsAtFailedCleanupStage(t *testing.T) {
 				worker.resourceCatalog = &kbDeleteCatalog{listErr: wantErr}
 			case "model":
 				worker.modelService.(*kbDeleteModelService).err = wantErr
+				expected = []string{"graph"}
 			case "index":
 				worker.retrieveEngine.(*kbDeleteRetrieveRegistry).engine.err = wantErr
-				expected = []string{"index"}
+				expected = []string{"graph", "index"}
 			case "file":
 				worker.storageResolver.(*knowledgeStorageResolver).services["storage-1"].(*kbDeleteFileService).err = wantErr
-				expected = []string{"index", "file"}
+				expected = []string{"graph", "index", "file"}
 			case "chunks":
 				worker.chunkRepo.(*kbDeleteChunkRepository).deleteErr = wantErr
-				expected = []string{"index", "file", "chunks"}
+				expected = []string{"graph", "index", "file", "chunks"}
 			case "graph":
 				worker.graphEngine.(*kbDeleteGraph).err = wantErr
-				expected = []string{"index", "file", "chunks", "graph"}
+				expected = []string{"graph"}
 			case "database":
 				worker.kgRepo.(*kbDeleteKnowledgeRepository).deleteErr = wantErr
-				expected = []string{"index", "file", "chunks", "graph", "database"}
+				expected = []string{"graph", "index", "file", "chunks", "database"}
 			}
 			require.ErrorIs(t, worker.ProcessKBDelete(context.Background(), task), wantErr)
 			require.Equal(t, expected, *events)
@@ -207,7 +208,7 @@ func TestKBDeleteWorkerCleansDraftWithoutVectorDependencies(t *testing.T) {
 	worker.modelService = nil
 	worker.ownership = nil
 	require.NoError(t, worker.ProcessKBDelete(context.Background(), task))
-	require.Equal(t, []string{"file", "chunks", "graph", "database"}, *events)
+	require.Equal(t, []string{"graph", "file", "chunks", "database"}, *events)
 }
 
 type kbDeleteBaseRepository struct {

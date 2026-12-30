@@ -58,6 +58,7 @@ func assertSwaggerRoutes(t *testing.T, paths map[string]bool) {
 			Key       *struct {
 				Scope string
 				AnyOf []string
+				AllOf []string
 			} `json:"x-api-key"`
 		} `json:"paths"`
 	}
@@ -101,7 +102,7 @@ func assertSwaggerRoutes(t *testing.T, paths map[string]bool) {
 			require.Equal(t, acceptsKey, op.Key != nil, entry)
 			if op.Key != nil {
 				require.Contains(t, []string{"application", "platform"}, op.Key.Scope, entry)
-				require.NotEmpty(t, op.Key.AnyOf, entry)
+				require.True(t, (len(op.Key.AnyOf) > 0) != (len(op.Key.AllOf) > 0), entry)
 			}
 		}
 	}

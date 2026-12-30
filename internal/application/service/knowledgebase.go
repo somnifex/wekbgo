@@ -927,6 +927,21 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			return resolveErr
 		}
 
+		// Delete knowledge graph data
+		logger.Infof(ctx, "Deleting knowledge graph data")
+		namespaces := make([]types.NameSpace, 0, len(knowledgeList))
+		for _, knowledge := range knowledgeList {
+			namespaces = append(namespaces, types.NameSpace{
+				KnowledgeBase: knowledge.KnowledgeBaseID,
+				Knowledge:     knowledge.ID,
+			})
+		}
+		if s.graphEngine != nil && len(namespaces) > 0 {
+			if err := s.graphEngine.DelGraph(ctx, namespaces); err != nil {
+				return fmt.Errorf("删除知识图谱失败: %w", err)
+			}
+		}
+
 		// 草稿与仅生成 Wiki 的记录没有向量模型，不依赖向量存储即可清理。
 		type groupKey struct {
 			EmbeddingModelID string
@@ -970,21 +985,6 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 		for _, knowledgeID := range knowledgeIDs {
 			if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledgeID); err != nil {
 				return fmt.Errorf("删除知识 %s 的切片失败: %w", knowledgeID, err)
-			}
-		}
-
-		// Delete knowledge graph data
-		logger.Infof(ctx, "Deleting knowledge graph data")
-		namespaces := make([]types.NameSpace, 0, len(knowledgeList))
-		for _, knowledge := range knowledgeList {
-			namespaces = append(namespaces, types.NameSpace{
-				KnowledgeBase: knowledge.KnowledgeBaseID,
-				Knowledge:     knowledge.ID,
-			})
-		}
-		if s.graphEngine != nil && len(namespaces) > 0 {
-			if err := s.graphEngine.DelGraph(ctx, namespaces); err != nil {
-				return fmt.Errorf("删除知识图谱失败: %w", err)
 			}
 		}
 

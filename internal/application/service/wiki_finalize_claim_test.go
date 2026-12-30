@@ -38,12 +38,25 @@ func TestWikiIngestKeepsEarlierDeadline(t *testing.T) {
 	require.Equal(t, 150*time.Minute, WikiClaimStaleAfter())
 }
 
+// Model the old writer before migration. The current public repository must
+// never return an unverified legacy introduction, even after a restart.
+type legacyIntroRepository struct {
+	interfaces.WikiPageRepository
+	db *gorm.DB
+}
+
+func (r legacyIntroRepository) GetBySlug(ctx context.Context, kb, slug string) (*types.WikiPage, error) {
+	var p types.WikiPage
+	err := r.db.WithContext(ctx).Where("knowledge_base_id=? AND slug=?", kb, slug).Take(&p).Error
+	return &p, err
+}
+
 func TestWikiIntroAfterExit(t *testing.T) {
 	ctx := t.Context()
 	const kb = "intro"
 	db := reopenAfterExit(t, func(db *gorm.DB) {
 		require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,name,embedding_model_id,summary_model_id) VALUES(?, 'intro','','')", kb).Error)
-		pages := repository.NewWikiPageRepository(db)
+		pages := legacyIntroRepository{repository.NewWikiPageRepository(db), db}
 		require.NoError(t, pages.Create(ctx, &types.WikiPage{ID: "intro-page", KnowledgeBaseID: kb, Slug: "index", Title: "Index", PageType: types.WikiPageTypeIndex, Content: "原简介", Version: 1}))
 		queue := repository.NewTaskPendingOpsRepository(db)
 		for _, op := range []string{wikiFinalizeOpChange, wikiFinalizeOpSlug} {
@@ -58,7 +71,7 @@ func TestWikiIntroAfterExit(t *testing.T) {
 				batch.changes = append(batch.changes, row)
 			}
 		}
-		svc := &wikiIngestService{wikiService: NewWikiPageService(pages, nil, nil, queue, nil)}
+		svc := &wikiIngestService{wikiService: NewWikiPageService(pages, nil, nil, nil)}
 		slowCtx, cancel := context.WithTimeout(ctx, time.Minute)
 		slow := &wikiScriptedModel{cancel: cancel}
 		err = svc.rebuildIndexPage(context.WithValue(slowCtx, wikiFinalizeKey{}, batch), slow, WikiIngestPayload{KnowledgeBaseID: kb}, "新文档", "zh", "")
@@ -79,7 +92,9 @@ func TestWikiIntroAfterExit(t *testing.T) {
 		require.Len(t, model.formats, 2)
 		// 不运行 finish，直接在简介提交后退出。
 	})
-	page, err := repository.NewWikiPageRepository(db).GetBySlug(ctx, kb, "index")
+	_, err := repository.NewWikiPageRepository(db).GetBySlug(ctx, kb, "index")
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
+	page, err := (legacyIntroRepository{db: db}).GetBySlug(ctx, kb, "index")
 	require.NoError(t, err)
 	require.EqualValues(t, 2, page.Version)
 	require.Contains(t, page.Content, "潮汐")

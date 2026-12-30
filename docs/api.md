@@ -102,7 +102,11 @@ Swagger 的 `security` 数组列出可选认证方式。`Bearer` 表示用户会
 
 相同 `search_group` 的库可合并检索。无分组的库不限制组别。编号只在当前响应内有效。若目标跨组或超过 32 个库，先让用户缩小范围，不要直接混排多个请求的分数。
 
-### 查找内容
+### 统一检索与评测
+
+统一入口 `POST /api/v1/retrieval/search` 支持混合、Wiki、图谱多跳及组合检索。评测接口位于 `/api/v1/knowledge-bases/{id}/evaluations`，API Key 同时需要 `retrieve` 和 `run_evaluations`。完整流程、导入格式、指标与边界见[检索与评测](retrieval.md)，逐项操作见[接口索引](api-index.md)。索引维护和实体关联仅接受用户令牌。
+
+## 查找内容
 
 `POST /knowledge-search` 请求体需要非空 `query` 和 1 至 32 个 `knowledge_base_ids`。可选 `knowledge_ids` 最多 20 项，省略或传空数组可检索整个所选范围。每个文档都应属于目标库。
 

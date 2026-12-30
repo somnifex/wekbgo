@@ -47,10 +47,8 @@ test('编辑模式只发送一次更新，图片配置走同一个请求', () =>
   assert.ok(!source.includes('updateKBConfig('))
 })
 
-test('Wiki auto-generation setting defaults on, loads from the KB, and is submitted', () => {
-  assert.match(source, /autoGenerate: true/)
-  assert.match(source, /autoGenerate: kb\.wiki_config\?\.auto_generate \?\? true/)
-  assert.match(source, /auto_generate: formData\.value\.wikiConfig\?\.autoGenerate \?\? true/)
-  assert.match(source, /knowledgeEditor\.wiki\.autoGenerateLabel/)
-  assert.match(source, /knowledgeEditor\.wiki\.autoGenerateTip/)
+test('知识库编辑页移除自动构建开关，保存时关闭旧版自动生成', () => {
+  assert.doesNotMatch(source, /autoGenerate|wiki_config\?\.auto_generate/)
+  assert.match(source, /auto_generate: false/)
+  assert.match(source, /max_pages_per_ingest:/)
 })

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
 	"github.com/somnifex/wekbgo/internal/application/access"
@@ -25,6 +26,7 @@ import (
 // KnowledgePostProcessService acts as an orchestrator for all post-processing tasks
 // after a document has been parsed and split into chunks (including multimodal OCR/Caption).
 type KnowledgePostProcessService struct {
+	graphEngine   interfaces.RetrieveGraphRepository
 	db            *gorm.DB
 	knowledgeRepo interfaces.KnowledgeRepository
 	kbService     interfaces.KnowledgeBaseService
@@ -37,6 +39,7 @@ type KnowledgePostProcessService struct {
 }
 
 func NewKnowledgePostProcessService(
+	graphEngine interfaces.RetrieveGraphRepository,
 	db *gorm.DB,
 	knowledgeRepo interfaces.KnowledgeRepository,
 	kbService interfaces.KnowledgeBaseService,
@@ -47,7 +50,7 @@ func NewKnowledgePostProcessService(
 	redisClient *redis.Client,
 	spanTracker SpanTracker,
 ) interfaces.TaskHandler {
-	return &KnowledgePostProcessService{
+	return &KnowledgePostProcessService{graphEngine: graphEngine,
 		db:            db,
 		knowledgeRepo: knowledgeRepo,
 		kbService:     kbService,
@@ -67,28 +70,11 @@ func (s *KnowledgePostProcessService) tracker() SpanTracker {
 	return s.spanTracker
 }
 
-// A delivery may seed the counter only once. Keep the summary state and the
-// Wiki operation in that same transaction, including the zero-work path.
-func (s *KnowledgePostProcessService) startEnrichment(ctx context.Context, p types.KnowledgePostProcessPayload, count int, wiki, summary bool, work ...types.TaskPendingOp) (bool, error) {
-	var pending *types.TaskPendingOp
-	if wiki {
-		var err error
-		pending, err = newWikiIngestPendingOp(withAttempt(ctx, p.Attempt), p.KnowledgeBaseID, p.KnowledgeID)
-		if err != nil {
-			return false, err
-		}
-		pending.EnqueuedAt = time.Now().UTC()
-	}
+// Seed only document-local work. Cross-file work has its own durable run.
+func (s *KnowledgePostProcessService) startEnrichment(ctx context.Context, p types.KnowledgePostProcessPayload, count int, summary bool, work ...types.TaskPendingOp) (bool, error) {
 	if s.db == nil {
 		if count == 0 {
 			return s.knowledgeRepo.CompleteProcessingWithoutSubtasks(ctx, p.KnowledgeID)
-		}
-		if pending != nil {
-			seeder, ok := s.pendingRepo.(interfaces.TaskPendingOpsFinalizingSeeder)
-			if !ok {
-				return false, errors.New("wiki post-process requires atomic finalizing handoff")
-			}
-			return seeder.SeedKnowledgeFinalizingWithPendingOp(ctx, p.KnowledgeID, count, pending)
 		}
 		return s.knowledgeRepo.SetFinalizing(ctx, p.KnowledgeID, count)
 	}
@@ -132,14 +118,14 @@ func (s *KnowledgePostProcessService) startEnrichment(ctx context.Context, p typ
 			return res.Error
 		}
 		if len(work) > 0 {
+			if err := seedGraphBuild(tx, work); err != nil {
+				return err
+			}
 			if err := tx.CreateInBatches(&work, 100).Error; err != nil {
 				return err
 			}
 		}
 		changed = true
-		if pending != nil {
-			return tx.Create(pending).Error
-		}
 		return nil
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -247,6 +233,12 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	if knowledge.ParseStatus == types.ParseStatusCancelled || knowledge.ParseStatus == types.ParseStatusDeleting || knowledge.ParseStatus == types.ParseStatusFailed {
 		return nil
 	}
+	// The persisted post-process job retries graph cleanup before new extraction is dispatched.
+	if payload.ReplaceGraph && knowledge.ParseStatus == types.ParseStatusProcessing && s.graphEngine != nil {
+		if err := s.graphEngine.DelGraph(ctx, []types.NameSpace{{KnowledgeBase: kb.ID, Knowledge: knowledge.ID}}); err != nil {
+			return fmt.Errorf("remove previous graph: %w", err)
+		}
+	}
 	eff, err := resolveStoredProcessConfig(kb, knowledge)
 	if err != nil {
 		return err
@@ -281,9 +273,6 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 
 	// Set the finalizing count before dispatch. FinalizeSubtask decrements it
 	// atomically on terminal exit and promotes the document at zero.
-	// Count one Wiki operation per document even when batching by knowledge base.
-	// This keeps the document cancellable until mapping succeeds or exhausts retries.
-	// The finalizing sweep handles operations that never drain.
 	if knowledge.VersionStage {
 		textChunks = nil
 		graphChunks = nil
@@ -291,7 +280,6 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	willSpawnSummary := eff.SummaryEnabled && len(textChunks) > 0
 	willSpawnQuestion := len(textChunks) > 0 && kb.NeedsEmbeddingModel() &&
 		eff.QuestionGenerationConfig.Enabled
-	willSpawnWiki := kb.IsWikiAutoGenerateEnabled() && len(textChunks) > 0
 	willSpawnAutoTag := kb.Type == types.KnowledgeBaseTypeDocument &&
 		kb.AutoTagConfig != nil && kb.AutoTagConfig.Enabled && len(textChunks) > 0
 	if payload.RefreshReferencesOnly {
@@ -329,31 +317,8 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		return err
 	}
 	expectedSubtasks := len(work)
-	if willSpawnWiki {
-		expectedSubtasks++
-	}
-
-	// enteredFinalizing is set only when the processing-to-finalizing handoff
-	// actually seeded the counter. For Wiki-enabled knowledge, that handoff
-	// also persists the pending Wiki op in the same transaction.
 	enteredFinalizing := false
-	wikiSlotOwned := false
-
 	switch {
-	case knowledge.ParseStatus == types.ParseStatusFinalizing && kb.IndexingStrategy.WikiEnabled:
-		// A previous delivery may have persisted the Wiki op but failed to
-		// enqueue its KB-scoped trigger. Retry only the trigger: appending a
-		// second pending op would duplicate durable work and its finalizer.
-		if err := enqueueWikiIngestTrigger(ctx, s.taskEnqueuer, payload.KnowledgeBaseID); err != nil {
-			s.tracker().FailSpanRetryable(ctx, postSpan, "WIKI_TRIGGER_ENQUEUE_FAILED", err.Error(), err)
-			return fmt.Errorf("retry wiki ingest trigger: %w", err)
-		}
-		logger.Infof(ctx, "[KnowledgePostProcess] Re-enqueued wiki ingest trigger for %s", payload.KnowledgeID)
-		retryOutput := types.JSONMap{"retried_wiki_trigger": true}
-		s.tracker().EndSpan(ctx, postSpan, retryOutput)
-		s.tracker().FinalizeAttempt(ctx, payload.KnowledgeID, attempt,
-			types.SpanStatusDone, retryOutput, "", "")
-		return nil
 	case knowledge.ParseStatus != types.ParseStatusProcessing:
 		// The row was already in some other state (deleting / cancelled /
 		// failed / completed) when we arrived. Don't touch parse_status
@@ -372,7 +337,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 			}, "", "")
 		return nil
 	case expectedSubtasks == 0:
-		completed, err := s.startEnrichment(ctx, payload, 0, false, false)
+		completed, err := s.startEnrichment(ctx, payload, 0, false)
 		if err != nil {
 			s.tracker().FailSpanRetryable(ctx, postSpan, "COMPLETION_FAILED", err.Error(), err)
 			return fmt.Errorf("complete knowledge without enrichment: %w", err)
@@ -386,8 +351,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	default:
 		// Flip processing to finalizing before fan-out so a parallel
 		// cancel/delete cannot race us into completed.
-		promoted, err := s.startEnrichment(ctx, payload, expectedSubtasks, willSpawnWiki, willSpawnSummary, work...)
-		wikiSlotOwned = willSpawnWiki && promoted
+		promoted, err := s.startEnrichment(ctx, payload, expectedSubtasks, willSpawnSummary, work...)
 		if err != nil {
 			// Acking here would read as "no longer processing" below and
 			// strand the row; retry so the handoff (or dead-letter) happens.
@@ -473,21 +437,6 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		dispatcher.dispatchDocumentWork(ctx, payload.KnowledgeID)
 	}
 
-	// The Wiki operation already owns its finalizing slot. Retry only the trigger
-	// on failure to avoid counting the same operation twice.
-	var wikiEnqueueErr error
-	if willSpawnWiki {
-		wikiEnqueueErr = enqueueWikiIngestTrigger(
-			ctx, s.taskEnqueuer, payload.KnowledgeBaseID,
-		)
-		if wikiEnqueueErr != nil {
-			logger.Warnf(ctx, "[KnowledgePostProcess] Failed to enqueue wiki ingest for %s: %v",
-				payload.KnowledgeID, wikiEnqueueErr)
-		} else if wikiSlotOwned {
-			logger.Infof(ctx, "[KnowledgePostProcess] Enqueued wiki ingest task for %s", payload.KnowledgeID)
-		}
-	}
-
 	if enteredFinalizing && s.db == nil {
 		unowned := len(work) - enqueuedQuestionCount - enqueuedGraphCount
 		if enqueuedTable {
@@ -509,18 +458,13 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 		"enqueued_table":          enqueuedTable,
 		"enqueued_question":       enqueuedQuestionCount > 0,
 		"enqueued_question_count": enqueuedQuestionCount,
-		"enqueued_wiki":           wikiSlotOwned && wikiEnqueueErr == nil,
-		"wiki_slot_owned":         wikiSlotOwned,
 		"enqueued_graph":          enqueuedGraphCount > 0,
 		"enqueued_graph_count":    enqueuedGraphCount,
 		"enqueued_auto_tag":       enqueuedAutoTag,
 	}
 	s.tracker().EndSpan(ctx, postSpan, postOutput)
-	if wikiSlotOwned && wikiEnqueueErr != nil {
-		return fmt.Errorf("enqueue wiki ingest trigger: %w", wikiEnqueueErr)
-	}
 	// Close the root span — the parse pipeline is done. Async
-	// downstream stages (summary/question/wiki/graph) record their
+	// downstream stages (summary/question/graph) record their
 	// own spans independently; their finishing extends the trace's
 	// end-time but does not reopen the root. A late failure in one
 	// of those stages does not poison the parse result.
@@ -633,8 +577,9 @@ func prepareEnrichment(ctx context.Context, p types.KnowledgePostProcessPayload,
 			return nil, err
 		}
 	}
+	generation := uuid.NewString()
 	for i, c := range graph {
-		payload := types.ExtractChunkPayload{KnowledgeBaseID: p.KnowledgeBaseID, KnowledgeID: p.KnowledgeID, Attempt: p.Attempt, ChunkIndex: i, ChunkID: c.ID, ModelID: kb.SummaryModelID}
+		payload := types.ExtractChunkPayload{Generation: generation, KnowledgeBaseID: p.KnowledgeBaseID, KnowledgeID: p.KnowledgeID, Attempt: p.Attempt, ChunkIndex: i, ChunkID: c.ID, ModelID: kb.SummaryModelID}
 		langfuse.InjectTracing(ctx, &payload)
 		if err := add(types.TypeChunkExtract, &payload); err != nil {
 			return nil, err

@@ -38,6 +38,7 @@ export async function wikiFixture(auto = false, base = 'wiki-default/v1', conten
   const { data: doc } = await api('POST', '/knowledge-bases/' + kb.id + '/knowledge/manual', {
     title: unique('潮汐记录'), status: 'publish', content: content ?? '潮汐是海水周期性涨落的现象。潮位由潮汐观测站记录。'.repeat(10),
   })
+  await expect.poll(async () => (await api('GET','/knowledge/'+doc.id)).data.parse_status,{timeout:30000}).toBe('completed')
   const create = (slug, title, content, refs = []) => api('POST', path + '/pages', {
     slug, title, content, source_refs: refs, page_type: 'concept', status: 'published',
   }, 201)

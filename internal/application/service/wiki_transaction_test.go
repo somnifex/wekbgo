@@ -206,7 +206,7 @@ func checkNewWikiContributions(t *testing.T, db *gorm.DB) {
 	const kb, slug = sharedWikiKB, "concept/new-hub"
 	pages := repository.NewWikiPageRepository(db)
 	svc := &wikiIngestService{
-		wikiService:  NewWikiPageService(pages, nil, nil, nil, nil),
+		wikiService:  NewWikiPageService(pages, nil, nil, nil),
 		knowledgeSvc: &knowledgeService{repo: repository.NewKnowledgeRepository(db)},
 		chunkRepo:    repository.NewChunkRepository(db),
 	}
@@ -265,7 +265,7 @@ func checkWikiContributionIsolation(t *testing.T, db *gorm.DB) {
 	const content = "潮汐资料\n\n![观测图](resource://station.png)"
 	pages := repository.NewWikiPageRepository(db)
 	svc := &wikiIngestService{
-		wikiService:  NewWikiPageService(pages, nil, nil, nil, nil),
+		wikiService:  NewWikiPageService(pages, nil, nil, nil),
 		knowledgeSvc: &knowledgeService{repo: repository.NewKnowledgeRepository(db)},
 		chunkRepo:    repository.NewChunkRepository(db),
 	}
@@ -497,7 +497,7 @@ func TestWikiPausedRetractsOnlyDiscardManualPages(t *testing.T) {
 	db := recoverySQLite(t)
 	ctx := t.Context()
 	pages := repository.NewWikiPageRepository(db)
-	svc := &wikiIngestService{pendingRepo: repository.NewTaskPendingOpsRepository(db), wikiService: NewWikiPageService(pages, nil, nil, nil, nil)}
+	svc := &wikiIngestService{pendingRepo: repository.NewTaskPendingOpsRepository(db), wikiService: NewWikiPageService(pages, nil, nil, nil)}
 	for _, id := range []string{"pipeline", "user", "revert", "hub"} {
 		page := &types.WikiPage{ID: id, KnowledgeBaseID: "kb", Slug: "concept/" + id, Title: id, PageType: "concept", Version: 1,
 			LastEditSource: id, SourceRefs: types.StringArray{id + "|资料"}, Status: types.WikiPageStatusPublished}

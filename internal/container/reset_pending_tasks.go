@@ -147,8 +147,11 @@ const currentDocumentOps = `SELECT 1 FROM task_pending_ops t
  AND t.op IN ('ready','sent','running')`
 
 func stuckKnowledgeParseQuery(db *gorm.DB) *gorm.DB {
-	return db.Model(&types.Knowledge{}).
-		Where("parse_status IN ?", resettableParseStatuses()).
+	q := db.Model(&types.Knowledge{})
+	if db.Migrator().HasTable("association_legacy_ops") {
+		q = q.Where("NOT EXISTS(SELECT 1 FROM association_legacy_ops a WHERE a.kb=knowledges.knowledge_base_id AND a.doc=knowledges.id AND a.disposition='blocked')")
+	}
+	return q.Where("parse_status IN ?", resettableParseStatuses()).
 		Where(`NOT (parse_status IN ? AND EXISTS (`+currentDocumentOps+`))`,
 			[]string{types.ParseStatusProcessing, types.ParseStatusFinalizing}, types.TaskScopeDocument).
 		Where(`NOT (parse_status = ? AND pending_subtasks_count = 1 AND EXISTS (

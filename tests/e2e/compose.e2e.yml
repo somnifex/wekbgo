@@ -28,7 +28,7 @@ services:
   redis:
     container_name: !reset null
   mock-model:
-    image: wekbgo-e2e/mock:fixture
+    image: wekbgo-e2e/mock:${E2E_MOCK_TAG:-fixture}
     ports: ["${E2E_BIND_HOST:-127.0.0.1}:${E2E_MOCK_PORT:-28082}:8080"]
     build:
       context: ./tests/e2e/mock-model

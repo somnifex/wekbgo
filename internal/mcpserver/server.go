@@ -138,6 +138,9 @@ func endpointFromContext(ctx context.Context) (*types.MCPEndpoint, error) {
 var toolActions = map[string]policy.Action{
 	types.MCPEndpointToolListKnowledgeBases: policy.KBView,
 	types.MCPEndpointToolSearchKnowledge:    policy.SearchExecute,
+	types.MCPEndpointToolUnified:            policy.SearchExecute,
+	types.MCPEndpointToolGraphSearch:        policy.SearchExecute,
+	types.MCPEndpointToolGraphPaths:         policy.SearchExecute,
 	types.MCPEndpointToolGrepChunks:         policy.SearchExecute,
 	types.MCPEndpointToolListDocuments:      policy.AssetView,
 	types.MCPEndpointToolReadDocument:       policy.AssetView,
@@ -172,6 +175,10 @@ func (s *Server) toolAvailable(ctx context.Context, ep *types.MCPEndpoint, bases
 			continue
 		}
 		switch name {
+		case types.MCPEndpointToolGraphSearch, types.MCPEndpointToolGraphPaths:
+			if !kb.IsGraphEnabled() {
+				continue
+			}
 		case types.MCPEndpointToolSearchKnowledge, types.MCPEndpointToolGrepChunks:
 			if !kb.IsVectorEnabled() && !kb.IsKeywordEnabled() {
 				continue
@@ -253,6 +260,9 @@ func (s *Server) toolCatalog() []server.ServerTool {
 	return []server.ServerTool{
 		{Tool: listKnowledgeBasesTool(), Handler: s.handleListKnowledgeBases},
 		{Tool: searchKnowledgeTool(), Handler: s.handleSearchKnowledge},
+		{Tool: unifiedTool(types.MCPEndpointToolUnified), Handler: s.handleUnified},
+		{Tool: unifiedTool(types.MCPEndpointToolGraphSearch), Handler: s.handleUnified},
+		{Tool: unifiedTool(types.MCPEndpointToolGraphPaths), Handler: s.handleUnified},
 		{Tool: grepChunksTool(), Handler: s.handleGrepChunks},
 		{Tool: listDocumentsTool(), Handler: s.handleListDocuments},
 		{Tool: readDocumentTool(), Handler: s.handleReadDocument},

@@ -30,7 +30,7 @@ func (s TaskScope) valid() bool {
 		return false
 	}
 	switch s.Kind {
-	case types.TypeFAQImport:
+	case types.TypeFAQImport, types.TypeRetrievalEvaluation, types.TypeAssociationBuild:
 		return s.TargetID == "" && !s.CreateTarget
 	case types.TypeKnowledgeMove:
 		if s.CreateTarget {
@@ -76,6 +76,9 @@ func (row TaskScope) checkFAQ(ctx context.Context, payload []byte) error {
 }
 
 func RecordTask(ctx context.Context, row TaskScope, payload []byte) error {
+	return RecordTaskTx(ctx, nil, row, payload)
+}
+func RecordTaskTx(ctx context.Context, tx *gorm.DB, row TaskScope, payload []byte) error {
 	p, _ := ctx.Value(policyKey{}).(*requestPolicy)
 	if p == nil || p.store.DB == nil || len(payload) == 0 {
 		return ErrForbidden
@@ -92,7 +95,20 @@ func RecordTask(ctx context.Context, row TaskScope, payload []byte) error {
 	if !row.valid() || !authenticatedRequest(ctx) {
 		return ErrForbidden
 	}
-	if row.Kind != types.TypeFAQImport {
+	if row.Kind == types.TypeAssociationBuild {
+		if tx == nil || row.checkAssociation(ctx, payload) != nil {
+			return ErrForbidden
+		}
+	} else if row.Kind == types.TypeRetrievalEvaluation {
+		if tx == nil {
+			return ErrForbidden
+		}
+		for _, a := range []policy.Action{policy.EvaluationRun, policy.EvaluationView, policy.SearchExecute} {
+			if ok, err := CheckPolicy(ctx, row.SourceID, a); err != nil || !ok {
+				return ErrForbidden
+			}
+		}
+	} else if row.Kind != types.TypeFAQImport {
 		g, ok := ctx.Value(types.KBTransferContextKey).(kbTransferGrant)
 		if !ok || g.caller != actor || g.source != row.SourceID || g.target != row.TargetID || g.taskID != row.ID || g.create != row.CreateTarget || (g.operation == KBTransferClone) != (row.Kind == types.TypeKBClone) {
 			return ErrForbidden
@@ -106,7 +122,10 @@ func RecordTask(ctx context.Context, row TaskScope, payload []byte) error {
 		}
 	}
 	row.PayloadHash = taskDigest(payload)
-	return p.store.DB.WithContext(ctx).Create(&row).Error
+	if tx == nil {
+		tx = p.store.DB
+	}
+	return tx.WithContext(ctx).Create(&row).Error
 }
 func (s TaskScope) matches(kind, source, target string) bool {
 	return s.valid() && s.Kind == kind && s.SourceID == source && s.TargetID == target
@@ -229,6 +248,39 @@ func ResumeTask(ctx context.Context, db *gorm.DB, task TaskScope, payload []byte
 		}
 	}
 	allowed := func(id string, a policy.Action) bool { ok, err := CheckPolicy(check, id, a); return err == nil && ok }
+	if row.Kind == types.TypeAssociationBuild {
+		if err := row.checkAssociation(check, payload); err != nil {
+			return ctx, err
+		}
+		var kb types.KnowledgeBase
+		if err := db.WithContext(ctx).Where("id=?", row.SourceID).Take(&kb).Error; err != nil {
+			return ctx, err
+		}
+		check = WithPolicyAction(check, policy.KBView)
+		grant, err := ResolveKB(check, &kb, types.KBRead)
+		if err != nil {
+			return ctx, err
+		}
+		return grant.WithGrant(check), nil
+	}
+	if row.Kind == types.TypeRetrievalEvaluation {
+		if scope, ok := types.APIKeyScopeFromContext(check); ok && (!scope.HasCapability(types.APIKeyCapabilityRetrieve) || !scope.HasCapability(types.APIKeyCapabilityRunEvaluations)) {
+			return ctx, ErrForbidden
+		}
+		if !allowed(row.SourceID, policy.EvaluationRun) || !allowed(row.SourceID, policy.EvaluationView) {
+			return ctx, ErrForbidden
+		}
+		var kb types.KnowledgeBase
+		if err := db.WithContext(check).Where("id=?", row.SourceID).Take(&kb).Error; err != nil {
+			return ctx, err
+		}
+		check = WithPolicyAction(check, policy.SearchExecute)
+		grant, err := ResolveKB(check, &kb, types.KBRead)
+		if err != nil {
+			return ctx, err
+		}
+		return grant.WithGrant(check), nil
+	}
 	if row.Kind == types.TypeFAQImport {
 		return ctx, row.checkFAQ(check, payload)
 	}

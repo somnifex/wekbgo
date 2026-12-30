@@ -1,0 +1,75 @@
+.retrieval-panel {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px 24px 24px;
+  font-size: var(--app-text-base);
+  color: var(--td-text-color-primary);
+  overflow-wrap: anywhere;
+}
+.retrieval-header,
+.retrieval-actions,
+.retrieval-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+.retrieval-header {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.retrieval-actions {
+  gap: 6px;
+}
+.retrieval-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--app-text-xl);
+  font-weight: 600;
+  line-height: 28px;
+}
+.retrieval-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.retrieval-fields > label,
+.retrieval-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-base);
+}
+.retrieval-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.retrieval-section {
+  border-top: 1px solid var(--td-component-stroke);
+  margin-top: 22px;
+  padding-top: 20px;
+}
+.retrieval-muted {
+  color: var(--td-text-color-secondary);
+}
+.retrieval-panel :deep(.t-button .lucide),
+.retrieval-stack :deep(.t-button .lucide) {
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+@media (max-width: 720px) {
+  .retrieval-panel {
+    padding: 12px;
+  }
+}

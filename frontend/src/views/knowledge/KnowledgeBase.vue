@@ -56,6 +56,10 @@ import BatchTagDialog from './components/BatchTagDialog.vue';
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
 import { useUploadConfirmStore, type UploadConfirmResult } from '@/stores/uploadConfirm';
 import { useUploadTasksStore } from '@/stores/uploadTasks';
+import { Workflow, ChevronDown, ChartNoAxesCombined, Search, Check } from 'lucide-vue-next'
+import EvaluationCenter from './EvaluationCenter.vue'
+import AssociationCenter from './AssociationCenter.vue'
+import RetrievalWorkbench from './RetrievalWorkbench.vue'
 import GraphSourceSwitch from './graph/GraphSourceSwitch.vue'
 import EntityGraphView from './graph/EntityGraphView.vue'
 import { resolveGraphSource, type GraphSource } from './graph/graphSource'
@@ -118,7 +122,7 @@ function switchGraph(source: GraphSource) {
   try { localStorage.setItem(graphPreference.value, source) } catch { /* URL remains authoritative */ }
   void router.replace({ query: { ...route.query, tab: 'graph', graphSource: source, slug: undefined } })
 }
-const validTabs = ['documents', 'updates', 'wiki', 'graph', 'gallery'] as const
+const validTabs = ['documents', 'updates', 'wiki', 'graph', 'gallery', 'retrieval', 'evaluation', 'associations'] as const
 type KbTab = typeof validTabs[number]
 const initTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents'
 const activeKbTab = ref<KbTab>(initTab);
@@ -151,8 +155,37 @@ const kbViewTabs = computed(() => {
     tabs.push({ key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), tip: indexing ? wikiIndexingTip.value : t(`${w}.dual.${tip}`), indexing })
   }
   tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`), tip: t(`${w}.tabGalleryTip`) })
+  if (kbInfo.value?.allowed_actions?.includes('search.execute')) tabs.push({ key:'retrieval', icon:'search', label:t('integrations.api.retrievalTest'), tip:t('integrations.api.retrievalTest') })
+  if (kbInfo.value?.allowed_actions?.includes('search.execute') && kbInfo.value.allowed_actions.includes('evaluation.view')) tabs.push({ key:'evaluation', icon:'file', label:t('integrations.api.evaluation'), tip:t('integrations.api.evaluation') })
+  const permissions = kbInfo.value?.allowed_actions || []
+  if (permissions.includes('task.view') && (permissions.includes('content.view') || (permissions.includes('graph.entity.manage') && permissions.includes('search.execute')))) {
+    tabs.push({ key: 'associations', icon: 'workflow', label: '跨文件关联', tip: '跨文件关联' })
+  }
   return tabs
 })
+const inMoreMenu = (key: KbTab) => key === 'retrieval' || key === 'evaluation' || key === 'associations'
+const primaryTabs = computed(() => kbViewTabs.value.filter(tab => !inMoreMenu(tab.key)))
+const moreTabs = computed(() => kbViewTabs.value.filter(tab => inMoreMenu(tab.key)))
+const moreOpen = ref(false)
+const moreTrigger = ref<HTMLButtonElement>()
+const moreMenu = ref<HTMLDivElement>()
+function focusMenuItem(offset = 0) {
+  const items = Array.from(moreMenu.value?.querySelectorAll('button') ?? [])
+  const current = items.findIndex(item => item === document.activeElement)
+  const item=items[current < 0 ? 0 : (current + items.length + offset) % items.length]
+  item?.focus()
+}
+watch([moreOpen, moreMenu], ([open, menu], _, cleanup) => {
+  if (!open || !menu) return
+  // 弹出层在 200ms 过渡期间不可聚焦，待其可见后移动焦点。
+  const timer = setTimeout(() => focusMenuItem(), 220)
+  cleanup(() => clearTimeout(timer))
+}, { flush: 'post' })
+function closeMore(key?: KbTab) {
+  moreOpen.value = false
+  if (key) activeKbTab.value = key
+  moreTrigger.value?.focus()
+}
 const shownKbTab = computed<KbTab>(() =>
   kbViewTabs.value.some((tab) => tab.key === activeKbTab.value) ? activeKbTab.value : 'documents',
 )
@@ -2577,7 +2610,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
               </button>
               <AppIcon name="chevron-right" class="breadcrumb-separator" />
               <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
-                <t-tooltip v-for="tab in kbViewTabs" :key="tab.key" :content="tab.tip" placement="bottom">
+                <t-tooltip v-for="tab in primaryTabs" :key="tab.key" :content="tab.tip" placement="bottom">
                   <button type="button" role="tab" class="kb-view-tab"
                     :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
                     :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
@@ -2587,6 +2620,25 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                     <t-badge v-if="tab.key === 'updates' && pendingCount" :count="pendingCount" :max-count="99" />
                   </button>
                 </t-tooltip>
+                <t-popup v-if="moreTabs.length" v-model:visible="moreOpen" trigger="click" placement="bottom-right"
+                  overlay-class-name="card-more-popup">
+                  <button ref="moreTrigger" type="button" class="kb-view-tab" data-testid="kb-more"
+                    :class="{ active: inMoreMenu(shownKbTab) }" aria-haspopup="menu" :aria-expanded="moreOpen"
+                    @keydown.down.prevent="moreOpen = true" @keydown.esc="closeMore()">
+                    {{ t('modelCatalog.more') }} <ChevronDown :size="14" />
+                  </button>
+                  <template #content>
+                    <div ref="moreMenu" role="menu" class="popup-menu kb-more-menu" :aria-label="t('modelCatalog.more')"
+                      @keydown.down.prevent="focusMenuItem(1)" @keydown.up.prevent="focusMenuItem(-1)"
+                      @keydown.esc.stop.prevent="closeMore()" @keydown.tab="closeMore()">
+                      <button v-for="tab in moreTabs" :key="tab.key" type="button" role="menuitemradio"
+                        :aria-checked="shownKbTab === tab.key" class="popup-menu-item" :data-testid="'kb-' + tab.key" @click="closeMore(tab.key)">
+                        <component :is="tab.key === 'retrieval' ? Search : tab.key === 'associations' ? Workflow : ChartNoAxesCombined" :size="16" />
+                        {{ tab.label }} <Check v-if="shownKbTab === tab.key" :size="14" />
+                      </button>
+                    </div>
+                  </template>
+                </t-popup>
               </div>
             </h2>
             <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
@@ -2632,7 +2684,9 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
         </EntityGraphView>
       </div>
 
-      <!-- Image Gallery (4th tab) -->
+      <EvaluationCenter v-if="shownKbTab === 'evaluation' && kbId && kbInfo" :key="kbId" :kb-id="kbId" :actions="kbInfo.allowed_actions || []" />
+      <AssociationCenter v-if="shownKbTab === 'associations' && kbId && kbInfo" :key="kbId" :kb-id="kbId" :actions="kbInfo.allowed_actions || []" />
+      <RetrievalWorkbench @associations="activeKbTab = 'associations'" v-if="shownKbTab === 'retrieval' && kbId && kbInfo" :key="kbId" :kb-id="kbId" :actions="kbInfo.allowed_actions || []" />
       <ImageGallery v-if="shownKbTab === 'gallery' && kbId && kbInfo" :key="kbId + ':' + docPermissions.preview"
         :knowledge-base-id="kbId" :can-edit="canEdit" :can-preview="docPermissions.preview"
         :can-download="docPermissions.download" @open-source-doc="openSourceDoc" />
@@ -2963,13 +3017,31 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   min-width: 0;
   padding: 20px 28px 0;
   box-sizing: border-box;
+  @media (max-width: 720px) {
+    padding: 12px 10px 0;
+    gap: 8px;
+    margin: 0;
+  }
 }
 
-// View switch (文档 / Wiki / 图谱 / 画廊): a segmented control after the
-// breadcrumb, drawn like the documents tab's view toggle so the four views
-// read as siblings rather than as another breadcrumb level.
+.kb-more-menu button {
+  border: 0;
+  background-color: transparent;
+  &[aria-checked='true'] { color: var(--td-brand-color); }
+  &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
+}
+
 .kb-view-tabs {
+  min-width: 0;
+  @media (max-width: 820px) {
+    width: 100%;
+    box-sizing: border-box;
+    margin-left: 0;
+    .kb-view-tab { padding: 0 8px; min-height: 36px; }
+  }
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   margin-left: 2px;
@@ -3016,6 +3088,10 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
     display: inline-flex;
     color: var(--td-brand-color);
   }
+}
+
+@media (max-width: 1120px) {
+  .kb-view-tab { padding-inline: 8px; gap: 4px; }
 }
 
 .wiki-main-area {
@@ -3453,6 +3529,8 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   }
 
   .document-breadcrumb {
+    min-width: 0;
+    max-width: 100%;
     display: flex;
     align-items: center;
     flex-wrap: wrap;

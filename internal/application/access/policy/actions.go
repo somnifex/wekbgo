@@ -28,6 +28,13 @@ const (
 	AssetConvert       Action = "asset.convert"
 	AssetExport        Action = "asset.export"
 	AssetMove          Action = "asset.move"
+	GraphEntityManage  Action = "graph.entity.manage"
+	EvaluationView     Action = "evaluation.view"
+	EvaluationDataset  Action = "evaluation.dataset.manage"
+	EvaluationManage   Action = "evaluation.manage"
+	EvaluationExport   Action = "evaluation.export"
+	EvaluationRun      Action = "evaluation.run"
+	SearchDiagnostics  Action = "search.diagnostics.view"
 	SearchExecute      Action = "search.execute"
 	SearchCitationView Action = "search.citation.view"
 	SearchAnswerUse    Action = "search.answer.use"
@@ -109,6 +116,13 @@ var actions = map[Action]actionRule{
 	AssetConvert:       {KnowledgeBase, Editor, Maintain},
 	AssetExport:        {KnowledgeBase, Owner, Read},
 	AssetMove:          {KnowledgeBase, Owner, Maintain},
+	GraphEntityManage:  {KnowledgeBase, Owner, ""},
+	EvaluationView:     {KnowledgeBase, Owner, ""},
+	EvaluationDataset:  {KnowledgeBase, Owner, ""},
+	EvaluationManage:   {KnowledgeBase, Owner, ""},
+	EvaluationExport:   {KnowledgeBase, Owner, ""},
+	EvaluationRun:      {KnowledgeBase, Owner, ""},
+	SearchDiagnostics:  {KnowledgeBase, Owner, ""},
 	SearchExecute:      {KnowledgeBase, Viewer, Retrieve},
 	SearchCitationView: {KnowledgeBase, Owner, Read},
 	SearchAnswerUse:    {KnowledgeBase, Viewer, ""},

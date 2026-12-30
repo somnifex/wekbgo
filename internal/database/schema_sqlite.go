@@ -73,7 +73,13 @@ func prepareSQLite(pool *sql.DB, initialize bool) error {
 			return err
 		}
 	}
+	if err := prepareRetrieval(tx, initialize); err != nil {
+		return err
+	}
 	if err = prepareWiki(tx, "sqlite", initialize); err != nil {
+		return err
+	}
+	if err := prepareAssociations(tx, "sqlite", initialize); err != nil {
 		return err
 	}
 	if err := prepareModels(tx, "sqlite", initialize); err != nil {

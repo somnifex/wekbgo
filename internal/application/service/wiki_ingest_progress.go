@@ -211,6 +211,11 @@ func (q *wikiRequest) before(ctx context.Context, purpose string, msgs []chat.Me
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if guard, ok := ctx.Value(associationGuardKey{}).(func() error); ok {
+		if err := guard(); err != nil {
+			return err
+		}
+	}
 	if batch, ok := ctx.Value(wikiFinalizeKey{}).(*wikiFinalizeClaim); ok {
 		return batch.reserve(ctx)
 	}

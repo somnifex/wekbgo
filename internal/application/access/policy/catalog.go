@@ -58,6 +58,13 @@ var actionCatalog = []ActionDefinition{
 	{Action: AssetMove, Resource: KnowledgeBase, Category: "asset", Assignable: true, Delegable: true, APIKeyAllowed: true, MCPAllowed: false, ReadOnly: false},
 
 	// Search
+	{Action: GraphEntityManage, Resource: KnowledgeBase, Category: "graph", Assignable: true, Delegable: true, APIKeyAllowed: false, ReadOnly: false},
+	{Action: EvaluationView, Resource: KnowledgeBase, Category: "evaluation", Assignable: true, Delegable: true, APIKeyAllowed: true, ReadOnly: true},
+	{Action: EvaluationDataset, Resource: KnowledgeBase, Category: "evaluation", Assignable: true, Delegable: true, APIKeyAllowed: true, ReadOnly: false},
+	{Action: EvaluationManage, Resource: KnowledgeBase, Category: "evaluation", Assignable: true, Delegable: true, APIKeyAllowed: true, ReadOnly: false},
+	{Action: EvaluationExport, Resource: KnowledgeBase, Category: "evaluation", Assignable: true, Delegable: true, APIKeyAllowed: true, ReadOnly: false},
+	{Action: EvaluationRun, Resource: KnowledgeBase, Category: "evaluation", Assignable: true, Delegable: true, APIKeyAllowed: true},
+	{Action: SearchDiagnostics, Resource: KnowledgeBase, Category: "diagnostics", Assignable: true, Delegable: true, APIKeyAllowed: true, ReadOnly: true},
 	{Action: SearchExecute, Resource: KnowledgeBase, Category: "search", Assignable: true, Delegable: true, APIKeyAllowed: true, MCPAllowed: true, ReadOnly: true},
 	{Action: SearchCitationView, Resource: KnowledgeBase, Category: "search", Assignable: true, Delegable: true, APIKeyAllowed: true, MCPAllowed: true, ReadOnly: true},
 	{Action: SearchAnswerUse, Resource: KnowledgeBase, Category: "search", Assignable: true, Delegable: true, APIKeyAllowed: true, MCPAllowed: true, ReadOnly: true},

@@ -265,6 +265,8 @@ func RunAsynqServer(params AsynqTaskParams) error {
 	mux.HandleFunc(types.TypeManualProcess, params.KnowledgeService.ProcessManualUpdate)
 
 	// Register FAQ import handler (includes dry run mode)
+	mux.HandleFunc(types.TypeRetrievalEvaluation, params.KnowledgeBaseService.ProcessRetrievalEvaluation)
+	mux.HandleFunc(types.TypeAssociationBuild, params.KnowledgeBaseService.ProcessAssociationBuild)
 	mux.HandleFunc(types.TypeFAQImport, params.KnowledgeService.ProcessFAQImport)
 
 	// Register question generation handler

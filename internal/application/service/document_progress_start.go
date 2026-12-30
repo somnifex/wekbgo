@@ -2,15 +2,11 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
-	"time"
 	"unicode/utf8"
 
-	"github.com/hibiken/asynq"
+	"github.com/google/uuid"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/types"
 )
@@ -32,20 +28,18 @@ func (r DocumentWikiStartRequest) Valid() bool {
 
 // DocumentWikiStartResult reports queue acceptance, never completed Wiki generation.
 type DocumentWikiStartResult struct {
-	Requested     int `json:"requested"`
-	Started       int `json:"started"`
-	AlreadyQueued int `json:"already_queued"`
+	RunIDs        []string `json:"run_ids"`
+	Requested     int      `json:"requested"`
+	Started       int      `json:"started"`
+	AlreadyQueued int      `json:"already_queued"`
 }
 
-// StartWiki re-arms existing operations without rewriting their payload or failure budget.
+// StartWiki groups the selected pending changes into one manual build per knowledge base.
 func (s *DocumentProgressService) StartWiki(
 	ctx context.Context, request DocumentWikiStartRequest,
 ) (*DocumentWikiStartResult, error) {
 	if !request.Valid() {
 		return nil, errors.New("invalid Wiki start request")
-	}
-	if s.task == nil {
-		return nil, errors.New("wiki task queue is unavailable")
 	}
 	result := &DocumentWikiStartResult{Requested: request.Count}
 	store := access.PermissionStore{DB: s.db}
@@ -56,72 +50,37 @@ func (s *DocumentProgressService) StartWiki(
 	if len(rebuild) == 0 {
 		return result, nil
 	}
-	// Bound candidate scans even when many older rows already have a trigger.
-	query := s.query(ctx, DocumentProgressFilter{
-		KnowledgeBaseID: request.KnowledgeBaseID, Search: request.Search, Status: "all",
-	}).Where("k.knowledge_base_id IN ?", rebuild).Joins("JOIN task_pending_ops p ON "+s.pendingSQL()).
-		Where("k.parse_status IN ?", []string{types.ParseStatusCompleted, types.ParseStatusFinalizing}).
-		Where(s.wikiAutoGenerateSQL()).
-		Where(`NOT EXISTS(SELECT 1 FROM task_pending_ops held WHERE held.task_type=p.task_type
-			AND held.scope=p.scope AND held.scope_id=p.scope_id AND held.dedup_key=p.dedup_key
-			AND held.claimed_at>=?)`, time.Now().UTC().Add(-WikiClaimStaleAfter()))
+	if s.builds == nil {
+		return nil, errors.New("association service unavailable")
+	}
+	query := s.query(ctx, DocumentProgressFilter{KnowledgeBaseID: request.KnowledgeBaseID, Search: request.Search, Status: "all"}).
+		Where("k.knowledge_base_id IN ? AND NOT k.version_stage AND k.parse_status='completed' AND k.enable_status='enabled'", rebuild).
+		Where(s.wikiEnabledSQL()).Joins("JOIN association_changes c ON c.kb=k.knowledge_base_id AND c.kind='wiki' AND c.object_id=k.id")
 	if request.KnowledgeID != "" {
 		query = query.Where("k.id=?", request.KnowledgeID)
 	}
-	var candidates []struct {
-		ID string
-
-		KnowledgeBaseID string
-		AnchorID        int64
+	var docs []struct {
+		ID, KnowledgeBaseID string
+		Active              bool
 	}
-	if err := query.Select("k.id,k.knowledge_base_id,MIN(p.id) AS anchor_id").
-		Group("k.id,k.knowledge_base_id").Order("MIN(p.id) ASC,k.id ASC").Limit(1000).
-		Scan(&candidates).Error; err != nil {
+	if err := query.Select("k.id,k.knowledge_base_id,EXISTS(SELECT 1 FROM association_runs r WHERE r.kb=k.knowledge_base_id AND r.state IN ('pending','running','canceling')) AS active").Order("c.seq,k.id").Limit(request.Count).Scan(&docs).Error; err != nil {
 		return nil, err
 	}
-	type kbLangKey struct {
-		kbID string
-	}
-	langCache := make(map[kbLangKey]string)
-	for _, candidate := range candidates {
-		if result.Started >= request.Count {
-			break
-		}
-		lk := kbLangKey{kbID: candidate.KnowledgeBaseID}
-		lang, cached := langCache[lk]
-		if !cached {
-			_, current, err := store.DocumentTaskScope(ctx, candidate.KnowledgeBaseID)
-			if err != nil {
-				return result, err
-			}
-			if len(current) == 0 {
-				continue
-			}
-			lang = WikiPendingLanguage(ctx, s.db, candidate.KnowledgeBaseID)
-			langCache[lk] = lang
-		}
-		payload := WikiIngestPayload{
-			KnowledgeBaseID: candidate.KnowledgeBaseID, KnowledgeID: candidate.ID,
-			Language: lang,
-		}
-		raw, err := json.Marshal(payload)
-		if err != nil {
-			return result, err
-		}
-		identity := fmt.Sprintf("%s:%s:%d",
-			candidate.KnowledgeBaseID, candidate.ID, candidate.AnchorID)
-		digest := sha256.Sum256([]byte(identity))
-		task := asynq.NewTask(types.TypeWikiIngest, raw, asynq.Queue(types.QueueWiki),
-			asynq.MaxRetry(wikiIngestMaxRetry), asynq.Timeout(WikiIngestTimeout()))
-		_, err = s.task.Enqueue(task, asynq.TaskID(fmt.Sprintf("wiki-start-%x", digest[:16])))
-		if errors.Is(err, asynq.ErrTaskIDConflict) || errors.Is(err, asynq.ErrDuplicateTask) {
+	groups := map[string][]string{}
+	for _, d := range docs {
+		if d.Active {
 			result.AlreadyQueued++
 			continue
 		}
+		groups[d.KnowledgeBaseID] = append(groups[d.KnowledgeBaseID], d.ID)
+	}
+	for kb, ids := range groups {
+		run, err := s.builds.Association(ctx, kb, "create", "", types.AssociationRequest{Mode: "incremental", Targets: []string{"wiki"}, Key: uuid.NewString(), Documents: ids})
 		if err != nil {
-			return result, fmt.Errorf("enqueue Wiki start: %w", err)
+			return result, err
 		}
-		result.Started++
+		result.RunIDs = append(result.RunIDs, run.(*types.AssociationRun).ID)
+		result.Started += len(ids)
 	}
 	return result, nil
 }

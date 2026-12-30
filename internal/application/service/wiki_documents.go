@@ -10,6 +10,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/somnifex/wekbgo/internal/application/access"
+	"github.com/somnifex/wekbgo/internal/application/access/policy"
 	"github.com/somnifex/wekbgo/internal/application/service/retriever"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
@@ -192,6 +194,37 @@ func (s *DocumentProgressService) wikiDocumentRevisions(ctx context.Context, can
 	return revisions, nil
 }
 
+type manualWikiState struct {
+	KnowledgeID, WikiStatus, Reason     string
+	Active, Dirty, Ready                bool
+	Completed                           int64
+	PagesTotal, PagesDone               int
+	ModelCalls, ReportedCalls, Attempts int
+	Tokens                              int64
+}
+
+func (s *DocumentProgressService) manualWikiProgress(ctx context.Context, ids []string) ([]manualWikiState, error) {
+	var result []manualWikiState
+	draftKind := s.jsonText("d.data", "Type")
+	if s.db.Name() != "sqlite" {
+		draftKind = s.jsonText("CAST(d.data AS jsonb)", "Type")
+	}
+	err := s.db.WithContext(ctx).Raw(`SELECT k.id AS knowledge_id,
+ CASE WHEN i.state='succeeded' AND (c.seq IS NULL OR c.seq<=r.snapshot) THEN 'completed'
+ WHEN r.state IN ('pending','running','canceling') AND i.state IN ('pending','mapped') THEN CASE WHEN r.state='pending' THEN 'pending' ELSE 'running' END
+ WHEN i.state IN ('failed','blocked','conflict') AND (c.seq IS NULL OR c.seq<=r.snapshot) THEN 'failed'
+ ELSE 'not_started' END AS wiki_status,
+ i.reason,r.completed, u.model_calls,u.reported_calls,u.tokens,CASE WHEN i.id IS NULL THEN 0 ELSE 1 END AS attempts, c.seq IS NOT NULL AS dirty,
+ k.enable_status='enabled' AND k.parse_status='completed' AS ready,
+ EXISTS(SELECT 1 FROM association_runs a WHERE a.kb=k.knowledge_base_id AND a.state IN ('pending','running','canceling')) AS active,
+ (SELECT count(*) FROM association_wiki_drafts d WHERE d.run_id=r.id AND d.doc=k.id AND `+draftKind+`<>'retract') AS pages_total,
+ (SELECT count(*) FROM association_wiki_drafts d JOIN association_run_items p ON p.run_id=d.run_id AND p.kind='publish' AND p.object_id=d.slug WHERE d.run_id=r.id AND d.doc=k.id AND `+draftKind+`<>'retract' AND p.state='succeeded') AS pages_done
+ FROM knowledges k LEFT JOIN association_changes c ON c.kb=k.knowledge_base_id AND c.kind='wiki' AND c.object_id=k.id
+ LEFT JOIN association_run_items i ON i.id=(SELECT item.id FROM association_run_items item JOIN association_runs b ON b.id=item.run_id WHERE b.kb=k.knowledge_base_id AND item.kind='wiki' AND item.object_id=k.id ORDER BY b.created DESC,b.id DESC LIMIT 1)
+ LEFT JOIN association_runs r ON r.id=i.run_id LEFT JOIN association_wiki_usage u ON u.item_id=i.id WHERE k.id IN ? AND NOT k.version_stage AND k.deleted_at IS NULL`, ids).Scan(&result).Error
+	return result, err
+}
+
 func (s *DocumentProgressService) wikiDocumentRows(ctx context.Context, kb string, ids []string, validArchives [][]any) ([]types.WikiDocument, error) {
 	base := s.query(ctx, DocumentProgressFilter{KnowledgeBaseID: kb, Status: "all"}).Where("NOT k.version_stage").Where("k.id IN ?", ids).
 		Joins("LEFT JOIN task_pending_ops job ON job.id=(SELECT MAX(p.id) FROM task_pending_ops p WHERE " + s.pendingSQL() + ")").
@@ -217,13 +250,38 @@ func (s *DocumentProgressService) wikiDocumentRows(ctx context.Context, kb strin
  COALESCE(wp.model_calls,wr.model_calls,0) AS model_calls,COALESCE(wp.reported_calls,wr.reported_calls,0) AS reported_calls,COALESCE(wp.tokens,wr.tokens,0) AS tokens,
  COALESCE(pg.total,wr.pages_total,0) AS pages_total,COALESCE(pg.done,wr.pages_done,0) AS pages_done,COALESCE(pg.retries,wr.page_retries,0) AS page_retries,
  CASE WHEN job.id IS NULL THEN COALESCE(wr.last_error,'') ELSE '' END AS last_error,
- CASE WHEN `+s.wikiAutoGenerateSQL()+` AND k.parse_status='completed' AND k.enable_status='enabled' AND (
+ CASE WHEN `+s.wikiEnabledSQL()+` AND k.parse_status='completed' AND k.enable_status='enabled' AND (
    legacy.id IS NOT NULL OR (job.id IS NULL AND wr.snapshot<>'' AND wr.wiki_status IN ('partial','failed')) OR
    (job.claimed_at IS NULL AND job.enqueued_at<? AND wp.format_version=1 AND CAST(`+s.jsonText("job.payload", "manual_retry")+` AS TEXT) IN ('true','1'))
  ) THEN TRUE ELSE FALSE END AS can_retry`, time.Now().UTC().Add(-WikiClaimStaleAfter()), time.Now().UTC().Add(-wikiIngestDelay))
 	var rows []types.WikiDocument
 	if err := base.Scan(&rows).Error; err != nil {
 		return nil, err
+	}
+	if s.builds != nil {
+		progress, err := s.manualWikiProgress(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		byID := map[string]manualWikiState{}
+		for _, p := range progress {
+			byID[p.KnowledgeID] = p
+		}
+		canRetry := access.AllowAssociation(ctx, kb, policy.TaskRetry) && access.AssociationAllowed(ctx, types.AssociationRun{KB: kb, Targets: "wiki", Mode: "incremental"}, true)
+		for i := range rows {
+			d := &rows[i]
+			p := byID[d.KnowledgeID]
+			d.CanRetry = canRetry && p.Ready && !p.Active && p.WikiStatus == "failed"
+			if p.WikiStatus == "not_started" && !p.Dirty {
+				continue
+			}
+			d.WikiIngestResult = types.WikiIngestResult{KnowledgeID: d.KnowledgeID, WikiStatus: p.WikiStatus, PagesDone: p.PagesDone, PagesTotal: p.PagesTotal, Attempts: p.Attempts, ModelCalls: p.ModelCalls, ReportedCalls: p.ReportedCalls, Tokens: p.Tokens}
+			d.WikiUpdatedAt = nil
+			if p.Completed > 0 {
+				at := time.UnixMilli(p.Completed)
+				d.WikiUpdatedAt = &at
+			}
+		}
 	}
 	return rows, nil
 }

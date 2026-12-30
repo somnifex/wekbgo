@@ -62,7 +62,7 @@ type QueueDefinition struct {
 
 var queueDefinitions = []QueueDefinition{
 	{Name: QueueDefault, Pool: WorkerPoolCore, Weight: 1, SharedWeight: 3, TaskTypes: []string{
-		TypeDocumentProcess, TypeManualProcess,
+		TypeDocumentProcess, TypeManualProcess, TypeRetrievalEvaluation,
 	}},
 	// Interactive chat attachment parsing: higher core weight than the default
 	// queue so a large KB import cannot make chat uploads queue behind it.
@@ -84,7 +84,7 @@ var queueDefinitions = []QueueDefinition{
 		TypeFAQImport, TypeKBClone, TypeIndexDelete, TypeKBDelete, TypeDocumentDetection,
 		TypeKnowledgeListDelete, TypeKnowledgeListReparse, TypeKnowledgeListReembed, TypeKnowledgeMove,
 	}},
-	{Name: QueueWiki, Pool: WorkerPoolWiki, Weight: 1, TaskTypes: []string{TypeWikiIngest, TypeWikiFinalize}},
+	{Name: QueueWiki, Pool: WorkerPoolWiki, Weight: 1, TaskTypes: []string{TypeWikiIngest, TypeWikiFinalize, TypeAssociationBuild}},
 }
 
 // QueueDefinitions returns a copy so callers cannot mutate global topology.
@@ -278,6 +278,7 @@ type MemoryExtractPayload struct {
 
 // ExtractChunkPayload represents the extract chunk task payload
 type ExtractChunkPayload struct {
+	Generation string `json:"generation,omitempty"`
 	DocumentClaim
 	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
 	TracingContext
@@ -599,6 +600,7 @@ type ImageMultimodalPayload struct {
 
 // KnowledgePostProcessPayload represents the knowledge post process task payload.
 type KnowledgePostProcessPayload struct {
+	ReplaceGraph bool `json:"replace_graph,omitempty"`
 	DocumentClaim
 	TracingContext
 	RefreshReferencesOnly bool `json:"refresh_references_only,omitempty"`

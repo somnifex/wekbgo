@@ -169,9 +169,6 @@ func (h *HousekeepingService) BeginStop() <-chan struct{} {
 func (h *HousekeepingService) runSweep(ctx context.Context) {
 	threshold := h.staleThreshold()
 	cutoff := time.Now().Add(-threshold)
-	// Finalize rows can outlive every document's finalizing state, so they
-	// need their own scan rather than depending on Sweep A's candidates.
-	h.rearmWikiFinalizers(ctx, threshold)
 
 	// Sweep A: knowledge stuck in "pending", "processing", or "finalizing".
 	//
@@ -213,38 +210,16 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// positive users hit under heavy upload bursts. Drop any candidate
 	// that still has a queued/active task referencing it; only rows with
 	// nothing left in the queue are treated as genuinely orphaned.
-	// Probe durable Wiki ownership before the span gate: retries can keep
-	// writing fresh spans even after the KB wake-up trigger has been lost.
-	// Those rows must still reach rearmWikiTriggers.
-	stuck, queueSkipped, wikiHeld := h.filterOutQueued(ctx, candidates)
+	stuck, queueSkipped, _ := h.filterOutQueued(ctx, candidates)
 	beforeSpan := len(stuck)
 	stuck, heartbeat := h.filterByLastSpanActivity(ctx, stuck, cutoff)
 	spanSkipped := beforeSpan - len(stuck)
-	// Wiki holds retain their heartbeat-based expiry, but a fresh heartbeat
-	// must not filter them out of trigger recovery. The filter compacts its
-	// input in place, so give it a copy and keep every held row for re-arming.
-	_, wikiHeartbeat := h.filterByLastSpanActivity(ctx, append([]types.Knowledge(nil), wikiHeld...), cutoff)
-	// A Wiki op protects its row only for so long. Re-arming covers a lost
-	// trigger, but a consumer that fails before claiming anything never
-	// consumes the op, and the row would sit in "finalizing" forever.
-	wikiHeld, wikiExpired := splitExpiredWikiHolds(wikiHeld, wikiHeartbeat, time.Now().Add(-wikiHoldLimit))
-	for id, beat := range wikiHeartbeat {
-		if heartbeat == nil {
-			heartbeat = make(map[string]time.Time)
-		}
-		heartbeat[id] = beat
-	}
-	queueSkipped -= len(wikiExpired)
-	stuck = append(stuck, wikiExpired...)
-	h.rearmWikiTriggers(ctx, wikiHeld, threshold)
-
 	if len(stuck) > 0 {
 		if recovered := h.recoverStalled(ctx, stuck, heartbeat, threshold); recovered > 0 {
 			logger.Infof(ctx, "[Housekeeping] recovered %d stuck knowledge rows (threshold=%s)",
 				recovered, threshold)
 		}
 	}
-	h.dropExpiredWikiOps(ctx, wikiExpired)
 	if spanSkipped > 0 {
 		// Visibility into "we considered killing N rows but their
 		// span tree showed they're still progressing". Ops can grep
@@ -762,6 +737,13 @@ func (h *HousekeepingService) filterOutQueued(
 			"[Housekeeping] durable queue probe failed: %v (deferring %d candidate(s))",
 			err, len(candidates))
 		return candidates[:0], len(candidates), nil
+	}
+	if h.db.Migrator().HasTable("association_legacy_ops") {
+		var blocked []string
+		if err := h.db.WithContext(ctx).Table("association_legacy_ops").Where("disposition='blocked' AND doc IN ?", ids).Pluck("doc", &blocked).Error; err != nil {
+			return candidates[:0], len(candidates), nil
+		}
+		durableIDs = append(durableIDs, blocked...)
 	}
 	durable := make(map[string]struct{}, len(durableIDs))
 	for _, id := range durableIDs {

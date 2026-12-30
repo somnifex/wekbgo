@@ -20,7 +20,7 @@ func registerWikiResource(group *gin.RouterGroup, wikiHandler *handler.WikiPageH
 	{
 		// Page CRUD
 		wikiRead.GET("/documents", g.KBAccessRead("id"), wikiHandler.ListDocuments)
-		wiki.POST("/documents/retry", g.KBAccessWrite("id"), wikiHandler.RetryDocuments)
+		group.POST("/documents/retry", g.KBAccessWrite("id"), wikiHandler.RetryDocuments)
 		wikiRead.GET("/pages", g.KBAccessRead("id"), wikiHandler.ListPages)
 		wiki.POST("/pages", g.KBAccessWrite("id"), wikiHandler.CreatePage)
 		wiki.PUT("/move-page", g.KBAccessWrite("id"), wikiHandler.MovePage)
@@ -48,9 +48,9 @@ func registerWikiResource(group *gin.RouterGroup, wikiHandler *handler.WikiPageH
 
 		// Search and maintenance
 		wikiRead.GET("/search", g.KBAccessRead("id"), wikiHandler.SearchPages)
-		wiki.POST("/rebuild-links", g.KBAccessWrite("id"), wikiHandler.RebuildLinks)
+		group.POST("/rebuild-links", g.KBAccessWrite("id"), wikiHandler.RebuildLinks)
 		wikiRead.GET("/lint", g.KBAccessRead("id"), wikiHandler.Lint)
-		wiki.POST("/auto-fix", g.KBAccessWrite("id"), wikiHandler.AutoFix)
+		group.POST("/auto-fix", g.KBAccessWrite("id"), wikiHandler.AutoFix)
 
 		// Issues
 		wikiRead.GET("/issues", g.KBAccessRead("id"), wikiHandler.ListIssues)

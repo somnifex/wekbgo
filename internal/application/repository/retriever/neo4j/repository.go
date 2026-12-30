@@ -59,6 +59,11 @@ func (n *Neo4jRepository) AddGraph(ctx context.Context, namespace types.NameSpac
 		logger.Warnf(ctx, "NOT SUPPORT RETRIEVE GRAPH")
 		return nil
 	}
+	release, err := lockGraph(ctx, namespace)
+	if err != nil {
+		return err
+	}
+	defer release()
 	for _, graph := range graphs {
 		if err := n.addGraph(ctx, namespace, graph); err != nil {
 			return err
@@ -89,7 +94,7 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 			nodeData = append(nodeData, map[string]interface{}{
 				"name":         node.Name,
 				"knowledge_id": namespace.Knowledge,
-				"props":        map[string][]string{"attributes": node.Attributes},
+				"props":        map[string]any{"attributes": node.Attributes, "aliases": node.Aliases, "entity_type": node.EntityType},
 				"chunks":       node.Chunks,
 				"labels":       n.Labels(namespace),
 			})
@@ -131,7 +136,8 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 			     CASE WHEN row.source = first_name THEN first_node ELSE second_node END AS source,
 			     CASE WHEN row.target = first_name THEN first_node ELSE second_node END AS target
 			CALL apoc.merge.relationship(source, row.type, {}, {chunks: []}, target) YIELD rel
- SET rel.chunks = CASE WHEN rel.chunks IS NULL THEN null ELSE apoc.coll.union(rel.chunks,row.chunks) END
+ SET rel.chunks = apoc.coll.union(coalesce(rel.chunks,[]),row.chunks),
+ rel.proofs = apoc.coll.union(coalesce(rel.proofs,[]),row.proofs)
 			RETURN distinct 'done'
 		`
 		var chunkIDs []string
@@ -139,6 +145,10 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 			if node != nil {
 				chunkIDs = append(chunkIDs, node.Chunks...)
 			}
+		}
+		proofs := []string{}
+		if graph.EvidenceStamp != "" && len(chunkIDs) > 0 {
+			proofs = append(proofs, graph.EvidenceStamp)
 		}
 		relData := []map[string]interface{}{}
 		for _, rel := range graph.Relation {
@@ -148,6 +158,7 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 			relData = append(relData, map[string]interface{}{
 				"source":        rel.Node1,
 				"chunks":        chunkIDs,
+				"proofs":        proofs,
 				"target":        rel.Node2,
 				"knowledge_id":  namespace.Knowledge,
 				"type":          rel.Type,
@@ -214,53 +225,6 @@ func canonicalRelationEndpoints(row map[string]interface{}) (string, string) {
 	return target, source
 }
 
-// DelGraph deletes a graph from the Neo4j repository
-func (n *Neo4jRepository) DelGraph(ctx context.Context, namespaces []types.NameSpace) error {
-	if n.driver == nil {
-		logger.Warnf(ctx, "NOT SUPPORT RETRIEVE GRAPH")
-		return nil
-	}
-	session := n.driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
-	defer session.Close(ctx)
-
-	result, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		for _, namespace := range namespaces {
-			labelExpr := n.Label(namespace)
-
-			deleteRelsQuery := `
-				CALL apoc.periodic.iterate(
-					"MATCH (n:` + labelExpr + ` {kg: $knowledge_id})-[r]-(m:` + labelExpr + ` {kg: $knowledge_id}) RETURN r",
-					"DELETE r",
-					{batchSize: 1000, parallel: true, params: {knowledge_id: $knowledge_id}}
-				) YIELD failedBatches, failedOperations, wasTerminated
-				RETURN failedBatches, failedOperations, wasTerminated
-        	`
-			params := map[string]any{"knowledge_id": namespace.Knowledge}
-			if err := runGraphDeleteBatches(ctx, tx, deleteRelsQuery, params); err != nil {
-				return nil, fmt.Errorf("failed to delete relationships: %w", err)
-			}
-
-			deleteNodesQuery := `
-				CALL apoc.periodic.iterate(
-					"MATCH (n:` + labelExpr + ` {kg: $knowledge_id}) RETURN n",
-					"DELETE n",
-					{batchSize: 1000, parallel: true, params: {knowledge_id: $knowledge_id}}
-				) YIELD failedBatches, failedOperations, wasTerminated
-				RETURN failedBatches, failedOperations, wasTerminated
-        	`
-			if err := runGraphDeleteBatches(ctx, tx, deleteNodesQuery, params); err != nil {
-				return nil, fmt.Errorf("failed to delete nodes: %w", err)
-			}
-		}
-		return nil, nil
-	})
-	if err != nil {
-		return err
-	}
-	logger.Infof(ctx, "delete graph result: %v", result)
-	return nil
-}
-
 func runGraphDeleteBatches(
 	ctx context.Context, tx neo4j.ManagedTransaction, query string, params map[string]any,
 ) error {
@@ -276,9 +240,10 @@ func runGraphDeleteBatches(
 	failedBatches, _ := record.Get("failedBatches")
 	failedOperations, _ := record.Get("failedOperations")
 	terminated, _ := record.Get("wasTerminated")
+	messages, _ := record.Get("errorMessages")
 	if failedBatches != int64(0) || failedOperations != int64(0) || terminated != false {
-		return fmt.Errorf("incomplete APOC deletion (failed batches: %v, failed operations: %v, terminated: %v)",
-			failedBatches, failedOperations, terminated)
+		return fmt.Errorf("incomplete APOC deletion (failed batches: %v, failed operations: %v, terminated: %v, cause: %s)",
+			failedBatches, failedOperations, terminated, graphDeleteReason(messages))
 	}
 	return nil
 }
@@ -478,12 +443,20 @@ func (n *Neo4jRepository) RemoveGraphChunk(ctx context.Context, ns types.NameSpa
 	if n.driver == nil || id == "" {
 		return nil
 	}
+	if ns.KnowledgeBase == "" || ns.Knowledge == "" {
+		return fmt.Errorf("missing graph document scope")
+	}
 	session := n.driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
 	defer session.Close(ctx)
-	_, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
-		label := n.Label(ns)
+	release, err := lockGraph(ctx, ns)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		label := n.documentLabels(ns)
 		for _, q := range []string{
-			"MATCH (n:" + label + " {kg:$doc})-[r]->() WHERE $chunk IN r.chunks SET r.chunks=[c IN r.chunks WHERE c<>$chunk] WITH r WHERE size(r.chunks)=0 DELETE r",
+			"MATCH (n:" + label + " {kg:$doc})-[r]->(m:" + label + " {kg:$doc}) WHERE $chunk IN r.chunks SET r.chunks=[c IN r.chunks WHERE c<>$chunk],r.proofs=[p IN coalesce(r.proofs,[]) WHERE NOT (p STARTS WITH ($chunk+':') OR p CONTAINS ('/'+$chunk+':'))] WITH r WHERE size(r.chunks)=0 DELETE r",
 			"MATCH (n:" + label + " {kg:$doc}) WHERE $chunk IN n.chunks SET n.chunks=[c IN n.chunks WHERE c<>$chunk] WITH n WHERE size(n.chunks)=0 AND NOT (n)--() DELETE n",
 		} {
 			r, e := tx.Run(ctx, q, map[string]any{"doc": ns.Knowledge, "chunk": id})

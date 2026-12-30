@@ -77,7 +77,7 @@ async function retry(doc: WikiDocument) {
   try {
     const res: any = await retryWikiDocuments(props.kbId, [doc.knowledge_id])
     if (seq !== action) return
-    if (!(res.data ?? res).requeued) throw new Error('No document queued')
+    if (!(res.data ?? res).id) throw new Error('No document queued')
     MessagePlugin.success(label('requeued'))
     emit('retried')
     await load(page.value)

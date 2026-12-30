@@ -83,7 +83,7 @@ test('type switch waits for confirmation and submits both empty arrays with the 
   assert.equal(vm.dirty, false)
   vm.switchKind('business')
   assert.equal(vm.form.kind, 'iam')
-  assert.equal(vm.stats.delegable, 33)
+  assert.equal(vm.stats.delegable, 40)
   vm.accept()
   vm.submit()
   assert.equal(vm.dialog.mode, 'save')
@@ -115,7 +115,7 @@ test('template risk review, overwrite, and close guards preserve identity and dr
   vm.accept()
   assert.equal(vm.form.code, role.code)
   assert.equal(vm.stats.allowed, 8)
-  assert.equal(vm.diff.delegable.removed.length, 33)
+  assert.equal(vm.diff.delegable.removed.length, 40)
 })
 
 test('metadata-only edits do not resubmit grants or trigger a permission review', async t => {
@@ -143,7 +143,7 @@ for (const status of [403, 409]) {
     assert.equal(vm.drawerVisible, true)
     assert.ok(vm.saveError)
     assert.equal(vm.form.scopes[0].resource_id, 'alice')
-    assert.equal(vm.stats.delegable, 33)
+    assert.equal(vm.stats.delegable, 40)
     assert.equal(vm.editingRole.revision, 4)
     assert.equal(updates.length, 1)
     assert.equal(updates[0].permissions, undefined)

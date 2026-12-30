@@ -3,12 +3,12 @@ package handler
 import (
 	"context"
 	stderrors "errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/application/service/retriever"
@@ -1281,34 +1281,35 @@ func mergeWikiSearchKBIDs(ids []string, single string) []string {
 	return out
 }
 
+func (h *WikiPageHandler) submitWikiBuild(c *gin.Context, mode string, ids []string) {
+	key := c.GetHeader("Idempotency-Key")
+	if key == "" {
+		key = uuid.NewString()
+	}
+	op := "create"
+	if ids != nil {
+		op = "retry_documents"
+	}
+	run, err := h.kbService.Association(c.Request.Context(), c.Param("id"), op, "", types.AssociationRequest{Mode: mode, Targets: []string{"wiki"}, Key: key, Documents: ids})
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"success": true, "data": run})
+}
+
 // RebuildLinks godoc
 // @Summary 重建 Wiki 链接
 // @Tags Wiki
-// @Description  Re-parse all pages and rebuild bidirectional link references
 // @Produce      json
 // @Param        id  path  string  true  "Knowledge base ID"  extensions(x-agent=knowledge_base_id)
-// @Success      200  {object}  handler.WikiMessageResponse
+// @Success 202 {object} handler.SuccessResponse{data=types.AssociationRun}
 // @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
 // @Failure      500  {object}  handler.WikiErrorResponse
-// @x-agent      {"id":"wiki.rebuild_links","risk":"write","target":"knowledge_base.get","label":"name"}
-// @x-agent-hint "Use when wiki.lint reports link problems that do not match the page content."
 // @Security Bearer
-// @Security ApiKeyAuth
-// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/wiki/rebuild-links [post]
 func (h *WikiPageHandler) RebuildLinks(c *gin.Context) {
-	kbID, err := h.validateWikiKB(c)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	if err := h.wikiService.RebuildLinks(c.Request.Context(), kbID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "Links rebuilt successfully"})
+	h.submitWikiBuild(c, "repair_links", nil)
 }
 
 // Lint godoc
@@ -1345,29 +1346,14 @@ func (h *WikiPageHandler) Lint(c *gin.Context) {
 // AutoFix godoc
 // @Summary 自动修复 Wiki 问题
 // @Tags Wiki
-// @Description  Automatically fix fixable wiki issues (broken links, etc.)
 // @Produce      json
 // @Param        id  path  string  true  "Knowledge base ID"
-// @Success      200  {object}  handler.AutoFixResponse
+// @Success 202 {object} handler.SuccessResponse{data=types.AssociationRun}
 // @Security Bearer
-// @Security ApiKeyAuth
-// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router       /knowledge-bases/{id}/wiki/auto-fix [post]
 // @DeprecatedRouter       /knowledgebase/{id}/wiki/auto-fix [post]
 func (h *WikiPageHandler) AutoFix(c *gin.Context) {
-	kbID, err := h.validateWikiKB(c)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	fixed, err := h.lintService.AutoFix(c.Request.Context(), kbID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"fixed": fixed, "message": fmt.Sprintf("Auto-fixed %d issues", fixed)})
+	h.submitWikiBuild(c, "repair_structure", nil)
 }
 
 // ListDocuments godoc
@@ -1423,37 +1409,20 @@ type wikiRetryRequest struct {
 // @Produce json
 // @Param id path string true "知识库 ID"
 // @Param request body wikiRetryRequest true "选择 1 至 100 份文档"
-// @Success 200 {object} handler.SuccessResponse{data=map[string]int}
+// @Success 202 {object} handler.SuccessResponse{data=types.AssociationRun}
 // @Failure 400 {object} handler.ErrorResponse
 // @Failure 409 {object} handler.ErrorResponse
-// @Failure 503 {object} handler.ErrorResponse "任务已保存，可重试调度"
 // @Security Bearer
-// @Security ApiKeyAuth
-// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @Router /knowledge-bases/{id}/wiki/documents/retry [post]
 // @DeprecatedRouter /knowledgebase/{id}/wiki/documents/retry [post]
 func (h *WikiPageHandler) RetryDocuments(c *gin.Context) {
-	kb, err := h.validateWikiKB(c)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
 	var req wikiRetryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid document selection"})
 		return
 	}
-	n, err := h.progress.RetryWikiDocuments(c.Request.Context(), kb, req.IDs, h.registry, h.stores)
-	if err != nil && n == 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Wiki documents unavailable for retry"})
-		return
-	}
-	if err != nil {
-		logger.Warnf(c.Request.Context(), "Wiki retry stored, wake-up failed for KB %s", kb)
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Wiki retry saved, please retry scheduling"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"requeued": n}})
+
+	h.submitWikiBuild(c, "incremental", req.IDs)
 }
 
 // 旧路径保留原始调用契约，智能体仅发现标准路径。
@@ -1592,15 +1561,12 @@ func (h *WikiPageHandler) RetryDocuments(c *gin.Context) {
 // RebuildLinks godoc
 // @Summary 重建 Wiki 链接
 // @Tags Wiki
-// @Description  Re-parse all pages and rebuild bidirectional link references
 // @Produce      json
 // @Param        id  path  string  true  "Knowledge base ID"
-// @Success      200  {object}  handler.WikiMessageResponse
+// @Success 202 {object} handler.SuccessResponse{data=types.AssociationRun}
 // @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
 // @Failure      500  {object}  handler.WikiErrorResponse
 // @Security Bearer
-// @Security ApiKeyAuth
-// @x-api-key {"scope":"application","anyOf":["ingest"]}
 // @DeprecatedRouter       /knowledgebase/{id}/wiki/rebuild-links [post]
 
 // Lint godoc

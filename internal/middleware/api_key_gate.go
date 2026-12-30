@@ -17,6 +17,7 @@ var errAPIKeyScopeForbidden = stderrors.New("API key scope forbidden")
 // API keys use explicit route policies, independent of the user role.
 // APIKeyGate denies access by default when a route has no policy.
 type APIKeyRoutePolicy struct {
+	RequireAll   bool
 	PlatformOnly bool
 	Capabilities []types.APIKeyCapability
 }
@@ -123,6 +124,14 @@ func (a *APIKeyRouteAuthorizer) authorize(scope types.APIKeyScope, method, fullP
 	}
 	if policy.PlatformOnly && len(policy.Capabilities) == 0 {
 		return errAPIKeyScopeForbidden
+	}
+	if policy.RequireAll && len(policy.Capabilities) > 0 {
+		for _, cap := range policy.Capabilities {
+			if !scope.HasCapability(cap) {
+				return errAPIKeyScopeForbidden
+			}
+		}
+		return nil
 	}
 	for _, cap := range policy.Capabilities {
 		if cap != "" && scope.HasCapability(cap) {

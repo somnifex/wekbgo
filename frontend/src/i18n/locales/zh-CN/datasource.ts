@@ -200,6 +200,7 @@ export default {
       capabilityRetrieveHint: '允许读取、查询和检索所选知识库范围内的数据；不创建会话，也不修改内容。',
       capabilityIngest: '写入知识库内容',
       capabilityIngestHint: '允许向授权范围内的知识库写入内容（上传文档、编辑分块/FAQ/标签/wiki）；不能新建知识库、不能新建智能体、不能清空知识库，且仅限所选知识库范围。',
+      retrievalTest: '检索测试', evaluation: '检索评测', evaluationHint: '还需要检索能力及知识库权限',
       capabilityManageKbs: '管理知识库',
       capabilityManageKbsHint: "允许在已授权的库内管理知识库。创建新库时必须指定有效责任人。",
       capabilityManageModels: '管理模型',
@@ -254,6 +255,9 @@ export default {
       tools: {
         list_knowledge_bases: '列出知识库',
         list_knowledge_basesDesc: '返回端点范围内的知识库及其支持的检索方式',
+        retrieval_search: '统一检索', retrieval_searchDesc: '统一检索 · Hybrid / Wiki / Graph',
+        graph_search: '图谱查询', graph_searchDesc: '图谱查询 · 1 hop',
+        graph_find_paths: '多跳路径', graph_find_pathsDesc: '多跳路径 · 1–4 hops',
         search_knowledge: '语义搜索',
         search_knowledgeDesc: '按自然语言问题在知识库中检索相关片段并附来源',
         grep_chunks: '关键词/正则搜索',

@@ -21,6 +21,41 @@ func permissionContext(store access.PermissionStore) gin.HandlerFunc {
 func routeAction(path, method string) policy.Action {
 	path = strings.TrimPrefix(path, "/api/v1")
 	switch {
+	case strings.HasPrefix(path, "/knowledge-bases/:id/associations/entities/"):
+		return policy.GraphEntityManage
+	case strings.HasPrefix(path, "/knowledge-bases/:id/associations/"):
+		switch {
+		case method == "GET":
+			return policy.TaskView
+		case strings.HasSuffix(path, "/cancel"):
+			return policy.TaskCancel
+		case strings.HasSuffix(path, "/retry"):
+			return policy.TaskRetry
+		default:
+			return policy.IndexRebuild
+		}
+	case path == "/knowledge-bases/:id/retrieval/indexes/rebuild":
+		return policy.IndexRebuild
+	case path == "/knowledge-bases/:id/retrieval/indexes":
+		return policy.SearchDiagnostics
+	case path == "/knowledge-bases/:id/retrieval/capabilities":
+		return policy.SearchExecute
+	case strings.HasPrefix(path, "/knowledge-bases/:id/graph/entities/"):
+		return policy.GraphEntityManage
+	case strings.HasPrefix(path, "/knowledge-bases/:id/evaluations/"):
+		switch {
+		case strings.HasSuffix(path, "/export"):
+			return policy.EvaluationExport
+		case strings.HasSuffix(path, "/cancel"):
+			return policy.EvaluationManage
+		case method == http.MethodGet || strings.HasSuffix(path, "/compare"):
+			return policy.EvaluationView
+		case strings.Contains(path, "/datasets"):
+			return policy.EvaluationDataset
+		default:
+			return policy.EvaluationRun
+		}
+
 	case path == "/knowledge-bases/:id/document-updates/batch":
 		// 具体动作由 ResolveDocumentUpdates 根据请求体逐项鉴权。
 		return policy.AssetView
@@ -69,6 +104,8 @@ func routeAction(path, method string) policy.Action {
 			return policy.KBDelete
 		}
 		return policy.KBConfigure
+	case path == "/knowledge-bases/:id/graph/paths":
+		return policy.SearchExecute
 	case path == "/knowledge-bases/:id/graph/overview" && method == http.MethodGet:
 		return policy.SearchExecute
 	case strings.HasSuffix(path, "/search"), strings.HasSuffix(path, "-search"), strings.Contains(path, "/mcp/"):

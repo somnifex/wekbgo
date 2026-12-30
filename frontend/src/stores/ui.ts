@@ -24,6 +24,7 @@ export const useUIStore = defineStore('ui', {
     manualEditorInitialStatus: 'draft' as 'draft' | 'publish',
     manualEditorOnSuccess: null as null | ((payload: { kbId: string; knowledgeId: string; status: 'draft' | 'publish' }) => void),
     sidebarCollapsed: localStorage.getItem('sidebar_collapsed') === 'true',
+    narrowScreen: false,
     sidebarWidth: clampSidebarWidth(Number(localStorage.getItem('sidebar_width'))),
     sidebarResizing: false,
     sidebarBrowserStatus: localStorage.getItem('sidebar_browser_status') !== 'false',
@@ -142,9 +143,14 @@ export const useUIStore = defineStore('ui', {
       localStorage.setItem('sidebar_browser_status', String(visible))
     },
 
+    setNarrowScreen(narrow: boolean) {
+      this.narrowScreen = narrow
+      this.sidebarCollapsed = narrow || localStorage.getItem('sidebar_collapsed') === 'true'
+    },
+
     toggleSidebar() {
-      this.sidebarCollapsed = !this.sidebarCollapsed
-      localStorage.setItem('sidebar_collapsed', String(this.sidebarCollapsed))
+      if (this.sidebarCollapsed) this.expandSidebar()
+      else this.collapseSidebar()
     },
 
     resizeSidebar(width: number) {
@@ -160,12 +166,12 @@ export const useUIStore = defineStore('ui', {
 
     collapseSidebar() {
       this.sidebarCollapsed = true
-      localStorage.setItem('sidebar_collapsed', 'true')
+      if (!this.narrowScreen) localStorage.setItem('sidebar_collapsed', 'true')
     },
 
     expandSidebar() {
       this.sidebarCollapsed = false
-      localStorage.setItem('sidebar_collapsed', 'false')
+      if (!this.narrowScreen) localStorage.setItem('sidebar_collapsed', 'false')
     }
   }
 })

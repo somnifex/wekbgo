@@ -25,7 +25,7 @@ for (const [path, verbs] of Object.entries(spec.paths)) {
     const group = op.tags[0]
     const method = verb.toUpperCase()
     const auth = credentials(path, op)
-    const ability = op['x-api-key']?.anyOf.join(' 或 ') || ''
+    const ability = op['x-api-key']?.allOf?.join(' 且 ') || op['x-api-key']?.anyOf?.join(' 或 ') || ''
     const row = ['`' + method + '`', '`' + path + '`', op.summary, auth, ability || '—']
     if (op.deprecated) {
       legacy.push('| ' + row.join(' | ') + ' |')

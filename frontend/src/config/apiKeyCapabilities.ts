@@ -18,6 +18,7 @@ export const SYSTEM_API_KEY_CAPABILITIES: APIKeyCapability[] = [
 ]
 export const APPLICATION_CAPABILITIES: ApiKeyCapabilityOption[] = [
       { value: 'retrieve', labelKey: 'integrations.api.capabilityRetrieve', hintKey: 'integrations.api.capabilityRetrieveHint' },
+      { value: 'run_evaluations', labelKey:'integrations.api.evaluation', hintKey:'integrations.api.evaluationHint' },
       { value: 'ingest', labelKey: 'integrations.api.capabilityIngest', hintKey: 'integrations.api.capabilityIngestHint' },
       { value: 'manage_kbs', labelKey: 'integrations.api.capabilityManageKbs', hintKey: 'integrations.api.capabilityManageKbsHint' },
       { value: 'manage_datasources', labelKey: 'integrations.api.capabilityManageDatasources', hintKey: 'integrations.api.capabilityManageDatasourcesHint' },

@@ -264,7 +264,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) (retErr
 		// instead of letting asynq retry it (issue #3600).
 		logger.Warnf(ctx, "graph extraction skipped for chunk %s: %v", p.ChunkID, err)
 		graphOut["skipped"] = "model_declined"
-		return nil
+		return finishGraphChunk(s.db, ctx, p)
 	}
 	if err != nil {
 		handleErr = err
@@ -315,6 +315,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) (retErr
 	for _, node := range graph.Node {
 		node.Chunks = []string{chunk.ID}
 	}
+	graph.EvidenceStamp = p.Generation + "/" + types.GraphEvidenceStamp(chunk.ID, chunk.ContentRevision, chunk.Content)
 	if err = s.graphEngine.AddGraph(ctx,
 		types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID},
 		[]*types.GraphData{graph},
@@ -333,6 +334,9 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) (retErr
 		}
 		handleErr = e
 		return e
+	}
+	if err := finishGraphChunk(s.db, ctx, p); err != nil {
+		return err
 	}
 	graphOut["nodes_added"] = len(graph.Node)
 	graphOut["relations_added"] = len(graph.Relation)

@@ -158,7 +158,7 @@ func (s *knowledgeService) refreshVersionReferences(ctx context.Context, db *gor
 			return err
 		}
 	}
-	if s.task == nil || !(kb.IsWikiAutoGenerateEnabled() || kb.IsGraphEnabled() || j.Enrich) {
+	if s.task == nil || !(kb.IsGraphEnabled() || j.Enrich) {
 		return nil
 	}
 	err = db.Transaction(func(tx *gorm.DB) error {

@@ -768,6 +768,9 @@ export default {
       tools: {
         list_knowledge_bases: 'List knowledge bases',
         list_knowledge_basesDesc: 'Return the knowledge bases in scope and the retrieval modes each supports',
+        retrieval_search: 'Unified retrieval', retrieval_searchDesc: 'Unified retrieval · Hybrid / Wiki / Graph',
+        graph_search: 'Graph search', graph_searchDesc: 'Graph search · 1 hop',
+        graph_find_paths: 'Graph paths', graph_find_pathsDesc: 'Graph paths · 1–4 hops',
         search_knowledge: 'Semantic search',
         search_knowledgeDesc: 'Find relevant passages for a natural-language question, with sources',
         grep_chunks: 'Keyword / regex search',
@@ -856,6 +859,7 @@ export default {
       capabilityRetrieveHint: 'Read, query, and search data inside the selected knowledge-base scope. Does not create sessions or modify content.',
       capabilityIngest: 'Write KB content',
       capabilityIngestHint: 'Let this key write content into its allowed knowledge bases (upload documents, edit chunks/FAQ/tags/wiki). It cannot create knowledge bases or agents, cannot clear a knowledge base, and stays bounded to the selected knowledge bases.',
+      retrievalTest: 'Retrieval test', evaluation: 'Evaluation', evaluationHint: 'Also requires retrieval and library permissions',
       capabilityManageKbs: 'Manage knowledge bases',
       capabilityManageKbsHint: "Manage authorized knowledge bases. Creating a new knowledge base requires an active owner.",
       capabilityManageModels: 'Manage models',

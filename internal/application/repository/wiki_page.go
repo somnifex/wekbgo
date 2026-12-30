@@ -47,7 +47,7 @@ func (r *wikiPageRepository) wikiCategoryRankOrder() string {
 	if r.db != nil && r.db.Dialector != nil && r.db.Dialector.Name() == "sqlite" {
 		return "CASE WHEN COALESCE(json_array_length(category_path), 0) > 0 THEN 0 ELSE 1 END ASC"
 	}
-	return "CASE WHEN COALESCE(jsonb_array_length(category_path), 0) > 0 THEN 0 ELSE 1 END ASC"
+	return "CASE WHEN jsonb_array_length(CASE WHEN jsonb_typeof(category_path)='array' THEN category_path ELSE '[]'::jsonb END) > 0 THEN 0 ELSE 1 END ASC"
 }
 
 // wikiPageListSortColumn maps a caller-supplied sort_by to a quoted identifier.
@@ -411,10 +411,17 @@ func updateWikiPageMeta(db *gorm.DB, page *types.WikiPage) error {
 	return nil
 }
 
+// Keep source-based maintenance lookups available for invalidation and cleanup.
+// Public reads filter before ranking, counting or applying pagination.
+func (r *wikiPageRepository) visible(ctx context.Context) *gorm.DB {
+	return r.db.WithContext(ctx).Where(`NOT EXISTS (SELECT 1 FROM association_dependencies dep WHERE dep.kb=wiki_pages.knowledge_base_id AND dep.page_id=wiki_pages.id AND dep.stale)
+ AND (wiki_pages.page_type<>'index' OR wiki_pages.last_edit_source IN ('user','agent','revert') OR NOT EXISTS (SELECT 1 FROM association_states a WHERE a.kb=wiki_pages.knowledge_base_id AND a.seeded))`)
+}
+
 // GetByID retrieves a wiki page by its unique ID
 func (r *wikiPageRepository) GetByID(ctx context.Context, id string) (*types.WikiPage, error) {
 	var page types.WikiPage
-	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&page).Error; err != nil {
+	if err := r.visible(ctx).Where("id = ?", id).First(&page).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrWikiPageNotFound
 		}
@@ -426,7 +433,7 @@ func (r *wikiPageRepository) GetByID(ctx context.Context, id string) (*types.Wik
 // GetBySlug retrieves a wiki page by slug within a knowledge base
 func (r *wikiPageRepository) GetBySlug(ctx context.Context, kbID string, slug string) (*types.WikiPage, error) {
 	var page types.WikiPage
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Where("knowledge_base_id = ? AND slug = ?", kbID, slug).
 		First(&page).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -439,7 +446,7 @@ func (r *wikiPageRepository) GetBySlug(ctx context.Context, kbID string, slug st
 
 // List retrieves wiki pages with filtering and pagination
 func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRequest) ([]*types.WikiPage, int64, error) {
-	query := r.db.WithContext(ctx).Model(&types.WikiPage{}).
+	query := r.visible(ctx).Model(&types.WikiPage{}).
 		Where("knowledge_base_id = ?", req.KnowledgeBaseID)
 
 	if pageTypes := types.SplitWikiPageTypes(req.PageType); len(pageTypes) == 1 {
@@ -527,7 +534,7 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 // ListByType retrieves all wiki pages of a given type within a knowledge base
 func (r *wikiPageRepository) ListByType(ctx context.Context, kbID string, pageType string) ([]*types.WikiPage, error) {
 	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Where("knowledge_base_id = ? AND page_type = ?", kbID, pageType).
 		Order("updated_at DESC").
 		Find(&pages).Error; err != nil {
@@ -562,7 +569,7 @@ func (r *wikiPageRepository) ListByTypeLight(
 		offset = 0
 	}
 
-	base := r.db.WithContext(ctx).
+	base := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Where("knowledge_base_id = ? AND page_type = ? AND status <> ?",
 			kbID, pageType, types.WikiPageStatusArchived)
@@ -742,7 +749,7 @@ func (r *wikiPageRepository) ListBySlugs(
 		return nil, nil
 	}
 	var rows []types.WikiPageLite
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Select("slug", "title", "page_type", "status", "aliases", "out_links").
 		Where("knowledge_base_id = ? AND slug IN ?", kbID, slugs).
@@ -915,7 +922,7 @@ WHERE knowledge_base_id = ? AND id = ? AND deleted_at IS NULL
 
 func (r *wikiPageRepository) CountPagesInFolder(ctx context.Context, kbID string, folderID string) (int64, error) {
 	var count int64
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Where("knowledge_base_id = ? AND folder_id = ? AND status <> ?",
 			kbID, folderID, types.WikiPageStatusArchived).
@@ -933,7 +940,7 @@ func (r *wikiPageRepository) CountPagesByFolder(
 		Cnt      int64
 	}
 	var rows []folderCount
-	q := r.db.WithContext(ctx).
+	q := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Select("folder_id, COUNT(*) as cnt").
 		Where("knowledge_base_id = ? AND status <> ?", kbID, types.WikiPageStatusArchived)
@@ -957,7 +964,7 @@ func (r *wikiPageRepository) ListPagesByFolderIDs(
 		return nil, nil
 	}
 	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Where("knowledge_base_id = ? AND folder_id IN ?", kbID, folderIDs).
 		Find(&pages).Error; err != nil {
 		return nil, err
@@ -997,7 +1004,7 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 	}
 
 	var rows []row
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Select("content", "source_refs").
 		Where("knowledge_base_id = ? AND page_type = ? AND status <> ?",
@@ -1048,7 +1055,7 @@ func (r *wikiPageRepository) ExistsSlugs(
 		return nil, nil
 	}
 	var live []string
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Where("knowledge_base_id = ? AND slug IN ? AND status <> ?",
 			kbID, slugs, types.WikiPageStatusArchived).
@@ -1073,7 +1080,7 @@ func (r *wikiPageRepository) ListAllSlugs(
 	kbID string,
 ) ([]string, error) {
 	var slugs []string
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Where("knowledge_base_id = ? AND status <> ?", kbID, types.WikiPageStatusArchived).
 		Pluck("slug", &slugs).Error; err != nil {
@@ -1102,7 +1109,7 @@ func (r *wikiPageRepository) ListPagesCursor(
 	if limit > 500 {
 		limit = 500
 	}
-	q := r.db.WithContext(ctx).
+	q := r.visible(ctx).
 		Where("knowledge_base_id = ? AND status <> ?", kbID, types.WikiPageStatusArchived).
 		Order("id ASC").
 		Limit(limit)
@@ -1143,7 +1150,7 @@ func (r *wikiPageRepository) ListByTypeRecent(
 		limit = 1000
 	}
 	var entries []types.WikiIndexEntry
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Select("slug", "title", "summary").
 		Where("knowledge_base_id = ? AND page_type = ? AND status <> ?",
@@ -1190,7 +1197,7 @@ func (r *wikiPageRepository) FindSimilarPages(
 	}
 
 	var rows []types.WikiPageLite
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Select("slug, title, page_type, status, aliases, out_links, similarity(lower(title), ?) AS sim", q).
 		Where("knowledge_base_id = ? AND page_type IN ? AND status <> ? AND lower(title) % ?",
@@ -1215,7 +1222,7 @@ func (r *wikiPageRepository) findSimilarPagesSQLite(
 	limit int,
 ) ([]*types.WikiPageLite, error) {
 	var rows []types.WikiPageLite
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Select("slug, title, page_type, status, aliases, out_links").
 		Where("knowledge_base_id = ? AND page_type IN ? AND status <> ?",
@@ -1348,7 +1355,7 @@ func (r *wikiPageRepository) FindPagesByNormalizedTitles(
 		}
 		chunk := identities[start:end]
 		var rows []types.WikiPageLite
-		if err := r.db.WithContext(ctx).
+		if err := r.visible(ctx).
 			Model(&types.WikiPage{}).
 			Select("slug, title, page_type, status, aliases, out_links").
 			Where("knowledge_base_id = ? AND page_type = ? AND status <> ? AND "+normSQL+" IN ?",
@@ -1369,7 +1376,7 @@ func (r *wikiPageRepository) FindPagesByNormalizedTitles(
 // ListAll retrieves all non-archived wiki pages in a knowledge base.
 func (r *wikiPageRepository) ListAll(ctx context.Context, kbID string) ([]*types.WikiPage, error) {
 	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Where("knowledge_base_id = ? AND status <> ?", kbID, types.WikiPageStatusArchived).
 		Order("page_type ASC, title ASC").
 		Find(&pages).Error; err != nil {
@@ -1392,7 +1399,7 @@ func (r *wikiPageRepository) ListRecentForSuggestions(
 		return nil, nil
 	}
 	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Where("knowledge_base_id IN ?", kbIDs).
 		Where("page_type <> ?", types.WikiPageTypeIndex).
 		Where("status = ?", types.WikiPageStatusPublished).
@@ -1592,7 +1599,7 @@ func (r *wikiPageRepository) SearchAcross(
 	whereArgs = append(whereArgs, matchArgs...)
 
 	var pages []*types.WikiPage
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Select("*, "+rankExpr, matchArgs...).
 		Where("knowledge_base_id IN ? AND "+matchClause, whereArgs...).
 		Where("status != ?", "archived").
@@ -1611,7 +1618,7 @@ func (r *wikiPageRepository) CountByType(ctx context.Context, kbID string) (map[
 		Count    int64
 	}
 	var results []result
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Select("page_type, count(*) as count").
 		Where("knowledge_base_id = ? AND status <> ?", kbID, types.WikiPageStatusArchived).
@@ -1630,7 +1637,7 @@ func (r *wikiPageRepository) CountByType(ctx context.Context, kbID string) (map[
 // CountOrphans returns the number of pages with no inbound links
 func (r *wikiPageRepository) CountOrphans(ctx context.Context, kbID string) (int64, error) {
 	var count int64
-	if err := r.db.WithContext(ctx).
+	if err := r.visible(ctx).
 		Model(&types.WikiPage{}).
 		Where("knowledge_base_id = ? AND status <> ?", kbID, types.WikiPageStatusArchived).
 		Where(r.wikiEmptyInLinksPredicate()).

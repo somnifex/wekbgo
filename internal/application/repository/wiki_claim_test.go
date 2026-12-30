@@ -46,6 +46,8 @@ func TestWikiClaimConcurrency(t *testing.T) {
 				defer db.Exec("DROP SCHEMA " + schema + " CASCADE")
 			}
 			require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}, &types.WikiPage{}))
+			require.NoError(t, db.Exec("CREATE TABLE association_dependencies(kb text,page_id text,stale boolean)").Error)
+			require.NoError(t, db.Exec("CREATE TABLE association_states(kb text,seeded boolean)").Error)
 			t.Run("search", func(t *testing.T) { checkWikiSearch(t, db) })
 			ctx := t.Context()
 			r := &taskPendingOpsRepository{db}

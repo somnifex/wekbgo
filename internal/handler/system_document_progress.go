@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/somnifex/wekbgo/internal/application/service"
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
-	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
@@ -96,7 +96,7 @@ func (h *SystemHandler) GetDocumentProgress(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param request body service.DocumentWikiStartRequest true "One knowledge ID or a bounded count and optional filters"
-// @Success 200 {object} handler.DataResponse{data=service.DocumentWikiStartResult}
+// @Success 202 {object} handler.DataResponse{data=service.DocumentWikiStartResult}
 // @Failure 400 {object} map[string]string
 // @Failure 503 {object} handler.DataResponse{data=service.DocumentWikiStartResult}
 // @Security Bearer
@@ -138,5 +138,5 @@ func (h *SystemHandler) StartDocumentWiki(c *gin.Context) {
 		})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+	c.JSON(http.StatusAccepted, gin.H{"success": true, "data": result})
 }

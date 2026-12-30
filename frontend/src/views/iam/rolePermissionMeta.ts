@@ -16,7 +16,7 @@ const business = {
   documents: ['asset.view', 'asset.preview', 'asset.download', 'asset.upload', 'asset.metadata', 'asset.enable', 'asset.convert', 'asset.export', 'asset.move'],
   content: ['content.view', 'content.edit', 'content.delete', 'content.tag.manage'],
   search: ['search.execute', 'search.citation.view', 'search.answer.use'],
-  tasks: ['index.rebuild', 'task.view', 'task.cancel', 'task.retry'],
+  tasks: ['evaluation.view', 'evaluation.run', 'evaluation.manage', 'evaluation.export', 'evaluation.dataset.manage', 'graph.entity.manage', 'search.diagnostics.view', 'index.rebuild', 'task.view', 'task.cancel', 'task.retry'],
 }
 const management = {
   roles: ['iam.role.read', 'iam.role.create', 'iam.role.update', 'iam.role.delete', 'iam.role.disable', 'iam.role.enable', 'iam.role.permission.read', 'iam.role.permission.manage'],
@@ -30,7 +30,7 @@ export const pendingActions = new Set(management.users)
 const high = new Set(['kb.delete', 'kb.key.manage', 'member.manage', 'content.delete', 'iam.role.delete',
   'iam.role.permission.manage', 'iam.role.assignment.grant', 'iam.role.assignment.revoke',
   'iam.kb.grant.role', 'iam.kb.grant.user', 'iam.kb.grant.revoke', 'iam.user.disable'])
-const sensitive = new Set(['kb.publish', 'kb.datasource.manage', 'asset.download', 'asset.export', 'index.rebuild',
+const sensitive = new Set(['evaluation.export', 'graph.entity.manage', 'search.diagnostics.view', 'kb.publish', 'kb.datasource.manage', 'asset.download', 'asset.export', 'index.rebuild',
   'iam.role.create', 'iam.role.update', 'iam.role.disable', 'iam.role.enable', 'iam.user.create', 'iam.user.update', 'iam.user.enable'])
 export const risk = (action: string) => high.has(action) ? 'high' : sensitive.has(action) ? 'sensitive' : ''
 export const actionKey = (action: string) => 'iam.actions.' + action.replaceAll('.', '_')

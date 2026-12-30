@@ -320,10 +320,13 @@ func TestWikiDurableDocumentLifecycle(t *testing.T) {
 	if err := db.Transaction(func(tx *gorm.DB) error { return restoreWikiDocument(tx, "k", "d") }); err == nil {
 		t.Fatal("stale revision restored")
 	}
-	page, err = pages.GetByID(ctx, "p")
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err = pages.GetByID(ctx, "p")
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
+	// Start the independent contribution / revision checks on a fresh page.
+	page = &types.WikiPage{ID: "fresh", KnowledgeBaseID: "k", Slug: "entity/fresh", Version: 1, Status: types.WikiPageStatusPublished, Title: "HELLO", Content: "中文", SourceRefs: types.StringArray{"d|doc"}}
+	require.NoError(t, pages.Create(ctx, page))
+	page, err = pages.GetByID(ctx, "fresh")
+	require.NoError(t, err)
 	writeCtx := repository.WithWikiContributions(types.WithWikiPageWriteSnapshot(ctx, page), []types.WikiPageContribution{{KnowledgeID: "d", Content: "fact"}})
 	if err := pages.UpdateMeta(writeCtx, page); err != nil {
 		t.Fatal(err)

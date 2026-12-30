@@ -37,7 +37,7 @@ test('MCP 客户端在单库和多库授权下读取 Wiki、列出和写入文�
   try {
     assignment = (await api('POST', userRoles, { role_id: role.id }, 201)).data
     grant = await api('PUT', grants, { role_id: role.id, mode: 'inherit' })
-    const tools = ['wiki_search', 'wiki_read_page', 'wiki_index', 'list_documents', 'add_document']
+    const tools = ['retrieval_search', 'wiki_search', 'wiki_read_page', 'wiki_index', 'list_documents', 'add_document']
     endpoint = (await api('POST', '/mcp-endpoints', {
       name: unique('wiki'), tools, knowledge_base_ids: [kb.id], user_role_ids: [assignment.id],
     }, 201)).data
@@ -54,6 +54,13 @@ test('MCP 客户端在单库和多库授权下读取 Wiki、列出和写入文�
       const result = await rpc('tools/call', { name, arguments: args })
       expect(result.isError, name).not.toBe(true)
       return result.content.map(c => c.text).join('\n')
+    }
+    await expect.poll(async()=> (await api('GET','/knowledge/'+doc.id)).data.parse_status,{timeout:30000}).toBe('completed')
+    const scoped={query:'验潮站',mode:'wiki',knowledge_base_ids:[kb.id]}
+    expect(JSON.parse(await call('retrieval_search',scoped)).wiki_pages[0].id).toBe(source.id)
+    for (const extra of [{knowledge_base_ids:['outside']},{knowledge_ids:['outside']},{include_diagnostics:true,knowledge_ids:[]}]) {
+      const denied=await rpc('tools/call',{name:'retrieval_search',arguments:{...scoped,...extra}})
+      expect(denied.isError).toBe(true)
     }
     const scope = { knowledge_base_id: kb.id }
     for (const id of ['', '   ', unique('outside')]) {
@@ -132,6 +139,15 @@ test('MCP 客户端在单库和多库授权下读取 Wiki、列出和写入文�
       expect(added).toHaveLength(1)
       expect(added[0].status).not.toBe('pending')
       await checkWrites(client, other, kb)
+      await api('PUT', '/knowledge/manual/' + doc.id, {
+        title: '改版记录', status: 'publish', content: '新版观察材料。'.repeat(40),
+      })
+      await expect.poll(async () => (await api('GET', '/knowledge/' + doc.id)).data.parse_status, { timeout: 30000 }).toBe('completed')
+      expect(await call('wiki_index', scope)).not.toContain(source.title)
+      expect(await call('wiki_search', { query: source.title, knowledge_base_ids: [kb.id] })).not.toContain(source.slug)
+      const stale = await rpc('tools/call', { name: 'wiki_read_page', arguments: { ...scope, slug: source.slug } })
+      expect(JSON.stringify(stale)).not.toContain('沿岸站点')
+      expect(JSON.parse(await call('retrieval_search', scoped)).wiki_pages).toHaveLength(0)
       await api('DELETE', otherGrants + '/' + role.id)
       const catalog = async () => (await client('tools/list', {})).tools.map(t => t.name).sort()
       expect(await catalog()).toContain('search_knowledge')

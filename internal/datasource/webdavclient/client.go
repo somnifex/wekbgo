@@ -54,10 +54,13 @@ func New(baseURL, username, password string, strict bool) *Client {
 	client := utils.NewSSRFSafeHTTPClient(policy)
 	check := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := check(req, via); err != nil {
+			return err
+		}
 		if len(via) == 0 || strings.TrimSuffix(req.URL.Path, "/") != strings.TrimSuffix(via[0].URL.Path, "/") || req.Method != via[0].Method {
 			return http.ErrUseLastResponse
 		}
-		return check(req, via)
+		return nil
 	}
 	return &Client{strict: strict,
 		base: u, davPrefix: strings.TrimSuffix(u.Path, "/"),

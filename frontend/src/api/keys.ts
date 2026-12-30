@@ -1,6 +1,6 @@
 import { get, post, put, del } from '@/utils/request'
 
-export type APIKeyCapability = 'retrieve' | 'ingest' | 'manage_kbs' | 'manage_datasources'
+export type APIKeyCapability = 'retrieve' | 'run_evaluations' | 'ingest' | 'manage_kbs' | 'manage_datasources'
   | 'system_settings_read' | 'system_settings_manage' | 'system_runtime_read' | 'system_runtime_manage'
   | 'system_audit_read' | 'manage_models' | 'manage_vector_stores' | 'manage_storage_backends' | 'manage_iam'
 

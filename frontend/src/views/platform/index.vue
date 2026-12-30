@@ -50,6 +50,14 @@ const router = useRouter();
 const commandPaletteStore = useCommandPaletteStore();
 const chatResources = useChatResourcesStore();
 const uiStore = useUIStore();
+const narrowScreen = window.matchMedia('(max-width: 720px)')
+const syncSidebar = () => uiStore.setNarrowScreen(narrowScreen.matches)
+syncSidebar()
+onMounted(() => narrowScreen.addEventListener('change', syncSidebar))
+onUnmounted(() => narrowScreen.removeEventListener('change', syncSidebar))
+watch(() => route.fullPath, () => {
+    if (uiStore.narrowScreen) uiStore.collapseSidebar()
+})
 let ismask = ref(false)
 const { t } = useI18n();
 

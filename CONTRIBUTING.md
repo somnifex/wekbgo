@@ -68,7 +68,7 @@ node scripts/build-api-docs.mjs
 go test -mod=readonly -tags sqlite_fts5 -count=1 ./docs ./internal/router
 ```
 
-[API 手册](docs/api.md)维护认证、调用流程、根路径和 MCP 工具。[接口索引](docs/api-index.md)由 Swagger 生成。每个操作使用中文 `@Summary` 和 `@Tags`，按路由设置 `@Security`。允许密钥的操作同时填写 `@x-api-key`，`scope` 指定应用或平台，`anyOf` 列出路由接受的能力。多个方法共用处理器时，按请求和响应差异分别注释。路由测试检查方法、路径、路径参数和密钥声明的一致性。
+[API 手册](docs/api.md)维护认证、调用流程、根路径和 MCP 工具。[接口索引](docs/api-index.md)由 Swagger 生成。每个操作使用中文 `@Summary` 和 `@Tags`，按路由设置 `@Security`。允许密钥的操作同时填写 `@x-api-key`，`scope` 指定应用或平台，`anyOf` 列出路由接受的任一能力，`allOf` 列出必须同时满足的能力。多个方法共用处理器时，按请求和响应差异分别注释。路由测试检查方法、路径、路径参数和密钥声明的一致性。
 
 用 `node scripts/build-api-docs.mjs --check` 检查索引。安装前端依赖后，运行 `node scripts/build-api-docs.mjs --html /tmp/wekbgo-api.html` 生成离线手册。生成的 HTML 作为发布附件保存在仓库外。
 

@@ -17,8 +17,13 @@ import (
 
 // DocumentProgressService joins existing durable state for the system task console.
 type DocumentProgressService struct {
-	db   *gorm.DB
-	task interfaces.TaskEnqueuer
+	db     *gorm.DB
+	task   interfaces.TaskEnqueuer
+	builds interfaces.KnowledgeBaseService
+}
+
+func NewBuildProgressService(db *gorm.DB, task interfaces.TaskEnqueuer, builds interfaces.KnowledgeBaseService) *DocumentProgressService {
+	return &DocumentProgressService{db: db, task: task, builds: builds}
 }
 
 // NewDocumentProgressService uses the existing queue and processing tables without a separate progress store.
@@ -134,19 +139,10 @@ func (s *DocumentProgressService) currentWikiFailureSQL() string {
 	)`
 }
 
-func (s *DocumentProgressService) wikiAutoGenerateSQL() string {
+func (s *DocumentProgressService) wikiEnabledSQL() string {
 	enabled := "COALESCE(CAST(" + s.jsonText("kb.indexing_strategy", "wiki_enabled") +
 		" AS TEXT), 'false') IN ('true','1')"
-	var autoGen string
-	if s.db.Name() == "sqlite" {
-		autoGen = "CASE WHEN kb.wiki_config IS NULL OR TRIM(kb.wiki_config)='' THEN 'true' " +
-			"ELSE COALESCE(CAST(json_extract(kb.wiki_config,'$.auto_generate') AS TEXT), 'true') " +
-			"END NOT IN ('false','0')"
-	} else {
-		autoGen = "COALESCE(CAST(" + s.jsonText("kb.wiki_config", "auto_generate") +
-			" AS TEXT), 'true') NOT IN ('false','0')"
-	}
-	return "(" + enabled + " AND " + autoGen + ")"
+	return enabled
 }
 
 func escapeLikePattern(s string) string {
@@ -155,7 +151,7 @@ func escapeLikePattern(s string) string {
 }
 
 func (s *DocumentProgressService) query(ctx context.Context, f DocumentProgressFilter) *gorm.DB {
-	wikiEnabled := s.wikiAutoGenerateSQL()
+	wikiEnabled := s.wikiEnabledSQL()
 	pending := "EXISTS(SELECT 1 FROM task_pending_ops p WHERE " + s.pendingSQL() + ")"
 	wikiSpan := `s.knowledge_id=k.id AND s.attempt=` + documentAttemptSQL + ` AND s.name='postprocess.wiki'
 		AND s.id=(SELECT MAX(w.id) FROM knowledge_processing_spans w
@@ -178,6 +174,17 @@ func (s *DocumentProgressService) query(ctx context.Context, f DocumentProgressF
 			`LOWER(k.title) LIKE ? ESCAPE '\' OR LOWER(k.file_name) LIKE ? ESCAPE '\' `+
 				`OR LOWER(kb.name) LIKE ? ESCAPE '\'`,
 			pattern, pattern, pattern)
+	}
+	if s.builds != nil {
+		switch f.Status {
+		case "unfinished":
+			q = q.Where("k.parse_status IN ('pending','processing','finalizing','failed')")
+		case "failed":
+			q = q.Where("k.parse_status='failed'")
+		case "completed":
+			q = q.Where("k.parse_status='completed'")
+		}
+		return q
 	}
 	switch f.Status {
 	case "unfinished":
@@ -276,7 +283,7 @@ func (s *DocumentProgressService) list(
 	}
 	enabled := map[string]bool{}
 	for _, kb := range kbs {
-		enabled[kb.ID] = kb.IsWikiAutoGenerateEnabled()
+		enabled[kb.ID] = kb.IsWikiEnabled()
 	}
 	for _, d := range byID {
 		d.wikiEnabled = enabled[d.KnowledgeBaseID]
@@ -314,6 +321,30 @@ func (s *DocumentProgressService) list(
 				d.WikiStatus = "processing"
 			}
 		}
+	}
+	if s.builds != nil {
+		rows, err := s.manualWikiProgress(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			d := byID[row.KnowledgeID]
+			if d == nil || !d.wikiEnabled {
+				continue
+			}
+			d.WikiStatus = row.WikiStatus
+			if row.WikiStatus == "running" {
+				d.WikiStatus = "processing"
+			}
+			if row.WikiStatus == "pending" {
+				d.WikiStatus = "queued"
+			}
+			if row.Dirty {
+				d.WikiPending = 1
+			}
+			d.CanStart = row.Dirty && !row.Active && row.Ready && slices.Contains(rebuild, d.KnowledgeBaseID) && access.AssociationAllowed(ctx, types.AssociationRun{KB: d.KnowledgeBaseID, Targets: "wiki", Mode: "incremental"}, true)
+		}
+		return result, nil
 	}
 	var failed []struct{ ID string }
 	if err := s.db.WithContext(ctx).Table("knowledges k").Select("k.id").

@@ -71,7 +71,7 @@ func TestWikiRewritePreservesPublishedPage(t *testing.T) {
 	svc, ops := wikiTestClaim(t, db)
 	svc.knowledgeSvc = &knowledgeService{repo: repository.NewKnowledgeRepository(db)}
 	pages := repository.NewWikiPageRepository(db)
-	svc.wikiService = NewWikiPageService(pages, nil, nil, svc.pendingRepo, nil)
+	svc.wikiService = NewWikiPageService(pages, nil, nil, nil)
 	const slug = "concept/tide"
 	original := &types.WikiPage{ID: "tide", KnowledgeBaseID: "kb", Slug: slug, Title: "潮汐", PageType: types.WikiPageTypeConcept,
 		Content: "保留已有正文", SourceRefs: types.StringArray{"other|旧资料"}, Version: 1, Status: types.WikiPageStatusPublished}
@@ -136,7 +136,7 @@ func TestWikiManualRetractWithAdditionPreservesProse(t *testing.T) {
 	svc, ops := wikiTestClaim(t, db)
 	svc.knowledgeSvc = &knowledgeService{repo: repository.NewKnowledgeRepository(db)}
 	pages := repository.NewWikiPageRepository(db)
-	svc.wikiService = NewWikiPageService(pages, nil, nil, svc.pendingRepo, nil)
+	svc.wikiService = NewWikiPageService(pages, nil, nil, nil)
 	const slug = "concept/manual"
 	page := &types.WikiPage{ID: "manual", KnowledgeBaseID: "kb", Slug: slug, Title: "人工页", PageType: types.WikiPageTypeConcept,
 		Content: "人工正文", LastEditSource: types.WikiEditSourceUser, SourceRefs: types.StringArray{"other|旧资料", "kept|保留"},

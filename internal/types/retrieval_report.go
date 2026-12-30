@@ -21,6 +21,11 @@ func WithRetrievalReport(ctx context.Context) (context.Context, *RetrievalReport
 	if report, ok := ctx.Value(retrievalReportKey{}).(*RetrievalReport); ok {
 		return ctx, report
 	}
+	return NewRetrievalReport(ctx)
+}
+
+// NewRetrievalReport isolates a leg or evaluation item from parent failures.
+func NewRetrievalReport(ctx context.Context) (context.Context, *RetrievalReport) {
 	report := &RetrievalReport{failedStores: make(map[string]struct{})}
 	return context.WithValue(ctx, retrievalReportKey{}, report), report
 }

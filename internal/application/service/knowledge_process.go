@@ -224,6 +224,7 @@ func (s *knowledgeService) processDocumentFromPassage(ctx context.Context,
 
 // ProcessChunksOptions contains options for processing chunks
 type ProcessChunksOptions struct {
+	replaceGraph             bool
 	EnableQuestionGeneration bool
 	QuestionCount            int
 	EnableMultimodel         bool
@@ -821,17 +822,12 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	)
 
 	if s.db != nil {
+		options.replaceGraph = hadPreviousContent
 		if err := s.publishParse(ctx, kb, knowledge, stage, chunks, options); err != nil {
 			return err
 		}
 		if len(obsoleteImageURLs) > 0 {
 			s.retryRetiredFiles(ctx, knowledge.ID)
-		}
-		if hadPreviousContent && s.graphEngine != nil {
-			ns := types.NameSpace{KnowledgeBase: knowledge.KnowledgeBaseID, Knowledge: knowledge.ID}
-			if err := s.graphEngine.DelGraph(ctx, []types.NameSpace{ns}); err != nil {
-				logger.Warnf(ctx, "remove previous graph: %v", err)
-			}
 		}
 		if pendingMultimodal || pendingPDFMultimodal {
 			s.beginStage(ctx, knowledge.ID, types.StageMultimodal, types.JSONMap{"image_count": len(options.StoredImages)})

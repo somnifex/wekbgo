@@ -233,6 +233,12 @@ onMounted(() => {
   transition: width 0.25s ease, min-width 0.25s ease;
   position: relative;
 
+  @media (max-width: 720px) {
+    z-index: 10;
+    margin-right: calc(48px - var(--sidebar-width));
+    transition: none;
+  }
+
   html.wails-desktop & {
     padding-top: 30px;
   }

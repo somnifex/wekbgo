@@ -6,6 +6,7 @@ let pageFaults
 const paused = new Set()
 const indexed = new Map()
 const rebuilds = new Map()
+const associationProbes = new Map()
 const wikiFormats = new Set()
 const wikiThrottled = new Set()
 const waiting = new Map()
@@ -24,6 +25,14 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(data))
   }
   const path = req.url
+  const probeKey = path.match(/^\/wiki-probe-[a-z0-9-]+/)?.[0]
+  if (probeKey && path.endsWith('/gate')) {
+    if (req.method === 'DELETE') associationProbes.delete(probeKey)
+    if (req.method === 'POST') associationProbes.set(probeKey, { paused: true, wiki: 0, document: 0, page: 0, question: 0 })
+    const probe = associationProbes.get(probeKey)
+    if (probe && req.method === 'PUT') probe.paused = false
+    return reply(200, probe || {})
+  }
   if (path === '/mineru/page-faults') {
     if (req.method === 'POST') pageFaults = { layouts: 0, tables: 0, budgets: [] }
     if (req.method === 'DELETE') pageFaults = undefined
@@ -118,6 +127,13 @@ createServer(async (req, res) => {
       pending.add(release)
     })
   }
+  if (model === 'graph-paths' && path.endsWith('/chat/completions')) {
+    const pair = ['青松系统/白云服务','白云服务/东港数据','东港数据/海洋团队'].find(v => JSON.stringify(body.messages).includes(v))
+    if (!pair) return reply(400, { error: 'missing graph fixture' })
+    const [a,b] = pair.split('/')
+    const content = JSON.stringify({ nodes: [{ id:'n1', name:a }, { id:'n2', name:b }], edges:[{source:'n1',target:'n2',type:'依赖'}] })
+    return reply(200, { choices: [{message:{role:'assistant',content},finish_reason:'stop'}] })
+  }
   if (model === 'graph-compatible' && path.endsWith('/chat/completions')) {
     const prompt = body.messages[0].content
     if (!['entity1', 'entity2', 'entity_attributes', '保留30%浓度'].every(key => prompt.includes(key)) ||
@@ -206,8 +222,21 @@ createServer(async (req, res) => {
       : { summary: '验潮站记录每日水位变化。' })
     return reply(200, { choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] })
   }
+  const probe = associationProbes.get(probeKey)
+  if (probe && path.endsWith('/chat/completions')) {
+    if (body.messages.some(m => m.role === 'system' && m.content.includes('"typical_question"'))) probe.document++
+    else {
+      probe.wiki++
+      for (let i = 0; i < 900 && probe.paused && !res.destroyed; i++) await new Promise(resolve => setTimeout(resolve, 100))
+    }
+  }
+  if (probe && path.endsWith('/embeddings')) {
+    const inputs = [body.input].flat()
+    if (inputs.includes('独立问题')) probe.question++
+    else if (inputs.some(t => /观察记录以潮位|沿岸站点用于|潮位随时间变化/.test(t))) probe.page++
+  }
   const limits = path.startsWith('/wiki-limit/')
-  const zero = limits || path.startsWith('/wiki-zero/')
+  const zero = !!probe || limits || path.startsWith('/wiki-zero/')
   if ((zero || path.startsWith('/wiki-default/')) && path.endsWith('/chat/completions') &&
       body.messages.some(message => message.role === 'system' && message.content.includes('"typical_question"'))) {
     const content = JSON.stringify({ summary: '验潮站记录潮位变化。' })

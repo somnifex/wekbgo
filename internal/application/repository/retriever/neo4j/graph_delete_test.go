@@ -38,6 +38,31 @@ func TestDelGraphReadsBatchOutcomes(t *testing.T) {
 	}
 }
 
+func TestDeleteSerialRetriesAndExactScope(t *testing.T) {
+	tx := &deleteGraphTx{results: []deleteBatchResult{{}, {}}}
+	repo := NewNeo4jRepository(deleteGraphDriver{tx: tx})
+	ns := types.NameSpace{KnowledgeBase: "kb", Knowledge: "doc"}
+	require.Error(t, repo.DelGraph(t.Context(), []types.NameSpace{ns, {}}))
+	require.Zero(t, tx.runs)
+	require.NoError(t, repo.DelGraph(t.Context(), []types.NameSpace{ns, ns}))
+	require.Len(t, tx.matches, 2)
+	require.Contains(t, tx.matches[0], "-[r]->")
+	require.Contains(t, tx.matches[0], "m:")
+	require.NotContains(t, tx.matches[1], "DETACH")
+	for _, q := range tx.queries {
+		for _, v := range []string{"parallel: false", "retries: 3", "errorMessages", "batchSize: 1000"} {
+			require.Contains(t, q, v)
+		}
+	}
+	require.Equal(t, "deadlock", graphDeleteReason(map[string]any{"secret DeadlockDetectedException": 1}))
+	release, err := lockGraph(t.Context(), ns)
+	require.NoError(t, err)
+	defer release()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.ErrorIs(t, repo.DelGraph(ctx, []types.NameSpace{ns}), context.Canceled)
+}
+
 type deleteGraphDriver struct {
 	neo4j.Driver
 	tx *deleteGraphTx
@@ -63,10 +88,14 @@ func (s deleteGraphSession) Close(context.Context) error { return nil }
 type deleteGraphTx struct {
 	neo4j.ManagedTransaction
 	results []deleteBatchResult
+	queries []string
+	matches []string
 	runs    int
 }
 
-func (tx *deleteGraphTx) Run(context.Context, string, map[string]any) (neo4j.Result, error) {
+func (tx *deleteGraphTx) Run(_ context.Context, q string, args map[string]any) (neo4j.Result, error) {
+	tx.queries = append(tx.queries, q)
+	tx.matches = append(tx.matches, args["match"].(string))
 	result := tx.results[tx.runs]
 	tx.runs++
 	return result, nil

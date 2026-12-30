@@ -327,6 +327,8 @@ func RegisterSyncHandlers(params SyncTaskParams) {
 	params.Executor.RegisterHandler(types.TypeDocumentDetection, params.KnowledgeService.ProcessDocumentDetection)
 	params.Executor.RegisterHandler(types.TypeDocumentProcess, params.KnowledgeService.ProcessDocument)
 	params.Executor.RegisterHandler(types.TypeManualProcess, params.KnowledgeService.ProcessManualUpdate)
+	params.Executor.RegisterHandler(types.TypeRetrievalEvaluation, params.KnowledgeBaseService.ProcessRetrievalEvaluation)
+	params.Executor.RegisterHandler(types.TypeAssociationBuild, params.KnowledgeBaseService.ProcessAssociationBuild)
 	params.Executor.RegisterHandler(types.TypeFAQImport, params.KnowledgeService.ProcessFAQImport)
 	params.Executor.RegisterHandler(types.TypeQuestionGeneration, params.KnowledgeService.ProcessQuestionGeneration)
 	params.Executor.RegisterHandler(types.TypeSummaryGeneration, params.KnowledgeService.ProcessSummaryGeneration)

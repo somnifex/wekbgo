@@ -73,6 +73,23 @@ graph_dc down --volumes
 
 图谱用例验证无标签预览、无示例建库、后台抽取、实体 ID 映射、关系来源和自定义指令中的百分号。浏览器用例覆盖回车整体添加、选择拆分、粘贴换行和制表符、取消、保存重开和手动拆分旧标签。
 
+## 检索与评测
+
+按前述隔离环境准备正式应用和前端镜像。使用 PostgreSQL 与 Redis、SQLite 与内存队列两种组合，分别启用和关闭 Neo4j 运行以下用例。启用 Neo4j 时叠加 `compose.graph.yml` 并设置 `E2E_GRAPH=1`，关闭时设为 0 并省略图谱用例。
+
+```bash
+E2E_GRAPH=0 npm test --prefix tests/e2e -- manual-associations.spec.mjs wiki.spec.mjs wiki-mcp.spec.mjs retrieval-unified.spec.mjs retrieval-evaluation.spec.mjs
+E2E_GRAPH=1 npm test --prefix tests/e2e -- manual-associations.spec.mjs wiki.spec.mjs wiki-mcp.spec.mjs retrieval-unified.spec.mjs retrieval-evaluation.spec.mjs graph-compatible.spec.mjs graph-paths.spec.mjs
+```
+
+手动构建用例检查无自动生成、幂等提交、取消、版本冲突、人工页面保护与 390 像素宽度下的正文空间。
+
+故障恢复仅在可销毁的隔离环境运行。设置 `E2E_ASSOCIATION_FAULT_PROJECT` 为实际 Compose 项目名（wkassoc 后接数字），指定对应的 `E2E_UI_PORT` 和 `E2E_MOCK_PORT`。双实例需额外准备同项目同配置且共享主库、队列和文件的应用容器，命名为项目名加 `-peer`，设置 `E2E_ASSOCIATION_DUAL=1`。执行 `npm test --prefix tests/e2e -- manual-associations.spec.mjs -g 隔离环境中断` 会强制中断并重启测试应用。常规测试保持这两个故障开关未设置。
+
+覆盖更多菜单、键盘与权限隐藏、检索策略、文档选择、单题评测、题集版本和导入、异步任务、报告、对比及窄屏弹窗。图谱用例验证三跳原文定位、跨文档手动确认及拆分、批量删除与相邻数据隔离。部分权限和故障反馈通过浏览器拦截验证，不能替代后端授权测试。
+
+Neo4j 删除集成用例使用 `WEKBGO_NEO4J_TEST_URI` 指向无认证、可丢弃且启用 APOC 的实例，运行 `go test -count=1 -run 'TestOverlappingGraphDeleteIntegration|TestGraphSourceIsolationIntegration' ./internal/application/repository/retriever/neo4j`。测试创建独立命名空间，验证千条以上关系、交叠并发、重复删除、分块证据清理及库隔离。严禁连接业务图谱。
+
 ## MinerU Compatible
 
 使用本目录的模拟服务镜像和包含 Poppler、ImageMagick 的应用镜像。启动隔离测试栈后，在仓库根目录执行 `npm test --prefix tests/e2e -- mineru-compatible.spec.mjs`。测试会临时绑定解析模型，结束时还原原有解析设置。覆盖分项检测、系统设置抽屉、双页合成 PDF、表格合并、跨页来源、检索、重解析和停用渠道后的旧数据保护。无需真实网关密钥。

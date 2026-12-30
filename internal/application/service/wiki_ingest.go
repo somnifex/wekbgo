@@ -675,18 +675,8 @@ func enqueueWikiRetract(
 	return nil
 }
 
-// Handle implements interfaces.TaskHandler for asynq task processing. The
-// wiki service owns two task types, dispatched here by type so a single
-// registered handler covers both the ingest batch and the debounced
-// KB-global finalize pass.
-func (s *wikiIngestService) Handle(ctx context.Context, t *asynq.Task) error {
-	switch t.Type() {
-	case types.TypeWikiFinalize:
-		return s.ProcessWikiFinalize(ctx, t)
-	default:
-		return s.ProcessWikiIngest(ctx, t)
-	}
-}
+// Old queue messages have no build scope. Acknowledge without generating content.
+func (s *wikiIngestService) Handle(context.Context, *asynq.Task) error { return nil }
 
 func wikiIngestCleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
@@ -2461,7 +2451,13 @@ func (s *wikiIngestService) generateWithTemplateResult(
 							return nil, err
 						}
 					}
-					return chatModel.Chat(callCtx, msgs, o)
+					response, err := chatModel.Chat(callCtx, msgs, o)
+					if record, ok := ctx.Value(associationUsageKey{}).(func(*types.ChatResponse) error); ok {
+						if recordErr := record(response); recordErr != nil {
+							return nil, recordErr
+						}
+					}
+					return response, err
 				}
 				response, callErr := send(opts)
 				effectiveOptions = *opts

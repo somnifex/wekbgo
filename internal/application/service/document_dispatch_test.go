@@ -138,10 +138,10 @@ func TestDocumentPublicationAndClaims(t *testing.T) {
 	post := KnowledgePostProcessService{db: db}
 	p := types.KnowledgePostProcessPayload{KnowledgeID: k.ID, KnowledgeBaseID: kb.ID, RefreshReferencesOnly: true, Attempt: attempt}
 	require.NoError(t, db.Model(k).Update("summary_status", types.SummaryStatusCompleted).Error)
-	ok, err := post.startEnrichment(ctx, p, 0, false, false)
+	ok, err := post.startEnrichment(ctx, p, 0, false)
 	require.NoError(t, err)
 	require.True(t, ok)
-	ok, err = post.startEnrichment(ctx, p, 1, true, false)
+	ok, err = post.startEnrichment(ctx, p, 1, false)
 	require.NoError(t, err)
 	require.False(t, ok)
 	require.NoError(t, db.Where("id=?", k.ID).Take(&doc).Error)
@@ -171,7 +171,7 @@ func TestDocumentPublicationAndClaims(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, work, 4)
 	require.Equal(t, types.TypeDataTableSummary, work[0].TaskType)
-	ok, err = post.startEnrichment(ctx, p, len(work), false, true, work...)
+	ok, err = post.startEnrichment(ctx, p, len(work), true, work...)
 	require.NoError(t, err)
 	require.True(t, ok)
 	for i, item := range work {

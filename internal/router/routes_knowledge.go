@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/somnifex/wekbgo/internal/types"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -145,7 +146,47 @@ func RegisterFAQRoutes(r *gin.RouterGroup, handler *handler.FAQHandler, g *rbacG
 func RegisterKnowledgeBaseRoutes(r *gin.RouterGroup, handler *handler.KnowledgeBaseHandler, g *rbacGuards) {
 	search := g.apiKeyGroup(r.Group("/knowledge-search"), apiKeyRetrieve(apiKeyPolicy()))
 	search.POST("", handler.SearchKnowledge)
+	evaluation := apiKeyRetrieve(apiKeyPolicy()).WithCapability(types.APIKeyCapabilityRunEvaluations)
+	evaluation.RequireAll = true
+	evalRoutes := g.apiKeyGroup(r.Group("/knowledge-bases/:id/evaluations", g.KBAccessRead("id")), evaluation)
+	evalRoutes.GET("/datasets", handler.EvaluationDatasets)
+	evalRoutes.POST("/datasets", handler.EvaluationCreate)
+	evalRoutes.GET("/datasets/:dataset_id", handler.EvaluationDataset)
+	evalRoutes.PATCH("/datasets/:dataset_id", handler.EvaluationUpdate)
+	evalRoutes.DELETE("/datasets/:dataset_id", handler.EvaluationDelete)
+	evalRoutes.GET("/datasets/:dataset_id/versions", handler.EvaluationVersions)
+	evalRoutes.POST("/datasets/:dataset_id/import", handler.EvaluationImport)
+	evalRoutes.POST("/runs", handler.EvaluationStart)
+	evalRoutes.GET("/runs", handler.EvaluationRuns)
+	evalRoutes.GET("/runs/:run_id", handler.EvaluationReport)
+	evalRoutes.GET("/runs/:run_id/items", handler.EvaluationItems)
+	evalRoutes.POST("/runs/:run_id/cancel", handler.EvaluationCancel)
+	evalRoutes.GET("/runs/:run_id/export", handler.EvaluationExport)
+	evalRoutes.POST("/compare", handler.EvaluationCompare)
+	g.apiKeyRoute(r, http.MethodPost, "/knowledge-bases/:id/evaluations/test", evaluation, g.KBAccessRead("id"), handler.EvaluateItem)
+	g.apiKeyGroup(r.Group("/retrieval"), apiKeyRetrieve(apiKeyPolicy())).POST("/search", handler.UnifiedSearch)
+	g.apiKeyGroup(r.Group("/knowledge-bases/:id/graph"), apiKeyRetrieve(apiKeyPolicy())).POST("/paths", g.KBAccessRead("id"), handler.GraphPaths)
 
+	associations := r.Group("/knowledge-bases/:id/associations", g.KBAccessRead("id"))
+	associations.GET("/status", handler.AssociationStatus)
+	associations.GET("/builds", handler.AssociationList)
+	associations.POST("/builds", handler.AssociationStart)
+	associations.GET("/builds/:run_id", handler.AssociationGet)
+	associations.GET("/builds/:run_id/items", handler.AssociationItems)
+	associations.POST("/builds/:run_id/cancel", handler.AssociationCancel)
+	associations.POST("/builds/:run_id/retry", handler.AssociationRetry)
+	associations.POST("/maintenance", handler.AssociationMaintenance)
+	associations.GET("/entities/candidates", handler.AssociationCandidates)
+	associations.POST("/entities/candidates/:candidate_id/confirm", handler.AssociationConfirm)
+	associations.POST("/entities/candidates/:candidate_id/reject", handler.AssociationReject)
+	indexes := r.Group("/knowledge-bases/:id/retrieval", g.KBAccessRead("id"))
+	indexes.GET("/capabilities", handler.RetrievalIndex)
+	indexes.GET("/indexes", handler.RetrievalIndex)
+	indexes.POST("/indexes/rebuild", handler.RebuildRetrievalIndex)
+	entities := r.Group("/knowledge-bases/:id/graph/entities", g.KBAccessRead("id"))
+	entities.GET("/mappings", handler.EntityMappings)
+	entities.POST("/confirm", handler.ChangeEntityMapping)
+	entities.POST("/split", handler.ChangeEntityMapping)
 	kbgrp := r.Group("/knowledge-bases")
 	kb := g.apiKeyGroup(kbgrp, apiKeyRetrieve(apiKeyPolicy()))
 	kbManagement := kb.With(apiKeyManageKnowledgeBases(apiKeyPolicy()))

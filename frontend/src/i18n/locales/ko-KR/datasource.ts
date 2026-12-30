@@ -200,6 +200,7 @@ export default {
       capabilityRetrieveHint: '선택한 지식베이스 범위 내 데이터를 읽고 조회하고 검색할 수 있습니다. 세션을 만들거나 콘텐츠를 수정하지 않습니다.',
       capabilityIngest: '지식베이스 콘텐츠 쓰기',
       capabilityIngestHint: '허용된 지식베이스에 콘텐츠를 작성할 수 있습니다(문서 업로드, 청크/FAQ/태그/wiki 편집). 지식베이스나 에이전트를 새로 만들 수 없고, 지식베이스를 비울 수 없으며, 선택한 지식베이스 범위로 제한됩니다.',
+      retrievalTest: '검색 테스트', evaluation: '검색 평가', evaluationHint: '검색 및 지식 베이스 권한 필요',
       capabilityManageKbs: '지식베이스 관리',
       capabilityManageKbsHint: "허가된 지식 베이스를 관리합니다. 새로 만들려면 활성 소유자가 필요합니다.",
       capabilityManageModels: '모델 관리',
@@ -254,6 +255,9 @@ export default {
       tools: {
         list_knowledge_bases: '지식 베이스 목록',
         list_knowledge_basesDesc: '범위 내 지식 베이스와 지원하는 검색 방식을 반환합니다',
+        retrieval_search: '통합 검색', retrieval_searchDesc: '통합 검색 · Hybrid / Wiki / Graph',
+        graph_search: '그래프 검색', graph_searchDesc: '그래프 검색 · 1 hop',
+        graph_find_paths: '다중 경로', graph_find_pathsDesc: '다중 경로 · 1–4 hops',
         search_knowledge: '의미 검색',
         search_knowledgeDesc: '자연어 질문과 관련된 구절을 출처와 함께 찾습니다',
         grep_chunks: '키워드 / 정규식 검색',

@@ -31,13 +31,13 @@ function mount(t: TestContext, pane: 'profile' | 'libraries', listMyKBPermission
 test('matrix retains overlapping grants, ownership and new catalog actions', () => {
   const catalog = [...templates[2].permissions.map(p => p.action), 'kb.owner.transfer']
   const matrix = accessMatrix(sample, catalog, true).flatMap(g => g.rows)
-  assert.equal(matrix.length, 34)
+  assert.equal(matrix.length, 41)
   assert.deepEqual(matrix.find(r => r.action === 'kb.view')?.hits, [true, true, false])
   assert.deepEqual(matrix.find(r => r.action === 'asset.download')?.hits, [false, false, true])
   assert.equal(matrix.find(r => r.action === 'kb.owner.transfer')?.allowed, false)
   assert.equal(accessMatrix(sample, catalog, false).flatMap(g => g.rows).length, 4)
   const owner = { ...sample, allowed_actions: catalog, sources: [{ type: 'owner' as const, actions: catalog, expires_at: null }] }
-  assert.equal(accessMatrix(owner, catalog, false).flatMap(g => g.rows).length, 34)
+  assert.equal(accessMatrix(owner, catalog, false).flatMap(g => g.rows).length, 41)
   assert.equal(accessMatrix(sample, [...catalog, 'new.action'], true).at(-1)?.group, 'other')
 })
 

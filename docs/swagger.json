@@ -6024,6 +6024,433 @@
                 ]
             }
         },
+        "/knowledge-bases/{id}/associations/builds": {
+            "get": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "查看构建历史",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "分页游标",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "创建跨文件关联任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "构建请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/builds/{run_id}": {
+            "get": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "查看构建进度",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/builds/{run_id}/cancel": {
+            "post": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "取消构建",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/builds/{run_id}/items": {
+            "get": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "查看构建明细",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "分页游标",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/builds/{run_id}/retry": {
+            "post": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "重试失败项",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "任务 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/entities/candidates": {
+            "get": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "查看实体候选",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "分页游标",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/entities/candidates/{candidate_id}/confirm": {
+            "post": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "确认实体对应关系",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "候选 ID",
+                        "name": "candidate_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/entities/candidates/{candidate_id}/reject": {
+            "post": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "拒绝实体候选",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "候选 ID",
+                        "name": "candidate_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/maintenance": {
+            "post": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "修复 Wiki",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "构建请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/associations/status": {
+            "get": {
+                "tags": [
+                    "跨文件关联"
+                ],
+                "summary": "查看跨文件关联状态",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/knowledge-bases/{id}/document-updates": {
             "get": {
                 "description": "tab=summary 返回 pending 数量，其他视图返回 items 与 total。",
@@ -6539,6 +6966,776 @@
                 "x-api-key": {
                     "anyOf": [
                         "manage_kbs"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/compare": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "同版本实验对比",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "评测参数",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/datasets": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "列出评测集",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "新建评测集",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "评测参数",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/datasets/{dataset_id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "读取评测集",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "dataset_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "归档评测集",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "dataset_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "patch": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "保存评测集新版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "dataset_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "评测参数",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/datasets/{dataset_id}/import": {
+            "post": {
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "导入评测题目",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "dataset_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "CSV、XLSX 或 JSONL",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/datasets/{dataset_id}/versions": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "列出评测集版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "dataset_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/runs": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "列出评测任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "提交批量检索评测",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "评测参数",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EvaluationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/runs/{run_id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "读取评测报告",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/runs/{run_id}/cancel": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "取消评测任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/runs/{run_id}/export": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "导出评测报告",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/runs/{run_id}/items": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索评测"
+                ],
+                "summary": "查看逐题评测结果",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源 ID",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/evaluations/test": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索"
+                ],
+                "summary": "运行单题检索评测",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "标注及检索策略",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalTest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "allOf": [
+                        "retrieve",
+                        "run_evaluations"
                     ],
                     "scope": "application"
                 }
@@ -7868,6 +9065,165 @@
                 }
             }
         },
+        "/knowledge-bases/{id}/graph/entities/confirm": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索"
+                ],
+                "summary": "确认或拆分跨文档实体映射",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "确认传两端文档及名称，拆分传映射 ID",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/graph/entities/mappings": {
+            "get": {
+                "tags": [
+                    "检索"
+                ],
+                "summary": "查看已确认的文档实体映射",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/graph/entities/split": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索"
+                ],
+                "summary": "确认或拆分跨文档实体映射",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "确认传两端文档及名称，拆分传映射 ID",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EntityMapping"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/knowledge-bases/{id}/graph/overview": {
             "get": {
                 "description": "返回经过来源校验的局部图谱，优先保留完整关系。结果不代表全库统计。",
@@ -7940,6 +9296,72 @@
                         "description": "图谱服务不可用",
                         "schema": {
                             "$ref": "#/definitions/internal_handler.ErrorResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
+        "/knowledge-bases/{id}/graph/paths": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索"
+                ],
+                "summary": "按知识库检索多跳路径",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "查询及 graph 配置",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedResult"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 },
@@ -10214,6 +11636,102 @@
                 }
             }
         },
+        "/knowledge-bases/{id}/retrieval/capabilities": {
+            "get": {
+                "tags": [
+                    "检索"
+                ],
+                "summary": "查看检索能力或索引状态",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/retrieval/indexes": {
+            "get": {
+                "tags": [
+                    "检索"
+                ],
+                "summary": "查看检索能力或索引状态",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/retrieval/indexes/rebuild": {
+            "post": {
+                "tags": [
+                    "检索"
+                ],
+                "summary": "提交 Wiki 检索索引重建任务",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/knowledge-bases/{id}/tags": {
             "get": {
                 "description": "获取知识库下的所有标签及统计信息",
@@ -10567,7 +12085,6 @@
         },
         "/knowledge-bases/{id}/wiki/auto-fix": {
             "post": {
-                "description": "Automatically fix fixable wiki issues (broken links, etc.)",
                 "produces": [
                     "application/json"
                 ],
@@ -10585,27 +12102,30 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/internal_handler.AutoFixResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 },
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
-                ],
-                "x-api-key": {
-                    "anyOf": [
-                        "ingest"
-                    ],
-                    "scope": "application"
-                }
+                ]
             }
         },
         "/knowledge-bases/{id}/wiki/documents": {
@@ -10730,8 +12250,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
                             "allOf": [
                                 {
@@ -10741,10 +12261,7 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                                "type": "integer"
-                                            }
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun"
                                         }
                                     }
                                 }
@@ -10762,28 +12279,13 @@
                         "schema": {
                             "$ref": "#/definitions/internal_handler.ErrorResponse"
                         }
-                    },
-                    "503": {
-                        "description": "任务已保存，可重试调度",
-                        "schema": {
-                            "$ref": "#/definitions/internal_handler.ErrorResponse"
-                        }
                     }
                 },
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
-                ],
-                "x-api-key": {
-                    "anyOf": [
-                        "ingest"
-                    ],
-                    "scope": "application"
-                }
+                ]
             }
         },
         "/knowledge-bases/{id}/wiki/folders": {
@@ -11820,7 +13322,6 @@
         },
         "/knowledge-bases/{id}/wiki/rebuild-links": {
             "post": {
-                "description": "Re-parse all pages and rebuild bidirectional link references",
                 "produces": [
                     "application/json"
                 ],
@@ -11839,10 +13340,22 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/internal_handler.WikiMessageResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -11861,24 +13374,8 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
-                ],
-                "x-agent": {
-                    "id": "wiki.rebuild_links",
-                    "label": "name",
-                    "risk": "write",
-                    "target": "knowledge_base.get"
-                },
-                "x-agent-hint": "Use when wiki.lint reports link problems that do not match the page content.",
-                "x-api-key": {
-                    "anyOf": [
-                        "ingest"
-                    ],
-                    "scope": "application"
-                }
+                ]
             }
         },
         "/knowledge-bases/{id}/wiki/revert": {
@@ -13717,7 +15214,6 @@
         },
         "/knowledgebase/{id}/wiki/auto-fix": {
             "post": {
-                "description": "Automatically fix fixable wiki issues (broken links, etc.)",
                 "produces": [
                     "application/json"
                 ],
@@ -13736,27 +15232,30 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/internal_handler.AutoFixResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 },
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
-                ],
-                "x-api-key": {
-                    "anyOf": [
-                        "ingest"
-                    ],
-                    "scope": "application"
-                }
+                ]
             }
         },
         "/knowledgebase/{id}/wiki/documents": {
@@ -13883,8 +15382,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
                             "allOf": [
                                 {
@@ -13894,10 +15393,7 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "additionalProperties": {
-                                                "type": "integer"
-                                            }
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun"
                                         }
                                     }
                                 }
@@ -13915,28 +15411,13 @@
                         "schema": {
                             "$ref": "#/definitions/internal_handler.ErrorResponse"
                         }
-                    },
-                    "503": {
-                        "description": "任务已保存，可重试调度",
-                        "schema": {
-                            "$ref": "#/definitions/internal_handler.ErrorResponse"
-                        }
                     }
                 },
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
-                ],
-                "x-api-key": {
-                    "anyOf": [
-                        "ingest"
-                    ],
-                    "scope": "application"
-                }
+                ]
             }
         },
         "/knowledgebase/{id}/wiki/folders": {
@@ -14940,7 +16421,6 @@
         },
         "/knowledgebase/{id}/wiki/rebuild-links": {
             "post": {
-                "description": "Re-parse all pages and rebuild bidirectional link references",
                 "produces": [
                     "application/json"
                 ],
@@ -14959,10 +16439,22 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/internal_handler.WikiMessageResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.AssociationRun"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -14981,17 +16473,8 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
-                ],
-                "x-api-key": {
-                    "anyOf": [
-                        "ingest"
-                    ],
-                    "scope": "application"
-                }
+                ]
             }
         },
         "/knowledgebase/{id}/wiki/revert": {
@@ -17755,6 +19238,65 @@
                 }
             }
         },
+        "/retrieval/search": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索"
+                ],
+                "summary": "统一检索文档、Wiki 与关系路径",
+                "parameters": [
+                    {
+                        "description": "检索范围与策略",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-api-key": {
+                    "anyOf": [
+                        "retrieve"
+                    ],
+                    "scope": "application"
+                }
+            }
+        },
         "/storage-backends": {
             "get": {
                 "description": "List all storage backend instances, with credentials masked. The system default backend id is returned alongside the list.",
@@ -19304,8 +20846,8 @@
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
                             "allOf": [
                                 {
@@ -21964,6 +23506,13 @@
                 "asset.convert",
                 "asset.export",
                 "asset.move",
+                "graph.entity.manage",
+                "evaluation.view",
+                "evaluation.dataset.manage",
+                "evaluation.manage",
+                "evaluation.export",
+                "evaluation.run",
+                "search.diagnostics.view",
                 "search.execute",
                 "search.citation.view",
                 "search.answer.use",
@@ -22024,6 +23573,13 @@
                 "AssetConvert",
                 "AssetExport",
                 "AssetMove",
+                "GraphEntityManage",
+                "EvaluationView",
+                "EvaluationDataset",
+                "EvaluationManage",
+                "EvaluationExport",
+                "EvaluationRun",
+                "SearchDiagnostics",
                 "SearchExecute",
                 "SearchCitationView",
                 "SearchAnswerUse",
@@ -22384,6 +23940,12 @@
                 },
                 "requested": {
                     "type": "integer"
+                },
+                "run_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "started": {
                     "type": "integer"
@@ -23728,6 +25290,70 @@
                 "AnswerStrategyRandom"
             ]
         },
+        "github_com_somnifex_wekbgo_internal_types.AssociationRequest": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string"
+                },
+                "operation": {
+                    "type": "string"
+                },
+                "targets": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.AssociationRun": {
+            "type": "object",
+            "properties": {
+                "candidates": {
+                    "type": "integer"
+                },
+                "completed": {
+                    "type": "integer"
+                },
+                "created": {
+                    "type": "integer"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "finished": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "pages": {
+                    "type": "integer"
+                },
+                "parent_id": {
+                    "type": "string"
+                },
+                "snapshot": {
+                    "type": "integer"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "targets": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_somnifex_wekbgo_internal_types.AttrInject": {
             "type": "string",
             "enum": [
@@ -24864,6 +26490,107 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types.EntityMapping": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "left_doc": {
+                    "type": "string"
+                },
+                "left_name": {
+                    "type": "string"
+                },
+                "right_doc": {
+                    "type": "string"
+                },
+                "right_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.EvaluationInput": {
+            "type": "object",
+            "properties": {
+                "dataset_id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RetrievalTest"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "run_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "search": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.EvidenceEdge": {
+            "type": "object",
+            "properties": {
+                "chunk_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "relation": {
+                    "type": "string"
+                },
+                "reverse": {
+                    "type": "boolean"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.EvidencePath": {
+            "type": "object",
+            "properties": {
+                "edges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EvidenceEdge"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "start": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_somnifex_wekbgo_internal_types.ExtractConfig": {
             "type": "object",
             "properties": {
@@ -25698,6 +27425,12 @@
         "github_com_somnifex_wekbgo_internal_types.GraphNode": {
             "type": "object",
             "properties": {
+                "aliases": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "attributes": {
                     "type": "array",
                     "items": {
@@ -25709,6 +27442,9 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "entity_type": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -27977,6 +29713,38 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types.PathOptions": {
+            "type": "object",
+            "properties": {
+                "direction": {
+                    "type": "string"
+                },
+                "intersection": {
+                    "type": "boolean"
+                },
+                "max_hops": {
+                    "type": "integer"
+                },
+                "max_paths": {
+                    "type": "integer"
+                },
+                "relations": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "starts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "target": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_somnifex_wekbgo_internal_types.QuestionGenerationConfig": {
             "type": "object",
             "properties": {
@@ -28344,6 +30112,26 @@
                 },
                 "rerank": {
                     "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RerankDiagnostics"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.RetrievalTest": {
+            "type": "object",
+            "properties": {
+                "expected": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "no_answer": {
+                    "type": "boolean"
+                },
+                "search": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedQuery"
                 }
             }
         },
@@ -29297,6 +31085,126 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types.UnifiedHit": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "knowledge_title": {
+                    "type": "string"
+                },
+                "ranks": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "score": {
+                    "type": "number"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.UnifiedQuery": {
+            "type": "object",
+            "properties": {
+                "graph": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.PathOptions"
+                },
+                "include_diagnostics": {
+                    "type": "boolean"
+                },
+                "knowledge_base_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "knowledge_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "query": {
+                    "type": "string"
+                },
+                "rerank": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RerankOptions"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "top_k": {
+                    "type": "integer"
+                },
+                "wiki": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiOptions"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.UnifiedResult": {
+            "type": "object",
+            "properties": {
+                "diagnostics": {
+                    "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.RerankDiagnostics"
+                },
+                "graph_paths": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.EvidencePath"
+                    }
+                },
+                "partial": {
+                    "type": "boolean"
+                },
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.UnifiedHit"
+                    }
+                },
+                "sources": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "wiki_pages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_somnifex_wekbgo_internal_types.WikiHit"
+                    }
+                }
+            }
+        },
         "github_com_somnifex_wekbgo_internal_types.UpdateDecision": {
             "type": "object",
             "required": [
@@ -30010,6 +31918,38 @@
                 }
             }
         },
+        "github_com_somnifex_wekbgo_internal_types.WikiHit": {
+            "type": "object",
+            "properties": {
+                "chunk_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "depth": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "section": {
+                    "type": "string"
+                },
+                "snippet": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_somnifex_wekbgo_internal_types.WikiIndexEntry": {
             "type": "object",
             "properties": {
@@ -30075,6 +32015,17 @@
                     "type": "string"
                 },
                 "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_somnifex_wekbgo_internal_types.WikiOptions": {
+            "type": "object",
+            "properties": {
+                "max_depth": {
+                    "type": "integer"
+                },
+                "seed_limit": {
                     "type": "integer"
                 }
             }
@@ -31742,17 +33693,6 @@
             "type": "object",
             "properties": {
                 "error": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_handler.AutoFixResponse": {
-            "type": "object",
-            "properties": {
-                "fixed": {
-                    "type": "integer"
-                },
-                "message": {
                     "type": "string"
                 }
             }
@@ -34888,15 +36828,6 @@
             "properties": {
                 "error": {
                     "type": "string"
-                }
-            }
-        },
-        "internal_handler.WikiMessageResponse": {
-            "type": "object",
-            "properties": {
-                "message": {
-                    "type": "string",
-                    "x-agent": true
                 }
             }
         },

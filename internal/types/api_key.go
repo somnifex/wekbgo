@@ -12,20 +12,20 @@ import (
 )
 
 type APIKey struct {
-	ID               uint64          `json:"id" gorm:"primaryKey;autoIncrement"`
-	OwnerID          string          `json:"owner_id,omitempty"`
-	HolderUserID     *string         `json:"holder_user_id,omitempty" gorm:"type:varchar(36)"`
-	HolderType       CredentialHolderType `json:"holder_type" gorm:"type:varchar(24);not null;default:user"`
-	HolderID         *string         `json:"holder_id,omitempty" gorm:"type:varchar(36)"`
-	ActionMode       CredentialActionMode `json:"action_mode" gorm:"type:varchar(16);not null;default:inherit"`
-	AllowedActions   StringArray     `json:"allowed_actions,omitempty" gorm:"type:jsonb"`
+	ID                  uint64                        `json:"id" gorm:"primaryKey;autoIncrement"`
+	OwnerID             string                        `json:"owner_id,omitempty"`
+	HolderUserID        *string                       `json:"holder_user_id,omitempty" gorm:"type:varchar(36)"`
+	HolderType          CredentialHolderType          `json:"holder_type" gorm:"type:varchar(24);not null;default:user"`
+	HolderID            *string                       `json:"holder_id,omitempty" gorm:"type:varchar(36)"`
+	ActionMode          CredentialActionMode          `json:"action_mode" gorm:"type:varchar(16);not null;default:inherit"`
+	AllowedActions      StringArray                   `json:"allowed_actions,omitempty" gorm:"type:jsonb"`
 	AuthorizationStatus CredentialAuthorizationStatus `json:"authorization_status" gorm:"type:varchar(24);not null;default:role_bound"`
-	ScopeType        APIKeyScopeType `json:"scope_type" gorm:"type:varchar(16);not null;default:application;index"`
-	Name             string          `json:"name" gorm:"type:varchar(128);not null"`
-	UserRoleIDs      []string        `json:"user_role_ids,omitempty" gorm:"-"`
-	KeyHash          string          `json:"-" gorm:"type:varchar(64);not null;uniqueIndex"`
-	APIKey           string          `json:"-" gorm:"column:api_key;type:text;not null;default:''"`
-	KnowledgeBaseIDs StringArray     `json:"knowledge_base_ids" gorm:"type:jsonb;not null;default:'[]'"`
+	ScopeType           APIKeyScopeType               `json:"scope_type" gorm:"type:varchar(16);not null;default:application;index"`
+	Name                string                        `json:"name" gorm:"type:varchar(128);not null"`
+	UserRoleIDs         []string                      `json:"user_role_ids,omitempty" gorm:"-"`
+	KeyHash             string                        `json:"-" gorm:"type:varchar(64);not null;uniqueIndex"`
+	APIKey              string                        `json:"-" gorm:"column:api_key;type:text;not null;default:''"`
+	KnowledgeBaseIDs    StringArray                   `json:"knowledge_base_ids" gorm:"type:jsonb;not null;default:'[]'"`
 
 	Capabilities StringArray `json:"capabilities" gorm:"type:jsonb;not null;default:'[]'"`
 	LastUsedAt   *time.Time  `json:"last_used_at,omitempty"`
@@ -377,7 +377,7 @@ func ValidKeyCapabilities(kind APIKeyScopeType, values []string) bool {
 	}
 	for _, v := range values {
 		switch APIKeyCapability(v) {
-		case APIKeyCapabilityRetrieve, APIKeyCapabilityIngest, APIKeyCapabilityManageKnowledgeBases, APIKeyCapabilityManageDataSources, APIKeyCapabilityManageIAM:
+		case APIKeyCapabilityRunEvaluations, APIKeyCapabilityRetrieve, APIKeyCapabilityIngest, APIKeyCapabilityManageKnowledgeBases, APIKeyCapabilityManageDataSources, APIKeyCapabilityManageIAM:
 			if kind != APIKeyScopeApplication {
 				return false
 			}

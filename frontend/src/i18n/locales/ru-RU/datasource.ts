@@ -200,6 +200,7 @@ export default {
       capabilityRetrieveHint: 'Чтение, запросы и поиск данных в выбранном диапазоне баз знаний. Не создаёт сессии и не изменяет содержимое.',
       capabilityIngest: 'Запись в базы знаний',
       capabilityIngestHint: 'Позволяет ключу записывать содержимое в разрешённые базы знаний (загрузка документов, редактирование фрагментов/FAQ/тегов/wiki). Нельзя создавать базы знаний или агентов, нельзя очищать базу знаний; действие ограничено выбранными базами знаний.',
+      retrievalTest: 'Тест поиска', evaluation: 'Оценка поиска', evaluationHint: 'Требуется доступ к поиску и базе',
       capabilityManageKbs: 'Управление базами знаний',
       capabilityManageKbsHint: "Управление разрешёнными базами знаний. Для создания базы нужен активный владелец.",
       capabilityManageModels: 'Управление моделями',
@@ -254,6 +255,9 @@ export default {
       tools: {
         list_knowledge_bases: 'Список баз знаний',
         list_knowledge_basesDesc: 'Возвращает базы знаний в области и поддерживаемые режимы поиска',
+        retrieval_search: 'Единый поиск', retrieval_searchDesc: 'Единый поиск · Hybrid / Wiki / Graph',
+        graph_search: 'Поиск по графу', graph_searchDesc: 'Поиск по графу · 1 hop',
+        graph_find_paths: 'Пути в графе', graph_find_pathsDesc: 'Пути в графе · 1–4 hops',
         search_knowledge: 'Семантический поиск',
         search_knowledgeDesc: 'Находит релевантные фрагменты по вопросу на естественном языке, с источниками',
         grep_chunks: 'Поиск по ключевым словам / regex',

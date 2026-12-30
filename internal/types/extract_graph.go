@@ -16,6 +16,8 @@ type PromptTemplateStructured struct {
 }
 
 type GraphNode struct {
+	EntityType string   `json:"entity_type,omitempty"`
+	Aliases    []string `json:"aliases,omitempty"`
 	Name       string   `json:"name,omitempty"`
 	Chunks     []string `json:"chunks,omitempty"`
 	Attributes []string `json:"attributes,omitempty"`
@@ -36,9 +38,10 @@ type GraphRelation struct {
 }
 
 type GraphData struct {
-	Text     string           `json:"text,omitempty"`
-	Node     []*GraphNode     `json:"node,omitempty"`
-	Relation []*GraphRelation `json:"relation,omitempty"`
+	EvidenceStamp string           `json:"-" yaml:"-"`
+	Text          string           `json:"text,omitempty"`
+	Node          []*GraphNode     `json:"node,omitempty"`
+	Relation      []*GraphRelation `json:"relation,omitempty"`
 }
 
 // NameSpace represents the name space of the knowledge base and knowledge

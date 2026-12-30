@@ -41,13 +41,14 @@ export function embeddingGate() {
 
 export async function login() {
   let token
-  async function request(method, path, data, status = 200) {
+  async function request(method, path, data, status = 200, headers = {}) {
     const multipart = data instanceof FormData
     const response = await fetch(origin + '/api/v1' + path, {
       method, redirect: 'error',
       headers: {
         ...(!multipart && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: 'Bearer ' + token }),
+        ...headers,
       },
       body: multipart ? data : JSON.stringify(data),
     })

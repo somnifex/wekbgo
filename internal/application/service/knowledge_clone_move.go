@@ -1406,10 +1406,6 @@ func (s *knowledgeService) moveOneKnowledge(
 			if state.Phase == "reparse_pending" {
 				return s.enqueueMovedKnowledge(ctx, knowledge, sourceKB, targetKB)
 			}
-			if mode == "reuse_vectors" && targetKB.IsWikiAutoGenerateEnabled() {
-				_, err := EnqueueWikiIngest(ctx, s.task, s.taskPendingRepo, targetKB.ID, knowledge.ID)
-				return err
-			}
 			return nil
 		}
 	} else {
@@ -1450,13 +1446,6 @@ func (s *knowledgeService) moveOneKnowledge(
 		if err := s.cleanupMovedSourceWiki(ctx, knowledge, sourceKB, targetKB); err != nil {
 			return err
 		}
-		// reparse re-ingests through KnowledgePostProcess once the new chunks
-		// land; reuse_vectors keeps the existing chunks and never re-enters that
-		// pipeline, so the target KB has to be told about the document here.
-		if targetKB.IsWikiAutoGenerateEnabled() {
-			_, err := EnqueueWikiIngest(ctx, s.task, s.taskPendingRepo, targetKB.ID, knowledge.ID)
-			return err
-		}
 		return nil
 	case "reparse":
 		return s.moveKnowledgeReparse(ctx, knowledge, sourceKB, targetKB)
@@ -1491,6 +1480,18 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 	for _, chunk := range oldChunks {
 		chunkIDs = append(chunkIDs, chunk.ID)
 	}
+	// Source graph namespaces must not keep exposing a document after it
+	// leaves the KB. The exact namespace deletion is repeatable on retry.
+	if s.graphEngine != nil {
+		if err := s.graphEngine.DelGraph(ctx,
+			[]types.NameSpace{{
+				KnowledgeBase: sourceKB.ID,
+				Knowledge:     knowledge.ID,
+			}}); err != nil {
+			return err
+		}
+	}
+
 	if knowledge.EmbeddingModelID != "" {
 		engine, err := retriever.CreateRetrieveEngineForKB(
 			ctx,
@@ -1515,18 +1516,6 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 			chunkIDs,
 			model.GetDimensions(),
 			sourceKB.Type); err != nil {
-			return err
-		}
-	}
-
-	// Source graph namespaces must not keep exposing a document after it
-	// leaves the KB. The exact namespace deletion is repeatable on retry.
-	if s.graphEngine != nil {
-		if err := s.graphEngine.DelGraph(ctx,
-			[]types.NameSpace{{
-				KnowledgeBase: sourceKB.ID,
-				Knowledge:     knowledge.ID,
-			}}); err != nil {
 			return err
 		}
 	}

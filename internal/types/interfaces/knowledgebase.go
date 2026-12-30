@@ -64,6 +64,15 @@ type KnowledgeBaseService interface {
 	//   - Possible errors such as not existing, insufficient permissions, etc.
 	DeleteKnowledgeBase(ctx context.Context, id string) error
 
+	ProcessAssociationBuild(context.Context, *asynq.Task) error
+	DispatchAssociations(context.Context)
+	Association(context.Context, string, string, string, types.AssociationRequest) (any, error)
+	ProcessRetrievalEvaluation(context.Context, *asynq.Task) error
+	DispatchEvaluations(context.Context)
+	Evaluation(context.Context, string, string, string, types.EvaluationInput) (any, error)
+	EntityMappings(context.Context, string, string, types.EntityMapping) ([]types.EntityMapping, error)
+	RetrievalIndex(context.Context, string, string, string) (any, error)
+	UnifiedSearch(context.Context, types.UnifiedQuery) (*types.UnifiedResult, error)
 	// HybridSearch performs hybrid search (vector + keywords) in the knowledge base
 	// Parameters:
 	//   - ctx: Context information

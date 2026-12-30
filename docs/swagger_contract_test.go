@@ -433,7 +433,7 @@ func TestGraphRouteAliases(t *testing.T) {
 			}
 		}
 	}
-	if count != 24 || len(ids) != 10 || spec.Paths["/knowledge-bases/{id}/graph/overview"]["get"] == nil {
+	if count != 24 || len(ids) != 9 || spec.Paths["/knowledge-bases/{id}/graph/overview"]["get"] == nil {
 		t.Fatalf("%d aliases, %d wiki operations", count, len(ids))
 	}
 }

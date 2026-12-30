@@ -323,6 +323,7 @@ function capabilityLabel(value: string) {
 const saCapabilityOptions = computed(() => [
   { value: 'manage_iam', label: t('serviceAccounts.capabilities.manage_iam') },
   { value: 'retrieve', label: t('integrations.api.capabilityRetrieve') },
+  { value: 'run_evaluations', label: t('integrations.api.evaluation') },
   { value: 'ingest', label: t('integrations.api.capabilityIngest') },
   { value: 'manage_kbs', label: t('integrations.api.capabilityManageKbs') },
   { value: 'manage_datasources', label: t('integrations.api.capabilityManageDatasources') },

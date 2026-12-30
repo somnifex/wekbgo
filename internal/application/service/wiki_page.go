@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
 	"github.com/somnifex/wekbgo/internal/application/access"
 	"github.com/somnifex/wekbgo/internal/application/repository"
 	"github.com/somnifex/wekbgo/internal/common"
@@ -20,6 +19,7 @@ import (
 	"github.com/somnifex/wekbgo/internal/logger"
 	"github.com/somnifex/wekbgo/internal/types"
 	"github.com/somnifex/wekbgo/internal/types/interfaces"
+	"gorm.io/gorm"
 )
 
 // wikiInlineChunkCitationRegex matches internal short handles emitted by the
@@ -50,8 +50,7 @@ type wikiPageService struct {
 	chunkRepo interfaces.ChunkRepository
 	kbService interfaces.KnowledgeBaseService
 
-	taskPendingRepo interfaces.TaskPendingOpsRepository
-	redisClient     *redis.Client
+	db *gorm.DB
 }
 
 const maxWikiSearchKnowledgeBases = 32
@@ -61,17 +60,14 @@ func NewWikiPageService(
 	repo interfaces.WikiPageRepository,
 	chunkRepo interfaces.ChunkRepository,
 	kbService interfaces.KnowledgeBaseService,
-	taskPendingRepo interfaces.TaskPendingOpsRepository,
-	redisClient *redis.Client,
-
+	db *gorm.DB,
 ) interfaces.WikiPageService {
 	return &wikiPageService{
 		repo:      repo,
 		chunkRepo: chunkRepo,
 		kbService: kbService,
 
-		taskPendingRepo: taskPendingRepo,
-		redisClient:     redisClient,
+		db: db,
 	}
 }
 
@@ -738,6 +734,20 @@ func (s *wikiPageService) GetIndexView(
 		intro = indexPage.Summary
 	}
 
+	// Use only current, readable summaries for an automatic introduction.
+	if s.db != nil && !wikiManualPage(indexPage) {
+		entries, _, err := s.repo.ListByTypeLight(ctx, kbID, types.WikiPageTypeSummary, 3, 0)
+		if err != nil {
+			return nil, err
+		}
+		lines := []string{}
+		for _, entry := range entries {
+			if line := strings.TrimSpace(entry.Summary); line != "" && !slices.Contains(lines, line) {
+				lines = append(lines, line)
+			}
+		}
+		intro = strings.Join(lines, "\n\n")
+	}
 	return &types.WikiIndexResponse{
 		Intro:   intro,
 		Version: indexPage.Version,
@@ -1187,17 +1197,18 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 	var pendingTasks int64
 	var pendingIssues int64
 	var isActive bool
-	if s.taskPendingRepo != nil {
-		// Pending wiki ingest ops live in task_pending_ops keyed by
-		// (task_type="wiki:ingest", scope="knowledge_base", scope_id=kbID).
-		pendingTasks, _ = s.taskPendingRepo.PendingCount(ctx, wikiTaskType, wikiTaskScope, kbID)
-	}
-	if s.redisClient != nil {
-		// The "active batch in progress" flag is still a Redis-only
-		// short-lived signal (per-process lock with TTL renew); not
-		// worth migrating since it carries no durable state.
-		activeFlag, _ := s.redisClient.Exists(ctx, "wiki:active:"+kbID).Result()
-		isActive = activeFlag > 0
+	if s.db != nil && access.AssociationAllowed(ctx, types.AssociationRun{KB: kbID, Targets: "wiki"}, false) {
+		var run types.AssociationRun
+		result := s.db.WithContext(ctx).Where("kb=? AND state IN ('pending','running','canceling') AND targets IN ('wiki','graph,wiki')", kbID).Limit(1).Find(&run)
+		if result.Error != nil {
+			return nil, result.Error
+		}
+		isActive = result.RowsAffected > 0
+		if isActive {
+			if err := s.db.WithContext(ctx).Model(&types.AssociationRunItem{}).Where("run_id=? AND state='pending' AND kind IN ('wiki','vector','repair_links','repair_structure')", run.ID).Count(&pendingTasks).Error; err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	issues, _ := s.ListIssues(ctx, kbID, "", "pending")

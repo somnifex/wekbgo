@@ -76,7 +76,7 @@ func registerDocumentWork(ctx context.Context, tx *gorm.DB, kb *types.KnowledgeB
 	attempt := attemptFromCtx(ctx)
 	lang := types.LanguageFromContextOrDefault(ctx)
 	key := fmt.Sprintf("%s/%d", kb.ID, attempt)
-	post := types.KnowledgePostProcessPayload{KnowledgeID: k.ID, KnowledgeBaseID: kb.ID, Attempt: attempt, Language: lang, RefreshReferencesOnly: referencesOnly}
+	post := types.KnowledgePostProcessPayload{ReplaceGraph: opts.replaceGraph, KnowledgeID: k.ID, KnowledgeBaseID: kb.ID, Attempt: attempt, Language: lang, RefreshReferencesOnly: referencesOnly}
 	langfuse.InjectTracing(ctx, &post)
 	data, err := json.Marshal(post)
 	if err != nil {

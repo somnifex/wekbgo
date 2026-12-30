@@ -255,7 +255,7 @@ func TestWikiSummaryFailureLogs(t *testing.T) {
 		svc, ops := wikiTestClaim(t, db)
 		svc.chunkRepo = repository.NewChunkRepository(db)
 		svc.knowledgeSvc = &knowledgeService{repo: repository.NewKnowledgeRepository(db)}
-		svc.wikiService = NewWikiPageService(repository.NewWikiPageRepository(db), nil, nil, svc.pendingRepo, nil)
+		svc.wikiService = NewWikiPageService(repository.NewWikiPageRepository(db), nil, nil, nil)
 
 		for _, tc := range []struct {
 			status int
@@ -330,7 +330,7 @@ func TestWikiImageSourceSelection(t *testing.T) {
 	svc, ops := wikiTestClaim(t, db)
 	svc.chunkRepo = repository.NewChunkRepository(db)
 	svc.knowledgeSvc = &knowledgeService{repo: repository.NewKnowledgeRepository(db)}
-	svc.wikiService = NewWikiPageService(repository.NewWikiPageRepository(db), nil, nil, svc.pendingRepo, nil)
+	svc.wikiService = NewWikiPageService(repository.NewWikiPageRepository(db), nil, nil, nil)
 	model := &wikiEvidenceModel{}
 	result, updates, err := svc.mapOneDocument(ctx, model, WikiIngestPayload{KnowledgeBaseID: "kb"}, ops[0], svc.newWikiBatchContext("kb", nil))
 	require.NoError(t, err)
