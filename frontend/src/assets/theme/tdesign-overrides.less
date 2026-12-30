@@ -12,46 +12,25 @@
 }
 .t-dialog__header > .t-dialog__close { flex-shrink: 0; }
 
-// 悬浮面板皮肤：给 t-popup / t-select 等的 overlayClassName 加上 `wk-popover` 即可。
-// 用两级选择器压过 TDesign 默认的 .t-popup__content，不需要 !important。
+// 明细在弹窗内滚动，保留标题与翻页操作的可用空间。
+.t-dialog__ctx .t-dialog__position:has(> .retrieval-detail-dialog) {
+  padding-block: var(--app-space-3);
+}
+.t-dialog.retrieval-detail-dialog {
+  padding: var(--app-space-6);
+  .t-dialog__body { padding-bottom: 0; }
+  @media (max-width: 600px), (max-height: 640px) {
+    padding: var(--app-space-4);
+    .t-dialog__body { padding-top: var(--app-space-3); }
+  }
+}
+
+// 表单尺寸与浮层外观由 dropdown-menu.less 统一提供，长选项列表需要保留滚动。
 .wk-popover .t-popup__content {
   padding: 0;
-  border-radius: var(--app-radius-xl);
-  background: var(--td-bg-color-container);
-  border: 0.5px solid var(--td-component-stroke);
-  box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.03),
-    0 2px 4px rgba(0, 0, 0, 0.04),
-    0 8px 24px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
   overflow: hidden;
 }
-
-:root[theme-mode="dark"] .wk-popover .t-popup__content {
-  background: rgba(36, 36, 36, 0.92);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-// .wk-popover clips to its rounded corners with overflow:hidden, which also
-// cancels the overflow-y:auto TDesign puts on a select's list — the options
-// past the first screenful become unreachable rather than merely unseen.
-// Restore vertical scrolling for any select wearing this skin; the horizontal
-// axis stays clipped, which is what the rounded corners needed.
 .t-select__dropdown.wk-popover .t-popup__content {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-// The skin's padding:0 suits menus, whose items bring their own spacing. A popup
-// that holds a form (create user, change password) has no such inner
-// padding, so add `wk-popover--form` next to `wk-popover` to give it the frame
-// back, and let a tall form scroll instead of being clipped.
-.wk-popover.wk-popover--form .t-popup__content {
-  padding: 14px 16px;
-  min-width: 300px;
-  max-width: min(392px, calc(100vw - 24px));
-  max-height: min(480px, calc(100vh - 96px));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -81,12 +60,12 @@
   gap: 8px;
 }
 
-// 仅品牌填充态使用专用前景色，保留警告和危险操作的原有颜色。
-.t-button--variant-base.t-button--theme-primary:not(.t-button--ghost),
+// 高对比度前景仅用于实心控件，避免改变深色主题下媒体遮罩的白色文字。
+.t-button--variant-base:is(.t-button--theme-primary, .t-button--theme-danger, .t-button--theme-warning, .t-button--theme-success):not(.t-button--ghost),
 .t-checkbox:is(.t-is-checked, .t-is-indeterminate) .t-checkbox__input,
 .t-radio-group--primary-filled .t-radio-button.t-is-checked,
 .t-pagination__number:is(.t-is-current, :active),
-.t-tag--primary,
+.t-tag:is(.t-tag--primary, .t-tag--danger, .t-tag--warning, .t-tag--success),
 .t-switch.t-is-checked {
   --td-text-color-anti: var(--app-on-brand);
 }
@@ -97,7 +76,80 @@
 .t-input, .t-textarea__inner, .t-checkbox__input, .t-radio__input {
   --td-border-level-2-color: var(--td-component-border);
 }
-:where(button, a, [role="button"]):focus-visible {
+:is(.t-button, button, a, [role="button"], [role="menuitem"]):focus-visible {
   outline: 2px solid var(--app-focus-border);
   outline-offset: 2px;
+}
+
+/* 普通输入框聚焦时用品牌色描边，去掉外发光。 */
+.t-input:focus:not(.t-is-disabled):not(.t-is-error):not(.t-is-warning):not(.t-is-success),
+.t-input--focused:not(.t-is-error):not(.t-is-warning):not(.t-is-success),
+.t-textarea__inner:focus:not(.t-is-disabled):not(.t-is-error):not(.t-is-warning):not(.t-is-success),
+.t-textarea__inner.t-is-focused:not(.t-is-disabled):not(.t-is-error):not(.t-is-warning):not(.t-is-success) {
+  border-color: var(--td-brand-color);
+  box-shadow: none;
+}
+
+// 分段选择直接在选项上绘制选中态，换行、滚动或从隐藏面板恢复时不依赖位移测量。
+.t-radio-group.t-radio-group--filled:not(.t-radio-group--primary-filled) {
+  background: var(--app-selection-bg);
+  border-color: transparent;
+  border-radius: var(--app-radius-md);
+  padding: 2px;
+  gap: 2px;
+  max-width: 100%;
+
+  .t-radio-group__bg-block, .t-radio-button::before { display: none; }
+  .t-radio-button {
+    flex: none;
+    border-radius: var(--app-radius-sm);
+    color: var(--td-text-color-secondary);
+    transition: color var(--app-motion-fast), background-color var(--app-motion-fast);
+    &:hover:not(.t-is-disabled) { color: var(--td-text-color-primary); }
+    &.t-is-checked {
+      background: var(--td-bg-color-container);
+      color: var(--td-text-color-primary);
+      font-weight: 500;
+      box-shadow: var(--td-shadow-1);
+    }
+    &.t-is-disabled { color: var(--td-text-color-disabled); }
+    &:has(input:focus-visible) { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
+  }
+  &.app-icon-group .t-radio-button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 30px;
+    padding-inline: var(--app-space-2);
+  }
+}
+
+// 默认插槽中的图标和文字由 TDesign 包在同一个 span 内。
+.t-button > .t-button__text {
+  align-items: center;
+  min-width: 0;
+  &:where(:has(> svg.lucide, > .t-loading)) { gap: var(--app-space-1); }
+}
+.t-button:where(:has(> svg.lucide:not(.t-icon) + .t-button__text:not(:empty))) {
+  gap: var(--app-space-2);
+}
+
+.t-empty {
+  padding-block: var(--app-space-8);
+  &.t-size-s { padding-block: var(--app-space-3); }
+  .t-empty__image { color: var(--td-text-color-placeholder); }
+  &:not(.t-size-s, .t-size-l) .t-empty__image:has(> .app-empty-icon) {
+    align-items: center;
+    width: 64px;
+    height: 64px;
+    margin: 0 auto var(--app-space-4);
+    border-radius: 50%;
+    background: var(--td-bg-color-secondarycontainer);
+    font-size: var(--app-text-4xl);
+    & + .t-empty__title {
+      color: var(--td-text-color-primary);
+      font-size: var(--app-text-lg);
+      font-weight: 600;
+    }
+  }
 }

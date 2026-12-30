@@ -1,9 +1,9 @@
 <template>
   <div class="folder-picker">
-    <div v-if="showBack" class="folder-picker__header" @click.stop="emit('back')">
+    <t-button variant="text" block v-if="showBack" class="folder-picker__header" @click.stop="emit('back')">
       <AppIcon name="chevron-left" size="16px" />
       <span>{{ t('knowledgeBase.moveToFolder.action') }}</span>
-    </div>
+    </t-button>
 
     <div ref="listRef" class="folder-picker__list">
       <template v-for="row in renderRows" :key="row.key">
@@ -14,12 +14,13 @@
           :class="{ current: effectiveCurrentPath === row.path }"
           :style="{ '--folder-picker-depth': row.depth }"
           :title="row.path || undefined"
-          @click.stop="choose(row.path)"
         >
-          <AppIcon :name="row.isRoot ? 'folder-open' : 'folder'" class="folder-picker__icon" />
-          <span class="folder-picker__name">{{ row.label }}</span>
-          <button
-            type="button"
+          <t-button variant="text" class="folder-picker__choose" :disabled="effectiveCurrentPath === row.path && !allowReselect"
+            @click.stop="choose(row.path)">
+            <AppIcon :name="row.isRoot ? 'folder-open' : 'folder'" class="folder-picker__icon" />
+            <span class="folder-picker__name">{{ row.label }}</span>
+          </t-button>
+          <t-button variant="text" shape="square" size="small"
             class="folder-picker__add"
             :title="row.isRoot
               ? t('knowledgeBase.moveToFolder.newFolderAddRoot')
@@ -30,7 +31,7 @@
             @click.stop="startCreatingUnder(row.path)"
           >
             <AppIcon name="folder-add" />
-          </button>
+          </t-button>
           <AppIcon v-if="effectiveCurrentPath === row.path" name="check" class="folder-picker__current" />
         </div>
 
@@ -39,15 +40,15 @@
           class="folder-picker__item folder-picker__item--create"
           :style="{ '--folder-picker-depth': row.depth }"
           @click.stop
+          @keydown.esc.stop="cancelCreating"
+          @keydown.enter.stop="commitNewFolder"
         >
           <AppIcon name="folder" class="folder-picker__icon" />
-          <input
-            ref="newFolderInputRef"
-            v-model.trim="newFolderName"
+          <t-input
+            size="small"
+            v-model="newFolderName"
             class="folder-picker__input"
             :placeholder="t('knowledgeBase.moveToFolder.newFolderPlaceholder')"
-            @keydown.enter.stop="commitNewFolder"
-            @keydown.esc.stop="cancelCreating"
           />
         </div>
       </template>
@@ -102,7 +103,6 @@ const { t } = useI18n()
 
 const creatingUnder = ref<string | null>(null)
 const newFolderName = ref('')
-const newFolderInputRef = ref<HTMLInputElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
 const localCreatedPaths = ref<string[]>([])
 const selectedPath = ref<string | null>(null)
@@ -165,7 +165,7 @@ watch(
   async (value) => {
     if (value === null) return
     await nextTick()
-    newFolderInputRef.value?.focus()
+    listRef.value?.querySelector<HTMLInputElement>('.folder-picker__input input')?.focus()
   },
 )
 
@@ -215,9 +215,9 @@ const scrollToFolder = async (path: string) => {
   row?.scrollIntoView({ block: 'nearest' })
 }
 
-const commitNewFolder = async () => {
-  if (creatingUnder.value === null) return
-  const name = normalizeFolderPath(newFolderName.value)
+const commitNewFolder = async (event: KeyboardEvent) => {
+  if (event.isComposing || creatingUnder.value === null) return
+  const name = normalizeFolderPath(newFolderName.value.trim())
   if (!name) return
   const path = joinFolderPath(creatingUnder.value, name)
   if (displayOptions.value.some((option) => option.path === path)) {
@@ -243,23 +243,9 @@ const commitNewFolder = async () => {
 }
 
 .folder-picker__header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  margin-bottom: 2px;
+  justify-content: flex-start;
+  padding-inline: 10px;
   border-bottom: 1px solid var(--td-component-stroke);
-  color: var(--td-text-color-primary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  font-weight: 400;
-  line-height: 20px;
-  cursor: pointer;
-
-  &:hover {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-container-hover);
-  }
 }
 
 .folder-picker__list {
@@ -290,39 +276,17 @@ const commitNewFolder = async () => {
   font-size: var(--app-text-base);
   font-weight: 400;
   line-height: 20px;
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease;
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-
-    .folder-picker__add {
-      opacity: 1;
-      pointer-events: auto;
-    }
+  &:hover, &:focus-within {
+    .folder-picker__add { opacity: 1; pointer-events: auto; }
   }
+}
 
-  &.current {
-    color: var(--td-text-color-placeholder);
-    cursor: default;
-
-    &:hover {
-      background: transparent;
-
-      .folder-picker__add {
-        opacity: 1;
-        pointer-events: auto;
-      }
-    }
-  }
-
-  &--create {
-    cursor: default;
-
-    &:hover {
-      background: transparent;
-    }
-  }
+.folder-picker__choose {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 0;
+  :deep(.t-button__text) { min-width: 0; display: flex; align-items: center; gap: 6px; }
 }
 
 .folder-picker__icon {
@@ -340,27 +304,8 @@ const commitNewFolder = async () => {
 }
 
 .folder-picker__add {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-right: -2px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  opacity: 0;
-  pointer-events: none;
-  cursor: pointer;
-  transition: opacity var(--app-motion-fast) ease, color var(--app-motion-fast) ease, background var(--app-motion-fast) ease;
-
-  &:hover {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-component);
-  }
+  flex: none;
+  @media (hover: hover) and (pointer: fine) { opacity: 0; pointer-events: none; }
 }
 
 .folder-picker__current {
@@ -369,17 +314,5 @@ const commitNewFolder = async () => {
   color: var(--td-text-color-placeholder);
 }
 
-.folder-picker__input {
-  flex: 1;
-  min-width: 0;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--td-brand-color);
-  border-radius: var(--app-radius-xs);
-  background: var(--td-bg-color-container);
-  color: var(--td-text-color-primary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-md);
-  outline: none;
-}
+.folder-picker__input { flex: 1; min-width: 0; }
 </style>

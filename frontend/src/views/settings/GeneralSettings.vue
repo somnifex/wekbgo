@@ -112,7 +112,7 @@
           <p class="desc">{{ $t('font.fontSizeDescription') }}</p>
         </div>
         <div class="setting-control">
-          <t-radio-group
+          <t-radio-group variant="default-filled"
             v-model="localFontSize"
             @change="handleFontSizeChange"
           >

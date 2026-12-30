@@ -397,10 +397,10 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
         <div class="cell cell-actions" role="cell" v-if="(permissions?.menu ?? canEdit) || (permissions?.view && item.type === 'file' && item.parse_status === 'completed' && !item.metadata?.datasource_id)" @click.stop>
           <t-popup :visible="moreOpen === item.id" placement="bottom-right" trigger="click" destroy-on-close overlay-class-name="card-more"
             :on-visible-change="(v: boolean) => onMoreVisible(item.id, v)">
-            <button class="row-more-btn" :class="{ active: moreOpen === item.id }" type="button"
+            <t-button variant="text" shape="square" size="small" class="row-more-btn" :class="{ active: moreOpen === item.id }"
               :aria-label="`${item.file_name} · ${t('knowledgeBase.columnActions')}`" :aria-expanded="moreOpen === item.id">
               <AppIcon name="more" size="16px" />
-            </button>
+            </t-button>
             <template #content>
               <!-- Move: folder picker (must win over the normal menu while open) -->
               <div v-if="folderPickerItemId === item.id" class="card-menu move-menu">
@@ -415,10 +415,10 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
 
               <!-- Normal menu -->
               <div v-else-if="moveMenuMode === 'normal'" class="card-menu">
-                <button v-if="permissions?.metadata ?? canEdit" type="button" class="card-menu-item row-tag-menu-action" @click.stop="moreOpen = null; tagEditorId = item.id">
+                <t-button variant="text" block v-if="permissions?.metadata ?? canEdit" class="card-menu-item row-tag-menu-action" @click.stop="moreOpen = null; tagEditorId = item.id">
                   <AppIcon name="discount" class="icon" />
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
-                </button>
+                </t-button>
                 <DocumentActionMenu :permissions="permissions"
                   :item="item"
                   :can-download="canDownload"
@@ -439,10 +439,10 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
 
               <!-- Move: target KB list -->
               <div v-else-if="moveMenuMode === 'targets'" class="card-menu move-menu">
-                <div class="move-menu-header" @click.stop="emit('move-back')">
+                <t-button variant="text" block class="move-menu-header" @click.stop="emit('move-back')">
                   <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveToKnowledgeBase') }}</span>
-                </div>
+                </t-button>
                 <div v-if="moveTargetsLoading" class="move-menu-loading">
                   <t-loading size="small" />
                 </div>
@@ -450,21 +450,21 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
                   {{ $t('knowledgeBase.moveNoTargets') }}
                 </div>
                 <template v-else>
-                  <div v-for="kb in moveTargetKbs" :key="kb.id" class="card-menu-item"
+                  <t-button variant="text" block v-for="kb in moveTargetKbs" :key="kb.id" class="card-menu-item"
                     @click.stop="emit('move-select-target', kb)">
                     <AppIcon class="icon" name="root-list" />
                     <span class="move-target-name">{{ kb.name }}</span>
                     <span v-if="kb.knowledge_count !== undefined" class="move-target-count">{{ kb.knowledge_count }}</span>
-                  </div>
+                  </t-button>
                 </template>
               </div>
 
               <!-- Move: confirm with mode selection -->
               <div v-else-if="moveMenuMode === 'confirm'" class="card-menu move-menu">
-                <div class="move-menu-header" @click.stop="emit('move-back')">
+                <t-button variant="text" block class="move-menu-header" @click.stop="emit('move-back')">
                   <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveConfirmTitle') }}</span>
-                </div>
+                </t-button>
                 <div class="move-confirm-body">
                   <div class="move-target-info">
                     <AppIcon name="arrow-right" size="14px" />
@@ -889,29 +889,8 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
 }
 
 .row-more-btn {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: transparent;
-  border-radius: 5px;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
   opacity: 0;
-  transition: opacity var(--app-motion-fast) ease, background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover {
-    background: var(--td-component-stroke);
-    color: var(--td-text-color-primary);
-  }
-
-  &.active {
-    opacity: 1;
-    background: var(--td-component-stroke);
-    color: var(--td-text-color-primary);
-  }
+  &.active { opacity: 1; background: var(--td-bg-color-container-hover); }
 }
 
 .row-source {

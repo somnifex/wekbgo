@@ -4,9 +4,9 @@
       <div class="section-header__titlewrap">
         <h2>{{ envText('title') }}</h2>
         <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '380px' }">
-          <button type="button" class="hint-trigger" :aria-label="envText('helpAria')">
+          <t-button variant="text" theme="default" shape="square" size="small" class="hint-trigger" :aria-label="envText('helpAria')">
             <AppIcon name="help-circle" size="16px" />
-          </button>
+          </t-button>
           <template #content>
             <div class="hint-popover">
               <div class="hint-popover__block">
@@ -635,24 +635,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.hint-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: help;
-  line-height: 1;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--td-brand-color);
-  }
 }
 
 .hint-popover {

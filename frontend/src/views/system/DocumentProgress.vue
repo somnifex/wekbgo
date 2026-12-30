@@ -268,7 +268,7 @@
           <div v-else class="dp-failure-list">
             <article v-for="failure in detail.failures" :key="failure.id" class="dp-failure-card">
               <div class="dp-failure-head">
-                <strong class="dp-failure-type">{{ failure.task_type }}</strong>
+                <strong class="dp-failure-type">{{ t(runtimeTaskLabelKey(failure.task_type)) }}</strong>
                 <span class="dp-failure-sep" aria-hidden="true">·</span>
                 <span class="dp-failure-meta">{{ t('documentProgress.failureAttempts', { count: failure.fail_count }) }}</span>
                 <span class="dp-failure-time">{{ formatTime(failure.failed_at) }}</span>
@@ -291,6 +291,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
+import { runtimeTaskLabelKey } from './runtimeTaskTypes'
 import {
   getDocumentProgress, listDocumentProgress, startDocumentWiki,
   type DocumentProgress, type DocumentProgressDetail, type DocumentProgressStatus, type WikiStartResult,

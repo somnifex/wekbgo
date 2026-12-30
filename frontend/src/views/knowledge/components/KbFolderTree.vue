@@ -8,25 +8,25 @@
           {{ t('knowledgeBase.folderTree.totalDocuments', { count: tree.total_document_count }) }}
         </span>
         <t-tooltip :content="t('knowledgeBase.folderTree.collapse')" placement="top">
-          <button
-            type="button"
+          <t-button
+            variant="text" theme="default" shape="square" size="small"
             class="kb-folder-tree__icon-btn"
             :aria-label="t('knowledgeBase.folderTree.collapse')"
             @click="emit('update:collapsed', true)"
           >
             <AppIcon name="chevron-left-double" size="15px" />
-          </button>
+          </t-button>
         </t-tooltip>
       </template>
       <t-tooltip v-else :content="t('knowledgeBase.folderTree.expand')" placement="right">
-        <button
-          type="button"
+        <t-button
+          variant="text" theme="default" shape="square" size="small"
           class="kb-folder-tree__icon-btn"
           :aria-label="t('knowledgeBase.folderTree.expand')"
           @click="emit('update:collapsed', false)"
         >
           <AppIcon name="chevron-right-double" size="15px" />
-        </button>
+        </t-button>
       </t-tooltip>
     </div>
 
@@ -106,15 +106,15 @@
                 overlay-class-name="card-more-popup"
                 @visible-change="(visible: boolean) => onFolderMenuVisible(row.path, visible)"
               >
-                <button
-                  type="button"
+                <t-button
+                  variant="text" theme="default" shape="square" size="small"
                   class="kb-folder-row__more"
                   :class="{ 'is-open': menuOpenPath === row.path }"
                   :aria-label="t('knowledgeBase.columnActions')"
                   @click.stop
                 >
                   <AppIcon name="more" />
-                </button>
+                </t-button>
                 <template #content>
                   <div class="popup-menu kb-folder-row__menu" @click.stop>
                     <div class="popup-menu-item" @click="onFolderMenuRename(row)">
@@ -303,26 +303,7 @@ watch(
   color: var(--td-text-color-placeholder);
 }
 
-.kb-folder-tree__icon-btn {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-container-hover);
-  }
-}
+.kb-folder-tree__icon-btn { flex-shrink: 0; }
 
 .kb-folder-tree__body {
   flex: 1;

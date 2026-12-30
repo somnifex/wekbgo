@@ -18,7 +18,7 @@
               <div class="kb-id-field">
                 <code class="kb-id-value" :title="activeKbId">{{ activeKbId }}</code>
                 <t-tooltip :content="$t('common.copy')" placement="top">
-                  <t-button theme="default" size="small" variant="text" class="kb-id-copy"
+                  <t-button theme="default" size="small" variant="text" class="kb-id-copy" shape="square" :aria-label="$t('common.copy')"
                     @click="copyKbId">
                     <AppIcon name="file-copy" />
                   </t-button>
@@ -28,7 +28,7 @@
 
             <div class="form-item">
               <label class="form-label required">{{ $t('knowledgeEditor.basic.typeLabel') }}</label>
-              <t-radio-group
+              <t-radio-group variant="default-filled"
                 v-model="formData.type"
                 :disabled="editorMode === 'edit'"
                 data-guide="kb-create-type"
@@ -69,7 +69,6 @@
                   >
                     <span class="indexing-check-title">
                       {{ $t('knowledgeEditor.indexing.wikiTitle') }}
-                      <span class="indexing-new-badge">NEW</span>
                     </span>
                   </t-checkbox>
                   <p class="indexing-check-desc">{{ $t('knowledgeEditor.indexing.wikiDesc') }}</p>
@@ -86,7 +85,7 @@
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item">
               <label class="form-label">{{ $t('knowledgeEditor.wiki.extractionGranularityLabel') }}</label>
               <p class="form-tip">{{ $t('knowledgeEditor.wiki.extractionGranularityTip') }}</p>
-              <t-radio-group
+              <t-radio-group variant="default-filled"
                 :value="resolvedGranularity"
                 class="granularity-radio-group"
                 @change="handleGranularityChange"
@@ -277,7 +276,7 @@
           <div class="section-body">
             <div class="form-item">
               <label class="form-label required">{{ $t('knowledgeEditor.faq.indexModeLabel') }}</label>
-              <t-radio-group
+              <t-radio-group variant="default-filled"
                 v-model="formData.faqConfig.indexMode"
               >
                 <t-radio-button value="question_only">{{ $t('knowledgeEditor.faq.modes.questionOnly') }}</t-radio-button>
@@ -287,7 +286,7 @@
             </div>
             <div class="form-item">
               <label class="form-label required">{{ $t('knowledgeEditor.faq.questionIndexModeLabel') }}</label>
-              <t-radio-group
+              <t-radio-group variant="default-filled"
                 v-model="formData.faqConfig.questionIndexMode"
               >
                 <t-radio-button value="combined">{{ $t('knowledgeEditor.faq.modes.combined') }}</t-radio-button>
@@ -599,7 +598,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import KbCreateContextualGuide from '@/components/KbCreateContextualGuide.vue'
 import { KB_EDITOR_FOCUS_SECTION_EVENT, markContextualGuideDone } from '@/config/contextualGuides'
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
@@ -1198,7 +1197,8 @@ const loadKBData = async (
   } finally {
     if (isCurrentKBLoad(generation, kbId)) {
       loading.value = false
-      modalShell.markClean()
+      await nextTick()
+      if (generation === kbEditorLoadGeneration && props.visible) modalShell.markClean()
     }
   }
 }
@@ -1746,6 +1746,7 @@ const modalShell = useModalShell({
   visible: () => props.visible,
   close: handleClose,
   snapshot: () => formData.value,
+  loading: () => loading.value,
 })
 
 // 监听弹窗打开/关闭
@@ -1773,7 +1774,8 @@ watch(() => props.visible, async (newVal) => {
       hasFiles.value = false
       applyDefaultModelsIfEmpty()
       loading.value = false
-      modalShell.markClean()
+      await nextTick()
+      if (generation === kbEditorLoadGeneration && props.visible) modalShell.markClean()
     }
     if (generation !== kbEditorLoadGeneration || !props.visible) return
     if (initialSection && navItems.value.some(item => item.key === initialSection)) {
@@ -2154,20 +2156,6 @@ watch(() => chatResources.allModels, (list) => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.indexing-new-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  height: 16px;
-  border-radius: 3px;
-  font-size: var(--app-text-2xs);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.4px;
-  color: var(--td-brand-color);
-  background: var(--td-brand-color-light);
 }
 
 .indexing-check-desc {

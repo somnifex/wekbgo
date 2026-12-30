@@ -19,11 +19,11 @@
         </t-input>
       </Teleport>
       <div v-if="services.length === 0 && !authStore.isSystemAdmin" class="empty-state">
-        <t-empty :description="$t('mcpSettings.empty')" />
+        <t-empty :title="$t('mcpSettings.empty')" />
       </div>
 
       <div v-else-if="services.length > 0 && filteredServices.length === 0" class="empty-state">
-        <t-empty :description="$t('common.noResult')" />
+        <t-empty :title="$t('common.noResult')" />
         <t-button variant="outline" @click="query = ''">{{ $t('common.clear') }}</t-button>
         <t-button v-if="authStore.isSystemAdmin" variant="text" @click="handleAdd">
           {{ $t('mcpSettings.addService') }}
@@ -40,15 +40,15 @@
                 <h3 class="service-card__title" :title="service.name">{{ service.name }}</h3>
                 <span v-if="service.is_builtin" class="service-card__builtin">{{ $t('mcpSettings.builtin') }}</span>
                 <div v-if="authStore.isSystemAdmin" class="service-card__actions">
-                  <button type="button" class="service-card__icon-btn" :title="$t('common.edit')"
+                  <t-button variant="text" theme="default" shape="square" size="small" class="service-card__icon-btn" :title="$t('common.edit')"
                     :aria-label="`${service.name} · ${$t('common.edit')}`" @click="handleEdit(service)">
                     <AppIcon name="edit" :size="14" />
-                  </button>
-                  <button v-if="!service.is_builtin" type="button" class="service-card__icon-btn service-card__icon-btn--danger"
+                  </t-button>
+                  <t-button variant="text" theme="danger" shape="square" size="small" v-if="!service.is_builtin" class="service-card__icon-btn"
                     :disabled="togglingIds.has(service.id)" :title="$t('common.delete')"
                     :aria-label="`${service.name} · ${$t('common.delete')}`" @click="handleDelete(service)">
                     <AppIcon name="delete" :size="14" />
-                  </button>
+                  </t-button>
                 </div>
               </div>
               <p v-if="serviceUsage(service)" class="service-card__desc" :title="serviceUsage(service)">
@@ -338,7 +338,7 @@ defineExpose({ openAdd: handleAdd })
   padding: 80px 0;
   text-align: center;
 
-  :deep(.t-empty__description) {
+  :deep(.t-empty__title) {
     font-size: var(--app-text-base);
     color: var(--td-text-color-placeholder);
     margin-bottom: 16px;
@@ -481,40 +481,6 @@ defineExpose({ openAdd: handleAdd })
   display: flex;
   align-items: center;
   gap: 2px;
-}
-
-.service-card__icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: none;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-
-  :deep(.t-icon) {
-    display: block;
-    line-height: 1;
-  }
-
-  &:hover:not(:disabled) {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &--danger:hover:not(:disabled) {
-    color: var(--td-error-color);
-    background: color-mix(in srgb, var(--td-error-color) 8%, transparent);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-  }
 }
 
 .service-card__desc {

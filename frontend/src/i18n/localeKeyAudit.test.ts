@@ -90,7 +90,7 @@ const backend = (path: string) => readFileSync(new URL('../../../internal/' + pa
 const tasks = backend('types/task.go')
 const RUNTIME_WORKER_POOL_NAMES = Array.from(tasks.matchAll(/^\s*WorkerPool\w+\s*=\s*"(\w+)"/gm), m => m[1])
 const RUNTIME_QUEUE_NAMES = Array.from(tasks.matchAll(/^\s*Queue\w+\s*=\s*"(\w+)"/gm), m => m[1])
-const queuePage = readFileSync(new URL('../views/system/RuntimeQueues.vue', import.meta.url), 'utf8')
+const queuePage = readFileSync(new URL('../views/system/runtimeTaskTypes.ts', import.meta.url), 'utf8')
 const taskLabels = new Map(Array.from(queuePage.matchAll(/'([\w]+:[\w]+)': '([\w]+)'/g), m => [m[1], m[2]] as const))
 const RUNTIME_TASK_TYPE_KEYS = [...taskLabels.values()]
 

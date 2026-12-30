@@ -245,7 +245,6 @@ const icon = computed(() => props.name && Object.prototype.hasOwnProperty.call(i
 </template>
 
 <style scoped>
-.icon-loading { animation: icon-spin 1s linear infinite; }
-@keyframes icon-spin { to { transform: rotate(360deg); } }
+.icon-loading { animation: wk-spin 0.8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .icon-loading { animation: none; } }
 </style>

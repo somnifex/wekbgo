@@ -46,6 +46,7 @@ async function fixture(componentCode = compiled) {
     '@/utils/mcpBaseUrl': { resolveMcpBaseUrl: () => '' },
     '@/composables/useApiBaseUrlDisplay': { useApiBaseUrlDisplay: () => ({ apiBaseUrlDisplay: vue.ref('https://example.com') }) },
     '@/components/settings/SettingDrawer.vue': { default: {} },
+    '@/components/LocalDateTime.vue': { default: {} },
     '@/api/iam': {
       listMyRoles: async () => ({
         data: [

@@ -25,7 +25,7 @@
         </t-input>
       </Teleport>
       <div v-if="catalog.length === 0" class="empty-state">
-        <t-empty :description="skillText('emptyDesc')" />
+        <t-empty :title="skillText('emptyDesc')" />
         <p v-if="skillConfigs.length === 0" class="empty-hint">
           {{ $t('settings.skills.emptyNoSandboxHint') }}
         </p>
@@ -41,7 +41,7 @@
       </div>
 
       <div v-else-if="filteredCatalog.length === 0" class="empty-state">
-        <t-empty :description="$t('common.noResult')" />
+        <t-empty :title="$t('common.noResult')" />
         <div class="empty-actions">
           <t-button variant="outline" @click="query = ''">{{ $t('common.clear') }}</t-button>
           <t-button variant="text" @click="openAdd">{{ $t('settings.skills.addSkill') }}</t-button>
@@ -64,15 +64,15 @@
                   <span v-if="item.version" class="skill-card__type">{{ item.version }}</span>
                 </div>
                 <div class="skill-card__actions">
-                  <button type="button" class="skill-card__icon-btn" :title="$t('settings.sandbox.skillFiles')"
+                  <t-button variant="text" theme="default" shape="square" size="small" class="skill-card__icon-btn" :title="$t('settings.sandbox.skillFiles')"
                     :aria-label="$t('settings.sandbox.skillFiles')" @click="openCatalogFiles(item)">
                     <folder-icon :size="14" />
-                  </button>
-                  <button v-if="canDelete(item)" type="button" class="skill-card__icon-btn skill-card__icon-btn--danger"
+                  </t-button>
+                  <t-button variant="text" theme="danger" shape="square" size="small" v-if="canDelete(item)" class="skill-card__icon-btn"
                     :disabled="deletingId === item.id" :title="$t('settings.skills.deleteCatalog')"
                     :aria-label="$t('settings.skills.deleteCatalog')" @click="askDelete(item)">
                     <delete-icon :size="14" />
-                  </button>
+                  </t-button>
                 </div>
               </div>
               <p v-if="item.description" class="skill-card__desc" :title="item.description">
@@ -1288,7 +1288,6 @@ async function load() {
   }
 }
 
-
 watch(showManage, (open) => {
   if (!open) {
     void loadCatalog()
@@ -1425,7 +1424,7 @@ onUnmounted(() => {
   padding: 80px 0;
   text-align: center;
 
-  :deep(.t-empty__description) {
+  :deep(.t-empty__title) {
     font-size: var(--app-text-base);
     color: var(--td-text-color-placeholder);
     margin-bottom: 16px;
@@ -1617,42 +1616,6 @@ onUnmounted(() => {
 
   @media (hover: none) {
     opacity: 1;
-  }
-}
-
-.skill-card__icon-btn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: none;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-
-  :deep(svg) {
-    display: block;
-    overflow: visible;
-  }
-
-  &:hover:not(:disabled) {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &--danger:hover:not(:disabled) {
-    color: var(--td-error-color);
-    background: color-mix(in srgb, var(--td-error-color) 8%, transparent);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
   }
 }
 

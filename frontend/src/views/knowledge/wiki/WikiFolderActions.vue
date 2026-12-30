@@ -6,25 +6,26 @@
        row from treating the interaction as an expand/collapse toggle. -->
   <t-popup v-model:visible="open" trigger="click" placement="bottom-start" destroy-on-close
     :overlay-class-name="popupOverlayClass" @visible-change="onVisibleChange">
-    <span :class="['wiki-directory-action', 'wiki-directory-action--reveal', { 'is-open': open }]"
+    <t-button variant="text" shape="square" size="small" class="wiki-directory-action wiki-directory-action--reveal"
+      :class="{ 'is-open': open }" :aria-expanded="open" :aria-label="t('knowledgeEditor.wikiBrowser.folderActions')"
       :title="t('knowledgeEditor.wikiBrowser.folderActions')" @click.stop @dragstart.prevent.stop>
-      <AppIcon name="more" />
-    </span>
+      <template #icon><AppIcon name="more" size="16px" /></template>
+    </t-button>
     <template #content>
       <div class="wiki-folder-menu" @click.stop>
         <div v-if="mode === 'menu'" class="popup-menu">
-          <div v-if="canEdit" class="popup-menu-item" @click="enterMode('create')">
+          <t-button variant="text" block v-if="canEdit" class="popup-menu-item" @click="enterMode('create')">
             <AppIcon name="folder-add" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.newSubfolder') }}</span>
-          </div>
-          <div v-if="canEdit" class="popup-menu-item" @click="emitRename">
+          </t-button>
+          <t-button variant="text" block v-if="canEdit" class="popup-menu-item" @click="emitRename">
             <AppIcon name="edit" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.renameFolder') }}</span>
-          </div>
-          <div v-if="canDelete" class="popup-menu-item delete" @click="enterMode('delete')">
+          </t-button>
+          <t-button variant="text" block theme="danger" v-if="canDelete" class="popup-menu-item delete" @click="enterMode('delete')">
             <AppIcon name="delete" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.deleteFolder') }}</span>
-          </div>
+          </t-button>
         </div>
 
         <div v-else-if="mode === 'create'" class="anchored-form-popup-inner">
@@ -144,26 +145,10 @@ function submitDelete() {
 </script>
 
 <style lang="less" scoped>
-.wiki-directory-action {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  font-size: var(--app-text-lg);
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: color var(--app-motion-fast), opacity var(--app-motion-fast);
-
-  &:hover {
-    color: var(--td-brand-color);
-  }
-}
-
 .wiki-directory-action--reveal {
-  opacity: 0;
-
-  &.is-open {
-    opacity: 1;
-  }
+  flex-shrink: 0;
+  @media (hover: hover) and (pointer: fine) { opacity: 0; }
+  &.is-open, &:focus-visible { opacity: 1; }
 }
 </style>
 

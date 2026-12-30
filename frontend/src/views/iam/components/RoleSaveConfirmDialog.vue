@@ -43,11 +43,16 @@ async function load() {
     failed.value = !impact.value
   } catch { failed.value = true }
 }
-onMounted(load)
+// TDesign 在 visible 切换时注册 Esc 并锁定背景滚动。
+const dialogVisible = ref(false)
+onMounted(() => {
+  dialogVisible.value = true
+  void load()
+})
 </script>
 
 <template>
-  <t-dialog visible attach="body" :z-index="3200" width="min(560px, 94vw)" :header="action + ' · ' + name"
+  <t-dialog :visible="dialogVisible" attach="body" :z-index="3200" width="min(560px, 94vw)" :header="action + ' · ' + name"
     :footer="mode !== 'impact'" :confirm-btn="{ content: action, disabled: !!role && !impact, loading: saving, theme: mode === 'delete' || mode === 'disable' ? 'danger' : 'primary' }"
     :cancel-btn="t('common.cancel')" @close="emit('close')" @confirm="emit('confirm')">
     <div class="review">

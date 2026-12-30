@@ -207,9 +207,9 @@ function formatTime(raw: string): string {
   <section class="gsp-panel" :aria-label="t(`${NS}.sourceFilterTitle`)">
     <header class="gsp-panel__header">
       <strong>{{ t(`${NS}.sourceFilterTitle`) }}</strong>
-      <button type="button" :disabled="!props.selected.length" @click="onClear">
+      <t-button variant="text" size="small" :disabled="!props.selected.length" @click="onClear">
         {{ t(`${NS}.sourceFilterClear`) }}
-      </button>
+      </t-button>
     </header>
     <div class="gsp-panel__hint">{{ t(`${NS}.sourceFilterSubtitle`) }}</div>
 
@@ -298,18 +298,6 @@ function formatTime(raw: string): string {
       font-weight: 600;
     }
 
-    button {
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: var(--td-text-color-secondary);
-      font: inherit;
-      font-size: var(--app-text-sm);
-      cursor: pointer;
-
-      &:hover:not(:disabled) { color: var(--td-brand-color); }
-      &:disabled { color: var(--td-text-color-disabled); cursor: default; }
-    }
   }
 
   &__hint {

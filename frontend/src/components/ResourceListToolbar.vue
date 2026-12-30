@@ -1,13 +1,13 @@
 <template>
   <div class="resource-toolbar" :class="{ 'resource-toolbar-compact': hideScopes }">
     <div v-if="!hideScopes" class="scope-filters">
-      <div class="category-tabs" role="group" :aria-label="$t('resourceFilter.all')">
-        <button v-for="item in scopes" :key="item.value" type="button"
-          :aria-pressed="modelValue === item.value" @click="$emit('update:modelValue', item.value)">
+      <t-radio-group variant="default-filled" :value="modelValue" :aria-label="$t('resourceFilter.all')"
+        @change="(value: unknown) => $emit('update:modelValue', String(value))">
+        <t-radio-button v-for="item in scopes" :key="item.value" :value="item.value">
           {{ item.label }}
           <span v-if="item.count !== undefined" class="scope-count">{{ item.count }}</span>
-        </button>
-      </div>
+        </t-radio-button>
+      </t-radio-group>
     </div>
     <t-input :model-value="query" class="search-input" :placeholder="$t('menu.search')"
       :aria-label="$t('menu.search')" clearable @update:model-value="(value: unknown) => $emit('update:query', String(value ?? ''))">
@@ -45,7 +45,6 @@ const scopes = computed(() => [
 </script>
 
 <style scoped lang="less">
-@import (reference) '@/components/css/artifact-filter-tabs.less';
 .resource-toolbar {
   flex-shrink: 0;
   display: flex;
@@ -56,22 +55,8 @@ const scopes = computed(() => [
   padding-bottom: var(--app-space-3);
   border-bottom: 1px solid var(--td-component-stroke);
 }
-.scope-filters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--app-space-3);
-  min-width: 0;
-}
-// 与右侧 32px 的下拉框、搜索框同高：3px 内边距 × 2 + 26px 按钮
-.category-tabs {
-  .artifact-filter-tabs();
-  button { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; }
-}
+.scope-filters { min-width: 0; max-width: 100%; overflow-x: auto; }
 .scope-count { margin-left: 5px; font-size: var(--app-text-xs); font-variant-numeric: tabular-nums; }
-.search-input {
-  :deep(.t-input) { border-radius: var(--app-radius-sm); }
-}
 .search-input { width: 260px; max-width: 100%; margin-left: auto; }
 .resource-toolbar-compact {
   max-width: 100%;

@@ -3,9 +3,9 @@
     <Transition name="modal">
       <div v-if="dialogVisible" v-show="!uiStore.showSettingsModal" class="upload-confirm-overlay">
         <div class="upload-confirm-modal" role="dialog" :aria-label="dialogTitle">
-          <button class="close-btn" type="button" :aria-label="t('general.close')" @click="handleCancel">
+          <t-button class="close-btn" variant="text" theme="default" shape="square" :aria-label="t('general.close')" @click="handleCancel">
             <CloseIcon :size="20" aria-hidden="true" />
-          </button>
+          </t-button>
 
           <div class="upload-confirm-container">
             <aside class="files-panel">
@@ -83,14 +83,14 @@
                       <span class="file-name" :title="url">{{ url }}</span>
                       <span class="file-size">{{ t('uploadConfirm.urlItemLabel') }}</span>
                     </div>
-                    <button
-                      type="button"
+                    <t-button
+                      variant="text" theme="default" shape="square" size="small"
                       class="file-remove"
                       :aria-label="t('common.remove')"
                       @click="removeUrl(index)"
                     >
                       <AppIcon name="close" />
-                    </button>
+                    </t-button>
                   </li>
                   <li v-for="(file, index) in localFiles" :key="`${file.name}-${index}`" class="file-item">
                     <span class="file-icon-wrap">
@@ -106,14 +106,14 @@
                         {{ formatFileSize(file.size) }}
                       </span>
                     </div>
-                    <button
-                      type="button"
+                    <t-button
+                      variant="text" theme="default" shape="square" size="small"
                       class="file-remove"
                       :aria-label="t('common.remove')"
                       @click="removeFile(index)"
                     >
                       <AppIcon name="close" />
-                    </button>
+                    </t-button>
                   </li>
                 </ul>
                 <div v-else-if="mode === 'file'" class="files-empty">{{ t('uploadConfirm.noItems') }}</div>
@@ -576,7 +576,7 @@
                   <div v-if="localFiles.length" v-show="activeSection === 'updates'" class="section">
                     <div class="update-setting">
                       <label>{{ t('updates.mode') }}</label>
-                      <t-radio-group v-model="detection.mode" variant="default-filled">
+                      <t-radio-group v-model="detection.mode" :aria-label="t('updates.mode')" variant="default-filled">
                         <t-radio-button v-for="mode in ['off', 'quick', 'deep']" :key="mode" :value="mode">{{ t('updates.' + mode) }}</t-radio-button>
                       </t-radio-group>
                     </div>
@@ -1885,26 +1885,7 @@ summary { cursor: pointer; margin-top: 16px; }
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
 }
 
-.close-btn {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--td-text-color-primary);
-  }
-}
+.close-btn { position: absolute; top: 20px; right: 20px; z-index: 10; }
 
 .upload-confirm-container {
   display: flex;
@@ -2125,32 +2106,7 @@ summary { cursor: pointer; margin-top: 16px; }
   color: var(--td-text-color-placeholder);
 }
 
-.file-remove {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: opacity var(--app-motion-fast) ease, color var(--app-motion-fast) ease, background-color var(--app-motion-fast) ease;
-  opacity: 0.45;
-
-  .file-item:hover &,
-  &:focus-visible {
-    opacity: 1;
-  }
-
-  &:hover {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-component);
-  }
-}
+.file-remove { flex-shrink: 0; }
 
 .files-empty {
   flex: 1;

@@ -34,15 +34,14 @@
           <div class="setting-drawer__header-tools">
             <div :id="headerActionsId" class="setting-drawer__header-actions"><slot name="header-actions" /></div>
             <t-tooltip v-if="maximizable" :content="maximized ? t('common.exitFullscreen') : t('common.fullscreen')" placement="bottom">
-              <button
-                type="button"
+              <t-button variant="text" theme="default" shape="square"
                 class="setting-drawer__maximize"
                 :aria-label="maximized ? t('common.exitFullscreen') : t('common.fullscreen')"
                 :aria-pressed="maximized"
                 @click="maximized = !maximized"
               >
                 <AppIcon :name="maximized ? 'fullscreen-exit' : 'fullscreen'" />
-              </button>
+              </t-button>
             </t-tooltip>
           </div>
         </div>
@@ -364,32 +363,7 @@ const handleCancel = () => {
   margin-left: auto;
 }
 
-.setting-drawer__maximize {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-lg);
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-    color: var(--td-text-color-primary);
-  }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 25%, transparent);
-  }
-}
+.setting-drawer__maximize { flex-shrink: 0; }
 
 .setting-drawer__header-actions {
   flex-shrink: 0;

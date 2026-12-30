@@ -122,13 +122,13 @@
         </div>
       </div>
     </template>
-    <button
-      type="button"
+    <t-button variant="text" theme="default" shape="square"
+      :aria-label="t('knowledgeBase.infoCard.tooltip')"
       class="kb-info-button"
       :class="{ 'has-warning': kbInfo?.vector_store_status === 'unavailable' }"
     >
       <AppIcon name="info-circle" size="16px" />
-    </button>
+    </t-button>
   </t-popup>
   </t-tooltip>
 </template>
@@ -293,29 +293,6 @@ const statRows = computed<Array<{ key: string; label: string; value: number | st
    gear (the primary action). */
 .kb-info-button {
   position: relative;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: background var(--app-motion-base) ease, color var(--app-motion-base) ease;
-  padding: 0;
-
-  &:hover:not(:disabled) {
-    background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-text-color-primary);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-  }
-
   &.has-warning {
     color: var(--td-error-color);
   }

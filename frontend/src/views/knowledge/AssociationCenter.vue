@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { Check, ChevronDown, History, Network, RefreshCw, Workflow, X } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, History, Network, RefreshCw, Workflow, X } from 'lucide-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
+import { taskTheme } from './retrievalDisplay'
 import {
   associationAPI,
   type Build,
@@ -23,7 +24,7 @@ const selected = ref<string[]>([]),
 const nextRun = ref(''),
   nextCandidate = ref(''),
   nextItem = ref(''),
-  detail = ref(''),
+  detail = ref<Build>(),
   confirm = ref('')
 const labels: Record<string, string> = {
   wiki: 'Wiki',
@@ -99,7 +100,10 @@ async function refresh() {
       tab.value = 'history'
     }
     if (tab.value === 'review') await loadCandidates()
-    if (detail.value) await loadDetails(detail.value)
+    if (detail.value) {
+      detail.value = history.runs.find(run => run.id === detail.value?.id) ?? detail.value
+      if (!detailBusy.value) await readPage(cursors.value, true)
+    }
     failed.value = false
   } catch {
     failed.value = true
@@ -118,21 +122,55 @@ async function loadHistory() {
   runs.value.push(...data.runs)
   nextRun.value = data.next
 }
-function closeDetails() {
-  detail.value = ''
-  items.value = []
-  nextItem.value = ''
+// 接口按游标返回一页。轮询只更新当前页，翻页成功后再切换游标和滚动位置。
+const cursors = ref<string[]>([''])
+const detailBusy = ref(false)
+const detailFailed = ref(false)
+const compact = ref(false)
+const narrow = window.matchMedia('(max-width: 600px)')
+function resizeDetails() { compact.value = narrow.matches }
+const columns = computed(() => [
+  { colKey: 'title', title: '名称' },
+  ...(compact.value ? [] : [{ colKey: 'kind', title: '任务类型', width: 150 }]),
+  { colKey: 'state', title: '状态', width: compact.value ? 102 : 120, align: 'center' as const },
+])
+let detailRequest = 0
+function openDetails(run: Build) {
+  detail.value = run
+  resizeDetails()
+  narrow.addEventListener('change', resizeDetails)
+  void readPage([''])
 }
-async function loadDetails(id: string, cursor = '') {
-  if (detail.value !== id) {
+function closeDetails() {
+  ++detailRequest
+  narrow.removeEventListener('change', resizeDetails)
+  detail.value = undefined
+  items.value = []
+  cursors.value = ['']
+  nextItem.value = ''
+  detailFailed.value = false
+  detailBusy.value = false
+}
+async function readPage(target: string[], silent = false) {
+  if (!detail.value) return
+  const request = ++detailRequest
+  if (!silent) detailBusy.value = true
+  try {
+    const data = await api.items(detail.value.id, target[target.length - 1])
+    if (request !== detailRequest) return
+    items.value = data.items
+    nextItem.value = data.next
+    cursors.value = target
+    detailFailed.value = false
+  } catch {
+    if (request !== detailRequest) return
+    detailFailed.value = true
     items.value = []
     nextItem.value = ''
+    cursors.value = target
+  } finally {
+    if (request === detailRequest) detailBusy.value = false
   }
-  detail.value = id
-  const data = await api.items(id, cursor)
-  if (detail.value !== id) return
-  items.value = cursor ? [...items.value, ...data.items] : data.items
-  nextItem.value = data.next
 }
 async function action(fn: () => Promise<unknown>, reload = true) {
   if (busy.value) return
@@ -157,6 +195,7 @@ function switchTab(value: string) {
 onMounted(refresh)
 onUnmounted(() => {
   disposed = true
+  closeDetails()
   clearTimeout(timer)
 })
 </script>
@@ -173,7 +212,9 @@ onUnmounted(() => {
             >更新关联</t-button
           >
           <t-dropdown
+            max-column-width="100%"
             :options="options"
+            placement="bottom-right"
             trigger="click"
             :disabled="locked"
             @click="(item: any) => (confirm = String(item.value))"
@@ -202,14 +243,14 @@ onUnmounted(() => {
         }}</span>
         <span v-if="status.last_completed">最近完成 {{ formatTime(status.last_completed) }}</span>
       </div>
-      <t-radio-group :value="tab" variant="default-filled" @change="(v: any) => switchTab(String(v))">
-        <t-radio-button value="history">构建记录</t-radio-button
-        ><t-radio-button v-if="status.pending_candidates !== undefined && status.graph_enabled" value="review"
-          >待确认实体 {{ status.pending_candidates }}</t-radio-button
-        >
+      <t-radio-group v-if="status.pending_candidates !== undefined && status.graph_enabled"
+        :value="tab" variant="default-filled" aria-label="跨文档关联" @change="(value: unknown) => switchTab(String(value))">
+        <t-radio-button value="history">构建记录</t-radio-button>
+        <t-radio-button value="review">待确认实体 {{ status.pending_candidates }}</t-radio-button>
       </t-radio-group>
+      <strong v-else>构建记录</strong>
       <div v-if="tab === 'history'" aria-live="polite">
-        <article v-for="run in runs" :key="run.id">
+        <article v-for="run in runs" :key="run.id" class="build-run">
           <div>
             <strong>{{ labels[run.mode] }}</strong> ·
             {{
@@ -221,14 +262,16 @@ onUnmounted(() => {
             <div class="muted">{{ formatTime(run.created) }}</div>
           </div>
           <div>
-            <span :class="{ error: run.failed }">{{ labels[run.state] }}</span
-            >　{{ run.finished + run.failed }} / {{ run.total }}
+            <div class="run-progress">
+              <t-tag size="small" variant="light" :theme="taskTheme(run.state)">{{ labels[run.state] || '未知状态' }}</t-tag>
+              <span>{{ run.finished + run.failed }} / {{ run.total }}</span>
+            </div>
             <div class="muted">
-              失败 {{ run.failed }} · 更新 {{ run.pages }} 页 · 候选 {{ run.candidates }}
+              <span :class="{ error: run.failed }">失败 {{ run.failed }}</span> · 更新 {{ run.pages }} 页 · 候选 {{ run.candidates }}
             </div>
           </div>
           <div class="retrieval-actions">
-            <t-button variant="text" @click="action(() => loadDetails(run.id), false)">明细</t-button>
+            <t-button variant="text" @click="openDetails(run)">明细</t-button>
             <t-button
               v-if="['pending', 'running'].includes(run.state) && actions.includes('task.cancel')"
               :disabled="busy"
@@ -299,18 +342,48 @@ onUnmounted(() => {
       attach="body"
       :visible="!!detail"
       header="构建明细"
-      width="min(640px,94vw)"
+      dialog-class-name="retrieval-detail-dialog"
+      placement="center"
+      width="min(800px, 94vw)"
       :footer="false"
       @close="closeDetails"
     >
-      <div class="details">
-        <div v-for="item in items" :key="item.id">
-          {{ labels[item.kind] }} {{ item.title }} · {{ labels[item.state] }}
-          {{ item.reason ? labels[item.reason] || '处理失败' : '' }}
+      <div v-if="detail" class="build-details" data-testid="build-details">
+        <div class="detail-summary">
+          <t-tag variant="light" :theme="taskTheme(detail.state)">{{ labels[detail.state] || '未知状态' }}</t-tag>
+          <span>进度 {{ detail.finished + detail.failed }} / {{ detail.total }}</span>
+          <span :class="{ error: detail.failed }">失败 {{ detail.failed }}</span>
         </div>
-        <t-button v-if="nextItem" variant="text" @click="action(() => loadDetails(detail, nextItem), false)"
-          >加载更多</t-button
-        ><EmptyState v-if="!busy && !items.length" title="无待处理项" />
+        <div v-if="detailFailed" class="detail-feedback" role="alert">
+          加载失败<t-button variant="text" :loading="detailBusy" @click="readPage(cursors)">重试</t-button>
+        </div>
+        <t-table v-else-if="items.length" :key="cursors.length" row-key="id" :data="items" :columns="columns"
+          hover :size="compact ? 'small' : 'medium'" :loading="detailBusy" max-height="clamp(140px, 100dvh - 224px, 520px)">
+          <template #title="{ row }">
+            <div class="item-title">{{ row.title || '—' }}</div>
+            <div v-if="compact" class="item-kind">{{ labels[row.kind] || '其他' }}</div>
+            <div v-if="row.reason" class="item-reason" :class="{ error: row.state === 'failed' }">
+              {{ labels[row.reason] || '处理失败' }}
+            </div>
+          </template>
+          <template #kind="{ row }"><span class="item-kind">{{ labels[row.kind] || '其他' }}</span></template>
+          <template #state="{ row }">
+            <t-tag variant="light" :theme="taskTheme(row.state)">{{ labels[row.state] || '未知状态' }}</t-tag>
+          </template>
+        </t-table>
+        <div v-else-if="detailBusy" class="detail-feedback"><t-loading /></div>
+        <t-empty v-else title="无待处理项" />
+        <nav v-if="nextItem || cursors.length > 1" class="detail-pages" aria-label="构建明细分页">
+          <t-button variant="outline" theme="default" shape="square" aria-label="上一页"
+            :disabled="detailBusy || cursors.length === 1" @click="readPage(cursors.slice(0, -1))">
+            <ChevronLeft :size="16" />
+          </t-button>
+          <span aria-live="polite">第 {{ cursors.length }} 页</span>
+          <t-button variant="outline" theme="default" shape="square" aria-label="下一页"
+            :disabled="detailBusy || !nextItem" @click="readPage([...cursors, nextItem])">
+            <ChevronRight :size="16" />
+          </t-button>
+        </nav>
       </div>
     </t-dialog>
   </section>
@@ -324,7 +397,7 @@ onUnmounted(() => {
 }
 article {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 20px;
   align-items: center;
   padding: 18px 0;
@@ -338,15 +411,45 @@ article {
 .error {
   color: var(--td-error-color);
 }
-.details {
-  max-height: 60vh;
-  overflow: auto;
-  line-height: 2;
-  overflow-wrap: anywhere;
+.build-run {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 176px;
+  font-variant-numeric: tabular-nums;
+}
+.run-progress {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+}
+.detail-summary, .detail-pages, .detail-feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  font-variant-numeric: tabular-nums;
+}
+.build-details {
+  min-width: 0;
+  :deep(.t-table) { --td-component-border: var(--td-component-stroke); }
+  :deep(.t-table__content) { overscroll-behavior: contain; }
+}
+.detail-summary {
+  flex-wrap: wrap;
+  margin-bottom: var(--app-space-4);
+  > span { white-space: nowrap; }
+}
+.detail-feedback { justify-content: center; min-height: 120px; }
+.detail-pages { justify-content: flex-end; margin-top: var(--app-space-4); }
+.item-title { color: var(--td-text-color-primary); overflow-wrap: anywhere; word-break: normal; }
+.item-kind { color: var(--td-text-color-secondary); }
+.item-reason { margin-top: var(--app-space-1); font-size: var(--app-text-md); }
+@media (max-width: 600px) {
+  .item-kind { margin-top: var(--app-space-1); font-size: var(--app-text-sm); }
+  .detail-pages { justify-content: center; }
+  .detail-summary { gap: var(--app-space-2); font-size: var(--app-text-md); }
 }
 @container (max-width:680px) {
-  article {
-    grid-template-columns: 1fr;
+  .build-run, article {
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .scope {

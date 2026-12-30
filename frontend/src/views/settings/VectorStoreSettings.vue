@@ -18,7 +18,7 @@
              env 来源是只读的 (engine_type / connection_config 由 .env 写入），所以没有更多菜单；
              user 来源沿用三点菜单的编辑 / 删除入口；测试结果作为卡片底部的彩色条出现。 -->
         <div v-if="stores.length === 0 && !authStore.isSystemAdmin" class="empty-stores">
-          <t-empty :description="t('vectorStoreSettings.emptyDesc')" />
+          <t-empty :title="t('vectorStoreSettings.emptyDesc')" />
         </div>
         <div v-else class="store-grid">
           <div
@@ -68,6 +68,7 @@
                     @click.stop
                   >
                     <t-dropdown
+                      max-column-width="100%"
                       :options="storeActionsFor(store)"
                       placement="bottom-right"
                       attach="body"
@@ -988,7 +989,7 @@ onMounted(async () => {
   padding: 64px 0;
   text-align: center;
 
-  :deep(.t-empty__description) {
+  :deep(.t-empty__title) {
     font-size: var(--app-text-base);
     color: var(--td-text-color-placeholder);
     margin-bottom: 16px;

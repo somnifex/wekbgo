@@ -19,6 +19,7 @@
 
     <t-tooltip :content="tooltipText" placement="top">
       <t-dropdown
+        max-column-width="100%"
         :options="dropdownOptions"
         trigger="click"
         :placement="placement"

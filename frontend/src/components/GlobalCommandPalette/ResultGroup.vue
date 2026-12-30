@@ -4,14 +4,14 @@
       <span class="cmdk-group__label">{{ label }}</span>
       <span v-if="count != null" class="cmdk-group__count">({{ count }})</span>
       <span v-if="action" class="cmdk-group__spacer" />
-      <button
+      <t-button
         v-if="action"
-        type="button"
+        variant="text" theme="default" size="small"
         class="cmdk-group__action"
         @click="$emit('action')"
       >
         {{ action }}
-      </button>
+      </t-button>
     </div>
     <div class="cmdk-group__body">
       <slot />

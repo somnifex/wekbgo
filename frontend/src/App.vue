@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
+import { tdEmptyImage, tdLucideIcons } from '@/assets/theme/tdLucideIcons'
 import ProtectedResourcePreview from '@/components/ProtectedResourcePreview.vue'
 import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
 import UploadConfirmHost from '@/components/UploadConfirmHost.vue'
@@ -31,7 +32,11 @@ const tdLocaleMap: Record<string, object> = {
   'ru-RU': ruRUConfig,
 }
 
-const tdGlobalConfig = computed(() => tdLocaleMap[locale.value] || enUSConfig)
+const tdGlobalConfig = computed(() => ({
+  ...(tdLocaleMap[locale.value] || enUSConfig),
+  icon: tdLucideIcons,
+  empty: { image: { empty: tdEmptyImage } },
+}))
 
 const decodeOIDCResult = (encoded: string) => {
   const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/')
@@ -152,11 +157,6 @@ onUnmounted(() => {
   </t-config-provider>
 </template>
 <style>
-html {
-  /* 提示 UA 使用对应配色绘制滚动条等，减少主题切换时的额外重绘 */
-  color-scheme: light dark;
-}
-
 body,
 html,
 #app {
@@ -164,7 +164,7 @@ html,
   height: 100%;
   margin: 0;
   padding: 0;
-  font-size: 14px;
+  font-size: var(--td-font-size-body-medium);
   font-family: var(--app-font-family);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

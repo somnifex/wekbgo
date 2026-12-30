@@ -59,3 +59,27 @@ export interface Metrics {
   ndcg: number
   false_positive?: boolean
 }
+
+export function taskTheme(state: string) {
+  switch (state) {
+    case 'succeeded':
+    case 'completed':
+    case 'ok':
+      return 'success'
+    case 'failed':
+    case 'model_error':
+      return 'danger'
+    case 'blocked':
+    case 'conflict':
+    case 'permission_revoked':
+    case 'degraded':
+    case 'partial':
+    case 'unavailable':
+      return 'warning'
+    case 'running':
+    case 'mapped':
+      return 'primary'
+    default:
+      return 'default'
+  }
+}

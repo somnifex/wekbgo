@@ -8,9 +8,9 @@
             <t-loading size="medium" :text="$t('common.loading')" />
           </div>
 
-          <button class="close-btn" type="button" @click="emit('close')" :aria-label="$t('common.close')">
+          <t-button variant="text" theme="default" shape="square" class="close-btn" @click="emit('close')" :aria-label="$t('common.close')">
             <AppIcon name="close" :size="20" />
-          </button>
+          </t-button>
 
           <div class="settings-container">
             <aside class="settings-sidebar">
@@ -22,7 +22,8 @@
                 <slot name="nav">
                   <template v-for="group in navGroups" :key="group.key">
                     <div class="nav-group-title">{{ group.label }}</div>
-                    <div v-for="item in group.items" :key="item.key" :class="['nav-item', { active: modelValue === item.key }]"
+                    <button type="button" v-for="item in group.items" :key="item.key" :class="['nav-item', { active: modelValue === item.key }]"
+                      :aria-current="modelValue === item.key ? 'page' : undefined"
                       :data-guide="navItemGuidePrefix ? `${navItemGuidePrefix}-${item.key}` : undefined"
                       @click="emit('update:modelValue', item.key)">
                       <slot name="nav-icon" :item="item" :active="modelValue === item.key">
@@ -30,7 +31,7 @@
                       </slot>
                       <span class="nav-label">{{ item.label }}</span>
                       <span v-if="showBadge(item)" :class="['nav-badge', item.badgeClass]">{{ item.badge }}</span>
-                    </div>
+                    </button>
                   </template>
                 </slot>
               </nav>
@@ -177,23 +178,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
     position: absolute;
     top: 16px;
     right: 16px;
-    width: 32px;
-    height: 32px;
-    border: none;
-    background: transparent;
-    border-radius: var(--app-radius-sm);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--td-text-color-secondary);
-    transition: background var(--app-motion-base) ease, color var(--app-motion-base) ease;
     z-index: 10;
-
-    &:hover {
-      background: var(--td-bg-color-container-hover);
-      color: var(--td-text-color-primary);
-    }
   }
 
   .settings-container {
@@ -260,6 +245,15 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
   .settings-nav > .nav-group-title:first-child {
     padding-top: 2px;
+  }
+
+  .nav-item, .submenu-item {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    &:focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: -2px; }
   }
 
   .nav-item {
@@ -418,7 +412,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
     .sidebar-header { padding: 12px 56px 12px 16px; min-height: 28px; overflow-wrap: anywhere; }
     .settings-nav { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px; }
     .nav-group-title { display: none; }
-    .nav-item { flex: none; white-space: nowrap; margin: 0; }
+    .nav-item { width: auto; flex: none; white-space: nowrap; margin: 0; }
     .settings-modal > .close-btn { top: 8px; right: 8px; width: 40px; height: 40px; }
     .settings-body > .content-wrapper { padding: 16px; }
     .settings-footer { flex-wrap: wrap; padding: 10px 16px; gap: 8px; }

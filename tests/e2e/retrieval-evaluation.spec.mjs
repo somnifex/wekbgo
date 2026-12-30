@@ -1,6 +1,20 @@
 import { test, expect } from '@playwright/test'
 import { wikiFixture, signIn } from './wiki-fixture.mjs'
 
+async function segmentedStyle(group) {
+  await expect(group.locator('.t-radio-button.t-is-checked')).toHaveCount(1)
+  await expect.poll(() => group.evaluate(el => {
+    const selected = el.querySelector('.t-is-checked')
+    return getComputedStyle(selected).backgroundColor !== 'rgba(0, 0, 0, 0)'
+  })).toBe(true)
+  return group.evaluate(el => {
+    const selected = el.querySelector('.t-radio-button.t-is-checked')
+    const style = getComputedStyle(selected)
+    return [getComputedStyle(el).backgroundColor, style.backgroundColor, style.borderRadius, style.height,
+      getComputedStyle(selected, '::before').display]
+  })
+}
+
 test('Wiki 检索、工作台、评测集版本与异步报告', async ({ page }) => {
   test.setTimeout(120000)
   const { api, kb, source, doc, browser } = await wikiFixture()
@@ -40,6 +54,20 @@ test('Wiki 检索、工作台、评测集版本与异步报告', async ({ page }
     const more=page.getByTestId('kb-more')
     await expect(more).toHaveText('更多')
     await expect(page.locator('.kb-view-tabs [role=tab]').last()).toContainText('画廊')
+    await page.getByRole('tab', {name:'文档更新'}).click()
+    const updates = page.locator('.updates .tabs')
+    const segment = await segmentedStyle(updates)
+    expect(segment[0]).not.toBe(segment[1])
+    expect(segment[4]).toBe('none')
+    const theme = await page.locator('html').getAttribute('theme-mode')
+    await page.locator('html').evaluate(el => el.setAttribute('theme-mode', 'dark'))
+    const dark = await segmentedStyle(updates)
+    expect(dark[0]).not.toBe(dark[1])
+    expect(dark.slice(2)).toEqual(segment.slice(2))
+    expect(dark[0]).not.toBe(segment[0])
+    await page.locator('html').evaluate((el, value) => el.setAttribute('theme-mode', value || 'light'), theme)
+    await updates.locator('.t-radio-button').last().click()
+    await expect(updates.locator('.t-radio-button').last()).toHaveClass(/t-is-checked/)
     await more.press('ArrowDown')
     await expect(page.getByTestId('kb-retrieval')).toBeFocused()
     await page.keyboard.press('ArrowDown')
@@ -52,6 +80,11 @@ test('Wiki 检索、工作台、评测集版本与异步报告', async ({ page }
     await expect(more).toHaveClass(/active/)
     await expect(page).toHaveURL(/tab=retrieval/)
     const view=page.locator('.workbench')
+    await view.getByRole('button',{name:'检索索引'}).click()
+    await expect(page.locator('.index-details')).toContainText('Wiki 已缓存')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.index-details')).toBeHidden()
+    expect(await segmentedStyle(view.locator('.strategies'))).toEqual(segment)
     await view.getByPlaceholder('输入问题、关键词或实体名称').fill('验潮站')
     await view.getByTestId('mode-wiki').click()
     await view.getByRole('button',{name:'检索',exact:true}).click()
@@ -75,12 +108,19 @@ test('Wiki 检索、工作台、评测集版本与异步报告', async ({ page }
     await center.locator('input[type=file]').setInputFiles({name:'cases.csv',mimeType:'text/csv',buffer:Buffer.from('query,kind,expected\n验潮站,wiki,'+source.id)})
     await page.getByRole('button',{name:'导入',exact:true}).click()
     await expect(center.getByTestId('version').locator('input').first()).toHaveValue('v2')
+    expect(await segmentedStyle(center.locator('.strategies'))).toEqual(segment)
     await center.getByTestId('mode-wiki').click()
     await center.getByText('执行评测',{exact:true}).click()
     const task=center.locator('.task').filter({hasText:'新题集'})
     await expect(task).toContainText('已完成',{timeout:35000})
     await task.getByText('查看报告').click()
     await expect(page.getByTestId('report')).toContainText('Wiki 页面 @1')
+    const reportView = page.getByTestId('report')
+    await reportView.getByText('逐题结果', {exact:true}).click()
+    await expect(reportView.locator('.answer-row').first()).toContainText('第 1 题')
+    await page.setViewportSize({width:390,height:844})
+    await expect.poll(()=>reportView.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    await page.setViewportSize({width:1280,height:800})
     await page.keyboard.press('Escape')
     for(const id of runs) await center.getByTestId('task-'+id).locator('.t-checkbox').click()
     await center.getByText('对比任务').click()

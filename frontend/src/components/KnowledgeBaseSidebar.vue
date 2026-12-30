@@ -39,26 +39,25 @@
     <!-- 加载失败且无缓存 -->
     <div v-else-if="loadError && !allKnowledgeBases.length" class="kb-sidebar-state">
       <span class="kb-state-text">{{ t('menu.knowledgeBasesLoadFailed') }}</span>
-      <button type="button" class="kb-retry-btn" @click="loadKnowledgeBases(true)">
+      <t-button variant="outline" theme="default" size="small" class="kb-retry-btn" @click="loadKnowledgeBases(true)">
         <RotateCw
           :size="13"
           aria-hidden="true"
         />
         <span>{{ t('common.retry') }}</span>
-      </button>
+      </t-button>
     </div>
 
     <template v-else>
       <div v-if="favoriteLoadState === 'error'" class="kb-sidebar-state" role="alert">
         <span class="kb-state-text">{{ t('knowledgeList.favorite.loadFailed') }}</span>
-        <button type="button" class="kb-retry-btn" @click="retryFavorites">{{ t('common.retry') }}</button>
+        <t-button variant="outline" theme="default" size="small" class="kb-retry-btn" @click="retryFavorites">{{ t('common.retry') }}</t-button>
       </div>
       <section v-for="group in sections" :key="group.key" class="kb-section">
         <div class="kb-section-header">
           <span class="kb-section-title">{{ group.title }}</span>
           <t-tooltip v-if="group.key === 'regular'" :content="t('knowledgeList.create')" placement="top">
-            <button
-              type="button"
+            <t-button variant="text" theme="default" shape="square" size="small"
               class="kb-section-action"
               :aria-label="t('knowledgeList.create')"
               @click="openCreateKnowledgeBase('document')"
@@ -67,7 +66,7 @@
                 :size="14"
                 aria-hidden="true"
               />
-            </button>
+            </t-button>
           </t-tooltip>
         </div>
 
@@ -122,7 +121,7 @@
             >
               <template #content>
                 <div class="popup-menu" @vue:mounted="focusPopupAction" @click.stop @keydown.esc.stop="closeMenu(kb.id)">
-                  <button type="button" class="popup-menu-item"
+                  <t-button variant="text" theme="default" class="popup-menu-item"
                     :aria-disabled="favoriteLoadState !== 'ready' || isFavoritePending(kb.id)"
                     @click.stop="handleToggleFavorite(kb.id)">
                     <Star
@@ -132,9 +131,9 @@
                       aria-hidden="true"
                     />
                     <span>{{ isKbFavorited(kb.id) ? t('knowledgeList.favorite.remove') : t('knowledgeList.favorite.add') }}</span>
-                  </button>
-                  <button
-                    type="button"
+                  </t-button>
+                  <t-button
+                    variant="text" theme="default"
                     v-if="canManageKb(kb)"
                     class="popup-menu-item"
                     @click.stop="handleOpenSettings(kb.id)"
@@ -145,11 +144,10 @@
                       aria-hidden="true"
                     />
                     <span>{{ t('knowledgeBase.settings') }}</span>
-                  </button>
+                  </t-button>
                 </div>
               </template>
-              <button
-                type="button"
+              <t-button variant="text" theme="default" shape="square" size="small"
                 class="kb-row-more"
                 :aria-label="t('menu.moreActions')"
                 :aria-expanded="openMenuKbId === kb.id"
@@ -160,7 +158,7 @@
                   :size="15"
                   aria-hidden="true"
                 />
-              </button>
+              </t-button>
             </t-popup>
           </div>
         </div>
@@ -391,26 +389,6 @@ button.popup-menu-item {
   letter-spacing: 0.01em;
 }
 
-.kb-section-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-    color: var(--td-text-color-primary);
-  }
-}
-
 .kb-list {
   display: flex;
   flex-direction: column;
@@ -504,26 +482,10 @@ button.popup-menu-item {
 }
 
 .kb-row-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
+  flex-shrink: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--app-motion-fast) ease, background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover {
-    background: var(--td-bg-color-container-active);
-    color: var(--td-text-color-primary);
-  }
+  transition: opacity var(--app-motion-fast) ease;
 }
 
 .kb-sidebar-skeleton {
@@ -570,23 +532,7 @@ button.popup-menu-item {
   white-space: nowrap;
 }
 
-.kb-retry-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-primary);
-  font-size: var(--app-text-xs, 12px);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-  }
-}
+.kb-retry-btn { flex-shrink: 0; }
 
 .kb-sidebar-empty {
   padding: 6px var(--sidebar-inset-x, 10px);

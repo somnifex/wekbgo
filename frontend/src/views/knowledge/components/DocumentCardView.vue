@@ -432,8 +432,7 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
             destroy-on-close
             placement="bottom-right"
           >
-            <button
-              type="button"
+            <t-button variant="text" shape="square" size="small"
               :aria-label="`${item.file_name} · ${t('knowledgeBase.columnActions')}`"
               :aria-expanded="activeCard?.id === item.id"
               class="more-wrap"
@@ -441,7 +440,7 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
               :class="[activeCard?.id === item.id ? 'active-more' : '']"
             >
               <AppIcon name="more" size="16px" />
-            </button>
+            </t-button>
             <template #content>
               <!-- Move: folder picker (must win over the normal menu while open) -->
               <div v-if="folderPickerItemId === item.id" class="card-menu move-menu">
@@ -456,10 +455,10 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
 
               <!-- Normal menu -->
               <div v-else-if="moveMenuMode === 'normal'" class="card-menu">
-                <button v-if="permissions?.metadata ?? canEdit" type="button" class="card-menu-item card-tag-menu-action" @click.stop="editTags(item)">
+                <t-button variant="text" block v-if="permissions?.metadata ?? canEdit" class="card-menu-item card-tag-menu-action" @click.stop="editTags(item)">
                   <AppIcon class="icon" name="tag" />
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
-                </button>
+                </t-button>
                 <DocumentActionMenu :permissions="permissions"
                   :item="item"
                   :can-download="canDownload"
@@ -481,10 +480,10 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
 
               <!-- Move: target KB list -->
               <div v-else-if="moveMenuMode === 'targets'" class="card-menu move-menu">
-                <div class="move-menu-header" @click.stop="emit('move-back')">
+                <t-button variant="text" block class="move-menu-header" @click.stop="emit('move-back')">
                   <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveToKnowledgeBase') }}</span>
-                </div>
+                </t-button>
                 <div v-if="moveTargetsLoading" class="move-menu-loading">
                   <t-loading size="small" />
                 </div>
@@ -492,7 +491,7 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
                   {{ $t('knowledgeBase.moveNoTargets') }}
                 </div>
                 <template v-else>
-                  <div
+                  <t-button variant="text" block
                     v-for="kb in moveTargetKbs"
                     :key="kb.id"
                     class="card-menu-item"
@@ -501,16 +500,16 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
                     <AppIcon class="icon" name="root-list" />
                     <span class="move-target-name">{{ kb.name }}</span>
                     <span v-if="kb.knowledge_count !== undefined" class="move-target-count">{{ kb.knowledge_count }}</span>
-                  </div>
+                  </t-button>
                 </template>
               </div>
 
               <!-- Move: confirm -->
               <div v-else-if="moveMenuMode === 'confirm'" class="card-menu move-menu">
-                <div class="move-menu-header" @click.stop="emit('move-back')">
+                <t-button variant="text" block class="move-menu-header" @click.stop="emit('move-back')">
                   <AppIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveConfirmTitle') }}</span>
-                </div>
+                </t-button>
                 <div class="move-confirm-body">
                   <div class="move-target-info">
                     <AppIcon name="arrow-right" size="14px" />
@@ -869,27 +868,8 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
   }
   .more-wrap {
     flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
     margin: -3px -5px 0 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--app-radius-xs);
-    background: transparent;
-    color: var(--td-text-color-placeholder);
-    cursor: pointer;
-    transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-    &:hover, &.active-more {
-      background: var(--td-bg-color-container-hover);
-      color: var(--td-text-color-secondary);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--app-focus-border);
-      outline-offset: 2px;
-    }
+    &.active-more { background: var(--td-bg-color-container-hover); }
   }
   .card-file-icon {
     position: relative;
@@ -999,7 +979,6 @@ const handleAction = (action: 'versions' | 'uploadVersion' | 'detect' | 'merge' 
   }
   .card-tag-overflow { flex-shrink: 0; }
 }
-.card-tag-menu-action { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }
 
 .card-analyze, .card-draft {
   display: flex;

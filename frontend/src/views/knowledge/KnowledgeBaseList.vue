@@ -78,11 +78,11 @@
               :ref="el => { if (highlightedKbId !== null && highlightedKbId === kb.id && el) highlightedCardRef = el as HTMLElement }"
               role="link" tabindex="0" @keydown.enter.self.prevent="handleCardClick(kb)" @keydown.space.self.prevent="handleCardClick(kb)" @click="handleCardClick(kb)">
               <!-- 行尾收藏操作，与更多菜单分开。 -->
-              <button type="button" class="kb-favorite-star" :class="{ 'is-favorited': isKbFavorited(kb.id) }"
+              <t-button variant="text" shape="square" size="small" class="kb-favorite-star" :class="{ 'is-favorited': isKbFavorited(kb.id) }"
                 :aria-label="$t('resourceFilter.favorites')" :aria-pressed="isKbFavorited(kb.id)"
                 :disabled="!favoritesReady || isFavoritePending(kb.id)" @click.stop="toggleFavoriteKb(kb.id)">
                 <Star :fill="isKbFavorited(kb.id) ? 'currentColor' : 'none'" :size="14" aria-hidden="true" />
-              </button>
+              </t-button>
               <div class="card-header">
                 <KbTypeAvatar :type="kb.type" />
                 <span class="card-title" :title="kb.name">
@@ -90,28 +90,28 @@
                 </span>
                 <t-popup v-if="hasKBCardActions(kb)" :visible="openKbMenuId === kb.id" @visible-change="(visible: boolean) => setOpenKbMenu(kb.id, visible)"
                   overlayClassName="card-more-popup" trigger="click" destroy-on-close placement="bottom-right">
-                  <button type="button" :aria-label="$t('common.expand')" class="more-wrap" @click.stop
+                  <t-button variant="text" shape="square" size="small" :aria-label="$t('common.expand')" class="more-wrap" @click.stop
                     :class="{ 'active-more': openKbMenuId === kb.id }" :aria-expanded="openKbMenuId === kb.id" aria-haspopup="true">
                     <Ellipsis :size="16" aria-hidden="true" />
-                  </button>
+                  </t-button>
                   <template #content>
                     <div class="popup-menu" @click.stop>
-                      <div v-if="canDuplicateKBCard(kb)" class="popup-menu-item"
+                      <t-button variant="text" block v-if="canDuplicateKBCard(kb)" class="popup-menu-item"
                         @click.stop="handleDuplicateById(kb.id)">
                         <Copy class="menu-icon" :size="16" aria-hidden="true" />
                         <span>{{ $t('knowledgeList.menu.duplicate') }}</span>
-                      </div>
-                      <div v-if="kb.allowed_actions?.includes('member.manage')" class="popup-menu-item" @click.stop="openPermissions(kb)">
+                      </t-button>
+                      <t-button variant="text" block v-if="kb.allowed_actions?.includes('member.manage')" class="popup-menu-item" @click.stop="openPermissions(kb)">
                           <ShieldCheck class="menu-icon" :size="16" aria-hidden="true" /><span>{{ t('resourceFilter.access') }}</span>
-                      </div>
-                      <div v-if="canManageKBCard(kb)" class="popup-menu-item" @click.stop="handleSettingsById(kb.id)">
+                      </t-button>
+                      <t-button variant="text" block v-if="canManageKBCard(kb)" class="popup-menu-item" @click.stop="handleSettingsById(kb.id)">
                         <Settings class="menu-icon" :size="16" aria-hidden="true" />
                         <span>{{ $t('knowledgeBase.settings') }}</span>
-                      </div>
-                      <div v-if="kb.allowed_actions?.includes('kb.delete')" class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
+                      </t-button>
+                      <t-button variant="text" block theme="danger" v-if="kb.allowed_actions?.includes('kb.delete')" class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
                         <Trash2 class="menu-icon" :size="16" aria-hidden="true" />
                         <span>{{ $t('common.delete') }}</span>
-                      </div>
+                      </t-button>
                     </div>
                   </template>
                 </t-popup>

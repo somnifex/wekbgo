@@ -81,8 +81,9 @@ test-results/
 blob-report/
 **/playwright/.auth/
 /tests/e2e/.auth/
-/tests/e2e/playwright/.cache/
 /tests/e2e/.playwright-artifacts-*/
+/.playwright-artifacts-*/
+/tests/e2e/playwright-report.zip
 /artifacts/browserskill/
 
 # 上游同步仅保留进度说明，防止旧方案和验收表重新入库

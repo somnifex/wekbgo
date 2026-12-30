@@ -15,8 +15,7 @@
             :aria-label="t('system.globalSettings.runtime.autoRefresh')"
           />
         </label>
-        <button
-          type="button"
+        <t-button variant="text" theme="default" shape="square"
           class="rq-refresh"
           :disabled="activeRefreshLoading"
           :title="t('system.globalSettings.runtime.refresh')"
@@ -27,7 +26,7 @@
             :name="activeRefreshLoading ? 'loading' : 'refresh'"
             :class="{ 'rq-refresh-spin': activeRefreshLoading }"
           />
-        </button>
+        </t-button>
       </div>
     </header>
 
@@ -324,30 +323,13 @@
       hide-footer
     >
       <section class="setting-drawer__section">
-        <div
-          class="rq-task-state-filter"
-          role="tablist"
-          :aria-label="t('system.globalSettings.runtime.tasks.stateFilter')"
-        >
-          <button
-            v-for="state in taskStates"
-            :key="state"
-            type="button"
-            role="tab"
-            class="rq-task-state-option"
-            :class="{ 'is-active': taskState === state }"
-            :title="taskStateLabel(state)"
-            :aria-selected="taskState === state"
-            @click="selectTaskState(state)"
-          >
-            <span class="rq-task-state-option__label">{{ taskStateLabel(state) }}</span>
-            <span
-              class="rq-task-state-option__count"
-              :class="{ 'has-value': taskStateCount(taskQueue, state) > 0 }"
-            >
-              {{ taskStateCount(taskQueue, state) }}
-            </span>
-          </button>
+        <div class="rq-task-state-filter">
+          <t-radio-group :value="taskState" variant="default-filled" :aria-label="t('system.globalSettings.runtime.tasks.stateFilter')"
+            @change="selectTaskState($event as RuntimeTaskState)">
+            <t-radio-button v-for="state in taskStates" :key="state" :value="state">
+              {{ taskStateLabel(state) }} {{ taskStateCount(taskQueue, state) }}
+            </t-radio-button>
+          </t-radio-group>
         </div>
         <p class="rq-failed-guide-desc">{{ taskStateGuide }}</p>
       </section>
@@ -416,7 +398,7 @@
         </div>
         <t-empty
           v-else-if="tasks.length === 0"
-          :description="t('system.globalSettings.runtime.tasks.empty', { state: taskStateLabel(taskState) })"
+          :title="t('system.globalSettings.runtime.tasks.empty', { state: taskStateLabel(taskState) })"
         />
         <div v-else class="rq-failed-list-panel">
           <article
@@ -426,7 +408,7 @@
           >
             <div class="rq-failed-row-content">
               <div class="rq-failed-row-summary">
-                <span class="rq-failed-row-type">{{ runtimeTaskTypeLabel(task.type) }}</span>
+                <span class="rq-failed-row-type">{{ t(runtimeTaskLabelKey(task.type)) }}</span>
                 <span class="rq-failed-row-sep" aria-hidden="true">·</span>
                 <span class="rq-task-state-pill" :class="`rq-task-state-pill--${task.state}`">
                   {{ taskStateLabel(task.state) }}
@@ -552,6 +534,7 @@ import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import DocumentProgress from './DocumentProgress.vue'
 import { mergeRuntimeTaskPage } from './runtimeTaskPagination'
 import { runtimeResourceLabel } from './runtimeResourceLabel'
+import { runtimeTaskLabelKey } from './runtimeTaskTypes'
 import {
   getRuntimeTasks,
   getRuntimeQueues,
@@ -605,32 +588,6 @@ const taskActionBusy = computed(() => Boolean(taskActionID.value || archiveActio
 
 const TASK_PAGE_SIZE = 20
 const taskStates: RuntimeTaskState[] = ['active', 'pending', 'scheduled', 'retry', 'archived', 'completed']
-const runtimeTaskTypeKeys: Record<string, string> = {
-  'document:process': 'documentProcess',
-  'manual:process': 'manualProcess',
-  'temporary_document:process': 'temporaryDocumentProcess',
-  'knowledge:post_process': 'postProcess',
-  'summary:generation': 'summary',
-  'datatable:summary': 'tableSummary',
-  'question:generation': 'question',
-  'image:multimodal': 'multimodal',
-  'chunk:extract': 'graph',
-  'datasource:sync': 'sync',
-  'faq:import': 'faqImport',
-  'knowledge:list_reembed': 'batchReembed',
-  'knowledge:auto_tag': 'autoTag',
-  'kb:profile': 'kbProfile',
-  'memory:extract': 'memoryExtract',
-  'knowledge:list_reparse': 'batchReparse',
-  'knowledge:list_delete': 'batchDelete',
-  'knowledge:move': 'move',
-  'index:delete': 'indexDelete',
-  'kb:clone': 'kbClone',
-  'kb:delete': 'kbDelete',
-  'wiki:ingest': 'wikiIngest',
-  'wiki:finalize': 'wikiFinalize',
-}
-
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let tasksScrollObserver: IntersectionObserver | null = null
 let tasksRequestID = 0
@@ -691,13 +648,6 @@ function queueMeta(row: QueueStat): string {
     return `${scope} · ${t('system.globalSettings.runtime.weightShort', { value: row.weight })}`
   }
   return scope
-}
-
-function runtimeTaskTypeLabel(type: string): string {
-  const key = runtimeTaskTypeKeys[type]
-  if (!key) return t('system.globalSettings.audit.objects.other')
-  const path = `system.globalSettings.runtime.tasks.taskTypes.${key}`
-  return te(path) ? t(path) : t('system.globalSettings.audit.objects.other')
 }
 
 interface RuntimeTaskMeta {
@@ -1109,40 +1059,6 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.rq-refresh {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: color var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1), background var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1);
-
-  :deep(.t-icon) {
-    font-size: var(--app-text-sm);
-  }
-
-  &:hover:not(:disabled) {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &:active:not(:disabled) {
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
-}
-
 .rq-refresh-spin {
   animation: wk-spin 0.8s linear infinite;
 }
@@ -1503,82 +1419,10 @@ onUnmounted(() => {
 }
 
 .rq-task-state-filter {
-  display: flex;
+  max-width: 100%;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--td-component-stroke);
-}
-
-.rq-task-state-option {
-  position: relative;
-  display: inline-flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 10px 6px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--app-text-md);
-  line-height: 1.2;
-  white-space: nowrap;
-  transition: color var(--app-motion-fast) ease;
-
-  &:hover:not(.is-active) {
-    color: var(--td-text-color-primary);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--td-brand-color);
-    outline-offset: -2px;
-  }
-
-  &.is-active {
-    color: var(--td-brand-color);
-    font-weight: 600;
-
-    &::after {
-      content: '';
-      position: absolute;
-      left: 8px;
-      right: 8px;
-      bottom: -1px;
-      height: 2px;
-      border-radius: 2px 2px 0 0;
-      background: var(--td-brand-color);
-    }
-  }
-}
-
-.rq-task-state-option:last-child {
-  flex-grow: 1.6;
-}
-
-.rq-task-state-option__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rq-task-state-option__count {
-  flex-shrink: 0;
-  color: var(--td-text-color-placeholder);
-  font-size: var(--app-text-xs);
-  font-weight: 500;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-
-  &.has-value {
-    color: var(--td-text-color-secondary);
-  }
-
-  .rq-task-state-option.is-active & {
-    color: var(--td-brand-color);
-    font-weight: 600;
-  }
+  overflow-x: auto;
+  :deep(.t-radio-group) { flex-wrap: nowrap; min-width: max-content; }
 }
 
 .rq-failed-section-head {
@@ -2022,12 +1866,6 @@ onUnmounted(() => {
     &::-webkit-scrollbar {
       display: none;
     }
-  }
-
-  .rq-task-state-option {
-    flex: 0 0 auto;
-    min-width: 72px;
-    padding: 10px 10px;
   }
 
   .rq-loading-metrics {

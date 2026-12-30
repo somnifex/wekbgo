@@ -2255,7 +2255,7 @@ const drawerConfirmText = computed(() => {
           <div v-for="(project, index) in gitlabProjects" :key="index" class="gitlab-project-row">
             <div class="gitlab-project-row__header">
               <strong>{{ t('datasource.gitlab.project') }} {{ index + 1 }}</strong>
-              <t-button variant="text" size="small" theme="danger" @click="removeGitLabProject(index)"><AppIcon name="delete" /></t-button>
+              <t-button variant="text" size="small" theme="danger" shape="square" :aria-label="t('common.delete')" @click="removeGitLabProject(index)"><AppIcon name="delete" /></t-button>
             </div>
             <label class="form-label required">{{ t('datasource.gitlab.projectId') }}</label>
             <t-input v-model="project.project_id" :placeholder="t('datasource.gitlab.projectIdPlaceholder')" />
@@ -2316,13 +2316,12 @@ const drawerConfirmText = computed(() => {
             {{ t('knowledgeBase.selectedCount', { count: selectedResourceCount }) }}
           </span>
           <div v-if="hasExpandableNodes" class="resource-picker__actions">
-            <button type="button" class="resource-picker__action" @click="expandAllNodes">
+            <t-button theme="primary" variant="text" size="small" @click="expandAllNodes">
               {{ t('knowledgeStages.expandBranch') }}
-            </button>
-            <span class="resource-picker__action-sep" aria-hidden="true">·</span>
-            <button type="button" class="resource-picker__action" @click="collapseAllNodes">
+            </t-button>
+            <t-button theme="primary" variant="text" size="small" @click="collapseAllNodes">
               {{ t('knowledgeStages.collapseBranch') }}
-            </button>
+            </t-button>
           </div>
         </div>
         <div class="resource-picker__list" role="tree">
@@ -2442,9 +2441,9 @@ const drawerConfirmText = computed(() => {
           </div>
         </div>
         <div class="ds-empty-actions">
-          <button type="button" class="ds-empty-retry" @click="loadResources">
+          <t-button theme="primary" variant="text" size="small" @click="loadResources">
             {{ t('datasource.retryLoadResources') }}
-          </button>
+          </t-button>
           <a
             v-if="currentDef?.permissionDocUrl"
             :href="currentDef.permissionDocUrl"
@@ -2472,91 +2471,27 @@ const drawerConfirmText = computed(() => {
       <section class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ t('datasource.syncModeLabel') }}</h4>
         <div class="form-item form-item--flat">
-          <div class="option-group" role="radiogroup" :aria-label="t('datasource.syncModeLabel')">
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.sync_mode === 'incremental' }"
-              role="radio"
-              :aria-checked="form.sync_mode === 'incremental'"
-              @click="form.sync_mode = 'incremental'"
-            >
-              {{ t('datasource.syncMode.incremental') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.sync_mode === 'full' }"
-              role="radio"
-              :aria-checked="form.sync_mode === 'full'"
-              @click="form.sync_mode = 'full'"
-            >
-              {{ t('datasource.syncMode.full') }}
-            </button>
-          </div>
+          <t-radio-group v-model="form.sync_mode" variant="default-filled" :aria-label="t('datasource.syncModeLabel')">
+            <t-radio-button value="incremental">{{ t('datasource.syncMode.incremental') }}</t-radio-button>
+            <t-radio-button value="full">{{ t('datasource.syncMode.full') }}</t-radio-button>
+          </t-radio-group>
         </div>
 
         <div class="form-item form-item--flat">
           <label class="form-label">{{ t('datasource.conflictLabel') }}</label>
-          <div class="option-group" role="radiogroup" :aria-label="t('datasource.conflictLabel')">
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.conflict_strategy === 'overwrite' }"
-              role="radio"
-              :aria-checked="form.conflict_strategy === 'overwrite'"
-              @click="form.conflict_strategy = 'overwrite'"
-            >
-              {{ t('datasource.conflict.overwrite') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.conflict_strategy === 'skip' }"
-              role="radio"
-              :aria-checked="form.conflict_strategy === 'skip'"
-              @click="form.conflict_strategy = 'skip'"
-            >
-              {{ t('datasource.conflict.skip') }}
-            </button>
-          </div>
+          <t-radio-group v-model="form.conflict_strategy" variant="default-filled" :aria-label="t('datasource.conflictLabel')">
+            <t-radio-button value="overwrite">{{ t('datasource.conflict.overwrite') }}</t-radio-button>
+            <t-radio-button value="skip">{{ t('datasource.conflict.skip') }}</t-radio-button>
+          </t-radio-group>
         </div>
 
         <div v-if="isFeishuFamilyConnector(form.type)" class="form-item form-item--flat">
           <label class="form-label">{{ t('datasource.parseModeLabel') }}</label>
-          <div class="option-group" role="radiogroup" :aria-label="t('datasource.parseModeLabel')">
-            <button
-              v-if="isEdit"
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': feishuParseMode === '' }"
-              role="radio"
-              :aria-checked="feishuParseMode === ''"
-              @click="feishuParseMode = ''"
-            >
-              {{ t('datasource.parseMode.inherit') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': feishuParseMode === 'blocks' }"
-              role="radio"
-              :aria-checked="feishuParseMode === 'blocks'"
-              @click="feishuParseMode = 'blocks'"
-            >
-              {{ t('datasource.parseMode.blocks') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': feishuParseMode === 'export' }"
-              role="radio"
-              :aria-checked="feishuParseMode === 'export'"
-              @click="feishuParseMode = 'export'"
-            >
-              {{ t('datasource.parseMode.export') }}
-            </button>
-          </div>
+          <t-radio-group v-model="feishuParseMode" variant="default-filled" :aria-label="t('datasource.parseModeLabel')">
+            <t-radio-button v-if="isEdit" value="">{{ t('datasource.parseMode.inherit') }}</t-radio-button>
+            <t-radio-button value="blocks">{{ t('datasource.parseMode.blocks') }}</t-radio-button>
+            <t-radio-button value="export">{{ t('datasource.parseMode.export') }}</t-radio-button>
+          </t-radio-group>
           <p class="form-desc">{{ t('datasource.parseModeHint') }}</p>
         </div>
 
@@ -2580,32 +2515,10 @@ const drawerConfirmText = computed(() => {
       <section v-if="form.type === 'yuque'" class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ t('datasource.yuqueFolderModeLabel') }}</h4>
         <div class="form-item form-item--flat">
-          <div
-            class="option-group"
-            role="radiogroup"
-            :aria-label="t('datasource.yuqueFolderModeLabel')"
-          >
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': yuqueFolderMode === 'toc' }"
-              role="radio"
-              :aria-checked="yuqueFolderMode === 'toc'"
-              @click="yuqueFolderMode = 'toc'"
-            >
-              {{ t('datasource.yuqueFolderModeToc') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': yuqueFolderMode === 'none' }"
-              role="radio"
-              :aria-checked="yuqueFolderMode === 'none'"
-              @click="yuqueFolderMode = 'none'"
-            >
-              {{ t('datasource.yuqueFolderModeNone') }}
-            </button>
-          </div>
+          <t-radio-group v-model="yuqueFolderMode" variant="default-filled" :aria-label="t('datasource.yuqueFolderModeLabel')">
+            <t-radio-button value="toc">{{ t('datasource.yuqueFolderModeToc') }}</t-radio-button>
+            <t-radio-button value="none">{{ t('datasource.yuqueFolderModeNone') }}</t-radio-button>
+          </t-radio-group>
         </div>
         <p class="form-desc">{{ t('datasource.yuqueFolderModeHint') }}</p>
 
@@ -3152,29 +3065,6 @@ const drawerConfirmText = computed(() => {
   flex-shrink: 0;
 }
 
-.resource-picker__action {
-  padding: 0;
-  border: none;
-  background: transparent;
-  font: inherit;
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: color var(--app-motion-instant) ease;
-}
-
-.resource-picker__action:hover,
-.resource-picker__action:focus-visible {
-  color: var(--td-text-color-secondary);
-  outline: none;
-}
-
-.resource-picker__action-sep {
-  color: var(--td-text-color-disabled);
-  font-size: var(--app-text-sm);
-  user-select: none;
-}
-
 .resource-picker__list {
   .ds-inset-panel();
   min-height: 360px;
@@ -3429,71 +3319,6 @@ const drawerConfirmText = computed(() => {
       color: var(--td-error-color);
     }
   }
-}
-
-.ds-empty-retry {
-  padding: 0;
-  border: none;
-  background: transparent;
-  font: inherit;
-  font-size: var(--app-text-md);
-  font-weight: 500;
-  color: var(--td-brand-color);
-  cursor: pointer;
-  transition: color var(--app-motion-instant) ease;
-}
-
-.ds-empty-retry:hover,
-.ds-empty-retry:focus-visible {
-  color: var(--td-brand-color-active);
-  outline: none;
-}
-
-/* --- Step 3: sync strategy option pills --- */
-.option-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px;
-  background: var(--td-bg-color-secondarycontainer);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  width: fit-content;
-  max-width: 100%;
-}
-
-.option-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 10px;
-  min-height: 28px;
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  font: inherit;
-  font-size: var(--app-text-sm);
-  line-height: 1.3;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease, border-color var(--app-motion-fast) ease;
-}
-
-.option-pill:hover {
-  color: var(--td-text-color-primary);
-}
-
-.option-pill:focus-visible {
-  outline: 2px solid var(--td-brand-color);
-  outline-offset: 1px;
-}
-
-.option-pill.is-active {
-  background: var(--td-bg-color-container);
-  border-color: var(--td-component-stroke);
-  color: var(--td-text-color-primary);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .gitlab-project-list {

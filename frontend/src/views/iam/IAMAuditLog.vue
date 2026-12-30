@@ -11,7 +11,7 @@
     </header>
 
     <t-alert v-if="error" theme="error" :message="error" class="mb-12" />
-    <t-empty v-else-if="!loading && entries.length === 0" :description="t('iam.audit.empty')" />
+    <t-empty v-else-if="!loading && entries.length === 0" :title="t('iam.audit.empty')" />
 
     <div v-else class="audit-table-wrap">
       <t-table

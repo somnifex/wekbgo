@@ -5,7 +5,7 @@
       <p class="desc">{{ $t('settings.hostApprovalDefault.description') }}</p>
     </div>
     <div class="setting-control">
-      <t-radio-group :value="mode" :disabled="saving" @change="onChange">
+      <t-radio-group variant="default-filled" :value="mode" :disabled="saving" @change="onChange">
         <t-radio-button v-for="m in HOST_APPROVAL_MODES" :key="m" :value="m">
           {{ $t(`input.hostApprovalMode.${m}`) }}
         </t-radio-button>

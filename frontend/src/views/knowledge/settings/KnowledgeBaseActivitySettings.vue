@@ -3,8 +3,8 @@
     <div class="section-header">
       <div class="kb-activity-title-row">
         <h3 class="section-title">{{ t('knowledgeEditor.activity.title') }}</h3>
-        <button
-          type="button"
+        <t-button
+          variant="text" theme="default" shape="square"
           class="suggested-questions-refresh"
           :disabled="loading"
           :title="t('knowledgeEditor.activity.refresh')"
@@ -15,14 +15,14 @@
             :name="loading ? 'loading' : 'refresh'"
             :class="{ 'sq-refresh-spin': loading }"
           />
-        </button>
+        </t-button>
       </div>
       <p class="section-desc">{{ t('knowledgeEditor.activity.description') }}</p>
       <div v-if="hasActiveFilters" class="kb-activity-filter-bar">
         <span>{{ filterSummaryText }}</span>
-        <button type="button" class="kb-activity-clear-filters" @click="clearFilters">
+        <t-button variant="text" theme="default" size="small" class="kb-activity-clear-filters" @click="clearFilters">
           {{ t('knowledgeEditor.activity.clearFilters') }}
-        </button>
+        </t-button>
       </div>
     </div>
 
@@ -61,10 +61,10 @@
                     <template #content>
                       <div class="kb-activity-filter-menu">
                         <div class="kb-activity-filter-options">
-                          <button
+                          <t-button
                             v-for="item in actionFilterList"
                             :key="item.value || '__all__'"
-                            type="button"
+                            variant="text" theme="default"
                             class="kb-activity-filter-option"
                             :class="{ active: (action ?? '') === item.value }"
                             @click="selectActionFilter(item.value)"
@@ -76,19 +76,19 @@
                               class="kb-activity-filter-option-check"
                               size="14px"
                             />
-                          </button>
+                          </t-button>
                         </div>
                       </div>
                     </template>
-                    <button
-                      type="button"
+                    <t-button
+                      variant="text" theme="default" shape="square" size="small"
                       class="kb-activity-filter-trigger"
                       :class="{ active: Boolean(action) }"
                       :aria-label="t('knowledgeEditor.activity.columns.action')"
                       @click.stop
                     >
                       <AppIcon name="filter" size="14px" />
-                    </button>
+                    </t-button>
                   </t-popup>
                 </div>
               </template>
@@ -106,10 +106,10 @@
                     <template #content>
                       <div class="kb-activity-filter-menu">
                         <div class="kb-activity-filter-options">
-                          <button
+                          <t-button
                             v-for="item in outcomeFilterList"
                             :key="item.value || '__all__'"
-                            type="button"
+                            variant="text" theme="default"
                             class="kb-activity-filter-option"
                             :class="{ active: (outcome ?? '') === item.value }"
                             @click="selectOutcomeFilter(item.value)"
@@ -121,25 +121,25 @@
                               class="kb-activity-filter-option-check"
                               size="14px"
                             />
-                          </button>
+                          </t-button>
                         </div>
                       </div>
                     </template>
-                    <button
-                      type="button"
+                    <t-button
+                      variant="text" theme="default" shape="square" size="small"
                       class="kb-activity-filter-trigger"
                       :class="{ active: Boolean(outcome) }"
                       :aria-label="t('knowledgeEditor.activity.columns.outcome')"
                       @click.stop
                     >
                       <AppIcon name="filter" size="14px" />
-                    </button>
+                    </t-button>
                   </t-popup>
                 </div>
               </template>
               <template #empty>
                 <div class="kb-activity-empty">
-                  <t-empty :description="emptyDescription" />
+                  <t-empty :title="emptyDescription" />
                 </div>
               </template>
               <template #created_at="{ row }">
@@ -825,20 +825,6 @@ onUnmounted(() => detachInfiniteScroll())
   padding: 24px 0;
 }
 
-.kb-activity-clear-filters {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--td-brand-color);
-  font-size: var(--app-text-md);
-  line-height: 20px;
-  cursor: pointer;
-
-  &:hover {
-    text-decoration: underline;
-  }
-}
-
 .kb-activity-col-header {
   display: inline-flex;
   align-items: center;
@@ -851,29 +837,9 @@ onUnmounted(() => detachInfiniteScroll())
   }
 }
 
-.kb-activity-filter-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-    color: var(--td-text-color-secondary);
-  }
-
-  &.active {
-    color: var(--td-brand-color);
-    background: var(--app-selection-bg);
-  }
+.kb-activity-filter-trigger.active {
+  color: var(--td-brand-color);
+  background: var(--app-selection-bg);
 }
 
 .kb-activity-filter-menu {
@@ -897,30 +863,10 @@ onUnmounted(() => detachInfiniteScroll())
 }
 
 .kb-activity-filter-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-primary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  font-weight: 400;
-  line-height: 20px;
-  cursor: pointer;
-  text-align: left;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &.active {
-    background: var(--app-selection-bg);
-    color: var(--td-brand-color);
-  }
+  width: 100%;
+  justify-content: flex-start;
+  :deep(.t-button__text) { width: 100%; justify-content: space-between; }
+  &.active { background: var(--app-selection-bg); color: var(--td-brand-color); }
 }
 
 .kb-activity-filter-option-label {

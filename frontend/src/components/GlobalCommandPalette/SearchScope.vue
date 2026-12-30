@@ -24,15 +24,18 @@
       </div>
     </template>
     <template v-else>
-      <input ref="filter" v-model="filterText" type="search" :placeholder="t('commandPalette.scope.filter')"
-        :aria-label="t('commandPalette.scope.filter')" @keydown.enter.exact.prevent="selectOnlyMatch" />
+      <div @keydown.enter.exact.prevent="selectOnlyMatch">
+        <t-input ref="filter" v-model="filterText" clearable :placeholder="t('commandPalette.scope.filter')"
+          :aria-label="t('commandPalette.scope.filter')" />
+      </div>
       <div class="choices">
-        <label v-for="kb in matches" :key="kb.id" class="scope-row option">
-          <input v-model="draft" type="checkbox" :value="kb.id"
-            :disabled="draft.length >= SEARCH_LIMIT && !draft.includes(kb.id)" />
-          <span class="name" :title="kb.name">{{ kb.name }}</span>
-          <span v-if="differentGroups && kb.search_group">{{ t('commandPalette.scope.group', { id: kb.search_group }) }}</span>
-        </label>
+        <t-checkbox-group v-model="draft" class="scope-options">
+          <t-checkbox v-for="kb in matches" :key="kb.id" class="option" :value="kb.id"
+            :disabled="draft.length >= SEARCH_LIMIT && !draft.includes(kb.id)">
+            <span class="name" :title="kb.name">{{ kb.name }}</span>
+            <span v-if="differentGroups && kb.search_group">{{ t('commandPalette.scope.group', { id: kb.search_group }) }}</span>
+          </t-checkbox>
+        </t-checkbox-group>
         <p v-if="!matches.length" role="status">{{ t('commandPalette.empty.noResults') }}</p>
       </div>
       <div class="scope-row actions">
@@ -65,7 +68,7 @@ const props = defineProps<{
 const editing = defineModel<boolean>('editing', { required: true })
 const emit = defineEmits<{ apply: [ids: string[]]; reload: []; done: [] }>()
 const draft = ref<string[]>([])
-const filter = ref<HTMLInputElement>()
+const filter = ref<{ focus: () => void }>()
 const filterText = ref('')
 const draftIssue = computed(() => selectionIssue(props.rows, draft.value))
 const differentGroups = computed(() => new Set(props.rows.map(k => k.search_group).filter(Boolean)).size > 1)
@@ -117,16 +120,11 @@ watch(() => props.rows, () => { if (editing.value) close() })
 .scope-row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .feedback, .actions { flex-wrap: wrap; }
 .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trigger, .option { box-sizing: border-box; width: 100%; color: var(--td-text-color-primary); padding: 4px; border-radius: 4px; cursor: pointer; }
+.trigger, .option { box-sizing: border-box; width: 100%; color: var(--td-text-color-primary); padding: 4px; border-radius: var(--app-radius-sm); cursor: pointer; }
 .trigger { font: inherit; border: 0; background: transparent; }
 .trigger:hover, .option:hover { background: var(--td-bg-color-container-hover); }
 .choices { margin: 8px 0; max-height: min(260px, 34dvh); overflow-y: auto; }
 .actions > span { margin-right: auto; }
-input[type='search'] {
-  box-sizing: border-box; width: 100%; padding: 6px 8px; color: var(--td-text-color-primary); font: inherit;
-  background: transparent; border: 1px solid var(--td-component-stroke); border-radius: 4px;
-}
-input[type='checkbox'] { accent-color: var(--td-brand-color); }
-:focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 2px; }
-@media (pointer: coarse) { .scope-row { min-height: 44px; } }
+.scope-options { display: flex; flex-direction: column; gap: 0; }
+.option :deep(.t-checkbox__label) { display: flex; align-items: center; gap: var(--app-space-2); min-width: 0; flex: 1; }
 </style>

@@ -11,21 +11,21 @@
           </div>
 
           <div v-if="graphReady && graphFocusGroup" class="graph-focus-bar">
-            <t-dropdown v-if="graphGroupMenu.length" :options="graphGroupMenu" trigger="click" placement="top"
+            <t-dropdown max-column-width="100%" v-if="graphGroupMenu.length" :options="graphGroupMenu" trigger="click" placement="top"
               attach="body" :max-height="320" @click="(item: any) => focusGraphGroup(String(item.value))">
-              <button type="button" class="graph-focus-name" :title="$t('knowledgeEditor.wikiBrowser.focusGroupSwitch')">
+              <t-button variant="text" class="graph-focus-name" :title="$t('knowledgeEditor.wikiBrowser.focusGroupSwitch')">
                 <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}</span>
                 <AppIcon name="chevron-up" />
-              </button>
+              </t-button>
             </t-dropdown>
             <span v-else class="graph-focus-name" :title="graphFocusGroup.name">
               {{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}
             </span>
-            <button type="button" class="graph-focus-back" @click="exitGraphFocus">
+            <t-button variant="text" class="graph-focus-back" @click="exitGraphFocus">
               <AppIcon name="rollback" />
               <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupBack') }}</span>
               <kbd>Esc</kbd>
-            </button>
+            </t-button>
           </div>
 
           <!-- Graph Search Overlay -->
@@ -42,10 +42,11 @@
               </div>
               <t-popup trigger="click" placement="bottom-right" :show-arrow="true"
                 overlay-class-name="wiki-graph-help-popup">
-                <div class="wiki-graph-help-trigger" role="button" tabindex="0"
+                <t-button variant="text" shape="square" class="wiki-graph-help-trigger"
+                  :aria-label="$t('knowledgeEditor.wikiBrowser.helpButtonTitle')"
                   :title="$t('knowledgeEditor.wikiBrowser.helpButtonTitle')">
-                  <AppIcon name="help-circle" />
-                </div>
+                  <template #icon><AppIcon name="help-circle" size="16px" /></template>
+                </t-button>
                 <template #content>
                   <div class="wiki-graph-help">
                     <div class="help-section-title">{{ $t('knowledgeEditor.wikiBrowser.helpTitle') }}</div>
@@ -58,18 +59,18 @@
                   </div>
                 </template>
               </t-popup>
-              <button type="button" class="graph-legend-toggle" @click="showDocuments = true"
+              <t-button variant="outline" shape="square" class="graph-legend-toggle" @click="showDocuments = true"
                 :aria-label="t('knowledgeEditor.wikiBrowser.documentResults.title')"
                 :title="t('knowledgeEditor.wikiBrowser.documentResults.title')">
                 <AppIcon name="view-list" />
-              </button>
-              <button type="button" class="graph-legend-toggle" :aria-expanded="graphLegendOpen"
+              </t-button>
+              <t-button variant="outline" shape="square" class="graph-legend-toggle" :aria-expanded="graphLegendOpen"
                 :aria-label="$t('knowledgeEditor.wikiBrowser.graphDisplayOptions')"
                 @click="graphLegendOpen = !graphLegendOpen">
                 <AppIcon :name="graphLegendOpen ? 'close' : 'filter'" />
-              </button>
+              </t-button>
             </div>
-            <div v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status graph-issues-badge"
+            <t-button variant="text" size="small" v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status graph-issues-badge"
               @click="showGlobalIssuesDrawer = true">
               <AppIcon name="error-circle" style="color: var(--td-warning-color);" />
               <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.globalIssuesCount', {
@@ -77,37 +78,42 @@
                   stats.pending_issues
               })
               }}</span>
-            </div>
+            </t-button>
           </div>
 
           <!-- Legend Overlay -->
           <div v-if="graphControlsVisible" class="wiki-graph-legend" :class="{ expanded: graphLegendOpen }">
             <div class="legend-items">
-              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('summary') }"
+              <t-button variant="text" size="small" class="legend-item clickable"
+                :aria-pressed="graphFilterTypes.has('summary')"
                 @click="toggleGraphFilterType('summary')">
                 <span class="legend-dot" style="background: var(--wiki-summary)"></span>
                 {{ $t('knowledgeEditor.wikiBrowser.filterSummary') }}
-              </div>
-              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('entity') }"
+              </t-button>
+              <t-button variant="text" size="small" class="legend-item clickable"
+                :aria-pressed="graphFilterTypes.has('entity')"
                 @click="toggleGraphFilterType('entity')">
                 <span class="legend-dot" style="background: var(--wiki-entity)"></span>
                 {{ $t('knowledgeEditor.wikiBrowser.filterEntity') }}
-              </div>
-              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('concept') }"
+              </t-button>
+              <t-button variant="text" size="small" class="legend-item clickable"
+                :aria-pressed="graphFilterTypes.has('concept')"
                 @click="toggleGraphFilterType('concept')">
                 <span class="legend-dot" style="background: var(--wiki-concept)"></span>
                 {{ $t('knowledgeEditor.wikiBrowser.filterConcept') }}
-              </div>
-              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('synthesis') }"
+              </t-button>
+              <t-button variant="text" size="small" class="legend-item clickable"
+                :aria-pressed="graphFilterTypes.has('synthesis')"
                 @click="toggleGraphFilterType('synthesis')">
                 <span class="legend-dot" style="background: var(--wiki-synthesis)"></span>
                 {{ $t('knowledgeEditor.wikiBrowser.filterSynthesis') }}
-              </div>
-              <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('comparison') }"
+              </t-button>
+              <t-button variant="text" size="small" class="legend-item clickable"
+                :aria-pressed="graphFilterTypes.has('comparison')"
                 @click="toggleGraphFilterType('comparison')">
                 <span class="legend-dot" style="background: var(--wiki-comparison)"></span>
                 {{ $t('knowledgeEditor.wikiBrowser.filterComparison') }}
-              </div>
+              </t-button>
               <div v-if="graphFamiliarCount > 0" class="legend-item">
                 <span class="legend-familiar-ring"></span>
                 {{ $t('knowledgeEditor.wikiBrowser.legendFamiliar') }}
@@ -115,30 +121,30 @@
             </div>
             <div class="legend-divider"></div>
             <div class="legend-actions">
-              <button v-if="graphUnlinkedSlugs.size > 0" type="button" class="legend-action graph-unlinked-toggle"
+              <t-button variant="text" size="small" v-if="graphUnlinkedSlugs.size > 0" class="legend-action graph-unlinked-toggle"
                 :aria-pressed="showUnlinkedNodes" @click="toggleUnlinkedNodes">
                 <span class="legend-action-icon"><AppIcon :name="showUnlinkedNodes ? 'browse-off' : 'browse'" /></span>
                 <span>{{ $t(showUnlinkedNodes ? 'knowledgeEditor.wikiBrowser.hideUnlinked' : 'knowledgeEditor.wikiBrowser.showUnlinked', { count: graphUnlinkedSlugs.size }) }}</span>
-              </button>
-              <div class="legend-action" @click="fitGraphToView" title="Fit to View">
+              </t-button>
+              <t-button variant="text" size="small" class="legend-action" @click="fitGraphToView" :title="$t('knowledgeEditor.wikiBrowser.fitView')">
                 <span class="legend-action-icon"><AppIcon name="focus" /></span>
                 <span>{{ $t('knowledgeEditor.wikiBrowser.fitView') || '适应屏幕' }}</span>
-              </div>
-              <div class="legend-action" @click="toggleArrows">
+              </t-button>
+              <t-button variant="text" size="small" class="legend-action" @click="toggleArrows">
                 <span class="legend-action-icon"><AppIcon :name="showArrows ? 'browse-off' : 'browse'" /></span>
                 <span>{{ showArrows ? $t('knowledgeEditor.wikiBrowser.hideArrows') :
                   $t('knowledgeEditor.wikiBrowser.showArrows')
                 }}</span>
-              </div>
-              <div v-if="graphMode === 'ego' && graphFrontierCount > 0" class="legend-action" @click="growFrontier"
+              </t-button>
+              <t-button variant="text" size="small" v-if="graphMode === 'ego' && graphFrontierCount > 0" class="legend-action" @click="growFrontier"
                 :title="$t('knowledgeEditor.wikiBrowser.growFrontierTitle', { count: graphFrontierCount })">
                 <span class="legend-action-icon"><AppIcon name="chart-bubble" /></span>
                 <span>{{ $t('knowledgeEditor.wikiBrowser.growFrontier', { count: graphFrontierCount }) }}</span>
-              </div>
-              <div v-if="graphMode === 'ego'" class="legend-action" @click="loadGraph">
+              </t-button>
+              <t-button variant="text" size="small" v-if="graphMode === 'ego'" class="legend-action" @click="loadGraph">
                 <span class="legend-action-icon"><AppIcon name="rollback" /></span>
                 <span>{{ $t('knowledgeEditor.wikiBrowser.backToOverview') }}</span>
-              </div>
+              </t-button>
             </div>
             <div v-if="graphMode === 'overview'" class="legend-detail">
               <div class="legend-detail-label">
@@ -173,9 +179,9 @@
             <AppIcon name="chart-bubble" size="48px" />
           </div>
           <t-link v-if="graphFailed && !graphLoading" theme="danger" @click="loadGraph">{{ t('common.retry') }}</t-link>
-          <button v-if="!graphControlsVisible && !graphLoading" type="button" class="wiki-document-button" @click="showDocuments = true">
+          <t-button variant="text" v-if="!graphControlsVisible && !graphLoading" class="wiki-document-button" @click="showDocuments = true">
             <AppIcon name="view-list" />{{ t('knowledgeEditor.wikiBrowser.documentResults.title') }}
-          </button>
+          </t-button>
           <p v-else-if="!graphFailed" class="wiki-empty-desc">{{ graphLoading ? $t('knowledgeEditor.wikiBrowser.graphEmpty') :
             $t('knowledgeEditor.wikiBrowser.graphNoData') }}</p>
         </div>
@@ -216,9 +222,18 @@
     </template>
 
     <!-- Browser view (left list + right reader) -->
-    <template v-else-if="view !== 'idle'">
-      <!-- Left Panel: Page List -->
-      <aside class="wiki-sidebar">
+    <div v-else-if="view !== 'idle'" class="wiki-layout">
+      <div class="wiki-directory-tools">
+        <t-button theme="default" variant="outline" :aria-expanded="directoryOpen"
+          @click="directoryOpen = !directoryOpen">
+          <AppIcon name="catalog" />{{ $t('knowledgeBase.folderTree.title') }}
+          <AppIcon :name="directoryOpen ? 'chevron-up' : 'chevron-down'" />
+        </t-button>
+        <t-button variant="text" @click="showDocuments = true">
+          <AppIcon name="view-list" />{{ t('knowledgeEditor.wikiBrowser.documentResults.title') }}
+        </t-button>
+      </div>
+      <aside class="wiki-sidebar" :class="{ 'is-open': directoryOpen }">
         <div class="wiki-sidebar-header">
           <div v-if="stats && (stats.pending_tasks > 0 || stats.is_active)" class="wiki-queue-status">
             <t-loading size="small" />
@@ -226,18 +241,18 @@
               count: stats.pending_tasks || 0
             }) }}</span>
           </div>
-          <button type="button" class="wiki-document-button" @click="showDocuments = true">
+          <t-button variant="text" class="wiki-document-button" @click="showDocuments = true">
             <AppIcon name="view-list" />{{ t('knowledgeEditor.wikiBrowser.documentResults.title') }}
-          </button>
+          </t-button>
           <!-- Global Issues -->
-          <div v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status"
+          <t-button variant="text" size="small" v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status"
             @click="showGlobalIssuesDrawer = true">
             <AppIcon name="error-circle" style="color: var(--td-warning-color);" />
             <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.globalIssuesCount', {
               count:
                 stats.pending_issues
             }) }}</span>
-          </div>
+          </t-button>
           <t-input v-model="searchQuery" :placeholder="$t('knowledgeEditor.wikiBrowser.searchPlaceholder')" clearable
             @enter="doSearch" @clear="searchQuery = ''">
             <template #prefixIcon><AppIcon name="search" /></template>
@@ -266,11 +281,11 @@
             <!-- Index overview (pinned at top). Rendered lazily from a
                  structured API response — never loads the full directory
                  as markdown. -->
-            <t-link v-if="indexFailed && !indexAvailable" theme="danger" @click="openIndexView">
+            <t-link v-if="indexFailed && !indexAvailable" theme="danger" @click="directoryOpen = false; openIndexView()">
               {{ t('knowledgeBase.retryDirectory') }}
             </t-link>
             <div v-else-if="indexAvailable" :class="['wiki-nav-item', { active: activeSystemView === 'index' }]"
-              @click="openIndexView">
+              @click="directoryOpen = false; openIndexView()">
               <AppIcon name="catalog" class="wiki-nav-icon" />
               <span class="wiki-nav-text">{{ $t('knowledgeEditor.wikiBrowser.indexTitle') }}</span>
             </div>
@@ -282,45 +297,39 @@
             <div v-if="visibleTabs.length > 0 || activeGroup" class="wiki-tree-panel">
               <div v-if="visibleTabs.length > 0" class="wiki-tab-bar">
                 <div class="wiki-tab-bar-scroll">
-                  <div v-for="tab in visibleTabs" :key="tab.type"
+                  <t-button variant="text" v-for="tab in visibleTabs" :key="tab.type" :aria-pressed="activeTab === tab.type"
                     :class="['wiki-tab', { active: activeTab === tab.type }]" @click="setActiveTab(tab.type)">
                     <span class="wiki-tab-label">{{ tab.label }}</span>
                     <span class="wiki-tab-count">{{ tab.total }}</span>
-                  </div>
+                  </t-button>
                 </div>
                 <div class="wiki-tab-bar-actions">
-                  <div class="wiki-view-toggle" role="group"
-                    :aria-label="$t('knowledgeEditor.wikiBrowser.viewModeToggle')">
-                    <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.viewTree')" placement="top">
-                      <button type="button" class="wiki-view-toggle-btn"
-                        :class="{ active: sidebarViewMode === 'tree' }" :aria-pressed="sidebarViewMode === 'tree'"
-                        :aria-label="$t('knowledgeEditor.wikiBrowser.viewTree')" :disabled="sidebarViewSwitching"
-                        @click="switchSidebarViewMode('tree')">
-                        <AppIcon name="tree-list" />
-                      </button>
-                    </t-tooltip>
-                    <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.viewList')" placement="top">
-                      <button type="button" class="wiki-view-toggle-btn"
-                        :class="{ active: sidebarViewMode === 'list' }" :aria-pressed="sidebarViewMode === 'list'"
-                        :aria-label="$t('knowledgeEditor.wikiBrowser.viewList')" :disabled="sidebarViewSwitching"
-                        @click="switchSidebarViewMode('list')">
-                        <AppIcon name="view-list" />
-                      </button>
-                    </t-tooltip>
-                  </div>
+                  <t-radio-group class="wiki-view-toggle app-icon-group" variant="default-filled"
+                    :value="sidebarViewMode" :disabled="sidebarViewSwitching"
+                    :aria-label="$t('knowledgeEditor.wikiBrowser.viewModeToggle')"
+                    @change="switchSidebarViewMode($event as SidebarViewMode)">
+                    <t-radio-button value="tree" :title="$t('knowledgeEditor.wikiBrowser.viewTree')"
+                      :aria-label="$t('knowledgeEditor.wikiBrowser.viewTree')">
+                      <AppIcon name="tree-list" size="16px" />
+                    </t-radio-button>
+                    <t-radio-button value="list" :title="$t('knowledgeEditor.wikiBrowser.viewList')"
+                      :aria-label="$t('knowledgeEditor.wikiBrowser.viewList')">
+                      <AppIcon name="view-list" size="16px" />
+                    </t-radio-button>
+                  </t-radio-group>
                   <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.wikiBrowser.newRootFolder')" placement="top">
-                    <button type="button" class="wiki-tab-bar-action"
+                    <t-button variant="text" shape="square" class="wiki-tab-bar-action"
                       :disabled="sidebarViewMode !== 'tree' || sidebarViewSwitching || sidebarTabSwitching"
                       :aria-label="$t('knowledgeEditor.wikiBrowser.newRootFolder')"
                       @click.stop="startCreateRootFolder">
                       <AppIcon name="folder-add" />
-                    </button>
+                    </t-button>
                   </t-tooltip>
                   <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.wikiBrowser.newPageBtn')" placement="top">
-                    <button type="button" class="wiki-tab-bar-action"
+                    <t-button variant="text" shape="square" class="wiki-tab-bar-action"
                       :aria-label="$t('knowledgeEditor.wikiBrowser.newPageBtn')" @click.stop="openCreatePageDialog">
                       <AppIcon name="file-add" />
-                    </button>
+                    </t-button>
                   </t-tooltip>
                 </div>
               </div>
@@ -343,11 +352,11 @@
                       @keydown.enter="submitCreateRootFolder" @keydown.esc="cancelCreateRootFolder" />
                     <div class="wiki-tree-trailing wiki-folder-inline-actions">
                       <t-button variant="text" theme="default" size="small" class="wiki-folder-action-btn confirm"
-                        @click.stop="submitCreateRootFolder">
+                        shape="square" :aria-label="$t('common.confirm')" @click.stop="submitCreateRootFolder">
                         <AppIcon name="check" size="16px" />
                       </t-button>
                       <t-button variant="text" theme="default" size="small" class="wiki-folder-action-btn cancel"
-                        @click.stop="cancelCreateRootFolder">
+                        shape="square" :aria-label="$t('common.cancel')" @click.stop="cancelCreateRootFolder">
                         <AppIcon name="close" size="16px" />
                       </t-button>
                     </div>
@@ -573,32 +582,32 @@
                       <template v-else>
                         <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.wikiBrowser.editBtn')"
                           placement="top">
-                          <button type="button" class="wiki-action-btn"
+                          <t-button variant="text" shape="square" class="wiki-action-btn"
                             :aria-label="$t('knowledgeEditor.wikiBrowser.editBtn')" @click="startEditPage">
                             <AppIcon name="edit" />
-                          </button>
+                          </t-button>
                         </t-tooltip>
                         <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.historyBtn')" placement="top">
-                          <button type="button" class="wiki-action-btn"
+                          <t-button variant="text" shape="square" class="wiki-action-btn"
                             :aria-label="$t('knowledgeEditor.wikiBrowser.historyBtn')" @click="openRevisionDrawer">
                             <AppIcon name="history" />
-                          </button>
+                          </t-button>
                         </t-tooltip>
                         <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.viewInGraph')" placement="top">
-                          <button type="button" class="wiki-action-btn"
+                          <t-button variant="text" shape="square" class="wiki-action-btn"
                             :aria-label="$t('knowledgeEditor.wikiBrowser.viewInGraph')"
                             @click="emit('view-graph', selectedPage.slug)">
                             <AppIcon name="chart-bubble" />
-                          </button>
+                          </t-button>
                         </t-tooltip>
                         <t-popconfirm v-if="props.canDelete" theme="danger"
                           :content="$t('knowledgeEditor.wikiBrowser.deletePageConfirm', { title: selectedPage.title })"
                           @confirm="confirmDeletePage">
                           <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.deletePageBtn')" placement="top">
-                            <button type="button" class="wiki-action-btn wiki-action-btn--danger"
+                            <t-button variant="text" shape="square" theme="danger" class="wiki-action-btn wiki-action-btn--danger"
                               :aria-label="$t('knowledgeEditor.wikiBrowser.deletePageBtn')">
                               <AppIcon name="delete" />
-                            </button>
+                            </t-button>
                           </t-tooltip>
                         </t-popconfirm>
                       </template>
@@ -685,7 +694,7 @@
                  body are handled by handleContentClick just like a
                  regular wiki page. -->
             <template v-else-if="activeSystemView === 'index'">
-              <div class="wiki-reader-header">
+              <div class="wiki-reader-header wiki-index-heading">
                 <h2 class="wiki-reader-title">{{ $t('knowledgeEditor.wikiBrowser.indexTitle') }}</h2>
                 <div class="wiki-reader-meta">
                   <t-tag size="small" theme="default" variant="light-outline">
@@ -728,7 +737,7 @@
           </div>
         </div>
       </div>
-    </template>
+    </div>
 
     <!-- Image Preview -->
     <Teleport to="body">
@@ -1031,6 +1040,7 @@ const INDEX_SECTION_ORDER = [
 // activeSystemView lets the reader toggle between a regular wiki page and the
 // virtual index overview. Entering the index clears the selected page, and
 // picking a page clears the system view flag.
+const directoryOpen = ref(false)
 const activeSystemView = ref<'' | 'index'>('')
 
 // When the user types into the search box we leave pagination mode and
@@ -3828,6 +3838,7 @@ async function loadPageIssues(slug: string) {
 }
 
 function selectPage(page: WikiPage) {
+  directoryOpen.value = false
   return openPage(page.slug, page.id)
 }
 function navigateToSlug(slug: string) {
@@ -5485,6 +5496,7 @@ function invalidateRequests() {
 }
 
 watch(() => props.knowledgeBaseId, () => {
+  directoryOpen.value = false
   invalidateRequests()
   deletedPages.clear()
   for (const id of Object.keys(sourceRefTitleCache)) delete sourceRefTitleCache[id]
@@ -5591,19 +5603,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="less">
-.wiki-document-button {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 4px;
-  border: 0;
-  color: var(--td-text-color-secondary);
-  background: transparent;
-  cursor: pointer;
-  &:hover { color: var(--td-brand-color); }
-}
+.wiki-document-button { align-self: flex-start; }
 .wiki-source-notes {
   margin-top: 24px;
   border-top: 1px solid var(--td-component-stroke);
@@ -5613,6 +5613,7 @@ onUnmounted(() => {
 
 .wiki-browser {
   container: wiki / inline-size;
+  position: relative;
   display: flex;
   height: 100%;
   min-height: 0;
@@ -5625,8 +5626,10 @@ onUnmounted(() => {
 
 // ── Left Sidebar ──
 .wiki-sidebar {
-  width: 280px;
-  min-width: 240px;
+  width: clamp(304px, 32%, 360px);
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
   border-right: 1px solid var(--td-component-stroke);
   display: flex;
   flex-direction: column;
@@ -5701,6 +5704,7 @@ onUnmounted(() => {
 
 .wiki-tab-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 4px 0 6px;
@@ -5712,92 +5716,18 @@ onUnmounted(() => {
 
 .wiki-tab-bar-scroll {
   display: flex;
-  gap: 16px;
+  flex: 1 1 max-content;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-3);
   min-width: 0;
-  flex: 1;
-  overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 }
 
 .wiki-tab-bar-actions {
+  margin-left: auto;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.wiki-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
-}
-
-.wiki-view-toggle-btn {
-  width: 24px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color var(--app-motion-instant) ease, color var(--app-motion-instant) ease;
-
-  &:hover {
-    color: var(--td-text-color-primary);
-  }
-
-  &.active {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-container);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  }
-
-  .t-icon {
-    font-size: var(--app-text-lg);
-  }
-}
-
-.wiki-tab-bar-action {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  .t-icon {
-    font-size: var(--app-text-lg);
-  }
-
-  &:hover {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &:disabled {
-    color: var(--td-text-color-placeholder);
-    background: transparent;
-    cursor: not-allowed;
-    opacity: 0.45;
-  }
 }
 
 .wiki-tree-trailing {
@@ -5870,6 +5800,7 @@ onUnmounted(() => {
 }
 
 .wiki-tab {
+  :deep(.t-button__text) { gap: 6px; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -5904,6 +5835,7 @@ onUnmounted(() => {
   }
 
   .wiki-tab-count {
+    font-variant-numeric: tabular-nums;
     font-size: var(--app-text-xs);
     padding: 0;
     line-height: 1;
@@ -6393,34 +6325,6 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.wiki-action-btn {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: color var(--app-motion-fast) ease;
-
-  .t-icon {
-    font-size: var(--app-text-xl);
-  }
-
-  &:hover {
-    color: var(--td-text-color-primary);
-  }
-
-  &.wiki-action-btn--danger:hover {
-    color: var(--td-error-color);
-  }
-}
-
 .wiki-reader-aliases {
   display: flex;
   align-items: center;
@@ -6827,14 +6731,45 @@ onUnmounted(() => {
   margin: 0;
 }
 
-// ── Graph ──
-@container wiki (max-width: 680px) {
-  .wiki-browser > .wiki-sidebar { width: 100%; max-height: 35%; height: 35%; min-width: 0; }
-  .wiki-browser > .wiki-content { flex: 1 0 100%; height: 65%; }
-  .wiki-reader { padding-inline: 12px; }
+.wiki-index-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-3);
+  .wiki-reader-meta { margin: 0; }
 }
-.wiki-browser:has(> .wiki-sidebar) { flex-wrap: wrap; }
 
+// 窄屏一次展示一个完整区域，避免按固定高度截断目录。
+.wiki-directory-tools { display: none; }
+.wiki-layout { display: flex; flex: 1; min-width: 0; min-height: 0; }
+@container wiki (max-width: 760px) {
+  .wiki-layout { flex-direction: column; }
+  .wiki-directory-tools {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding-bottom: var(--app-space-3);
+    border-bottom: 1px solid var(--td-component-stroke);
+  }
+  .wiki-sidebar, .wiki-content {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    padding-top: var(--app-space-4);
+  }
+  .wiki-sidebar { border: 0; overflow-y: auto; }
+  .wiki-sidebar:not(.is-open), .wiki-sidebar.is-open + .wiki-content,
+  .wiki-sidebar-header .wiki-document-button { display: none; }
+  .wiki-sidebar-header, .wiki-page-list { padding-inline: 0; margin-left: 0; }
+  .wiki-page-list { min-height: 140px; }
+  .wiki-reader { padding-inline: var(--app-space-1); }
+  .wiki-reader-header { margin-bottom: var(--app-space-4); }
+  .wiki-reader-title { font-size: var(--app-text-3xl); }
+}
+
+// ── Graph ──
 .graph-controls {
   position: absolute;
   inset: 0;
@@ -7073,16 +7008,6 @@ span.graph-focus-name {
   }
 }
 
-.graph-unlinked-toggle {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-
 :root[theme-mode="dark"] .wiki-graph {
   --wiki-summary: #9ccfc1;
   --wiki-entity: #78b8a8;
@@ -7206,10 +7131,7 @@ span.graph-focus-name {
   box-shadow: -4px 0 16px rgba(0, 0, 0, 0.08);
 }
 
-.graph-search-select {
-  background: var(--td-bg-color-container) !important;
-  opacity: 0.95;
-}
+.graph-search-select { background: var(--td-bg-color-container); }
 
 .wiki-graph-canvas {
   width: 100%;
@@ -7232,38 +7154,9 @@ span.graph-focus-name {
   min-width: 0;
 }
 
-.graph-legend-toggle {
-  display: none;
-  flex: 0 0 32px;
-  height: 32px;
-  align-items: center;
-  justify-content: center;
-  background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-sm);
-  color: var(--td-text-color-primary);
-  cursor: pointer;
-}
+.graph-legend-toggle { display: none; flex-shrink: 0; }
 
-.wiki-graph-help-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  background: transparent;
-  border: none;
-  color: var(--td-text-color-placeholder);
-  font-size: var(--app-text-2xl);
-  cursor: pointer;
-  user-select: none;
-  transition: color var(--app-motion-fast) ease;
-}
-
-.wiki-graph-help-trigger:hover {
-  color: var(--td-brand-color);
-}
+.wiki-graph-help-trigger { flex-shrink: 0; }
 
 .wiki-graph-legend {
   max-height: calc(100% - 96px);
@@ -7311,10 +7204,12 @@ span.graph-focus-name {
 .legend-items {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
 .legend-item {
+  justify-content: flex-start;
+  padding-inline: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -7330,7 +7225,7 @@ span.graph-focus-name {
     }
   }
 
-  &.disabled {
+  &[aria-pressed="false"] {
     color: var(--td-text-color-placeholder);
     text-decoration: line-through;
     opacity: 0.5;
@@ -7411,6 +7306,12 @@ span.graph-focus-name {
 }
 
 .legend-action {
+  justify-content: flex-start;
+  padding-inline: 0;
+  white-space: normal;
+  text-align: start;
+  height: auto;
+  min-height: 24px;
   display: flex;
   align-items: center;
   gap: 6px;

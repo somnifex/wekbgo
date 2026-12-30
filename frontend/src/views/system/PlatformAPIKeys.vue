@@ -5,9 +5,9 @@
         <div class="section-header__titlewrap">
           <h2>{{ t('platformApiKeys.title') }}</h2>
           <t-popup placement="bottom-left" trigger="hover" show-arrow>
-            <button type="button" class="hint-trigger" :aria-label="t('platformApiKeys.title')">
+            <t-button variant="text" theme="default" shape="square" size="small" class="hint-trigger" :aria-label="t('platformApiKeys.title')">
               <AppIcon name="help-circle" size="16px" />
-            </button>
+            </t-button>
             <template #content>
               <div class="security-hint" role="note">{{ t('platformApiKeys.securityNotice') }}</div>
             </template>
@@ -27,110 +27,92 @@
         <span>{{ t('platformApiKeys.loading') }}</span>
       </div>
       <div v-else-if="keys.length === 0" class="keys-state keys-state--empty">
-        <span>{{ t('platformApiKeys.empty') }}</span>
+        <t-empty :title="t('platformApiKeys.empty')" />
         <t-button size="small" variant="outline" @click="openCreate">
           <template #icon><AppIcon name="add" /></template>
           {{ t('platformApiKeys.create') }}
         </t-button>
       </div>
-      <div v-else class="api-key-table-wrap">
-        <table class="api-key-table">
-          <thead>
-            <tr>
-              <th>{{ t('platformApiKeys.name') }}</th>
-              <th>{{ t('platformApiKeys.key') }}</th>
-              <th>{{ t('platformApiKeys.capability') }}</th>
-              <th>{{ t('platformApiKeys.lastUsed') }}</th>
-              <th>{{ t('platformApiKeys.createdAt') }}</th>
-              <th class="api-key-table__actions-heading">{{ t('platformApiKeys.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="key in keys" :key="key.id">
-              <td>
-                <span class="api-key-name">{{ key.name }}</span>
-              </td>
-              <td>
-                <code class="api-key-fingerprint">{{ key.api_key }}</code>
-              </td>
-              <td class="api-key-table__capability-cell">
-                <div class="api-key-capability-inline">
-                  <span
-                    v-for="chip in visibleCapabilityChips(key)"
-                    :key="chip.id"
-                    class="api-key-capability-chip"
+      <t-table v-else class="api-key-table" row-key="id" :columns="columns" :data="keys" hover>
+        <template #name="{ row: key }">
+          <span class="api-key-name">{{ key.name }}</span>
+        </template>
+        <template #api_key="{ row: key }">
+          <code class="api-key-fingerprint">{{ key.api_key }}</code>
+        </template>
+        <template #capability="{ row: key }">
+          <div class="api-key-capability-inline">
+            <span
+              v-for="chip in visibleCapabilityChips(key)"
+              :key="chip.id"
+              class="api-key-capability-chip"
+            >
+              {{ chip.label }}
+            </span>
+            <t-popup
+              v-if="hiddenCapabilityCount(key) > 0"
+              trigger="click"
+              placement="bottom-left"
+              destroy-on-close
+              overlay-class-name="platform-api-key-capability-popup-overlay"
+            >
+              <t-button variant="text" theme="primary" size="small"
+                :aria-label="t('platformApiKeys.viewAllCapabilities')"
+              >
+                {{ t('platformApiKeys.capabilityMore', { count: hiddenCapabilityCount(key) }) }}
+              </t-button>
+              <template #content>
+                <div class="api-key-capability-popup">
+                  <div class="api-key-capability-popup__title">{{ t('platformApiKeys.capability') }}</div>
+                  <div
+                    v-for="group in capabilityGroupsForKey(key)"
+                    :key="group.key"
+                    class="api-key-capability-block"
                   >
-                    {{ chip.label }}
-                  </span>
-                  <t-popup
-                    v-if="hiddenCapabilityCount(key) > 0"
-                    trigger="click"
-                    placement="bottom-left"
-                    destroy-on-close
-                    overlay-class-name="platform-api-key-capability-popup-overlay"
-                  >
-                    <button
-                      type="button"
-                      class="api-key-capability-chip api-key-capability-chip--more"
-                      :aria-label="t('platformApiKeys.viewAllCapabilities')"
-                    >
-                      {{ t('platformApiKeys.capabilityMore', { count: hiddenCapabilityCount(key) }) }}
-                    </button>
-                    <template #content>
-                      <div class="api-key-capability-popup">
-                        <div class="api-key-capability-popup__title">{{ t('platformApiKeys.capability') }}</div>
-                        <div
-                          v-for="group in capabilityGroupsForKey(key)"
-                          :key="group.key"
-                          class="api-key-capability-block"
-                        >
-                          <div class="api-key-capability-block__title">{{ group.label }}</div>
-                          <div class="api-key-capability-block__chips">
-                            <span
-                              v-for="label in group.labels"
-                              :key="label"
-                              class="api-key-capability-chip"
-                            >
-                              {{ label }}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </template>
-                  </t-popup>
+                    <div class="api-key-capability-block__title">{{ group.label }}</div>
+                    <div class="api-key-capability-block__chips">
+                      <span
+                        v-for="label in group.labels"
+                        :key="label"
+                        class="api-key-capability-chip"
+                      >
+                        {{ label }}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </td>
-              <td>
-                <span class="api-key-meta">{{ formatDate(key.last_used_at) }}</span>
-              </td>
-              <td>
-                <time class="api-key-date" :datetime="key.created_at">{{ formatDate(key.created_at) }}</time>
-              </td>
-              <td>
-                <div class="api-key-table__actions">
-                  <t-popconfirm
-                    :content="t('platformApiKeys.deleteConfirm', { name: key.name })"
-                    :confirm-btn="{ content: t('common.delete'), theme: 'danger' }"
-                    :cancel-btn="{ content: t('common.cancel') }"
-                    placement="bottom-right"
-                    @confirm="deleteKey(key)"
-                  >
-                    <t-button
-                      shape="square"
-                      variant="text"
-                      theme="danger"
-                      :title="t('common.delete')"
-                      @click.stop
-                    >
-                      <AppIcon name="delete" />
-                    </t-button>
-                  </t-popconfirm>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+              </template>
+            </t-popup>
+          </div>
+        </template>
+        <template #last_used_at="{ row: key }">
+          <span class="api-key-meta">{{ formatDate(key.last_used_at) }}</span>
+        </template>
+        <template #created_at="{ row: key }">
+          <time class="api-key-date" :datetime="key.created_at">{{ formatDate(key.created_at) }}</time>
+        </template>
+        <template #actions="{ row: key }">
+          <div class="api-key-table__actions">
+            <t-popconfirm
+              :content="t('platformApiKeys.deleteConfirm', { name: key.name })"
+              :confirm-btn="{ content: t('common.delete'), theme: 'danger' }"
+              :cancel-btn="{ content: t('common.cancel') }"
+              placement="bottom-right"
+              @confirm="deleteKey(key)"
+            >
+              <t-button
+                shape="square"
+                variant="text"
+                theme="danger"
+                :aria-label="t('common.delete')" :title="t('common.delete')"
+                @click.stop
+              >
+                <AppIcon name="delete" />
+              </t-button>
+            </t-popconfirm>
+          </div>
+        </template>
+      </t-table>
     </section>
 
     <SettingDrawer
@@ -213,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { copyWithToast } from '@/utils/clipboard'
@@ -228,6 +210,14 @@ import {
 const { t } = useI18n()
 const allCapabilities = SYSTEM_API_KEY_CAPABILITIES
 const keys = ref<APIKey[]>([])
+const columns = computed(() => [
+  { colKey: 'name', title: t('platformApiKeys.name'), minWidth: 120 },
+  { colKey: 'api_key', title: t('platformApiKeys.key'), minWidth: 150 },
+  { colKey: 'capability', title: t('platformApiKeys.capability'), minWidth: 180 },
+  { colKey: 'last_used_at', title: t('platformApiKeys.lastUsed'), width: 140 },
+  { colKey: 'created_at', title: t('platformApiKeys.createdAt'), width: 140 },
+  { colKey: 'actions', title: t('platformApiKeys.actions'), width: 85, align: 'right' as const },
+])
 const loading = ref(false)
 const creating = ref(false)
 const drawerVisible = ref(false)
@@ -389,10 +379,6 @@ onMounted(reload)
   h2 { margin: 0; }
 }
 
-.hint-trigger {
-  .settings-title-help();
-}
-
 .security-hint {
   max-width: min(320px, calc(100vw - 64px));
   padding: 4px;
@@ -427,84 +413,11 @@ onMounted(reload)
   gap: 12px;
 }
 
-.api-key-table-wrap {
-  width: 100%;
-}
-
-.api-key-table {
-  width: 100%;
-  min-width: 760px;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.api-key-table th,
-.api-key-table td {
-  padding: 12px 24px;
-  border-bottom: 1px solid var(--td-component-stroke);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.api-key-table th {
-  background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-md);
-  font-weight: 500;
-  line-height: 22px;
-}
-
-.api-key-table td {
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-md);
-  line-height: 1.45;
-}
-
-.api-key-table th:nth-child(1),
-.api-key-table td:nth-child(1) {
-  width: 11%;
-}
-
-.api-key-table th:nth-child(2),
-.api-key-table td:nth-child(2) {
-  width: 17%;
-}
-
-.api-key-table th:nth-child(3),
-.api-key-table td:nth-child(3) {
-  width: auto;
-}
-
-.api-key-table th:nth-child(4),
-.api-key-table td:nth-child(4) {
-  width: 80px;
-}
-
-.api-key-table th:nth-child(5),
-.api-key-table td:nth-child(5) {
-  width: 128px;
-}
-
-.api-key-table th:nth-child(6),
-.api-key-table td:nth-child(6) {
-  width: 52px;
-}
-
-.api-key-table__capability-cell {
-  vertical-align: middle;
-}
-
 .api-key-capability-inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-}
-
-.api-key-capability-chip--more {
-  border: 1px dashed color-mix(in srgb, var(--td-success-color) 35%, transparent);
-  background: transparent;
-  cursor: pointer;
 }
 
 .api-key-capability-popup {
@@ -521,18 +434,6 @@ onMounted(reload)
   font-size: var(--app-text-md);
   font-weight: 600;
   line-height: 1.4;
-}
-
-.api-key-table tbody tr:hover {
-  background: var(--td-bg-color-container-hover);
-}
-
-.api-key-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.api-key-table__actions-heading {
-  text-align: right !important;
 }
 
 .api-key-table__actions {

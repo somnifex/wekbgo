@@ -12,7 +12,7 @@
     <t-loading :loading="loading" size="small" class="backend-list-loading">
       <t-empty
         v-if="!loading && backends.length === 0 && !authStore.isSystemAdmin"
-        :description="t('settings.storageBackend.empty')"
+        :title="t('settings.storageBackend.empty')"
       />
       <div v-else-if="!loading" class="backend-grid">
         <div
@@ -48,13 +48,14 @@
               <t-tag v-if="backend.id === defaultID" theme="primary" variant="light" size="small">{{ t('settings.storageBackend.defaultTag') }}</t-tag>
               <div v-if="hasActions(backend)" class="backend-card__actions" @click.stop>
                 <t-dropdown
+                  max-column-width="100%"
                   :options="getBackendOptions(backend)"
                   placement="bottom-right"
                   attach="body"
                   trigger="click"
                   @click="(data: any) => handleMenuAction(data.value, backend)"
                 >
-                  <t-button variant="text" shape="square" size="small" class="backend-card__action-btn">
+                  <t-button variant="text" shape="square" size="small" class="backend-card__action-btn" :aria-label="$t('modelCatalog.more')">
                     <Ellipsis :size="16" />
                   </t-button>
                 </t-dropdown>

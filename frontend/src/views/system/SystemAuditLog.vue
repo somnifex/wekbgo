@@ -23,7 +23,7 @@
         v-else-if="!auditLoading && auditEntries.length === 0"
         class="audit-page-branch audit-page-branch--empty"
       >
-        <t-empty :description="t('system.globalSettings.audit.empty')" />
+        <t-empty :title="t('system.globalSettings.audit.empty')" />
       </div>
 
       <div v-else class="audit-scroll-area narrow-scrollbar audit-page-branch" ref="auditScrollRoot">

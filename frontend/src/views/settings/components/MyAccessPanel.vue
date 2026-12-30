@@ -157,36 +157,31 @@ watch([inList, filters, refresh], async ([detail, query], _, cleanup) => {
     </template>
     <template v-if="inList">
       <h2>{{ t('myAccess.libraries') }}</h2>
-      <div class="chips levels">
-        <button type="button" :aria-pressed="!filters.level" @click="filter({ level: '' })">{{ t('common.all') }} {{ summary?.knowledge_base_stats.total }}</button>
-        <button type="button" v-for="level in levelOptions" :key="level" :aria-pressed="filters.level === level" @click="filter({ level })">
+      <t-radio-group class="levels" variant="default-filled" :aria-label="t('myAccess.effective')"
+        :value="filters.level" @change="filter({ level: $event as MyKBFilter['level'] })">
+        <t-radio-button value="">{{ t('common.all') }} {{ summary?.knowledge_base_stats.total }}</t-radio-button>
+        <t-radio-button v-for="level in levelOptions" :key="level" :value="level">
           {{ t('myAccess.' + level) }} {{ summary?.knowledge_base_stats[level] }}
-        </button>
-      </div>
+        </t-radio-button>
+      </t-radio-group>
       <div class="filters">
         <t-input v-model="search" clearable :placeholder="t('myAccess.search')" :aria-label="t('myAccess.search')" />
-        <label class="select">
-          <select :value="filters.source" :aria-label="t('myAccess.sources')" @change="filter({ source: ($event.target as HTMLSelectElement).value as MyKBFilter['source'] })">
-            <option value="">{{ t('myAccess.sources') }}</option>
-            <option v-for="source in origins" :key="source" :value="source">{{ t('myAccess.' + source) }}</option>
-          </select>
-          <ChevronDown :size="14" aria-hidden="true" />
-        </label>
-        <label class="select">
-          <select :value="filters.role_id" :aria-label="t('myAccess.allRoles')" @change="filter({ role_id: ($event.target as HTMLSelectElement).value })">
-            <option value="">{{ t('myAccess.allRoles') }}</option>
-            <option v-if="filters.role_id && !roles.has(filters.role_id)" :value="filters.role_id">{{ t('myAccess.inactive') }}</option>
-            <option v-for="role in active" :key="role.role_id" :value="role.role_id">{{ roleLabel(role) }}</option>
-          </select>
-          <ChevronDown :size="14" aria-hidden="true" />
-        </label>
+        <t-select clearable :value="filters.source" :placeholder="t('myAccess.sources')" :aria-label="t('myAccess.sources')"
+          :popup-props="{ zIndex: 3100 }" @change="filter({ source: ($event || '') as MyKBFilter['source'] })">
+          <t-option v-for="source in origins" :key="source" :value="source" :label="t('myAccess.' + source)" />
+        </t-select>
+        <t-select clearable :value="filters.role_id" :placeholder="t('myAccess.allRoles')" :aria-label="t('myAccess.allRoles')"
+          :popup-props="{ zIndex: 3100 }" @change="filter({ role_id: String($event || '') })">
+          <t-option v-if="filters.role_id && !roles.has(filters.role_id)" :value="filters.role_id" :label="t('myAccess.inactive')" />
+          <t-option v-for="role in active" :key="role.role_id" :value="role.role_id" :label="roleLabel(role)" />
+        </t-select>
       </div>
       <template v-if="list">
         <div class="toolbar hint" aria-live="polite">
           <span>{{ t('myAccess.count', { n: list.total }) }}</span>
           <span>{{ t('myAccess.asOf', { time: date(list.evaluated_at) }) }}</span>
         </div>
-        <p v-if="!list.items.length" class="empty">{{ t('myAccess.empty') }}</p>
+        <t-empty v-if="!list.items.length" class="empty" :title="t('myAccess.empty')" />
         <div v-else class="libraries">
           <div class="grid labels">
             <span>{{ t('common.knowledgeBase') }}</span><span>{{ t('myAccess.effective') }}</span>
@@ -261,14 +256,14 @@ watch([inList, filters, refresh], async ([detail, query], _, cleanup) => {
   &:focus { outline: none; }
   strong { font-weight: 500; }
   :focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 2px; }
-  .levels button, .entry { color: inherit; font: inherit; cursor: pointer; background: none; border: none; }
+  .entry { color: inherit; font: inherit; cursor: pointer; background: none; border: none; }
   :deep(.t-button svg) { flex-shrink: 0; margin-inline: 3px; }
 }
 .overview { padding: 18px 0; border-bottom: 1px solid var(--td-component-stroke); }
 .toolbar, .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .toolbar { justify-content: space-between; }
 .chips { margin-top: 10px; }
-.chip, .badge, .levels button {
+.chip, .badge {
   border-radius: var(--td-radius-medium);
   padding: 4px 9px;
   background: var(--td-bg-color-secondarycontainer);
@@ -294,32 +289,8 @@ watch([inList, filters, refresh], async ([detail, query], _, cleanup) => {
   > :nth-child(3) { justify-self: end; }
   .current { color: var(--td-success-color-7); }
 }
-.my-access .levels button {
-  padding: 6px 10px;
-  background: var(--td-bg-color-secondarycontainer);
-  &:hover { background: var(--td-bg-color-container-hover); }
-  &[aria-pressed='true'] { background: var(--td-brand-color); color: var(--td-bg-color-container); }
-}
+.levels { max-width: 100%; overflow-x: auto; }
 .filters { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; margin: 16px 0; }
-.select {
-  position: relative;
-  min-width: 0;
-  svg { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
-  select {
-    appearance: none;
-    width: 100%;
-    height: 32px;
-    padding: 0 26px 0 8px;
-    color: inherit;
-    background: var(--td-bg-color-container);
-    border: 1px solid var(--td-border-level-2-color);
-    border-radius: var(--td-radius-default);
-    font: inherit;
-    text-overflow: ellipsis;
-    cursor: pointer;
-    &:hover { border-color: var(--td-brand-color); }
-  }
-}
 .libraries { margin: 12px 0 18px; border-bottom: 1px solid var(--td-component-stroke); }
 .empty { padding: 24px 0; text-align: center; color: var(--td-text-color-secondary); }
 .grid { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr 1fr 16px; gap: 10px; padding: 13px; align-items: center; text-align: left; width: 100%; box-sizing: border-box; }
@@ -354,8 +325,7 @@ td svg { vertical-align: middle; color: var(--td-text-color-placeholder); }
   .origin small { display: block; margin: 0 0 4px; }
   .detail { padding: 8px 0 16px; }
   th, td { min-width: 102px; padding: 8px 6px; }
-  .my-access :deep(.t-button), .my-access .levels button { min-height: 36px; }
-  .my-access .levels { gap: 6px; button { padding-inline: 7px; } }
+  .my-access :deep(.t-button) { min-height: 36px; }
   .my-access :deep(.t-pagination) { overflow-x: auto; }
 }
 </style>

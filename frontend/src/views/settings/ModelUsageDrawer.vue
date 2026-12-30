@@ -38,7 +38,18 @@ const models = computed(() => props.models.flatMap(m => m.id ? [{
   id: m.id, name: m.display_name || m.name, type: m.type,
   disabled: m.status === 'disabled' || m.channel?.status === 'disabled',
 }] : []))
-const rows = computed(() => [...(report.value?.totals || []), ...(report.value?.models || [])])
+const rows = computed(() => [...(report.value?.totals || []), ...(report.value?.models || [])]
+  .map((row, index) => ({ ...row, index, total: index < (report.value?.totals.length || 0) })))
+const metrics = computed(() => tab.value === 'overview' ? columns : charges)
+const reportColumns = computed(() => [
+  { colKey: 'model_name', title: label('model'), width: 160, fixed: 'left' as const },
+  ...(tab.value === 'recent' ? [
+    { colKey: 'started_at', title: label('time'), width: 200 },
+    { colKey: 'status', title: label('status'), width: 120 },
+  ] : []),
+  { colKey: 'currency', title: label('currency'), width: 100 },
+  ...metrics.value.map(key => ({ colKey: key, title: label(key), minWidth: 125, align: 'right' as const })),
+])
 
 async function refresh() {
   loading.value = true
@@ -126,24 +137,21 @@ onMounted(refresh)
       </fieldset>
     </template>
     <div v-else-if="report" class="report">
-      <table v-if="tab === 'overview' && rows.length">
-        <thead><tr><th>{{ label('model') }}</th><th>{{ label('currency') }}</th><th v-for="k in columns" :key="k">{{ label(k) }}</th></tr></thead>
-        <tbody>
-          <tr v-for="(r, i) in rows" :key="i" :class="{ total: i < report.totals.length }">
-            <th>{{ i < report.totals.length ? label('total') : r.model_name || '—' }}</th>
-            <td>{{ r.currency || '—' }}</td><td v-for="k in columns" :key="k">{{ formatUsage(r[k], k, r.currency) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <table v-else-if="tab === 'recent' && report.recent.length">
-        <thead><tr><th>{{ label('model') }}</th><th>{{ label('time') }}</th><th>{{ label('status') }}</th>
-          <th>{{ label('currency') }}</th><th v-for="k in charges" :key="k">{{ label(k) }}</th></tr></thead>
-        <tbody><tr v-for="r in report.recent" :key="r.id">
-          <th>{{ r.model_name || '—' }}</th><td>{{ new Date(r.started_at).toLocaleString(locale, { timeZone: 'UTC' }) }}</td>
-          <td>{{ label(r.status) }}</td><td>{{ r.currency || '—' }}</td><td v-for="k in charges" :key="k">{{ formatUsage(r[k], k, r.currency) }}</td>
-        </tr></tbody>
-      </table>
-      <t-empty v-else :description="t('common.noData')" />
+      <t-table v-if="tab === 'overview' ? rows.length : report.recent.length" hover
+        :data="tab === 'overview' ? rows : report.recent" :row-key="tab === 'overview' ? 'index' : 'id'"
+        :columns="reportColumns">
+        <template #model_name="{ row }">
+          <strong v-if="row.total">{{ label('total') }}</strong>
+          <span v-else>{{ row.model_name || '—' }}</span>
+        </template>
+        <template #started_at="{ row }">{{ new Date(row.started_at).toLocaleString(locale, { timeZone: 'UTC' }) }}</template>
+        <template #status="{ row }">{{ label(row.status) }}</template>
+        <template #currency="{ row }">{{ row.currency || '—' }}</template>
+        <template v-for="metric in metrics" :key="metric" #[metric]="{ row }">
+          {{ formatUsage(row[metric], metric, row.currency) }}
+        </template>
+      </t-table>
+      <t-empty v-else :title="t('common.noData')" />
     </div>
   </SettingDrawer>
 </template>
@@ -153,11 +161,6 @@ onMounted(refresh)
 .controls > :last-child { margin-left: auto; }
 [role='alert'] { color: var(--td-warning-color); }
 .report { overflow: auto; max-width: 100%; font-variant-numeric: tabular-nums; }
-table { border-collapse: collapse; width: 100%; }
-th, td { padding: 10px; font-weight: 400; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--td-component-stroke); }
-thead th, .total > * { font-weight: 500; }
-thead th { color: var(--td-text-color-secondary); }
-th:first-child { text-align: left; position: sticky; left: 0; background: var(--td-bg-color-container); max-width: 200px; white-space: normal; overflow-wrap: anywhere; }
 fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .limits, .fallbacks, .primary { display: grid; align-items: center; gap: 12px; overflow-wrap: anywhere; }
 .limits { grid-template-columns: 1fr repeat(2, minmax(0, 1fr)); }

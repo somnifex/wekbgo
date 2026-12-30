@@ -4,7 +4,7 @@
 
 WeKBGo 从腾讯 [WeKnora](https://github.com/Tencent/WeKnora) 的知识库模块独立演进。每套部署管理自己的账号、权限、模型和存储。用户可以维护文档及版本、检索知识、整理 Wiki，也可以从图谱追溯到文档原文。外部应用通过 [REST API 与 MCP](integrations.md) 使用获准访问的内容。
 
-本文记录截至 **v0.12.0** 的本地能力、产品取舍与后续方向。逐版变更见[更新日志](../CHANGELOG.md)。腾讯主线已审阅到哪个提交、哪些改动适合纳入，另见[上游同步进度](weknora/README.md)。
+本文记录截至 **v0.13.0** 的本地能力、产品取舍与后续方向。逐版变更见[更新日志](../CHANGELOG.md)。腾讯主线已审阅到哪个提交、哪些改动适合纳入，另见[上游同步进度](weknora/README.md)。
 
 ## 近期演进
 
@@ -17,6 +17,7 @@ WeKBGo 从腾讯 [WeKnora](https://github.com/Tencent/WeKnora) 的知识库模�
 | v0.10.16 | [远程文件只读同步](#远程文件只读同步) | 可从 WebDAV、S3、SFTP 和 FTP / FTPS 按目录或文件导入，源端删除后仍保留已导入的文档 |
 | v0.11.0 | [检索与评测](retrieval.md) | 支持 Wiki 与图谱多跳召回、检索评测和证据回查，入口收纳至「更多」 |
 | v0.12.0 | [跨文件关联](retrieval.md#跨文件关联) | 文件变更登记待办，手动更新 Wiki、页面向量与跨文档实体候选 |
+| v0.13.0 | [知识库导航与 Wiki](getting-started.md#浏览-wiki) | 统一视图切换与操作按钮，窄屏可切换目录和正文 |
 
 ## 本地增加和调整的能力
 

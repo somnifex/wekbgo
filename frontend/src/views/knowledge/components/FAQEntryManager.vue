@@ -44,9 +44,9 @@
                 :kb-info="kbInfo"
               />
               <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
-                <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" @click="handleOpenKBSettings">
+                <t-button variant="text" shape="square" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" @click="handleOpenKBSettings">
                   <AppIcon name="setting" size="16px" />
-                </button>
+                </t-button>
               </t-tooltip>
               <!-- 导入结果：默认仅图标，hover / 点击展开详情 -->
               <t-popup v-if="showImportResultBadge" v-model:visible="importResultExpanded" trigger="hover"
@@ -71,10 +71,10 @@
                       {{ $t('faqManager.import.downloadReasons') }}
                     </t-button>
                     <span class="faq-import-strip__time">{{ formatImportTime(importResult!.imported_at) }}</span>
-                    <button type="button" class="faq-import-strip__close" :aria-label="$t('common.close')"
+                    <t-button variant="text" theme="default" shape="square" size="small" class="faq-import-strip__close" :aria-label="$t('common.close')"
                       @click="closeImportResult">
                       <AppIcon name="close" size="14px" />
-                    </button>
+                    </t-button>
                   </div>
                 </template>
               </t-popup>
@@ -117,25 +117,20 @@
                 @load-more="loadTags()" @manage="openTagManageDrawer" />
             </div>
             <div class="faq-filter-bar__trailing">
-              <div class="faq-view-toggle" role="group" :aria-label="$t('knowledgeBase.viewModeToggle')">
-                <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
-                  <button type="button" :class="{ active: viewMode === 'grid' }"
-                    :aria-label="$t('knowledgeBase.viewModeGrid')" :aria-pressed="viewMode === 'grid'"
-                    @click="viewMode = 'grid'">
-                    <AppIcon name="view-module" size="16px" />
-                  </button>
-                </t-tooltip>
-                <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
-                  <button type="button" :class="{ active: viewMode === 'list' }"
-                    :aria-label="$t('knowledgeBase.viewModeList')" :aria-pressed="viewMode === 'list'"
-                    @click="viewMode = 'list'">
-                    <AppIcon name="view-list" size="16px" />
-                  </button>
-                </t-tooltip>
-              </div>
+              <t-radio-group v-model="viewMode" variant="default-filled" class="faq-view-toggle app-icon-group"
+                :aria-label="$t('knowledgeBase.viewModeToggle')">
+                <t-radio-button class="faq-view-toggle-btn" value="grid"
+                  :aria-label="$t('knowledgeBase.viewModeGrid')" :title="$t('knowledgeBase.viewModeGrid')">
+                  <AppIcon name="view-module" size="16px" />
+                </t-radio-button>
+                <t-radio-button class="faq-view-toggle-btn" value="list"
+                  :aria-label="$t('knowledgeBase.viewModeList')" :title="$t('knowledgeBase.viewModeList')">
+                  <AppIcon name="view-list" size="16px" />
+                </t-radio-button>
+              </t-radio-group>
               <t-tooltip v-if="canSelectEntries" :content="$t(batchMode ? 'common.cancel' : 'menu.batchManage')" placement="top">
-                <t-button variant="text" theme="default" class="content-bar-icon-btn faq-batch-toggle"
-                  size="small" :class="{ active: batchMode }" :aria-pressed="batchMode"
+                <t-button variant="outline" class="faq-batch-toggle"
+                  :class="{ active: batchMode }" :aria-pressed="batchMode"
                   :disabled="batchActionLoading"
                   @click="toggleBatchMode">
                   <template #icon><AppIcon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" /></template>
@@ -145,9 +140,9 @@
               <!-- 新建：新建条目 / 导入 -->
               <template v-if="faqCreateOptions.length">
                 <t-tooltip :content="$t('knowledgeEditor.faq.createGroup')" placement="top">
-                  <t-dropdown :options="faqCreateOptions" trigger="click" placement="bottom-right"
+                  <t-dropdown max-column-width="100%" :options="faqCreateOptions" trigger="click" placement="bottom-right"
                     @click="handleFaqAction">
-                    <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small"
+                    <t-button variant="text" theme="default" class="content-bar-icon-btn" shape="square"
                       :aria-label="$t('knowledgeEditor.faq.createGroup')">
                       <template #icon><AppIcon name="add" size="16px" /></template>
                     </t-button>
@@ -155,10 +150,10 @@
                 </t-tooltip>
               </template>
               <!-- 导出 -->
-              <t-dropdown v-if="canExport" :options="faqExportOptions" trigger="click" placement="bottom-right"
+              <t-dropdown max-column-width="100%" v-if="canExport" :options="faqExportOptions" trigger="click" placement="bottom-right"
                 @click="handleFaqAction">
                 <t-tooltip :content="$t('knowledgeEditor.faqExport.exportButton')" placement="top">
-                  <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small"
+                  <t-button variant="text" theme="default" class="content-bar-icon-btn" shape="square"
                     :loading="exportLoading">
                     <template #icon><AppIcon name="download" size="16px" /></template>
                   </t-button>
@@ -166,7 +161,7 @@
               </t-dropdown>
               <!-- 检索 -->
               <t-tooltip :content="$t('knowledgeEditor.faq.searchTest')" placement="top">
-                <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small"
+                <t-button variant="text" theme="default" class="content-bar-icon-btn" shape="square"
                   @click="handleFaqAction({ value: 'search' })">
                   <template #icon><AppIcon name="search" size="16px" /></template>
                 </t-button>
@@ -213,19 +208,19 @@
                         <t-popup v-if="canEdit || canDelete" v-model="entry.showMore" overlayClassName="card-more-popup"
                           trigger="click" destroy-on-close placement="bottom-right"
                           @visible-change="(visible: boolean) => (entry.showMore = visible)">
-                          <div class="card-more-btn" @click.stop>
-                            <img class="more-icon" src="@/assets/img/more.png" alt="" />
-                          </div>
+                          <t-button variant="text" shape="square" class="card-more-btn" :aria-label="$t('knowledgeBase.columnActions')" @click.stop>
+                            <template #icon><AppIcon name="more" size="16px" /></template>
+                          </t-button>
                           <template #content>
                             <div class="popup-menu" @click.stop>
-                              <div v-if="canEdit" class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
+                              <t-button v-if="canEdit" variant="text" block class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
                                 <AppIcon class="menu-icon" name="edit" />
                                 <span>{{ $t('common.edit') }}</span>
-                              </div>
-                              <div v-if="canDelete" class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
+                              </t-button>
+                              <t-button v-if="canDelete" variant="text" theme="danger" block class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
                                 <AppIcon class="menu-icon" name="delete" />
                                 <span>{{ $t('common.delete') }}</span>
-                              </div>
+                              </t-button>
                             </div>
                           </template>
                         </t-popup>
@@ -309,7 +304,7 @@
                   <div class="faq-card-footer">
                     <div class="faq-card-tag" @click.stop>
                       <template v-if="canEdit && tagList.length">
-                        <t-dropdown :options="tagDropdownOptions" trigger="click"
+                        <t-dropdown max-column-width="100%" :options="tagDropdownOptions" trigger="click"
                           @click="(data: any) => handleEntryTagChange(entry.id, data.value as string)">
                           <t-tag size="small" variant="light-outline" class="faq-tag-chip">
                             <span class="tag-text">{{ getTagName(entry.tag_id) || $t('knowledgeBase.untagged') }}</span>
@@ -354,7 +349,7 @@
                       <AppIcon :name="entry.expanded ? 'chevron-up' : 'chevron-down'" size="14px" />
                     </button>
                     <div class="faq-list-tag" @click.stop>
-                      <t-dropdown v-if="canEdit && tagList.length" :options="tagDropdownOptions" trigger="click"
+                      <t-dropdown max-column-width="100%" v-if="canEdit && tagList.length" :options="tagDropdownOptions" trigger="click"
                         @click="(data: any) => handleEntryTagChange(entry.id, data.value as string)">
                         <t-tag size="small" variant="light" :title="getTagName(entry.tag_id) || $t('knowledgeBase.untagged')">
                           <span class="faq-list-tag-text">{{ getTagName(entry.tag_id) || $t('knowledgeBase.untagged') }}</span>
@@ -387,19 +382,19 @@
                     </t-tooltip>
                     <t-popup v-if="canEdit || canDelete" v-model="entry.showMore" overlayClassName="card-more-popup"
                       trigger="click" destroy-on-close placement="bottom-right">
-                      <button type="button" class="card-more-btn faq-list-more" :aria-label="$t('knowledgeBase.columnActions')">
-                        <AppIcon name="more" size="16px" />
-                      </button>
+                      <t-button variant="text" shape="square" class="card-more-btn faq-list-more" :aria-label="$t('knowledgeBase.columnActions')">
+                        <template #icon><AppIcon name="more" size="16px" /></template>
+                      </t-button>
                       <template #content>
                         <div class="popup-menu" @click.stop>
-                          <div v-if="canEdit" class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
+                          <t-button v-if="canEdit" variant="text" block class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
                             <AppIcon class="menu-icon" name="edit" />
                             <span>{{ $t('common.edit') }}</span>
-                          </div>
-                          <div v-if="canDelete" class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
+                          </t-button>
+                          <t-button v-if="canDelete" variant="text" theme="danger" block class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
                             <AppIcon class="menu-icon" name="delete" />
                             <span>{{ $t('common.delete') }}</span>
-                          </div>
+                          </t-button>
                         </div>
                       </template>
                     </t-popup>
@@ -487,7 +482,7 @@
                     @enter="addSimilar" class="full-width-input" />
                   <t-button theme="primary" variant="outline"
                     :disabled="!similarInput.trim() || editorForm.similar_questions.length >= 10" @click="addSimilar"
-                    class="add-item-btn" size="small">
+                    class="add-item-btn" shape="square" :aria-label="$t('common.add')" size="small">
                     <AppIcon name="add" size="16px" />
                   </t-button>
                 </div>
@@ -495,7 +490,7 @@
                   <div v-for="(question, index) in editorForm.similar_questions" :key="index" class="item-row">
                     <div class="item-content">{{ question }}</div>
                     <t-button theme="default" variant="text" size="small" @click="removeSimilar(index)"
-                      class="remove-item-btn">
+                      class="remove-item-btn" shape="square" :aria-label="$t('common.delete')">
                       <AppIcon name="close" size="16px" />
                     </t-button>
                   </div>
@@ -515,7 +510,7 @@
                     @enter="addNegative" class="full-width-input" />
                   <t-button theme="primary" variant="outline"
                     :disabled="!negativeInput.trim() || editorForm.negative_questions.length >= 10" @click="addNegative"
-                    class="add-item-btn" size="small">
+                    class="add-item-btn" shape="square" :aria-label="$t('common.add')" size="small">
                     <AppIcon name="add" size="16px" />
                   </t-button>
                 </div>
@@ -524,7 +519,7 @@
                     class="item-row negative">
                     <div class="item-content">{{ question }}</div>
                     <t-button theme="default" variant="text" size="small" @click="removeNegative(index)"
-                      class="remove-item-btn">
+                      class="remove-item-btn" shape="square" :aria-label="$t('common.delete')">
                       <AppIcon name="close" size="16px" />
                     </t-button>
                   </div>
@@ -551,7 +546,7 @@
                     </div>
                     <t-button theme="primary" variant="outline"
                       :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer"
-                      class="add-item-btn" size="small">
+                      class="add-item-btn" shape="square" :aria-label="$t('common.add')" size="small">
                       <AppIcon name="add" size="16px" />
                     </t-button>
                   </div>
@@ -561,7 +556,7 @@
                   <div v-for="(answer, index) in editorForm.answers" :key="index" class="item-row answer-row">
                     <div class="item-content">{{ answer }}</div>
                     <t-button theme="default" variant="text" size="small" @click="removeAnswer(index)"
-                      class="remove-item-btn">
+                      class="remove-item-btn" shape="square" :aria-label="$t('common.delete')">
                       <AppIcon name="close" size="16px" />
                     </t-button>
                   </div>
@@ -601,9 +596,9 @@
         <div v-if="importVisible" class="faq-import-overlay" @click.self="importVisible = false">
           <div class="faq-import-modal">
             <!-- 关闭按钮 -->
-            <button class="close-btn" @click="importVisible = false" :aria-label="$t('general.close')">
+            <t-button variant="text" shape="square" class="close-btn" @click="importVisible = false" :aria-label="$t('general.close')">
               <CloseIcon :size="20" aria-hidden="true" />
-            </button>
+            </t-button>
 
             <div class="faq-import-container">
               <div class="faq-import-header">
@@ -614,7 +609,7 @@
                 <!-- 导入模式选择 -->
                 <div class="import-form-item">
                   <label class="import-form-label required">{{ $t('knowledgeEditor.faqImport.modeLabel') }}</label>
-                  <t-radio-group v-model="importState.mode" class="import-radio-group">
+                  <t-radio-group variant="default-filled" v-model="importState.mode" class="import-radio-group">
                     <t-radio-button value="append">{{ $t('knowledgeEditor.faqImport.appendMode') }}</t-radio-button>
                     <t-radio-button v-if="canDelete && canEdit" value="replace">{{ $t('knowledgeEditor.faqImport.replaceMode') }}</t-radio-button>
                   </t-radio-group>
@@ -624,7 +619,7 @@
                 <div class="import-form-item">
                   <div class="file-label-row">
                     <label class="import-form-label required">{{ $t('knowledgeEditor.faqImport.fileLabel') }}</label>
-                    <t-dropdown :options="downloadExampleOptions" placement="bottom-right" trigger="click"
+                    <t-dropdown max-column-width="100%" :options="downloadExampleOptions" placement="bottom-right" trigger="click"
                       @click="handleDownloadExample" class="download-example-dropdown">
                       <t-button theme="default" variant="outline" size="small" class="download-example-btn">
                         <template #icon><AppIcon name="download" size="16px" /></template>
@@ -702,10 +697,10 @@
         <div v-if="batchTagDialogVisible" class="batch-tag-overlay" @click.self="batchTagDialogVisible = false">
           <div class="batch-tag-modal">
             <!-- 关闭按钮 -->
-            <button class="batch-tag-close-btn" @click="batchTagDialogVisible = false"
+            <t-button variant="text" shape="square" class="batch-tag-close-btn" @click="batchTagDialogVisible = false"
               :aria-label="$t('general.close')">
               <CloseIcon :size="20" aria-hidden="true" />
-            </button>
+            </t-button>
 
             <div class="batch-tag-container">
               <div class="batch-tag-header">
@@ -2975,16 +2970,6 @@ watch(() => entries.value.map(e => ({
     gap: 4px;
     margin-left: auto;
 
-    :deep(.content-bar-icon-btn) {
-      color: var(--td-text-color-secondary);
-      background: transparent;
-      border: none;
-
-      &:hover {
-        color: var(--td-brand-color);
-        background: var(--td-bg-color-secondarycontainer);
-      }
-    }
   }
 
   @media (max-width: 767px) {
@@ -3003,74 +2988,9 @@ watch(() => entries.value.map(e => ({
     }
   }
 
-  :deep(.t-input) {
-    font-size: var(--app-text-md);
-    background-color: var(--td-bg-color-secondarycontainer);
-    border-color: transparent;
-    border-radius: var(--app-radius-sm);
-    box-shadow: none !important;
-
-    &:hover,
-    &:focus,
-    &.t-is-focused {
-      border-color: var(--td-brand-color);
-      background-color: var(--td-bg-color-container);
-      box-shadow: none !important;
-    }
-  }
-
-  :deep(.t-input__prefix-icon) {
-    margin-right: 0;
-  }
 }
 
-.faq-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  margin-right: 4px;
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-secondarycontainer);
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 26px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--app-radius-xs);
-    background: transparent;
-    color: var(--td-text-color-placeholder);
-    cursor: pointer;
-
-    &:hover {
-      color: var(--td-brand-color);
-    }
-
-    &.active {
-      background: var(--td-bg-color-container);
-      color: var(--td-brand-color);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--td-brand-color);
-      outline-offset: 2px;
-    }
-  }
-}
-
-.faq-batch-toggle {
-  gap: 4px;
-  padding: 0 8px;
-
-  &.active {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-secondarycontainer);
-  }
-}
+.faq-batch-toggle.active { color: var(--td-brand-color); border-color: var(--td-brand-color); }
 
 .faq-card-check {
   flex-shrink: 0;
@@ -3227,12 +3147,6 @@ watch(() => entries.value.map(e => ({
   margin-left: 8px;
 }
 
-.faq-list-more {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--td-text-color-secondary);
-}
 
 .faq-list-details {
   flex: 1 1 100%;
@@ -3620,35 +3534,6 @@ watch(() => entries.value.map(e => ({
   }
 }
 
-.kb-settings-button {
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 50%;
-  background: var(--td-bg-color-secondarycontainer);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  transition: all var(--app-motion-base) ease;
-  padding: 0;
-
-  &:hover:not(:disabled) {
-    background: var(--td-success-color-light);
-    color: var(--td-brand-color);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-  }
-
-  :deep(.t-icon) {
-    font-size: var(--app-text-2xl);
-  }
-}
-
 // 滚动容器
 .faq-scroll-container {
   flex: 1;
@@ -3949,32 +3834,6 @@ watch(() => entries.value.map(e => ({
   }
 }
 
-.card-more-btn {
-  display: flex;
-  width: 28px;
-  height: 28px;
-  justify-content: center;
-  align-items: center;
-  border-radius: var(--app-radius-sm);
-  cursor: pointer;
-  flex-shrink: 0;
-  opacity: 0.6;
-
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer);
-    opacity: 1;
-  }
-
-  &.mobile {
-    display: none;
-  }
-
-  .more-icon {
-    width: 16px;
-    height: 16px;
-  }
-}
-
 /* card-menu 样式已统一至 @/assets/dropdown-menu.less，使用 .popup-menu 类 */
 
 .faq-question {
@@ -4239,23 +4098,7 @@ watch(() => entries.value.map(e => ({
     position: absolute;
     top: 20px;
     right: 20px;
-    width: 32px;
-    height: 32px;
-    border: none;
-    background: var(--td-bg-color-secondarycontainer);
-    border-radius: var(--app-radius-sm);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--td-text-color-secondary);
-    transition: all var(--app-motion-base) ease;
     z-index: 10;
-
-    &:hover {
-      background: var(--td-bg-color-secondarycontainer);
-      color: var(--td-text-color-primary);
-    }
   }
 }
 
@@ -5054,93 +4897,6 @@ watch(() => entries.value.map(e => ({
   }
 }
 
-// Input 组件样式 - 与登录页面一致
-:deep(.t-input) {
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-container);
-  transition: all var(--app-motion-base) ease;
-
-  &:hover {
-    border-color: var(--td-brand-color);
-  }
-
-  &:focus-within {
-    border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-brand-color) 10%, transparent);
-  }
-
-  .t-input__inner {
-    border: none !important;
-    box-shadow: none !important;
-    outline: none !important;
-    background: transparent;
-    font-size: var(--app-text-base);
-    font-family: var(--app-font-family);
-    padding: 6px 12px;
-    color: var(--td-text-color-primary);
-
-    &:focus {
-      border: none !important;
-      box-shadow: none !important;
-      outline: none !important;
-    }
-
-    &::placeholder {
-      color: var(--td-text-color-placeholder);
-    }
-  }
-
-  .t-input__wrap {
-    border: none !important;
-    box-shadow: none !important;
-  }
-}
-
-// Textarea 组件样式
-:deep(.t-textarea) {
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-container);
-  transition: all var(--app-motion-base) ease;
-
-  &:hover {
-    border-color: var(--td-brand-color);
-  }
-
-  &:focus-within {
-    border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-brand-color) 10%, transparent);
-  }
-
-  .t-textarea__inner {
-    border: none !important;
-    box-shadow: none !important;
-    outline: none !important;
-    background: transparent;
-    font-size: var(--app-text-base);
-    font-family: var(--app-font-family);
-    line-height: 1.6;
-    resize: vertical;
-    padding: 6px 12px;
-    color: var(--td-text-color-primary);
-
-    &:focus {
-      border: none !important;
-      box-shadow: none !important;
-      outline: none !important;
-    }
-
-    &::placeholder {
-      color: var(--td-text-color-placeholder);
-    }
-  }
-}
-
 // 导入弹窗动画
 .modal-enter-active,
 .modal-leave-active {
@@ -5593,23 +5349,7 @@ watch(() => entries.value.map(e => ({
     position: absolute;
     top: 20px;
     right: 20px;
-    width: 32px;
-    height: 32px;
-    border: none;
-    background: var(--td-bg-color-secondarycontainer);
-    border-radius: var(--app-radius-sm);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--td-text-color-secondary);
-    transition: all var(--app-motion-base) ease;
     z-index: 10;
-
-    &:hover {
-      background: var(--td-bg-color-secondarycontainer);
-      color: var(--td-text-color-primary);
-    }
   }
 }
 

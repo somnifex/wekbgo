@@ -5,9 +5,9 @@
         <div class="model-title">
           <h2>{{ $t('modelSettings.title') }}</h2>
           <t-popup placement="bottom-left" trigger="hover" show-arrow>
-            <button type="button" class="model-title-help" :aria-label="$t('modelSettings.builtinModels.title')">
+            <t-button variant="text" theme="default" shape="square" size="small" class="model-title-help" :aria-label="$t('modelSettings.builtinModels.title')">
               <AppIcon name="help-circle" :size="16" />
-            </button>
+            </t-button>
             <template #content>
               <div class="builtin-models-hint" role="note">
                 <p class="builtin-hint-label">{{ $t('modelSettings.builtinModels.title') }}</p>
@@ -86,11 +86,11 @@
     <div class="model-list">
       <t-loading :loading="loading" size="small" class="model-list-loading">
         <div v-if="!loading && filteredModels.length === 0 && modelQuery.trim()" class="empty-state">
-          <t-empty :description="$t('common.noResult')" />
+          <t-empty :title="$t('common.noResult')" />
           <t-button variant="outline" @click="modelQuery = ''">{{ $t('common.clear') }}</t-button>
         </div>
         <div v-else-if="!loading && filteredModels.length === 0 && !authStore.isSystemAdmin" class="empty-state">
-          <t-empty :description="emptyHint" />
+          <t-empty :title="emptyHint" />
         </div>
         <div v-else-if="!loading" class="model-grid">
           <div v-for="model in filteredModels" :key="`${model._modelType}-${model.id}`" class="model-card" :class="[
@@ -114,7 +114,7 @@
                   <AppIcon :name="authStore.isSystemAdmin ? 'edit-1' : 'lock-on'" />
                 </span>
                 <div v-if="canManageModel(model)" class="model-card__actions" @click.stop>
-                  <t-dropdown :options="getModelOptions(model._modelType, model)" placement="bottom-right" attach="body"
+                  <t-dropdown max-column-width="100%" :options="getModelOptions(model._modelType, model)" placement="bottom-right" attach="body"
                     trigger="click"
                     @click="(data: any) => handleMenuAction({ value: data.value }, model._modelType, model)">
                     <t-button variant="text" shape="square" size="small" class="model-card__action-btn model-card__more" :aria-label="$t('menu.moreActions')">
@@ -526,7 +526,6 @@ const modelDisplayName = (model: any) => {
   return displayName || model.name
 }
 
-
 const contextWindowTitle = (tokens?: number) => {
   if (isDefaultContextWindow(tokens)) {
     return t('model.editor.contextWindowDefaultHint', { value: formatContextWindow(tokens) })
@@ -921,10 +920,6 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   gap: 6px;
 }
 
-.model-title-help {
-  .settings-title-help();
-}
-
 .model-header-actions {
   display: flex;
   align-items: center;
@@ -1313,7 +1308,7 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   padding: 64px 0;
   text-align: center;
 
-  :deep(.t-empty__description) {
+  :deep(.t-empty__title) {
     font-size: var(--app-text-base);
     color: var(--td-text-color-placeholder);
     margin-bottom: 16px;

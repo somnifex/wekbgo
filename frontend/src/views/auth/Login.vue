@@ -16,22 +16,15 @@
         <span class="link-text">GitHub</span>
       </a>
 
-      <div class="language-switch" @keydown.esc="showLanguageMenu = false">
-        <button @click="toggleLanguageMenu" class="header-link" :title="currentLangOption?.label" :aria-expanded="showLanguageMenu">
+      <t-dropdown max-column-width="100%" trigger="click" placement="bottom-right" :options="languageOptions.map(lang => ({
+        content: lang.label, value: lang.value, active: currentLanguage === lang.value,
+      }))" @click="selectLanguage(String($event.value))">
+        <t-button variant="text" theme="default" class="header-link language-switch" :aria-label="currentLangOption?.label" :title="currentLangOption?.label">
           <Languages :size="17" aria-hidden="true" />
           <span class="link-text">{{ currentLangOption?.shortLabel }}</span>
           <DropdownIcon :size="12" aria-hidden="true" />
-        </button>
-
-        <!-- Language Dropdown -->
-        <div v-if="showLanguageMenu" class="language-dropdown">
-          <button v-for="lang in languageOptions" :key="lang.value" @click="selectLanguage(lang.value)"
-            class="language-option" :class="{ active: currentLanguage === lang.value }">
-            <span class="lang-label">{{ lang.label }}</span>
-            <Check v-if="currentLanguage === lang.value" :size="16" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+        </t-button>
+      </t-dropdown>
     </div>
 
     <!-- Left Showcase Section -->
@@ -147,9 +140,9 @@
 </template>
 
 <script setup lang="ts">
-import { Globe as WebsiteIcon, ChevronDown as DropdownIcon, Github, Languages, Check } from 'lucide-vue-next'
+import { Globe as WebsiteIcon, ChevronDown as DropdownIcon, Github, Languages } from 'lucide-vue-next'
 import BrandLogo from '@/components/BrandLogo.vue'
-import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { canRegister } from './registrationPolicy'
@@ -204,7 +197,6 @@ const registerFormRef = ref()
 const loading = ref(false)
 const oidcLoading = ref(false)
 const isRegisterMode = ref(false)
-const showLanguageMenu = ref(false)
 const oidcEnabled = ref(false)
 const oidcProviderName = ref('')
 // Wait for configuration before showing a registration entry.
@@ -289,12 +281,7 @@ const toggleMode = () => {
   })
 }
 
-const toggleLanguageMenu = () => {
-  showLanguageMenu.value = !showLanguageMenu.value
-}
-
 const selectLanguage = async (lang: string) => {
-  showLanguageMenu.value = false
   const requested = normalizeMainLocale(lang)
   try {
     const applied = await setI18nLanguage(requested)
@@ -306,21 +293,6 @@ const selectLanguage = async (lang: string) => {
     MessagePlugin.error(t('common.failed'))
   }
 }
-
-const handleClickOutside = (event: MouseEvent) => {
-  const target = event.target as HTMLElement
-  if (!target.closest('.language-switch')) {
-    showLanguageMenu.value = false
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('click', handleClickOutside)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', handleClickOutside)
-})
 
 const persistLoginResponse = async (response: { token?: string; refresh_token?: string }) => {
   if (!response.token) throw new Error(t('auth.loginError'))
@@ -485,7 +457,7 @@ onMounted(async () => {
   text-decoration: none;
 }
 .header-links { right: var(--gutter); gap: 8px; }
-.header-link, .language-option {
+.header-link {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -501,19 +473,7 @@ onMounted(async () => {
   border-radius: var(--app-radius-md);
   &:hover, &.active { background: var(--app-selection); color: var(--app-brand); }
 }
-.language-switch { position: relative; }
-.language-dropdown {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  width: 160px;
-  padding: 4px;
-  border: 1px solid var(--app-divider);
-  background: var(--app-surface);
-  border-radius: var(--app-radius-md);
-  box-shadow: var(--td-shadow-1);
-}
-.language-option { width: 100%; justify-content: space-between; }
+.language-switch :deep(.t-button__text) { display: flex; align-items: center; gap: 7px; }
 .showcase-section, .form-section {
   box-sizing: border-box;
   display: flex;
@@ -579,7 +539,7 @@ h1 { font-size: clamp(30px, 2.6vw, 44px); }
   .header-links {
     .link-text { display: none; }
     .header-link { justify-content: center; width: 44px; padding: 0; }
-    .language-switch .header-link { gap: 1px; }
+    .language-switch :deep(.t-button__text) { gap: 1px; }
   }
 }
 </style>

@@ -12,7 +12,7 @@
         <BrandLogo />
         <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
       </router-link>
-      <div class="logo_actions">
+      <div class="logo_actions app-icon-group">
         <t-tooltip placement="bottom">
           <template #content>
             <span class="cmdk-tip">
@@ -20,8 +20,7 @@
               <span class="cmdk-tip-keys">{{ cmdModKeyLabel }}K</span>
             </span>
           </template>
-          <button
-            type="button"
+          <t-button variant="text" theme="default" shape="square"
             class="header-icon-btn"
             :aria-label="t('menu.search')"
             @click="commandPaletteStore.openPalette('')"
@@ -30,10 +29,9 @@
               :size="16"
               aria-hidden="true"
             />
-          </button>
+          </t-button>
         </t-tooltip>
-        <button
-          type="button"
+        <t-button variant="text" theme="default" shape="square"
           class="sidebar-toggle"
           :title="t('menu.collapseSidebar')"
           :aria-label="t('menu.collapseSidebar')"
@@ -43,7 +41,7 @@
             :size="16"
             aria-hidden="true"
           />
-        </button>
+        </t-button>
       </div>
     </div>
 
@@ -329,27 +327,7 @@ onMounted(() => {
   }
 
   .header-icon-btn,
-  .sidebar-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: none;
-    background: transparent;
-    flex-shrink: 0;
-    cursor: pointer;
-    color: var(--td-text-color-secondary);
-    border-radius: var(--app-radius-xs);
-    transition: background-color var(--app-motion-base) ease, color var(--app-motion-base) ease;
-    box-sizing: border-box;
-
-    &:hover {
-      background: var(--td-bg-color-container-hover);
-      color: var(--td-text-color-primary);
-    }
-  }
+  .sidebar-toggle { flex-shrink: 0; }
 
   .menu_top {
     flex: 1;

@@ -143,7 +143,7 @@ onUnmounted(invalidate)
     </div>
     <t-loading v-if="loading" size="small" />
     <t-button v-else-if="failed" variant="text" @click="load(page)">{{ t('common.retry') }}</t-button>
-    <t-empty v-else-if="!documents.length" :description="t('common.noData')" />
+    <t-empty v-else-if="!documents.length" :title="t('common.noData')" />
     <template v-else>
       <article v-for="doc in documents" :key="doc.knowledge_id">
         <header>

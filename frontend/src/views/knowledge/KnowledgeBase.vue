@@ -167,8 +167,18 @@ const inMoreMenu = (key: KbTab) => key === 'retrieval' || key === 'evaluation' |
 const primaryTabs = computed(() => kbViewTabs.value.filter(tab => !inMoreMenu(tab.key)))
 const moreTabs = computed(() => kbViewTabs.value.filter(tab => inMoreMenu(tab.key)))
 const moreOpen = ref(false)
-const moreTrigger = ref<HTMLButtonElement>()
+const moreTrigger = ref<{ $el?: HTMLButtonElement }>()
 const moreMenu = ref<HTMLDivElement>()
+function navigateKbTabs(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  const tabs = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('.kb-view-tab'))
+  const current = tabs.findIndex(tab => tab === event.target)
+  if (current < 0) return
+  event.preventDefault()
+  const delta = event.key === 'ArrowRight' ? 1 : -1
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + delta + tabs.length) % tabs.length
+  tabs[next]?.focus()
+}
 function focusMenuItem(offset = 0) {
   const items = Array.from(moreMenu.value?.querySelectorAll('button') ?? [])
   const current = items.findIndex(item => item === document.activeElement)
@@ -184,7 +194,7 @@ watch([moreOpen, moreMenu], ([open, menu], _, cleanup) => {
 function closeMore(key?: KbTab) {
   moreOpen.value = false
   if (key) activeKbTab.value = key
-  moreTrigger.value?.focus()
+  moreTrigger.value?.$el?.focus()
 }
 const shownKbTab = computed<KbTab>(() =>
   kbViewTabs.value.some((tab) => tab.key === activeKbTab.value) ? activeKbTab.value : 'documents',
@@ -2608,51 +2618,50 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                   <span class="kb-breadcrumb-name" :title="kbInfo.name">{{ kbInfo.name }}</span>
                 </template>
               </button>
-              <AppIcon name="chevron-right" class="breadcrumb-separator" />
-              <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
-                <t-tooltip v-for="tab in primaryTabs" :key="tab.key" :content="tab.tip" placement="bottom">
-                  <button type="button" role="tab" class="kb-view-tab"
-                    :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
-                    :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
-                    <t-loading v-if="tab.indexing" size="small" class="kb-view-tab__indicator" />
-                    <AppIcon v-else :name="tab.icon" size="16px" />
-                    <span>{{ tab.label }}</span>
-                    <t-badge v-if="tab.key === 'updates' && pendingCount" :count="pendingCount" :max-count="99" />
-                  </button>
-                </t-tooltip>
-                <t-popup v-if="moreTabs.length" v-model:visible="moreOpen" trigger="click" placement="bottom-right"
-                  overlay-class-name="card-more-popup">
-                  <button ref="moreTrigger" type="button" class="kb-view-tab" data-testid="kb-more"
-                    :class="{ active: inMoreMenu(shownKbTab) }" aria-haspopup="menu" :aria-expanded="moreOpen"
-                    @keydown.down.prevent="moreOpen = true" @keydown.esc="closeMore()">
-                    {{ t('modelCatalog.more') }} <ChevronDown :size="14" />
-                  </button>
-                  <template #content>
-                    <div ref="moreMenu" role="menu" class="popup-menu kb-more-menu" :aria-label="t('modelCatalog.more')"
-                      @keydown.down.prevent="focusMenuItem(1)" @keydown.up.prevent="focusMenuItem(-1)"
-                      @keydown.esc.stop.prevent="closeMore()" @keydown.tab="closeMore()">
-                      <button v-for="tab in moreTabs" :key="tab.key" type="button" role="menuitemradio"
-                        :aria-checked="shownKbTab === tab.key" class="popup-menu-item" :data-testid="'kb-' + tab.key" @click="closeMore(tab.key)">
-                        <component :is="tab.key === 'retrieval' ? Search : tab.key === 'associations' ? Workflow : ChartNoAxesCombined" :size="16" />
-                        {{ tab.label }} <Check v-if="shownKbTab === tab.key" :size="14" />
-                      </button>
-                    </div>
-                  </template>
-                </t-popup>
-              </div>
             </h2>
-            <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
+            <div class="kb-view-tabs" role="tablist" @keydown="navigateKbTabs" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
+              <t-tooltip v-for="tab in primaryTabs" :key="tab.key" :content="tab.tip" :disabled="!tab.tip || tab.tip === tab.label" placement="top" :show-arrow="false">
+                <t-button variant="text" role="tab" class="kb-view-tab"
+                  :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
+                  :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
+                  <t-loading v-if="tab.indexing" size="small" class="kb-view-tab__indicator" />
+                  <AppIcon v-else :name="tab.icon" size="16px" />
+                  <span>{{ tab.label }}</span>
+                  <t-badge v-if="tab.key === 'updates' && pendingCount" :count="pendingCount" :max-count="99" />
+                </t-button>
+              </t-tooltip>
+              <t-popup v-if="moreTabs.length" v-model:visible="moreOpen" trigger="click" placement="bottom-right"
+                overlay-class-name="card-more-popup">
+                <t-button ref="moreTrigger" variant="text" class="kb-view-tab" data-testid="kb-more"
+                  :class="{ active: inMoreMenu(shownKbTab) }" aria-haspopup="menu" :aria-expanded="moreOpen"
+                  @keydown.down.prevent="moreOpen = true" @keydown.esc="closeMore()">
+                  {{ t('modelCatalog.more') }} <ChevronDown :size="14" />
+                </t-button>
+                <template #content>
+                  <div ref="moreMenu" role="menu" class="popup-menu kb-more-menu" :aria-label="t('modelCatalog.more')"
+                    @keydown.down.prevent="focusMenuItem(1)" @keydown.up.prevent="focusMenuItem(-1)"
+                    @keydown.esc.stop.prevent="closeMore()" @keydown.tab="closeMore()">
+                    <t-button variant="text" block v-for="tab in moreTabs" :key="tab.key" role="menuitemradio"
+                      :aria-checked="shownKbTab === tab.key" class="popup-menu-item" :data-testid="'kb-' + tab.key" @click="closeMore(tab.key)">
+                      <component :is="tab.key === 'retrieval' ? Search : tab.key === 'associations' ? Workflow : ChartNoAxesCombined" :size="16" />
+                      {{ tab.label }} <Check v-if="shownKbTab === tab.key" :size="14" />
+                    </t-button>
+                  </div>
+                </template>
+              </t-popup>
+            </div>
+            <!-- 知识库信息与设置 -->
             <div class="kb-title-actions">
               <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
                 :supported-file-types="[...supportedFileTypes]" />
               <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
-                <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
-                  <AppIcon name="setting" size="16px" />
-                </button>
+                <t-button variant="text" shape="square" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
+                  <template #icon><AppIcon name="setting" size="16px" /></template>
+                </t-button>
               </t-tooltip>
             </div>
           </div>
-          <p v-if="kbInfo?.description" class="document-subtitle">{{ kbInfo.description }}</p>
+          <p v-if="kbInfo?.description" class="document-subtitle" :title="kbInfo.description">{{ kbInfo.description }}</p>
           <t-link v-if="pausedMoveTaskId && docPermissions.task" theme="primary" @click="startMovePoll(pausedMoveTaskId)">
             {{ t('knowledgeBase.refreshProgress') }}
           </t-link>
@@ -2705,12 +2714,12 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
             <div class="doc-card-area">
               <div class="doc-filter-bar">
                 <nav class="doc-folder-path" :aria-label="$t('knowledgeBase.folderTree.title')">
-                  <button v-if="showFolderTree && folderTreeCollapsed" type="button" class="doc-folder-path__tree-toggle"
+                  <t-button variant="outline" v-if="showFolderTree && folderTreeCollapsed" class="doc-folder-path__tree-toggle"
                     :aria-expanded="false" :title="$t('knowledgeBase.folderTree.expand')"
                     :aria-label="$t('knowledgeBase.folderTree.expand')"
                     @click="handleFolderTreeCollapsedChange(false)">
                     <AppIcon name="view-list" size="16px" />
-                  </button>
+                  </t-button>
                   <button v-if="folderBreadcrumbs.length" type="button" class="doc-folder-path__crumb" :title="kbInfo?.name" @click="handleFolderSelect('')">
                     {{ kbInfo?.name }}
                   </button>
@@ -2739,17 +2748,17 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                   </t-input>
                   <t-popup v-model:visible="filtersExpanded" trigger="click" placement="bottom-right"
                     overlay-class-name="document-filter-popup" :overlay-inner-style="{ padding: 0 }">
-                    <button type="button" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
+                    <t-button variant="outline" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
                       :aria-expanded="filtersExpanded" aria-controls="document-filters">
                       <AppIcon name="filter" size="16px" />
                       {{ $t('knowledgeBase.filters') }}
                       <span v-if="activeFilterCount" class="doc-filter-count">{{ activeFilterCount }}</span>
-                    </button>
+                    </t-button>
                     <template #content>
                       <section id="document-filters" class="doc-filter-panel" :aria-label="$t('knowledgeBase.filters')">
                         <header class="doc-filter-panel__header">
                           <strong>{{ $t('knowledgeBase.filters') }}</strong>
-                          <button type="button" :disabled="!activeFilterCount" @click="clearDocumentFilters">{{ $t('knowledgeBase.clearFilters') }}</button>
+                          <t-button variant="text" size="small" :disabled="!activeFilterCount" @click="clearDocumentFilters">{{ $t('knowledgeBase.clearFilters') }}</t-button>
                         </header>
                         <div class="doc-filter-panel__fields">
                           <div class="doc-filter-field">
@@ -2792,13 +2801,13 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                       </section>
                     </template>
                   </t-popup>
-                  <button v-if="viewMode === 'grid' && docPermissions.batch && cardList.length"
-                    type="button" class="doc-filter-toggle doc-batch-toggle" :class="{ active: batchMode }" :aria-pressed="batchMode"
+                  <t-button v-if="viewMode === 'grid' && docPermissions.batch && cardList.length"
+                    variant="outline" class="doc-filter-toggle doc-batch-toggle" :class="{ active: batchMode }" :aria-pressed="batchMode"
                     :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading"
                     @click="toggleBatchMode">
                     <AppIcon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" />
                     {{ $t(batchMode ? 'common.cancel' : 'menu.batchManage') }}
-                  </button>
+                  </t-button>
                   <t-popup v-model:visible="documentSortPanelVisible" trigger="click" placement="bottom-right"
                     overlay-class-name="document-sort-popup" :overlay-inner-style="{ padding: 0 }">
                     <template #content>
@@ -2809,19 +2818,19 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                             <div class="document-sort-group__description">{{ group.description }}</div>
                           </div>
                           <div class="document-sort-group__options">
-                            <button v-for="option in group.options" :key="option.value" type="button"
+                            <t-button variant="text" block v-for="option in group.options" :key="option.value"
                               class="document-sort-option"
                               :class="{ active: selectedDocumentSort === option.value }"
                               role="menuitemradio" :aria-checked="selectedDocumentSort === option.value"
                               @click.stop="handleDocumentSortSelect(option.value)">
                               <span>{{ documentSortOptionLabel(option) }}</span>
                               <AppIcon v-if="selectedDocumentSort === option.value" name="check" size="14px" />
-                            </button>
+                            </t-button>
                           </div>
                         </section>
                       </div>
                     </template>
-                    <button type="button" class="doc-sort-trigger" :class="{ active: documentSortPanelVisible }"
+                    <t-button variant="outline" class="doc-sort-trigger" :class="{ active: documentSortPanelVisible }"
                       :title="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`"
                       :aria-label="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`">
                       <AppIcon name="filter-sort" size="16px" />
@@ -2830,22 +2839,19 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
                       </span>
                       <AppIcon name="chevron-down" size="14px" class="doc-sort-trigger__caret"
                         :class="{ open: documentSortPanelVisible }" />
-                      </button>
-                    </t-popup>
-                  <div class="doc-view-toggle" role="group" :aria-label="$t('knowledgeBase.viewModeToggle')">
-                    <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
-                      <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'grid' }"
-                        :aria-label="$t('knowledgeBase.viewModeGrid')" @click="viewMode = 'grid'" :aria-pressed="viewMode === 'grid'">
-                        <AppIcon name="view-module" size="16px" />
-                      </button>
-                    </t-tooltip>
-                    <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
-                      <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'list' }"
-                        :aria-label="$t('knowledgeBase.viewModeList')" @click="viewMode = 'list'" :aria-pressed="viewMode === 'list'">
-                        <AppIcon name="view-list" size="16px" />
-                      </button>
-                    </t-tooltip>
-                  </div>
+                    </t-button>
+                  </t-popup>
+                  <t-radio-group v-model="viewMode" variant="default-filled" class="doc-view-toggle app-icon-group"
+                    :aria-label="$t('knowledgeBase.viewModeToggle')">
+                    <t-radio-button class="doc-view-toggle-btn" value="grid"
+                      :aria-label="$t('knowledgeBase.viewModeGrid')" :title="$t('knowledgeBase.viewModeGrid')">
+                      <AppIcon name="view-module" size="16px" />
+                    </t-radio-button>
+                    <t-radio-button class="doc-view-toggle-btn" value="list"
+                      :aria-label="$t('knowledgeBase.viewModeList')" :title="$t('knowledgeBase.viewModeList')">
+                      <AppIcon name="view-list" size="16px" />
+                    </t-radio-button>
+                  </t-radio-group>
                   <div v-if="canUpload" class="doc-filter-actions">
                     <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
                       :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="add" :trigger-label="t('knowledgeBase.addDocument')"
@@ -3025,8 +3031,6 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
 }
 
 .kb-more-menu button {
-  border: 0;
-  background-color: transparent;
   &[aria-checked='true'] { color: var(--td-brand-color); }
   &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
 }
@@ -3034,7 +3038,6 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
 .kb-view-tabs {
   min-width: 0;
   @media (max-width: 820px) {
-    width: 100%;
     box-sizing: border-box;
     margin-left: 0;
     .kb-view-tab { padding: 0 8px; min-height: 36px; }
@@ -3051,47 +3054,20 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
 }
 
 .kb-view-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--app-radius-md);
-  background: transparent;
+  padding-inline: 12px;
   color: var(--td-text-color-secondary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--app-motion-fast) ease, background-color var(--app-motion-fast) ease;
-
-  &:hover {
-    color: var(--td-text-color-primary);
-  }
 
   &.active {
     background: var(--td-bg-color-container);
     color: var(--td-brand-color);
     font-weight: 600;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--app-focus-border);
-    outline-offset: 1px;
-  }
-
-  &__indicator {
-    display: inline-flex;
-    color: var(--td-brand-color);
-  }
+  &__indicator { color: var(--td-brand-color); }
 }
 
 @media (max-width: 1120px) {
-  .kb-view-tab { padding-inline: 8px; gap: 4px; }
+  .kb-view-tab { padding-inline: 8px; }
 }
 
 .wiki-main-area {
@@ -3196,24 +3172,7 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   min-height: 32px;
   line-height: 20px;
   flex-wrap: wrap;
-  &__tree-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    align-self: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 10px;
-    font: inherit;
-    font-size: var(--app-text-md);
-    border: 1px solid var(--td-component-stroke);
-    border-radius: var(--app-radius-md);
-    background: var(--td-bg-color-container);
-    color: var(--td-text-color-secondary);
-    cursor: pointer;
-    &:hover { background: var(--td-bg-color-container-hover); color: var(--td-text-color-primary); }
-  }
+  &__tree-toggle { flex-shrink: 0; align-self: center; }
   &__crumb {
     max-width: 160px;
     padding: 6px 2px;
@@ -3233,50 +3192,14 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   &__count { padding: 6px 0; line-height: 20px; margin-left: 6px; color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
   &__sep, &__scope { align-self: center; flex-shrink: 0; color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); }
 }
-.doc-filter-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-md);
-  white-space: nowrap;
-  cursor: pointer;
-  &:hover, &.active { background: var(--td-bg-color-secondarycontainer); color: var(--td-text-color-primary); }
+.doc-filter-toggle.active, .doc-sort-trigger.active {
+  color: var(--td-brand-color);
+  border-color: var(--td-brand-color);
 }
 .doc-filter-count {
   display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px;
   padding: 0 2px; color: var(--td-brand-color); font-weight: 600;
   font-size: var(--app-text-xs); font-variant-numeric: tabular-nums;
-}
-.doc-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  background: var(--td-bg-color-secondarycontainer);
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-md);
-  padding: 2px;
-  .doc-view-toggle-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 26px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--app-radius-xs);
-    background: transparent;
-    color: var(--td-text-color-placeholder);
-    cursor: pointer;
-    &:hover { color: var(--td-text-color-primary); }
-    &.active { background: var(--td-bg-color-container); color: var(--td-brand-color); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
-  }
 }
 .doc-filter-panel {
   width: 340px;
@@ -3287,12 +3210,9 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   box-sizing: border-box;
   color: var(--td-text-color-primary);
   font-size: var(--app-text-md);
-  button { font: inherit; cursor: pointer; }
   &__header {
     display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;
     strong { font-size: var(--app-text-base); font-weight: 600; }
-    button { border: 0; padding: 0; background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-sm); }
-    button:disabled { color: var(--td-text-color-disabled); cursor: default; }
   }
   &__fields { display: flex; flex-direction: column; gap: 10px; }
   .doc-filter-field {
@@ -3342,23 +3262,9 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
 }
 
 .document-sort-option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-primary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-md);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--td-bg-color-secondarycontainer);
-  }
+  padding-inline: 10px;
+  :deep(.t-button__text) { display: flex; width: 100%; justify-content: space-between; align-items: center; }
 
   &.active {
     background: var(--td-brand-color-light);
@@ -3372,7 +3278,6 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   border-top: 1px solid var(--td-component-stroke);
   &__heading {
     display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
-    button { padding: 0; border: 0; background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-sm); }
   }
   &__count { margin-left: 6px; color: var(--td-text-color-placeholder); font-variant-numeric: tabular-nums; }
   &__list { display: flex; flex-direction: column; gap: 2px; max-height: 168px; overflow-y: auto; margin-top: 8px; }
@@ -3400,26 +3305,8 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
 }
 
 .doc-sort-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
   max-width: 220px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-md);
-  cursor: pointer;
-
-  &:hover,
-  &.active {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-secondarycontainer);
-  }
+  :deep(.t-button__text) { min-width: 0; }
 
   &__label {
     min-width: 0;
@@ -3506,6 +3393,8 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   flex-shrink: 0;
 
   .document-header-title {
+    container: kb-heading / inline-size;
+    width: 100%;
     min-width: 0;
     max-width: 100%;
     display: flex;
@@ -3514,37 +3403,52 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
   }
 
   .document-title-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, auto) max-content auto;
+    justify-content: start;
+    gap: var(--app-space-3);
     align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
   }
 
   .kb-title-actions {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-    margin-left: 4px;
+    gap: var(--app-space-1);
   }
 
   .document-breadcrumb {
     min-width: 0;
-    max-width: 100%;
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    row-gap: 8px;
+    gap: var(--app-space-2);
     margin: 0;
     font-size: var(--app-text-3xl);
     font-weight: 600;
     color: var(--td-text-color-primary);
+    > :first-child, .breadcrumb-separator { flex: none; }
+    > :last-child { min-width: 0; }
+  }
+
+  @container kb-heading (max-width: 960px) {
+    .document-title-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--app-space-2); }
+    .kb-title-actions { grid-area: 1 / 2; }
+    .kb-view-tabs { grid-column: 1 / -1; justify-self: start; margin-left: 0; }
+    .document-subtitle { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  }
+  @container kb-heading (max-width: 520px) {
+    .document-breadcrumb { font-size: var(--app-text-xl); }
+    .kb-view-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+    .kb-view-tab { padding-inline: var(--app-space-1); min-width: 0; }
+    .kb-view-tab :deep(.t-button__text) { overflow: hidden; }
+    .kb-view-tab :deep(.t-button__text > span) { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  }
+  @container kb-heading (max-width: 300px) {
+    .kb-view-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
   .kb-breadcrumb-name {
     min-width: 0;
-    max-width: min(44vw, 32ch);
+    max-width: 32ch;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -3685,36 +3589,6 @@ const handleKbSavedEvent = (event: CustomEvent<KbSavedDetail>) => {
 }
 
 
-
-.kb-settings-button {
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 50%;
-  background: var(--td-bg-color-secondarycontainer);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  transition: all var(--app-motion-base) ease;
-  padding: 0;
-
-  &:hover:not(:disabled) {
-    background: var(--td-success-color-light);
-    color: var(--td-brand-color);
-    box-shadow: none;
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-  }
-
-  :deep(.t-icon) {
-    font-size: var(--app-text-2xl);
-  }
-}
 
 .faq-manager-wrapper {
   flex: 1;

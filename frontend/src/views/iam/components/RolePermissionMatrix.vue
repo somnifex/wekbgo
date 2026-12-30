@@ -22,7 +22,7 @@ const filters = ['all', 'selected', 'unselected', 'risk', 'changed']
 const groups = computed(() => groupCatalog(props.catalog, props.kind))
 const selected = (action: string) => !!(state.value[action]?.allowed || state.value[action]?.delegable)
 const changed = (action: string) => (['allowed', 'delegable'] as const).some(c => !!state.value[action]?.[c] !== !!props.initial[action]?.[c])
-const label = (action: string) => t(actionKey(action), action)
+const label = (action: string) => t(actionKey(action), t('iam.roles.modules.other'))
 const visible = computed(() => {
   const term = query.value.trim().toLowerCase()
   return groups.value.map(({ id, items }) => ({
@@ -62,17 +62,17 @@ const header = (col: Column) => col === 'allowed' ? t('iam.roles.colAllowed') : 
       <t-input v-model="query" clearable :placeholder="t('iam.roles.find')" :aria-label="t('iam.roles.find')">
         <template #prefix-icon><Search :size="15" /></template>
       </t-input>
-      <div class="filters">
-        <button v-for="key in filters" :key="key" :aria-pressed="filter === key" @click="filter = key">
+      <t-radio-group v-model="filter" variant="default-filled" class="filters" :aria-label="t('iam.roles.sectionPermissions')">
+        <t-radio-button v-for="key in filters" :key="key" :value="key">
           {{ t('iam.roles.filters.' + key) }}
-        </button>
-      </div>
+        </t-radio-button>
+      </t-radio-group>
     </div>
     <div v-if="stats.high || stats.sensitive || stats.global" class="warning" :class="{ danger: stats.risky }">
       <TriangleAlert :size="16" />
       <span>{{ t('iam.roles.riskCount', stats) }}</span>
       <strong v-if="stats.global">{{ t('iam.roles.scopeTypes.all') }}</strong>
-      <button @click="filter = 'risk'; query = ''">{{ t('iam.roles.onlyRisk') }}</button>
+      <t-button variant="text" size="small" theme="primary" @click="filter = 'risk'; query = ''">{{ t('iam.roles.onlyRisk') }}</t-button>
     </div>
     <t-alert v-if="stats.missingGrant" theme="warning" :message="t('iam.roles.missingGrant')" />
     <div v-if="current" class="matrix-body">
@@ -88,9 +88,9 @@ const header = (col: Column) => col === 'allowed' ? t('iam.roles.colAllowed') : 
             <th v-for="col in columns" :key="col" scope="col">
               {{ header(col) }}
               <div v-if="current.items.some(d => canEdit(d, col))" class="batch">
-                <button v-for="value in [true, false]" :key="String(value)"
+                <t-button variant="text" size="small" theme="primary" v-for="value in [true, false]" :key="String(value)"
                   :aria-label="header(col) + ' ' + t(value ? 'iam.roles.selectAll' : 'iam.roles.clear')"
-                  @click="setColumn(current.items, col, value)">{{ t(value ? 'iam.roles.selectAll' : 'iam.roles.clear') }}</button>
+                  @click="setColumn(current.items, col, value)">{{ t(value ? 'iam.roles.selectAll' : 'iam.roles.clear') }}</t-button>
               </div>
             </th>
           </tr></thead>
@@ -98,7 +98,7 @@ const header = (col: Column) => col === 'allowed' ? t('iam.roles.colAllowed') : 
             <tr v-for="def in current.items" :key="def.action" :class="{ risky: risk(def.action) === 'high' }">
               <td>
                 <div class="action">
-                  <span :title="def.action">{{ label(def.action) }}</span>
+                  <span>{{ label(def.action) }}</span>
                   <t-tag v-if="risk(def.action)" size="small" :theme="risk(def.action) === 'high' ? 'danger' : 'warning'">{{ t('iam.roles.' + risk(def.action)) }}</t-tag>
                   <span v-if="pendingActions.has(def.action)" class="pending">{{ t('iam.roles.pending') }}</span>
                 </div>
@@ -107,31 +107,31 @@ const header = (col: Column) => col === 'allowed' ? t('iam.roles.colAllowed') : 
                 <t-tooltip v-if="kind === 'iam' && def.category !== 'iam' && col === 'allowed'" :content="t('iam.roles.locked')" :z-index="3100">
                   <LockKeyhole :size="14" :aria-label="t('iam.roles.locked')" />
                 </t-tooltip>
-                <label v-else :title="canEdit(def, col) ? def.action : t('iam.roles.ceiling')">
-                  <input type="checkbox" :checked="!!state[def.action]?.[col]" :disabled="!canEdit(def, col)"
+                <span v-else :title="canEdit(def, col) ? label(def.action) : t('iam.roles.ceiling')">
+                  <t-checkbox :checked="!!state[def.action]?.[col]" :disabled="!canEdit(def, col)"
                     :aria-label="label(def.action) + ' · ' + header(col)"
-                    @change="setColumn([def], col, ($event.target as HTMLInputElement).checked)" />
-                </label>
+                    @change="setColumn([def], col, Boolean($event))" />
+                </span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
-    <t-empty v-else :description="t('iam.roles.noMatch')" />
+    <t-empty v-else :title="t('iam.roles.noMatch')" />
   </section>
 </template>
 
 <style scoped lang="less">
 .matrix { container-type: inline-size; font-size: 14px; }
-.tools, .filters, .action, .warning, .batch { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tools, .action, .warning, .batch { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tools :deep(.t-input__wrap) { flex: 1; min-width: 150px; }
-button { background: none; color: inherit; border: 0; border-radius: 5px; font: inherit; padding: 4px 9px; cursor: pointer; min-height: 28px; }
-button:hover { background: var(--td-bg-color-container-hover); }
-button[aria-pressed=true] { background: var(--td-brand-color-light); color: var(--td-brand-color); font-weight: 600; }
-.filters { gap: 2px; font-size: 13px; }
+nav button { background: none; color: inherit; border: 0; border-radius: 5px; font: inherit; padding: 4px 9px; cursor: pointer; min-height: 28px; }
+nav button:hover { background: var(--td-bg-color-container-hover); }
+nav button[aria-pressed=true] { background: var(--td-brand-color-light); color: var(--td-brand-color); font-weight: 600; }
+.filters { max-width: 100%; overflow-x: auto; }
 .warning { padding: 6px 12px; background: var(--td-warning-color-light); border-radius: 6px; }
-.warning button { margin-left: auto; color: var(--td-brand-color); }
+.warning .t-button { margin-left: auto; }
 .danger, .risky { background: var(--td-error-color-light); }
 .danger svg { color: var(--td-error-color); }
 .matrix-body { display: grid; grid-template-columns: minmax(155px, 22%) minmax(0, 1fr); border: 1px solid var(--td-component-stroke); border-radius: 6px; overflow: hidden; }
@@ -148,17 +148,12 @@ th:not(:first-child) { width: min(26%, 140px); }
 th:first-child, td:first-child { text-align: left; padding-left: 14px; }
 td { border-top: 1px solid var(--td-component-stroke); }
 .batch { justify-content: center; gap: 0; color: var(--td-brand-color); font-weight: 400; }
-.batch button { padding: 2px 5px; font-size: 12px; }
 .pending { color: var(--td-text-color-secondary); font-size: 12px; background: var(--td-bg-color-secondarycontainer); padding: 1px 5px; }
-label { display: grid; place-items: center; min-height: 32px; cursor: pointer; }
-input { width: 16px; height: 16px; accent-color: var(--td-brand-color); cursor: inherit; }
-input:disabled { cursor: not-allowed; }
 td svg { color: var(--td-text-color-secondary); }
 @container (max-width: 640px) {
   .matrix-body { grid-template-columns: 100%; }
   nav { flex-direction: row; border: 0; }
   .matrix-table { min-height: 240px; }
-  .filters button { padding: 4px; }
   th:first-child, td:first-child { padding-left: 6px; }
 }
 </style>

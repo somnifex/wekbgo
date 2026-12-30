@@ -200,7 +200,7 @@ onBeforeUnmount(stopPolling)
         v-if="!loading && dataSources.length === 0 && !canManageDataSource"
         class="empty-state"
       >
-        <t-empty :description="t('datasource.empty')" />
+        <t-empty :title="t('datasource.empty')" />
       </div>
 
       <div v-else-if="!loading" class="ds-grid">
@@ -219,7 +219,7 @@ onBeforeUnmount(stopPolling)
             <div class="ds-card__header">
               <h3 class="ds-card__title" :title="ds.name">{{ ds.name }}</h3>
               <div class="ds-card__actions" @click.stop>
-                <t-dropdown trigger="click" :min-column-width="140" attach="body">
+                <t-dropdown max-column-width="100%" trigger="click" :min-column-width="140" attach="body">
                   <t-button
                     variant="text"
                     shape="square"

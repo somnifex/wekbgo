@@ -365,48 +365,48 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <div class="igv-tools">
             <template v-if="canPreview">
               <t-tooltip :content="t(`${NS}.zoomOut`)">
-                <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomOut`)" @click="zoomOut">
+                <t-button variant="text" shape="square" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomOut`)" @click="zoomOut">
                   <ZoomOut :size="18" aria-hidden="true" />
-                </button>
+                </t-button>
               </t-tooltip>
               <t-tooltip :content="t(`${NS}.zoomReset`)">
-                <button type="button" class="igv-tool igv-tool--text" :disabled="!loaded" @click="resetView">{{ zoomPercent }}</button>
+                <t-button variant="text" class="igv-tool igv-tool--text" :disabled="!loaded" @click="resetView">{{ zoomPercent }}</t-button>
               </t-tooltip>
               <t-tooltip :content="t(`${NS}.zoomIn`)">
-                <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomIn`)" @click="zoomIn">
+                <t-button variant="text" shape="square" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomIn`)" @click="zoomIn">
                   <ZoomIn :size="18" aria-hidden="true" />
-                </button>
+                </t-button>
               </t-tooltip>
               <t-tooltip :content="t(`${NS}.actualSize`)">
-                <button type="button" class="igv-tool igv-tool--text" :disabled="!loaded" @click="zoomActual">1:1</button>
+                <t-button variant="text" class="igv-tool igv-tool--text" :disabled="!loaded" @click="zoomActual">1:1</t-button>
               </t-tooltip>
               <t-tooltip :content="t(`${NS}.rotate`)">
-                <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.rotate`)" @click="rotate">
+                <t-button variant="text" shape="square" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.rotate`)" @click="rotate">
                   <RotateCw :size="18" aria-hidden="true" />
-                </button>
+                </t-button>
               </t-tooltip>
               <span class="igv-tools__sep" />
             </template>
             <t-tooltip v-if="canDownload" :content="t(`${NS}.download`)">
-              <button type="button" class="igv-tool" :disabled="downloading" :aria-label="t(`${NS}.download`)" @click="download">
+              <t-button variant="text" shape="square" class="igv-tool" :disabled="downloading" :aria-label="t(`${NS}.download`)" @click="download">
                 <Download :size="18" aria-hidden="true" />
-              </button>
+              </t-button>
             </t-tooltip>
             <t-tooltip v-if="canPreview" :content="t(`${NS}.openOriginal`)">
-              <button type="button" class="igv-tool" :disabled="!src" :aria-label="t(`${NS}.openOriginal`)" @click="openOriginal">
+              <t-button variant="text" shape="square" class="igv-tool" :disabled="!src" :aria-label="t(`${NS}.openOriginal`)" @click="openOriginal">
                 <ExternalLink :size="18" aria-hidden="true" />
-              </button>
+              </t-button>
             </t-tooltip>
             <t-tooltip :content="t(`${NS}.toggleInfo`)">
-              <button type="button" class="igv-tool" :class="{ 'is-on': showInfo }" :aria-pressed="showInfo" :aria-label="t(`${NS}.toggleInfo`)" @click="toggleInfo">
+              <t-button variant="text" shape="square" class="igv-tool" :class="{ 'is-on': showInfo }" :aria-pressed="showInfo" :aria-label="t(`${NS}.toggleInfo`)" @click="toggleInfo">
                 <Info :size="18" aria-hidden="true" />
-              </button>
+              </t-button>
             </t-tooltip>
             <span class="igv-tools__sep" />
             <t-tooltip :content="t(`${NS}.viewerClose`)">
-              <button type="button" class="igv-tool" :aria-label="t(`${NS}.viewerClose`)" @click="emit('close')">
+              <t-button variant="text" shape="square" class="igv-tool" :aria-label="t(`${NS}.viewerClose`)" @click="emit('close')">
                 <X :size="18" aria-hidden="true" />
-              </button>
+              </t-button>
             </t-tooltip>
           </div>
         </header>
@@ -445,12 +445,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </div>
           <t-loading v-else-if="!loaded || loading" class="igv-state" size="medium" />
 
-          <button type="button" class="igv-nav igv-nav--prev" :disabled="!hasPrev || loading" :aria-label="t(`${NS}.prev`)" @click.stop="prev">
+          <t-button variant="text" shape="circle" size="large" class="igv-nav igv-nav--prev" :disabled="!hasPrev || loading" :aria-label="t(`${NS}.prev`)" @click.stop="prev">
             <AppIcon name="chevron-left" size="24px" />
-          </button>
-          <button type="button" class="igv-nav igv-nav--next" :disabled="!hasNext || loading" :aria-label="t(`${NS}.next`)" @click.stop="next">
+          </t-button>
+          <t-button variant="text" shape="circle" size="large" class="igv-nav igv-nav--next" :disabled="!hasNext || loading" :aria-label="t(`${NS}.next`)" @click.stop="next">
             <AppIcon name="chevron-right" size="24px" />
-          </button>
+          </t-button>
         </div>
 
         <div v-if="items.length > 1" ref="stripEl" class="igv-strip">
@@ -485,9 +485,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 </button>
               </h3>
               <div v-if="current.caption" class="igv-section__actions">
-                <button
+                <t-button variant="text" shape="square" size="small"
                   v-if="canEdit"
-                  type="button"
                   class="igv-section-action"
                   :title="t('common.edit')"
                   :aria-label="`${t('common.edit')} ${t(`${NS}.caption`)}`"
@@ -495,10 +494,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   @click="captionExpanded = true; captionEditor?.beginEdit()"
                 >
                   <AppIcon name="edit" size="14px" aria-hidden="true" />
-                </button>
-                <button type="button" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.caption`)}`" @click="copyText(current.caption)">
+                </t-button>
+                <t-button variant="text" shape="square" size="small" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.caption`)}`" @click="copyText(current.caption)">
                   <AppIcon name="file-copy" size="14px" aria-hidden="true" />
-                </button>
+                </t-button>
               </div>
             </div>
             <div v-show="captionExpanded" :id="`${sectionId}-caption`">
@@ -525,9 +524,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 </button>
               </h3>
               <div v-if="current.ocr_text" class="igv-section__actions">
-                <button
+                <t-button variant="text" shape="square" size="small"
                   v-if="canEdit"
-                  type="button"
                   class="igv-section-action"
                   :title="t('common.edit')"
                   :aria-label="`${t('common.edit')} ${t(`${NS}.ocr`)}`"
@@ -535,10 +533,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   @click="ocrExpanded = true; ocrEditor?.beginEdit()"
                 >
                   <AppIcon name="edit" size="14px" aria-hidden="true" />
-                </button>
-                <button type="button" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.ocr`)}`" @click="copyText(current.ocr_text)">
+                </t-button>
+                <t-button variant="text" shape="square" size="small" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.ocr`)}`" @click="copyText(current.ocr_text)">
                   <AppIcon name="file-copy" size="14px" aria-hidden="true" />
-                </button>
+                </t-button>
               </div>
             </div>
             <div v-show="ocrExpanded" :id="`${sectionId}-ocr`">
@@ -669,22 +667,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .igv-tool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
   color: var(--igv-chrome-fg);
-  font: inherit;
   font-size: var(--app-text-xl);
-  cursor: pointer;
-  transition: background-color var(--app-motion-fast) ease;
 
   &--text {
+    padding-inline: 6px;
     min-width: 48px;
     font-size: var(--app-text-sm);
     font-variant-numeric: tabular-nums;
@@ -922,35 +909,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     &:hover { color: var(--td-brand-color); }
     &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
   }
-}
-
-.igv-section-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-sm);
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &:disabled {
-    color: var(--td-text-color-disabled);
-    cursor: default;
-  }
-
-  &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
 }
 
 .igv-text {

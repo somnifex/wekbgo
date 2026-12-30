@@ -93,7 +93,7 @@
         </template>
       </article>
     </div>
-    <t-empty v-else :description="t('mcpMetadata.noTools')" size="small" />
+    <t-empty v-else :title="t('mcpMetadata.noTools')" size="small" />
     <div v-if="filtered.length > pageSize" class="tools-pagination">
       <t-button variant="text" size="small" :disabled="page === 1" @click="page--">{{ t('mcpMetadata.previous') }}</t-button>
       <span>{{ page }} / {{ Math.ceil(filtered.length / pageSize) }}</span>

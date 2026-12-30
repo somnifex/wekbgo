@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LocalDateTime from '@/components/LocalDateTime.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -260,7 +261,7 @@ async function remove(key: APIKey) {
     />
 
     <t-loading :loading="loading" size="small">
-      <t-empty v-if="!loading && !keys.length" :description="t('integrations.api.noApiKeys')" />
+      <t-empty v-if="!loading && !keys.length" :title="t('integrations.api.noApiKeys')" />
       <article v-for="key in keys" :key="key.id">
         <div class="key-meta">
           <div class="key-title">
@@ -377,7 +378,7 @@ async function remove(key: APIKey) {
         </div>
         <label>
           {{ t('applicationKeys.expiry') }}
-          <input v-model="expires" type="datetime-local" step="1" />
+          <LocalDateTime v-model="expires" seconds :disabled="busy" :aria-label="t('applicationKeys.expiry')" />
         </label>
       </div>
     </t-dialog>
@@ -507,14 +508,6 @@ article {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-input[type='datetime-local'] {
-  padding: 6px 9px;
-  border: 1px solid var(--td-component-border);
-  border-radius: 6px;
-  background: var(--td-bg-color-container);
-  color: inherit;
-  font: inherit;
 }
 code {
   font-family: var(--td-font-family-mono);

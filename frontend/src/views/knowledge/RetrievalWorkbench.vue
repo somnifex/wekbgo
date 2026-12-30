@@ -20,7 +20,7 @@ import RetrievalOptions from './RetrievalOptions.vue'
 import RetrievalDocuments from './RetrievalDocuments.vue'
 import RetrievalMetrics from './RetrievalMetrics.vue'
 import RetrievalAnswer from './RetrievalAnswer.vue'
-import { splitValues, stateLabel, sourceLabel, type Metrics } from './retrievalDisplay'
+import { splitValues, stateLabel, sourceLabel, taskTheme, type Metrics } from './retrievalDisplay'
 const advanced = ref(false),
   assess = ref(false),
   indexOpen = ref(false),
@@ -380,22 +380,29 @@ async function run() {
     <t-dialog
       attach="body"
       v-model:visible="indexOpen"
+      dialog-class-name="retrieval-detail-dialog"
+      placement="center"
       header="检索索引"
       :footer="false"
       width="min(460px, 94vw)"
     >
       <div class="retrieval-stack">
-        <template v-if="indexInfo"
-          ><div>Wiki 已发布 {{ indexInfo.pages }} 页 · 已缓存 {{ indexInfo.cached }} 页</div>
-          <div>图谱分块 {{ indexInfo.finished }} / {{ indexInfo.expected }}</div>
-          <div v-if="indexInfo.state">Wiki 向量 · {{ stateLabel(indexInfo.state) }}</div></template
-        >
+        <dl v-if="indexInfo" class="index-details">
+          <div><dt>Wiki 已发布</dt><dd>{{ indexInfo.pages }} 页</dd></div>
+          <div><dt>Wiki 已缓存</dt><dd>{{ indexInfo.cached }} 页</dd></div>
+          <div><dt>图谱分块</dt><dd>{{ indexInfo.finished }} / {{ indexInfo.expected }}</dd></div>
+          <div v-if="indexInfo.state"><dt>Wiki 向量</dt><dd>
+            <t-tag variant="light" :theme="taskTheme(indexInfo.state)">{{ stateLabel(indexInfo.state) }}</t-tag>
+          </dd></div>
+        </dl>
         <t-button v-if="actions.includes('task.view') && actions.includes('content.view')" @click="emit('associations')">跨文件关联</t-button>
       </div></t-dialog
     >
     <t-dialog
       attach="body"
       v-model:visible="mappingOpen"
+      dialog-class-name="retrieval-detail-dialog"
+      placement="center"
       header="跨文档实体对齐"
       :footer="false"
       width="min(640px, 94vw)"
@@ -422,10 +429,13 @@ async function run() {
           @click="align('confirm')"
           >确认关联</t-button
         >
-        <div v-for="m in mappings" :key="m.id" class="mapping" :data-testid="'mapping-' + m.id">
-          <span>{{ m.left_name }} · {{ titles[m.left_doc] || '来源文档' }}</span
-          ><Link2 :size="15" /><span>{{ m.right_name }} · {{ titles[m.right_doc] || '目标文档' }}</span
-          ><t-button variant="text" @click="align('split', m.id)">拆分</t-button>
+        <div v-if="mappings.length" class="mapping-list">
+          <div v-for="m in mappings" :key="m.id" class="mapping" :data-testid="'mapping-' + m.id">
+            <div><strong>{{ m.left_name }}</strong><div>{{ titles[m.left_doc] || '来源文档' }}</div></div>
+            <Link2 :size="15" aria-hidden="true" />
+            <div><strong>{{ m.right_name }}</strong><div>{{ titles[m.right_doc] || '目标文档' }}</div></div>
+            <t-button variant="text" @click="align('split', m.id)">拆分</t-button>
+          </div>
         </div>
       </div></t-dialog
     >
@@ -433,8 +443,7 @@ async function run() {
 </template>
 <style scoped lang="less">
 @import './retrieval.less';
-.search-row,
-.mapping {
+.search-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -450,9 +459,35 @@ async function run() {
 .rank {
   margin-left: auto;
 }
-.mapping span {
-  flex: 1;
+.index-details {
+  margin: 0;
+  > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-block: var(--app-space-3);
+    border-bottom: 1px solid var(--td-component-stroke);
+  }
+  dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--td-text-color-primary); }
+}
+.mapping-list { max-height: 36dvh; overflow: auto; }
+.mapping {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  gap: var(--app-space-3);
+  padding-block: var(--app-space-3);
+  border-top: 1px solid var(--td-component-stroke);
+  align-items: center;
   overflow-wrap: anywhere;
+  > div > div { margin-top: var(--app-space-1); font-size: var(--app-text-md); }
+}
+@media (max-width: 600px) {
+  .mapping {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    > div { grid-column: 2; }
+    > svg { grid-area: 1 / 1 / 3; }
+    > :deep(.t-button) { grid-area: 1 / 3 / 3; }
+  }
 }
 .loading {
   display: flex;

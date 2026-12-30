@@ -130,7 +130,7 @@
             :popup-props="{ zIndex: 3100 }"
             clearable
           />
-          <input v-model="roleExpiresAt" type="datetime-local" class="user-roles-dialog__date" :aria-label="t('kbPermissions.expires')" />
+          <LocalDateTime v-model="roleExpiresAt" :disabled="roleBusy" :aria-label="t('kbPermissions.expires')" />
           <t-button
             theme="primary"
             size="small"
@@ -178,6 +178,7 @@
 </template>
 
 <script setup lang="ts">
+import LocalDateTime from '@/components/LocalDateTime.vue'
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -451,16 +452,6 @@ onBeforeUnmount(() => {
 .user-roles-dialog__select {
   flex: 1;
   min-width: 200px;
-}
-.user-roles-dialog__date {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--td-component-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-container);
-  color: var(--td-text-color-primary);
-  font: inherit;
-  font-size: 13px;
 }
 .user-roles-dialog__empty {
   padding: 20px 0;

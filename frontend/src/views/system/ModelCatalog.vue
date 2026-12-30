@@ -16,7 +16,7 @@
             <template #icon><AppIcon name="upload" /></template>
             {{ t('modelCatalog.import') }}
           </t-button>
-          <t-dropdown :options="moreOptions" placement="bottom-right" attach="body" trigger="click" :disabled="!state"
+          <t-dropdown max-column-width="100%" :options="moreOptions" placement="bottom-right" attach="body" trigger="click" :disabled="!state"
             @click="onMore">
             <t-button variant="text" class="header-action header-action--muted" :disabled="!state">
               {{ t('modelCatalog.more') }}
@@ -44,9 +44,9 @@
     <div v-else-if="!allRows.length" class="catalog-empty">
       <div class="catalog-empty__meta">
         <span>{{ t('modelCatalog.summary', { count: 0, version: state.version }) }}</span>
-        <button type="button" class="catalog-refresh" :disabled="loading" :aria-label="t('common.refresh')" @click="load">
+        <t-button variant="text" theme="default" shape="square" class="catalog-refresh" :disabled="loading" :aria-label="t('common.refresh')" @click="load">
           <AppIcon :name="loading ? 'loading' : 'refresh'" />
-        </button>
+        </t-button>
       </div>
       <AppIcon name="layers" size="36px" />
       <h3>{{ t('modelCatalog.emptyCatalog') }}</h3>
@@ -70,10 +70,10 @@
           :placeholder="t('modelCatalog.allTypes')" :options="typeOptions" />
         <div class="catalog-toolbar__meta">
           <span>{{ t('modelCatalog.summary', { count: filteredRows.length, version: state.version }) }}</span>
-          <button type="button" class="catalog-refresh" :disabled="loading" :title="t('common.refresh')"
+          <t-button variant="text" theme="default" shape="square" class="catalog-refresh" :disabled="loading" :title="t('common.refresh')"
             :aria-label="t('common.refresh')" @click="load">
             <AppIcon :name="loading ? 'loading' : 'refresh'" :class="{ 'catalog-refresh--spin': loading }" />
-          </button>
+          </t-button>
         </div>
       </div>
       <div class="data-table-shell catalog-table-shell"
@@ -116,7 +116,7 @@
             </t-button>
           </template>
           <template #empty>
-            <t-empty :description="t('modelCatalog.empty')" />
+            <t-empty :title="t('modelCatalog.empty')" />
           </template>
         </t-table>
       </div>
@@ -826,31 +826,6 @@ onMounted(load)
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-sm);
   white-space: nowrap;
-}
-
-.catalog-refresh {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: color var(--app-motion-base) ease, background var(--app-motion-base) ease;
-
-  &:hover:not(:disabled) {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
 }
 
 .catalog-refresh--spin {

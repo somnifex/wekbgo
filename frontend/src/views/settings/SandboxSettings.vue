@@ -6,10 +6,10 @@
           <div class="section-header__titlewrap">
             <h2>{{ $t('settings.sandbox.title') }}</h2>
             <t-popup placement="bottom-left" trigger="hover" show-arrow :overlay-inner-style="{ maxWidth: 'min(380px, calc(100vw - 64px))' }">
-              <button type="button" class="hint-trigger"
+              <t-button variant="text" theme="default" shape="square" size="small" class="hint-trigger"
                 :aria-label="$t('settings.sandbox.pageHintTitle')">
                 <AppIcon name="help-circle" size="16px" />
-              </button>
+              </t-button>
               <template #content>
                 <div class="hint-popover">
                   <p class="hint-popover__title">{{ $t('settings.sandbox.pageHintTitle') }}</p>
@@ -32,7 +32,6 @@
       </div>
       <p class="section-description">{{ $t('settings.sandbox.description') }}</p>
     </div>
-
 
     <div class="sandbox-tabs-row">
       <t-tabs v-model="activeType" class="sandbox-type-tabs">
@@ -64,7 +63,7 @@
           <template #description><p>{{ $t('settings.sandbox.dockerDisabledHint') }}</p></template>
         </t-alert>
         <div v-if="!loading && dockerTabDisabled && filteredRecords.length === 0" class="sandbox-docker-disabled">
-          <t-empty :description="$t('settings.sandbox.dockerDisabledAlert')" />
+          <t-empty :title="$t('settings.sandbox.dockerDisabledAlert')" />
           <p class="sandbox-empty-hint">{{ $t('settings.sandbox.dockerDisabledHint') }}</p>
         </div>
         <div v-else-if="!loading && filteredRecords.length" class="sandbox-grid">
@@ -82,6 +81,7 @@
                 </t-tag>
                 <div class="sandbox-card__actions" @click.stop>
                   <t-dropdown
+                    max-column-width="100%"
                     :options="cardMenu(record)"
                     placement="bottom-right"
                     attach="body"
@@ -115,7 +115,7 @@
           </div>
         </div>
         <div v-else-if="!loading" class="sandbox-empty">
-          <t-empty :description="$t(records.length === 0 ? 'settings.sandbox.noConfigs' : 'common.noResult')" />
+          <t-empty :title="$t(records.length === 0 ? 'settings.sandbox.noConfigs' : 'common.noResult')" />
         </div>
       </t-loading>
     </div>
@@ -580,7 +580,6 @@ async function load() {
   }
 }
 
-
 async function onMenuAction(action: string, record: SandboxConfigRecord) {
   if (action === 'edit') {
     openEdit(record)
@@ -699,7 +698,7 @@ onMounted(async () => {
   color: var(--td-brand-color); font-size: var(--app-text-sm); text-decoration: none;
   &:hover { color: var(--td-brand-color-hover); text-decoration: underline; }
 }
-.hint-trigger { .settings-title-help(); }
+
 .hint-popover { display: flex; flex-direction: column; gap: 4px; max-width: 340px; }
 .hint-popover__title { margin: 0; color: var(--td-text-color-primary); font-size: var(--app-text-md); font-weight: 600; }
 .hint-popover__text { margin: 0; color: var(--td-text-color-secondary); font-size: var(--app-text-sm); line-height: 1.55; }

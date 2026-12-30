@@ -46,7 +46,7 @@
     <div class="roles-body">
       <t-alert v-if="error" theme="error" :message="error" class="mb-12" />
       <t-loading :loading="loading" size="small">
-        <t-empty v-if="!loading && roles.length === 0" :description="t('iam.roles.empty')" />
+        <t-empty v-if="!loading && roles.length === 0" :title="t('iam.roles.empty')" />
         <div v-else class="table-shell">
           <t-table row-key="id" :data="rows" :columns="columns" size="small" hover>
             <template #name="{ row }">
@@ -84,7 +84,7 @@
                 <t-button size="small" variant="text" @click="review('impact', row)">
                   {{ t('iam.roles.impact') }}
                 </t-button>
-                <t-dropdown v-if="canStatus(row) || can('iam.role.delete')" trigger="click" :popup-props="{ zIndex: 3100 }">
+                <t-dropdown max-column-width="100%" v-if="canStatus(row) || can('iam.role.delete')" trigger="click" :popup-props="{ zIndex: 3100 }">
                   <t-button size="small" variant="text" shape="square" :aria-label="t('iam.roles.more')" :title="t('iam.roles.more')"><Ellipsis :size="17" /></t-button>
                   <t-dropdown-menu>
                     <t-dropdown-item v-if="canStatus(row)" @click="review(row.status === 'active' ? 'disable' : 'enable', row)">
@@ -107,7 +107,7 @@
       :close-on-esc-keydown="!dialog && !prompt" @confirm="submit" @update:visible="closeDrawer">
       <template #headerIcon><Shield :size="18" /></template>
       <template v-if="editingRole && editBasic && editPermissions" #header-actions>
-        <t-dropdown trigger="click" :popup-props="{ zIndex: 3100 }">
+        <t-dropdown max-column-width="100%" trigger="click" :popup-props="{ zIndex: 3100 }">
           <t-button variant="outline" size="small">{{ t('iam.roles.apply') }}<ChevronDown :size="14" /></t-button>
           <t-dropdown-menu>
             <t-dropdown-item v-for="p in presetCards" :key="p.id" :disabled="!p.available" @click="apply(p)">{{ t('iam.roles.templates.' + p.id) }}</t-dropdown-item>
@@ -167,9 +167,9 @@
     </SettingDrawer>
     <RoleSaveConfirmDialog v-if="dialog" :mode="dialog.mode" :role="dialog.role" :name="dialog.mode === 'save' ? form.name : dialog.role?.name || ''"
       :grants="grants" :diff="diff" :saving="saving" @confirm="commit" @close="dismiss" />
-    <t-dialog v-if="prompt" visible attach="body" :z-index="3300" :header="t('common.confirm')" width="min(440px, 94vw)"
+    <t-dialog :visible="!!prompt" attach="body" :z-index="3300" :header="t('common.confirm')" width="min(440px, 94vw)"
       :confirm-btn="t('common.confirm')" :cancel-btn="t('common.cancel')" @confirm="accept" @close="prompt = null">
-      {{ prompt.message }}
+      {{ prompt?.message }}
     </t-dialog>
   </div>
 </template>

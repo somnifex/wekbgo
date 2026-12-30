@@ -73,6 +73,14 @@ graph_dc down --volumes
 
 图谱用例验证无标签预览、无示例建库、后台抽取、实体 ID 映射、关系来源和自定义指令中的百分号。浏览器用例覆盖回车整体添加、选择拆分、粘贴换行和制表符、取消、保存重开和手动拆分旧标签。
 
+## 知识库界面回归
+
+完成上面的隔离环境初始化后，运行下列命令。用例创建临时知识库，检查权限菜单对齐、授权时间、设置未修改时退出、文档更新空状态，以及 390 和 900 像素宽度下的 Wiki 目录切换。
+
+```bash
+E2E_LIVE=0 npm test --prefix tests/e2e -- controls.spec.mjs
+```
+
 ## 检索与评测
 
 按前述隔离环境准备正式应用和前端镜像。使用 PostgreSQL 与 Redis、SQLite 与内存队列两种组合，分别启用和关闭 Neo4j 运行以下用例。启用 Neo4j 时叠加 `compose.graph.yml` 并设置 `E2E_GRAPH=1`，关闭时设为 0 并省略图谱用例。
@@ -82,7 +90,9 @@ E2E_GRAPH=0 npm test --prefix tests/e2e -- manual-associations.spec.mjs wiki.spe
 E2E_GRAPH=1 npm test --prefix tests/e2e -- manual-associations.spec.mjs wiki.spec.mjs wiki-mcp.spec.mjs retrieval-unified.spec.mjs retrieval-evaluation.spec.mjs graph-compatible.spec.mjs graph-paths.spec.mjs
 ```
 
-手动构建用例检查无自动生成、幂等提交、取消、版本冲突、人工页面保护与 390 像素宽度下的正文空间。
+手动构建用例检查无自动生成、幂等提交、取消、版本冲突、人工页面保护与 390 像素宽度下的正文空间。用例还会对比不同状态下构建记录各列的位置，在 320 像素宽度下检查明细分页、失败原因和刷新后的滚动位置。
+
+跨文件关联的「更多」菜单在 320、390 和 1320 像素宽度下应完整显示四个操作，点击区域覆盖整行。
 
 故障恢复仅在可销毁的隔离环境运行。设置 `E2E_ASSOCIATION_FAULT_PROJECT` 为实际 Compose 项目名（wkassoc 后接数字），指定对应的 `E2E_UI_PORT` 和 `E2E_MOCK_PORT`。双实例需额外准备同项目同配置且共享主库、队列和文件的应用容器，命名为项目名加 `-peer`，设置 `E2E_ASSOCIATION_DUAL=1`。执行 `npm test --prefix tests/e2e -- manual-associations.spec.mjs -g 隔离环境中断` 会强制中断并重启测试应用。常规测试保持这两个故障开关未设置。
 

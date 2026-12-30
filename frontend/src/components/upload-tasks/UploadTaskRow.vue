@@ -113,16 +113,16 @@ const handleRowClick = () => {
         <AppIcon v-else-if="phase === 'duplicate'" name="info-circle-filled" />
         <AppIcon v-else name="minus-circle" />
       </span>
-      <button
+      <t-button
         v-if="action"
-        type="button"
+        variant="text" theme="default" shape="square" size="small"
         class="row-action"
         :aria-label="t(actionMeta[action].label)"
         :title="t(actionMeta[action].label)"
         @click.stop="runAction"
       >
         <AppIcon :name="actionMeta[action].icon" />
-      </button>
+      </t-button>
     </span>
   </div>
 </template>

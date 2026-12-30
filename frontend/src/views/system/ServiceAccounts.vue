@@ -21,7 +21,7 @@
     <div class="sa-body">
       <t-alert v-if="error" theme="error" :message="error" class="mb-12" />
       <t-loading :loading="loading" size="small">
-        <t-empty v-if="!loading && accounts.length === 0" :description="t('serviceAccounts.empty')" />
+        <t-empty v-if="!loading && accounts.length === 0" :title="t('serviceAccounts.empty')" />
         <div v-else class="table-shell">
           <t-table row-key="id" :data="accounts" :columns="columns" size="small" hover>
             <template #name="{ row }">
@@ -223,7 +223,7 @@
         </div>
         <div class="form-item">
           <label class="form-label">{{ t('applicationKeys.expiry') }}</label>
-          <input v-model="keyForm.expires" type="datetime-local" step="1" class="native-date" />
+          <LocalDateTime v-model="keyForm.expires" seconds :disabled="issuingKey" :aria-label="t('applicationKeys.expiry')" />
         </div>
       </div>
     </t-dialog>
@@ -251,6 +251,7 @@
 </template>
 
 <script setup lang="ts">
+import LocalDateTime from '@/components/LocalDateTime.vue'
 import { Bot, Copy, Plus, RefreshCw } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -628,13 +629,6 @@ onMounted(() => {
 .key-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .key-meta__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .key-meta__sub { font-size: var(--app-text-sm); color: var(--td-text-color-secondary); }
-.native-date {
-  padding: 6px 10px;
-  border: 1px solid var(--td-component-border);
-  border-radius: 6px;
-  background: var(--td-bg-color-container);
-  color: inherit;
-}
 .token-box {
   display: flex;
   align-items: center;

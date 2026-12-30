@@ -1167,36 +1167,33 @@ function toKvEntry(key: string, value: any): KvEntry {
 interface AttemptTab {
   n: number
   status: string
-  active: boolean
 }
 
 const attemptTabs = computed<AttemptTab[]>(() => {
   const latest = data.value?.latest_attempt || 0
   if (latest <= 1) return []
-  const active = selectedAttempt.value ?? data.value?.attempt ?? latest
   const out: AttemptTab[] = []
   for (let n = 1; n <= latest; n++) {
     out.push({
       n,
       status: attemptStatuses.get(n) || 'unknown',
-      active: n === active,
     })
   }
   return out
 })
 
-function attemptGlyph(status: string): { ch: string; cls: string } {
+function attemptGlyph(status: string) {
   switch (status) {
     case 'done':
-      return { ch: '✓', cls: 'kp-glyph-done' }
+      return { icon: 'check', cls: 'kp-glyph-done' }
     case 'failed':
-      return { ch: '✗', cls: 'kp-glyph-failed' }
+      return { icon: 'close', cls: 'kp-glyph-failed' }
     case 'running':
     case 'pending':
     case 'processing':
-      return { ch: '●', cls: 'kp-glyph-running' }
+      return { icon: 'time', cls: 'kp-glyph-running' }
     default:
-      return { ch: '–', cls: 'kp-glyph-unknown' }
+      return { icon: 'minus', cls: 'kp-glyph-unknown' }
   }
 }
 
@@ -1580,11 +1577,11 @@ const processConfigLines = computed<string[]>(() => {
             </div>
             <div class="kp-head-actions">
               <t-popup trigger="hover" placement="bottom-right" :overlay-style="{ maxWidth: '340px' }">
-                <button type="button" class="kp-icon-btn"
+                <t-button size="small" theme="default" variant="text" shape="square"
                   :title="t('knowledgeStages.processConfig.title')"
                   :aria-label="t('knowledgeStages.processConfig.title')">
                   <AppIcon name="info-circle" size="16px" />
-                </button>
+                </t-button>
                 <template #content>
                   <div class="kp-proccfg-pop">
                     <div class="kp-proccfg-title">{{ t('knowledgeStages.processConfig.title') }}</div>
@@ -1592,7 +1589,7 @@ const processConfigLines = computed<string[]>(() => {
                   </div>
                 </template>
               </t-popup>
-              <button type="button" class="kp-icon-btn" :class="{
+              <t-button size="small" theme="default" variant="text" shape="square" :class="{
                 'kp-icon-btn-spin': refreshing,
                 'kp-icon-btn-autoflow': isLive && !refreshing,
               }" :disabled="loading || refreshing"
@@ -1600,7 +1597,7 @@ const processConfigLines = computed<string[]>(() => {
                 :aria-label="isLive ? t('knowledgeStages.autoRefreshOn') : t('knowledgeStages.refresh')"
                 @click="onManualRefresh">
                 <AppIcon name="refresh" size="16px" />
-              </button>
+              </t-button>
               <t-popconfirm
                 v-if="canCancelParse"
                 theme="warning"
@@ -1610,21 +1607,21 @@ const processConfigLines = computed<string[]>(() => {
                 placement="bottom"
                 @confirm="onCancelParseConfirm"
               >
-                <button type="button" class="kp-icon-btn kp-icon-btn-danger"
+                <t-button size="small" theme="danger" variant="text" shape="square"
                   :class="{ 'kp-icon-btn-spin': cancelling }" :disabled="cancelling"
                   :title="t('knowledgeBase.cancelParse')" :aria-label="t('knowledgeBase.cancelParse')"
                   @click.stop>
                   <AppIcon :name="cancelling ? 'loading' : 'close-circle'" size="15px" />
-                </button>
+                </t-button>
               </t-popconfirm>
               <t-button v-if="showToolbarRetry" size="small" theme="danger" variant="outline" @click="onRetry">
                 <template #icon><AppIcon name="refresh" size="14px" /></template>
                 {{ t('knowledgeStages.retry') }}
               </t-button>
-              <button v-if="showClose" type="button" class="kp-icon-btn" :aria-label="t('knowledgeStages.close')"
+              <t-button v-if="showClose" size="small" theme="default" variant="text" shape="square" :aria-label="t('knowledgeStages.close')"
                 :title="t('knowledgeStages.close')" @click="emit('close')">
                 <AppIcon name="close" size="16px" />
-              </button>
+              </t-button>
             </div>
           </div>
 
@@ -1637,12 +1634,13 @@ const processConfigLines = computed<string[]>(() => {
           </div>
 
           <div v-if="attemptTabs.length > 0" class="kp-attempts">
-            <button v-for="tab in attemptTabs" :key="tab.n" type="button" class="kp-attempt"
-              :class="{ 'kp-attempt-active': tab.active }" @click="onAttemptChange(tab.n)">
-              <span class="kp-attempt-num kp-mono">#{{ tab.n }}</span>
-              <span class="kp-attempt-glyph" :class="attemptGlyph(tab.status).cls">{{ attemptGlyph(tab.status).ch
-                }}</span>
-            </button>
+            <t-radio-group :value="selectedAttempt ?? data?.attempt ?? data?.latest_attempt" variant="default-filled"
+              @change="(value: unknown) => onAttemptChange(Number(value))">
+              <t-radio-button v-for="tab in attemptTabs" :key="tab.n" :value="tab.n">
+                <span class="kp-attempt-num kp-mono">#{{ tab.n }}</span>
+                <AppIcon :name="attemptGlyph(tab.status).icon" :class="attemptGlyph(tab.status).cls" size="14px" />
+              </t-radio-button>
+            </t-radio-group>
           </div>
 
           <div v-if="shownStall(data?.stall_state, stalledMin) === 'queued'" class="kp-stall kp-stall-queued"
@@ -1672,10 +1670,10 @@ const processConfigLines = computed<string[]>(() => {
               placement="bottom"
               @confirm="onCancelParseConfirm"
             >
-              <button type="button" class="kp-stall-btn" :disabled="cancelling" @click.stop>
+              <t-button size="small" theme="danger" variant="outline" :disabled="cancelling" @click.stop>
                 <AppIcon :name="cancelling ? 'loading' : 'close-circle'" size="14px" />
                 <span>{{ t('knowledgeBase.cancelParse') }}</span>
-              </button>
+              </t-button>
             </t-popconfirm>
           </div>
 
@@ -1684,20 +1682,20 @@ const processConfigLines = computed<string[]>(() => {
               <span class="kp-err-glyph" aria-hidden="true">!</span>
               <span class="kp-err-where">{{ errorHeadline }}</span>
               <span v-if="data.last_error.error_code" class="kp-err-code kp-mono">{{ data.last_error.error_code }}</span>
-              <button type="button" class="kp-err-copy" :title="t('knowledgeStages.copyError')"
+              <t-button size="small" theme="default" variant="text" shape="square" :title="t('knowledgeStages.copyError')"
                 :aria-label="t('knowledgeStages.copyError')" @click="copyValue(data.last_error)">
                 <AppIcon name="copy" size="14px" />
-              </button>
+              </t-button>
             </div>
             <div v-if="data.last_error.error_message" class="kp-err-message">{{ data.last_error.error_message }}</div>
             <div v-if="localizedErrorSuggestion(data.last_error.error_code)" class="kp-err-hint">
               {{ localizedErrorSuggestion(data.last_error.error_code) }}
             </div>
             <div class="kp-err-actions">
-              <button v-if="data.parse_status === 'failed'" type="button" class="kp-err-btn" @click="onRetry">
+              <t-button v-if="data.parse_status === 'failed'" size="small" theme="default" variant="outline" @click="onRetry">
                 <AppIcon name="refresh" size="14px" />
                 <span>{{ t('knowledgeStages.retry') }}</span>
-              </button>
+              </t-button>
             </div>
           </div>
         </div>
@@ -1837,30 +1835,24 @@ const processConfigLines = computed<string[]>(() => {
                 </span>
               </div>
               <div class="kp-detail-actions">
-                <button type="button" class="kp-icon-btn" :title="t('knowledgeStages.copyDetails')"
+                <t-button size="small" theme="default" variant="text" shape="square" :aria-label="t('knowledgeStages.copyDetails')" :title="t('knowledgeStages.copyDetails')"
                   @click.stop="copySpan(selectedRow.node)">
                   <AppIcon name="copy" size="18px" />
-                </button>
-                <button type="button" class="kp-icon-btn" :title="t('knowledgeStages.close')" @click="closeDetail">
+                </t-button>
+                <t-button size="small" theme="default" variant="text" shape="square" :aria-label="t('knowledgeStages.close')" :title="t('knowledgeStages.close')" @click="closeDetail">
                   <AppIcon name="close" size="18px" />
-                </button>
+                </t-button>
               </div>
             </div>
 
             <div class="kp-tabs">
-              <button type="button" class="kp-tab" :class="{ 'kp-tab-active': detailTab === 'overview' }"
-                @click="detailTab = 'overview'">{{ t('knowledgeStages.tab.overview') }}</button>
-              <button type="button" class="kp-tab"
-                :class="{ 'kp-tab-active': detailTab === 'input', 'kp-tab-empty': !tabHasContent('input') }"
-                @click="detailTab = 'input'">{{ t('knowledgeStages.detail.input') }}</button>
-              <button type="button" class="kp-tab"
-                :class="{ 'kp-tab-active': detailTab === 'output', 'kp-tab-empty': !tabHasContent('output') }"
-                @click="detailTab = 'output'">{{ t('knowledgeStages.detail.output') }}</button>
-              <button v-if="tabHasContent('metadata')" type="button" class="kp-tab"
-                :class="{ 'kp-tab-active': detailTab === 'metadata' }" @click="detailTab = 'metadata'">{{
-                  t('knowledgeStages.detail.metadata') }}</button>
-              <button type="button" class="kp-tab" :class="{ 'kp-tab-active': detailTab === 'raw' }"
-                @click="detailTab = 'raw'">{{ t('knowledgeStages.tab.raw') }}</button>
+              <t-radio-group v-model="detailTab" variant="default-filled">
+                <t-radio-button value="overview">{{ t('knowledgeStages.tab.overview') }}</t-radio-button>
+                <t-radio-button value="input" :class="{ 'kp-tab-empty': !tabHasContent('input') }">{{ t('knowledgeStages.detail.input') }}</t-radio-button>
+                <t-radio-button value="output" :class="{ 'kp-tab-empty': !tabHasContent('output') }">{{ t('knowledgeStages.detail.output') }}</t-radio-button>
+                <t-radio-button v-if="tabHasContent('metadata')" value="metadata">{{ t('knowledgeStages.detail.metadata') }}</t-radio-button>
+                <t-radio-button value="raw">{{ t('knowledgeStages.tab.raw') }}</t-radio-button>
+              </t-radio-group>
             </div>
 
             <div class="kp-detail-body">
@@ -1918,10 +1910,10 @@ const processConfigLines = computed<string[]>(() => {
                       <span class="kp-kv-key">{{ entry.label }}</span>
                       <span class="kp-kv-val" :class="{ 'kp-mono': entry.mono, 'kp-kv-truncate': entry.copyable }">
                         <span class="kp-kv-text">{{ entry.value }}</span>
-                        <button v-if="entry.copyable" type="button" class="kp-kv-copy"
+                        <t-button v-if="entry.copyable" size="small" theme="default" variant="text" shape="square" :aria-label="t('knowledgeStages.copy')" class="kp-kv-copy"
                           :title="t('knowledgeStages.copy')" @click.stop="copyValue(entry.value)">
                           <AppIcon name="copy" size="14px" />
-                        </button>
+                        </t-button>
                       </span>
                     </div>
                   </div>
@@ -1988,11 +1980,11 @@ const processConfigLines = computed<string[]>(() => {
                   <div class="kp-section">
                     <div class="kp-section-bar">
                       <span class="kp-section-title">{{ t('knowledgeStages.detail.' + detailTab) }}</span>
-                      <button type="button" class="kp-section-action"
+                      <t-button size="small" theme="default" variant="text" class="kp-section-action"
                         @click="copyValue((selectedRow.node as any)[detailTab])">
                         <AppIcon name="copy" size="14px" />
                         <span>{{ t('knowledgeStages.copy') }}</span>
-                      </button>
+                      </t-button>
                     </div>
 
                     <div v-if="isObjectWithKeys((selectedRow.node as any)[detailTab])" class="kp-kv">
@@ -2038,10 +2030,10 @@ const processConfigLines = computed<string[]>(() => {
                 <div class="kp-section">
                   <div class="kp-section-bar">
                     <span class="kp-section-title">{{ t('knowledgeStages.tab.raw') }}</span>
-                    <button type="button" class="kp-section-action" @click="copyValue(selectedRow.node)">
+                    <t-button size="small" theme="default" variant="text" class="kp-section-action" @click="copyValue(selectedRow.node)">
                       <AppIcon name="copy" size="14px" />
                       <span>{{ t('knowledgeStages.copy') }}</span>
-                    </button>
+                    </t-button>
                   </div>
                   <pre class="kp-json kp-mono kp-json-large">{{ prettyJSON(selectedRow.node) }}</pre>
                 </div>
@@ -2230,38 +2222,6 @@ const processConfigLines = computed<string[]>(() => {
   color: var(--td-warning-color);
 }
 
-.kp-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  border-radius: var(--td-radius-default);
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-}
-
-.kp-icon-btn:hover:not(:disabled) {
-  background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-primary);
-}
-
-.kp-icon-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-
-/* Stop-parse control — stays a quiet placeholder icon until hover, then
-   reveals its destructive intent with the error tint. Matches the other
-   header icon buttons rather than shouting with a full outline button. */
-.kp-icon-btn-danger:hover:not(:disabled) {
-  background: var(--td-error-color-light);
-  color: var(--td-error-color);
-}
-
 .kp-icon-btn-spin :deep(.t-icon) {
   animation: wk-spin 0.9s linear infinite;
 }
@@ -2310,53 +2270,9 @@ const processConfigLines = computed<string[]>(() => {
   padding-bottom: 2px;
 }
 
-.kp-attempt {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border: 1px solid var(--td-component-border);
-  border-radius: var(--td-radius-default);
-  background: var(--td-bg-color-container);
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-sm);
-  line-height: 1.4;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--app-motion-fast) ease, border-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-}
-
-.kp-attempt:not(.kp-attempt-active):hover {
-  background: var(--td-bg-color-secondarycontainer);
-  border-color: var(--td-text-color-placeholder);
-  color: var(--td-text-color-primary);
-}
-
-.kp-attempt-active {
-  background: var(--td-brand-color);
-  color: var(--app-on-brand);
-  border-color: var(--td-brand-color);
-}
-
-.kp-attempt-active:hover {
-  background: var(--td-brand-color);
-  color: var(--app-on-brand);
-  border-color: var(--td-brand-color);
-}
-
-.kp-attempt-active .kp-attempt-glyph,
-.kp-attempt-active:hover .kp-attempt-glyph {
-  color: var(--td-text-color-anti) !important;
-}
-
 .kp-attempt-num {
   font-weight: 600;
   font-size: var(--app-text-xs);
-}
-
-.kp-attempt-glyph {
-  font-size: 9px;
-  line-height: 1;
 }
 
 /* ============== BODY (Waterfall) ============== */
@@ -2963,30 +2879,6 @@ const processConfigLines = computed<string[]>(() => {
   white-space: nowrap;
 }
 
-.kp-err-copy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  color: var(--td-error-color);
-  opacity: 0.7;
-  border-radius: var(--td-radius-default);
-  cursor: pointer;
-  transition: opacity var(--app-motion-fast) ease, background var(--app-motion-fast) ease;
-}
-
-.kp-err-copy:hover {
-  opacity: 1;
-  background: color-mix(in srgb, var(--td-error-color) 12%, transparent);
-}
-
-/* The actual diagnostic, promoted from 11px grey to the card's primary
-   line. Stays mono because it is verbatim backend output, and stays
-   selectable because people paste it into bug reports. */
 .kp-err-message {
   margin-top: 7px;
   font-family: var(--app-font-family-mono);
@@ -3013,28 +2905,6 @@ const processConfigLines = computed<string[]>(() => {
 }
 
 /* An outline marks the recovery action without suggesting a destructive operation. */
-.kp-err-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--td-error-color);
-  border-radius: var(--td-radius-default);
-  background: var(--td-bg-color-container);
-  color: var(--td-error-color-7);
-  font-size: var(--app-text-sm);
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-}
-
-.kp-err-btn:hover {
-  background: var(--td-error-color);
-  color: var(--td-text-color-anti);
-}
-
-/* Same card shape as .kp-last-error in the warning tone: the run may still
-   finish, so this nudges rather than alarms. */
 .kp-stall {
   display: flex;
   align-items: flex-start;
@@ -3083,33 +2953,6 @@ const processConfigLines = computed<string[]>(() => {
   color: var(--td-text-color-secondary);
 }
 
-.kp-stall-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--td-warning-color);
-  border-radius: var(--td-radius-default);
-  background: var(--td-bg-color-container);
-  color: var(--td-warning-color-7);
-  font-size: var(--app-text-sm);
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-}
-
-.kp-stall-btn:hover:not(:disabled) {
-  background: var(--td-warning-color);
-  color: var(--td-text-color-anti);
-}
-
-.kp-stall-btn:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-/* Cap the waterfall at 60% when details are open so the panel has room. */
 .kp-detail {
   flex: 0 0 auto;
   display: flex;
@@ -3237,45 +3080,8 @@ const processConfigLines = computed<string[]>(() => {
 /* Tabs */
 .kp-tabs {
   flex: 0 0 auto;
-  display: flex;
-  gap: 0;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--td-component-stroke);
-  background: var(--td-bg-color-container);
-}
-
-.kp-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 9px 14px 10px;
-  border: none;
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-md);
-  cursor: pointer;
-  position: relative;
-  transition: color var(--app-motion-fast) ease;
-}
-
-.kp-tab:hover {
-  color: var(--td-text-color-primary);
-}
-
-.kp-tab-active {
-  color: var(--td-text-color-primary);
-  font-weight: 600;
-}
-
-.kp-tab-active::after {
-  content: "";
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: -1px;
-  height: 2px;
-  background: var(--td-brand-color);
-  border-radius: 2px 2px 0 0;
+  overflow-x: auto;
+  padding: var(--app-space-2) 20px;
 }
 
 .kp-tab-empty {

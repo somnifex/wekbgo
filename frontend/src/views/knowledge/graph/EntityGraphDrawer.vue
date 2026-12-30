@@ -25,9 +25,9 @@ const sources = computed(() => props.data.source_chunks.filter(c => (entity.valu
       <template v-if="related.length">
         <h4>{{ tr('relations') }}</h4>
         <div v-for="e in related" :key="e.id" class="triple">
-          <button @click="emit('select', e.source_id)">{{ nodes.get(e.source_id)?.name }}</button>
-          <button class="type" @click="emit('select', e.id)">{{ e.type }} →</button>
-          <button @click="emit('select', e.target_id)">{{ nodes.get(e.target_id)?.name }}</button>
+          <t-button variant="text" @click="emit('select', e.source_id)">{{ nodes.get(e.source_id)?.name }}</t-button>
+          <t-button variant="text" class="type" @click="emit('select', e.id)">{{ e.type }} →</t-button>
+          <t-button variant="text" @click="emit('select', e.target_id)">{{ nodes.get(e.target_id)?.name }}</t-button>
         </div>
       </template>
       <h4>{{ tr('sources') }}</h4>
@@ -46,8 +46,8 @@ h4 { font-size: var(--app-text-base); margin: 22px 0 10px; }
 h4:first-child { margin-top: 0; }
 ul { padding-left: 18px; }
 .triple { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--td-component-stroke); }
-button { color: var(--td-brand-color); background: transparent; border: none; cursor: pointer; padding: 0; font: inherit; overflow-wrap: anywhere; }
-button:hover { text-decoration: underline; }
+.triple .t-button { height: auto; min-width: 0; padding: 4px; white-space: normal; }
+.triple :deep(.t-button__text) { white-space: normal; }
 .type { color: var(--td-text-color-secondary); }
 article { padding: 14px; border-radius: var(--app-radius-md); background: var(--td-bg-color-secondarycontainer); margin-bottom: 12px; }
 p { white-space: pre-wrap; color: var(--td-text-color-secondary); line-height: 1.7; margin: 8px 0; }

@@ -203,16 +203,16 @@ async function decide(action: string) {
 <template>
   <section class="updates" :aria-label="label('title')">
     <div class="tools">
-      <t-radio-group v-if="tabs.length > 1" class="tabs" v-model="tab" :disabled="busy" variant="default-filled">
+      <t-radio-group v-if="tabs.length > 1" class="tabs" v-model="tab" :aria-label="label('title')" :disabled="busy" variant="default-filled">
         <t-radio-button v-for="key in tabs" :key="key" :value="key">{{ label(key) }}</t-radio-button>
       </t-radio-group>
       <strong v-else>{{ label('tasks') }}</strong>
       <span class="spacer" />
       <t-input v-model="filters.q" clearable :placeholder="label('search')" class="search" :disabled="busy" />
-      <t-button :variant="expanded ? 'base' : 'outline'" theme="default" @click="expanded = !expanded"
+      <t-button :variant="expanded ? 'base' : 'outline'" theme="default" :aria-expanded="expanded" @click="expanded = !expanded"
         ><ListFilter :size="16" />{{ label('filter') }}</t-button
       >
-      <t-button theme="default" variant="text" :aria-label="label('refresh')" @click="load()"
+      <t-button theme="default" variant="text" shape="square" :aria-label="label('refresh')" @click="load()"
         ><RefreshCw :size="16"
       /></t-button>
       <t-button v-if="editable" @click="review?.open('detect', [])"
@@ -267,7 +267,8 @@ async function decide(action: string) {
     </div>
     <div v-if="selected.size" class="selection">
       <span>{{ selected.size }} / 100</span>
-      <t-button v-for="action in choices" :key="action" :loading="busy" size="small" @click="decide(action)">{{
+      <t-button v-for="action in choices" :key="action" :loading="busy" size="small"
+        :theme="action === 'cancel' ? 'danger' : 'default'" variant="outline" @click="decide(action)">{{
         label(action)
       }}</t-button>
       <t-button variant="text" theme="default" size="small" :disabled="busy" @click="selected.clear()">{{
@@ -363,7 +364,7 @@ async function decide(action: string) {
           </template>
         </tbody>
       </table>
-      <t-empty v-if="!rows.length && !loading" :description="label('empty')" />
+      <t-empty v-if="!rows.length && !loading" :title="label('empty')" />
     </div>
     <t-pagination
       v-model:current="page"
@@ -402,10 +403,6 @@ async function decide(action: string) {
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
-}
-.tools :deep(svg) {
-  vertical-align: middle;
-  margin-inline-end: 4px;
 }
 .spacer {
   flex: 1;
@@ -580,6 +577,13 @@ dd {
   }
 }
 @container (max-width: 410px) {
+  .tools .tabs {
+    width: 100%;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(max-content, 1fr);
+    :deep(.t-radio-button) { padding-inline: var(--app-space-2); text-align: center; }
+  }
   .result {
     display: none;
   }

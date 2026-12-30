@@ -14,9 +14,9 @@
         <div v-if="hole" class="guide__ring" :style="ringStyle" aria-hidden="true" />
 
         <div ref="cardRef" class="guide__card" :class="{ 'guide__card--center': !hole }" :style="cardStyle">
-          <button type="button" class="guide__close" :aria-label="t(`${labelsPrefix}.skip`)" @click="dismiss">
+          <t-button variant="text" theme="default" shape="square" class="guide__close" :aria-label="t(`${labelsPrefix}.skip`)" @click="dismiss">
             <X :size="18" aria-hidden="true" />
-          </button>
+          </t-button>
 
           <div class="guide__progress">
             <span v-for="(s, i) in steps" :key="s.key" class="guide__dot"
@@ -30,7 +30,7 @@
           <p v-if="step.interact" class="guide__interact-hint">{{ t(`${labelsPrefix}.interactHint`) }}</p>
 
           <div class="guide__actions">
-            <button type="button" class="guide__skip" @click="dismiss">{{ t(`${labelsPrefix}.skip`) }}</button>
+            <t-button variant="text" theme="default" size="small" class="guide__skip" @click="dismiss">{{ t(`${labelsPrefix}.skip`) }}</t-button>
             <div v-if="!step.interact" class="guide__actions-main">
               <t-button v-if="index > 0" size="small" variant="outline" @click="prev">
                 {{ t(`${labelsPrefix}.prev`) }}

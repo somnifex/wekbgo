@@ -9,10 +9,11 @@
     <template v-else>
       <div class="settings-tabs" role="tablist" :aria-label="t('retrievalSettings.title')">
         <button v-for="(tab, index) in tabs" :id="`retrieval-tab-${tab.key}`" :key="tab.key"
-          type="button" class="settings-tab" :class="{ 'is-active': activeTab === tab.key }"
+          type="button" class="settings-tab"
           role="tab" :aria-selected="activeTab === tab.key" :aria-controls="`retrieval-panel-${tab.key}`"
           :tabindex="activeTab === tab.key ? 0 : -1" @click="activeTab = tab.key"
-          @keydown.right.prevent="moveTab(index, 1, $event)" @keydown.left.prevent="moveTab(index, -1, $event)">
+          @keydown.right.prevent="moveTab(index, 1, $event)" @keydown.left.prevent="moveTab(index, -1, $event)"
+          @keydown.home.prevent="moveTab(index, -index, $event)" @keydown.end.prevent="moveTab(index, tabs.length - index - 1, $event)">
           {{ tab.label }}
         </button>
       </div>
@@ -73,9 +74,9 @@
             <div class="rrf-label">
               <label :for="field.key">{{ field.label }}</label>
               <t-tooltip :content="field.description" placement="top" :overlay-style="{ maxWidth: '280px' }">
-                <button type="button" class="rrf-help" :aria-label="field.description">
+                <t-button variant="text" theme="default" shape="square" size="small" class="rrf-help" :aria-label="field.description">
                   <CircleHelp :size="14" aria-hidden="true" />
-                </button>
+                </t-button>
               </t-tooltip>
             </div>
             <t-input-number
@@ -339,33 +340,8 @@ onMounted(loadConfig)
   color: var(--td-text-color-primary);
 }
 
-.settings-tabs {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  margin-right: 24px;
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-secondarycontainer);
-}
-.settings-tab {
-  height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  font: inherit;
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  &:hover { color: var(--td-text-color-primary); }
-  &:focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 2px; }
-  &.is-active {
-    color: var(--td-text-color-primary);
-    font-weight: 500;
-    background: var(--td-bg-color-container);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  }
-}
+@import './settings-tabs.less';
+.settings-tabs { border-bottom: 1px solid var(--td-component-stroke); }
 
 .settings-group {
   display: flex;
@@ -438,5 +414,5 @@ onMounted(loadConfig)
   :deep(input) { font-variant-numeric: tabular-nums; }
 }
 .rrf-label { display: flex; align-items: center; gap: 4px; font-size: var(--app-text-md); font-weight: 500; }
-.rrf-help { .settings-title-help(); }
+
 </style>

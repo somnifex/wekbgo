@@ -726,8 +726,7 @@ watch(
           overlay-class-name="gallery-toolbar-popup"
           :overlay-inner-style="{ padding: 0 }"
         >
-          <button
-            type="button"
+          <t-button variant="outline"
             class="ig-tool-btn"
             :class="{ active: sourcePickerVisible || sourceDocIds.length > 0 }"
             :aria-expanded="sourcePickerVisible"
@@ -735,7 +734,7 @@ watch(
             <AppIcon name="file" size="16px" />
             {{ t(`${NS}.sourceFilter`) }}
             <span v-if="sourceDocIds.length" class="ig-tool-btn__count">{{ sourceDocIds.length }}</span>
-          </button>
+          </t-button>
           <template #content>
             <GallerySourcePicker
               :kb-id="props.knowledgeBaseId"
@@ -753,8 +752,7 @@ watch(
           overlay-class-name="gallery-toolbar-popup"
           :overlay-inner-style="{ padding: 0 }"
         >
-          <button
-            type="button"
+          <t-button variant="outline"
             class="ig-tool-btn"
             :class="{ active: filterPanelVisible || activeFilterCount > 0 }"
             :aria-expanded="filterPanelVisible"
@@ -762,14 +760,14 @@ watch(
             <AppIcon name="filter" size="16px" />
             {{ t(`${NS}.filters`) }}
             <span v-if="activeFilterCount" class="ig-tool-btn__count">{{ activeFilterCount }}</span>
-          </button>
+          </t-button>
           <template #content>
             <section class="ig-filter-panel" :aria-label="t(`${NS}.filters`)">
               <header class="ig-filter-panel__header">
                 <strong>{{ t(`${NS}.filters`) }}</strong>
-                <button type="button" :disabled="!activeFilterCount" @click="clearFilters">
+                <t-button variant="text" size="small" :disabled="!activeFilterCount" @click="clearFilters">
                   {{ t(`${NS}.clearFilters`) }}
-                </button>
+                </t-button>
               </header>
 
               <div v-if="searchAttrs.length" class="ig-filter-section">
@@ -807,20 +805,13 @@ watch(
                       <span class="ig-attr__value" :title="attrValueDescription(attr, v.value)">
                         {{ attrValueLabel(attr, v.value) }}
                       </span>
-                      <div class="ig-seg" role="radiogroup" :aria-label="attrValueLabel(attr, v.value)">
-                        <button
-                          v-for="verdict in VERDICTS"
-                          :key="verdict"
-                          type="button"
-                          role="radio"
-                          class="ig-seg__item"
-                          :class="['is-' + verdict, { active: verdictOf(attr.id, v.value) === verdict }]"
-                          :aria-checked="verdictOf(attr.id, v.value) === verdict"
-                          @click="setVerdict(attr.id, v.value, verdict)"
-                        >
+                      <t-radio-group variant="default-filled" size="small" class="ig-seg"
+                        :aria-label="attrValueLabel(attr, v.value)" :value="verdictOf(attr.id, v.value)"
+                        @change="setVerdict(attr.id, v.value, $event as Verdict)">
+                        <t-radio-button v-for="verdict in VERDICTS" :key="verdict" :value="verdict">
                           {{ verdictLabel(verdict) }}
-                        </button>
-                      </div>
+                        </t-radio-button>
+                      </t-radio-group>
                     </div>
                   </template>
                   <t-input
@@ -849,8 +840,7 @@ watch(
           overlay-class-name="gallery-toolbar-popup"
           :overlay-inner-style="{ padding: 0 }"
         >
-          <button
-            type="button"
+          <t-button variant="outline"
             class="ig-tool-btn ig-sort-trigger"
             :class="{ active: sortPanelVisible }"
             :aria-label="`${t(`${NS}.sort`)}: ${sortFieldLabel}`"
@@ -858,16 +848,15 @@ watch(
             <AppIcon name="filter-sort" size="16px" />
             <span class="ig-sort-trigger__label">{{ t(`${NS}.sort`) }} · {{ sortFieldLabel }}</span>
             <AppIcon :name="sortOrder === 'asc' ? 'arrow-up' : 'arrow-down'" size="14px" />
-          </button>
+          </t-button>
           <template #content>
             <div class="ig-sort-panel" role="menu" :aria-label="t(`${NS}.sort`)">
               <section class="ig-sort-group">
                 <div class="ig-sort-group__label">{{ t(`${NS}.sortField`) }}</div>
                 <div class="ig-sort-group__options">
-                  <button
+                  <t-button variant="text" block
                     v-for="attr in sortAttrs"
                     :key="attr.id"
-                    type="button"
                     role="menuitemradio"
                     class="ig-sort-option"
                     :class="{ active: sortBy === attr.id }"
@@ -876,16 +865,15 @@ watch(
                   >
                     <span>{{ attrLabel(attr) }}</span>
                     <AppIcon v-if="sortBy === attr.id" name="check" size="14px" />
-                  </button>
+                  </t-button>
                 </div>
               </section>
               <section class="ig-sort-group">
                 <div class="ig-sort-group__label">{{ t(`${NS}.sortOrder`) }}</div>
                 <div class="ig-sort-group__options">
-                  <button
+                  <t-button variant="text" block
                     v-for="order in (['desc', 'asc'] as const)"
                     :key="order"
-                    type="button"
                     role="menuitemradio"
                     class="ig-sort-option"
                     :class="{ active: sortOrder === order }"
@@ -894,7 +882,7 @@ watch(
                   >
                     <span>{{ t(order === 'asc' ? `${NS}.orderAsc` : `${NS}.orderDesc`) }}</span>
                     <AppIcon v-if="sortOrder === order" name="check" size="14px" />
-                  </button>
+                  </t-button>
                 </div>
               </section>
             </div>
@@ -1070,31 +1058,7 @@ watch(
 }
 
 .ig-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-md);
-  white-space: nowrap;
-  cursor: pointer;
-
-  &:hover,
-  &.active {
-    background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-text-color-primary);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--app-focus-border);
-    outline-offset: 2px;
-  }
+  &.active { color: var(--td-brand-color); border-color: var(--td-brand-color); }
 
   &__count {
     display: inline-flex;
@@ -1112,6 +1076,7 @@ watch(
 
 .ig-sort-trigger {
   max-width: 220px;
+  :deep(.t-button__text) { min-width: 0; }
 
   &__label {
     min-width: 0;
@@ -1131,10 +1096,6 @@ watch(
   color: var(--td-text-color-primary);
   font-size: var(--app-text-md);
 
-  button {
-    font: inherit;
-    cursor: pointer;
-  }
 
   &__header {
     display: flex;
@@ -1147,16 +1108,6 @@ watch(
       font-weight: 600;
     }
 
-    button {
-      border: 0;
-      padding: 0;
-      background: transparent;
-      color: var(--td-text-color-secondary);
-      font-size: var(--app-text-sm);
-
-      &:hover:not(:disabled) { color: var(--td-brand-color); }
-      &:disabled { color: var(--td-text-color-disabled); cursor: default; }
-    }
   }
 
   &__empty {
@@ -1224,42 +1175,7 @@ watch(
   }
 }
 
-// Three-position switch, drawn like the documents tab's view toggle.
-.ig-seg {
-  display: inline-flex;
-  flex-shrink: 0;
-  padding: 2px;
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-secondarycontainer);
-
-  &__item {
-    height: 24px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--app-radius-xs);
-    background: transparent;
-    color: var(--td-text-color-secondary);
-    font-size: var(--app-text-sm);
-    white-space: nowrap;
-    transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-    &:hover { color: var(--td-text-color-primary); }
-
-    &.active {
-      background: var(--td-bg-color-container);
-      color: var(--td-text-color-primary);
-      box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
-    }
-
-    &.is-off.active { color: var(--td-error-color); }
-    &.is-on.active { color: var(--td-brand-color); }
-
-    &:focus-visible {
-      outline: 2px solid var(--app-focus-border);
-      outline-offset: 1px;
-    }
-  }
-}
+.ig-seg { flex-shrink: 0; }
 
 // Sort panel — same shape as .document-sort-panel.
 .ig-sort-panel {
@@ -1290,21 +1206,9 @@ watch(
 }
 
 .ig-sort-option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-primary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-md);
-  cursor: pointer;
-
-  &:hover { background: var(--td-bg-color-secondarycontainer); }
+  padding-inline: 10px;
+  :deep(.t-button__text) { display: flex; width: 100%; justify-content: space-between; align-items: center; }
 
   &.active {
     background: var(--td-brand-color-light);

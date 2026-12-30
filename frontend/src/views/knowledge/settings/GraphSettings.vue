@@ -155,6 +155,7 @@
                 <t-button
                   theme="default"
                   size="small"
+                  variant="text" shape="square" :aria-label="t('common.delete')"
                   @click="removeNode(nodeIndex)"
                 >
                   <AppIcon name="delete" />
@@ -171,6 +172,7 @@
                   <t-button
                     theme="default"
                     size="small"
+                    variant="text" shape="square" :aria-label="t('common.delete')"
                     @click="removeAttribute(nodeIndex, attrIndex)"
                   >
                     <AppIcon name="close" />
@@ -262,6 +264,7 @@
               <t-button
                 theme="default"
                 size="small"
+                variant="text" shape="square" :aria-label="t('common.delete')"
                 @click="removeRelation(index)"
               >
                 <AppIcon name="delete" />

@@ -45,6 +45,7 @@ async function mount(t: TestContext, visibility = 'restricted', allow = false) {
   const { vm } = f.component(new URL('./KBPermissions.vue', import.meta.url), {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'lucide-vue-next': {},
+    '@/components/LocalDateTime.vue': {},
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, warning() {} } },
     '@/utils/request': { get, put },
     '@/api/iam': {

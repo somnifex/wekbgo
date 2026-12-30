@@ -48,6 +48,7 @@
             </div>
             <div class="channel-card__actions" @click.stop>
               <t-dropdown
+                max-column-width="100%"
                 trigger="click"
                 placement="bottom-right"
                 attach="body"
@@ -248,7 +249,7 @@
           </div>
           <div class="form-item">
             <label class="form-label">{{ $t('applicationKeys.expiry') }}</label>
-            <input v-model="form.expires" type="datetime-local" step="1" class="expiry-input" />
+            <LocalDateTime v-model="form.expires" seconds :disabled="saving" :aria-label="t('applicationKeys.expiry')" />
           </div>
         </section>
       </div>
@@ -309,6 +310,7 @@
 </template>
 
 <script setup lang="ts">
+import LocalDateTime from '@/components/LocalDateTime.vue'
 import { Check, Copy, Ellipsis, Plus, Trash2, Wrench } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -797,14 +799,6 @@ onMounted(() => {
   gap: 8px;
 }
 
-.expiry-input {
-  padding: 6px 9px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-container);
-  color: inherit;
-  font: inherit;
-}
 
 .form-item {
   margin-bottom: 0;

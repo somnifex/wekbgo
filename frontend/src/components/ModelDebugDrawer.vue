@@ -77,7 +77,7 @@
         <section class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('modelSettings.debug.groupInput') }}</h4>
           <div v-if="hasImageMode || isEmbedding" class="form-item">
-            <t-radio-group v-model="inputMode" @change="clearFile">
+            <t-radio-group v-model="inputMode" variant="default-filled" @change="clearFile">
               <t-radio-button value="text">{{ isEmbedding ? $t('modelSettings.debug.embeddingInput') : $t('modelSettings.debug.documents') }}</t-radio-button>
               <t-radio-button v-if="hasImageMode" value="image">{{ $t('modelSettings.debug.imageFile') }}</t-radio-button>
               <t-radio-button v-if="isEmbedding" value="similarity">{{ $t('modelSettings.debug.similarityMode') }}</t-radio-button>

@@ -13,25 +13,25 @@
         </span>
         <t-popup v-if="authStore.isSystemAdmin" v-model:visible="settingsVisible" trigger="click" placement="bottom-right"
           overlay-class-name="cmdk-settings-popup" :overlay-inner-style="{ padding: '0' }" :z-index="3100">
-          <button type="button" class="cmdk__icon-btn" :class="{ active: settingsVisible }"
+          <t-button variant="text" theme="default" shape="square" class="cmdk__icon-btn" :class="{ active: settingsVisible }"
             :title="t('commandPalette.retrieval')" :aria-label="t('retrievalSettings.title')"
             aria-haspopup="dialog" :aria-expanded="settingsVisible">
             <Settings :size="16" aria-hidden="true" />
-          </button>
+          </t-button>
           <template #content>
             <div class="cmdk-settings-popover" role="dialog" :aria-label="t('retrievalSettings.title')"
               @keydown.stop @keydown.esc.prevent="settingsVisible = false">
-              <button type="button" class="cmdk__icon-btn cmdk-settings-popover__close"
+              <t-button variant="text" theme="default" shape="square" class="cmdk__icon-btn cmdk-settings-popover__close"
                 :aria-label="t('commandPalette.hotkey.esc')" @click="settingsVisible = false">
                 <X :size="16" aria-hidden="true" />
-              </button>
+              </t-button>
               <RetrievalSettings v-if="settingsVisible" />
             </div>
           </template>
         </t-popup>
-        <button type="button" class="cmdk__icon-btn" :aria-label="t('commandPalette.hotkey.esc')" @click="handleClose">
+        <t-button variant="text" theme="default" shape="square" class="cmdk__icon-btn" :aria-label="t('commandPalette.hotkey.esc')" @click="handleClose">
           <X :size="16" aria-hidden="true" />
-        </button>
+        </t-button>
       </div>
       <SearchScope v-model:editing="editingScope" :locked="!!lockedKbId" :rows="knowledgeBases"
         :selected="selectedIds" :loading="scopeLoading" :issue="scopeIssue"
@@ -576,24 +576,8 @@ onUnmounted(() => {
 }
 
 .cmdk__icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
   @media (pointer: coarse) { width: 44px; height: 44px; }
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  transition: background 0.1s;
-
-  &:hover,
-  &.active {
-    background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-text-color-primary);
-  }
+  &.active { background: var(--app-selection-bg); }
 }
 
 .cmdk__results {

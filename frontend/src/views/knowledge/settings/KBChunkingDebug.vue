@@ -604,7 +604,7 @@ const tierTheme = (tier: StrategyTier) => {
   transition: border-color var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease;
 
   &.expanded {
-    border-color: var(--td-brand-color-light-active);
+    border-color: var(--td-brand-color-active);
     box-shadow: 0 0 0 1px var(--td-brand-color-light) inset;
   }
 }

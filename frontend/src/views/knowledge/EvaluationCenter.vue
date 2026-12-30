@@ -16,7 +16,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import RetrievalOptions from './RetrievalOptions.vue'
 import RetrievalAnswer from './RetrievalAnswer.vue'
 import RetrievalMetrics from './RetrievalMetrics.vue'
-import { kinds, stateLabel, modes, type Metrics } from './retrievalDisplay'
+import { kinds, stateLabel, modes, taskTheme, type Metrics } from './retrievalDisplay'
 const modal = ref('')
 const picker = ref<HTMLInputElement>()
 const file = ref<File>()
@@ -326,7 +326,7 @@ onUnmounted(() => clearInterval(timer))
             /><strong>{{ taskName(r) }}</strong>
           </div>
           <time>{{ new Date(r.created).toLocaleString() }}</time>
-          <span class="state" :class="r.state">{{ stateLabel(r.state) }}</span><span
+          <t-tag variant="light" :theme="taskTheme(r.state)">{{ stateLabel(r.state) }}</t-tag><span
             >{{ r.finished }} / {{ r.total }}</span
           >
           <div class="retrieval-actions">
@@ -405,6 +405,8 @@ onUnmounted(() => clearInterval(timer))
     <t-dialog
       attach="body"
       :visible="modal === 'report'"
+      dialog-class-name="retrieval-detail-dialog"
+      placement="center"
       :header="comparison ? '任务对比' : '评测报告'"
       width="min(900px,94vw)"
       :footer="false"
@@ -428,9 +430,16 @@ onUnmounted(() => clearInterval(timer))
           <summary>逐题结果</summary>
           <details v-for="a in answers" :key="a.position">
             <summary>
-              第 {{ a.position + 1 }} 题 · {{ a.no_answer ? '无答案' : kinds[a.kind] }} ·
-              {{ stateLabel(a.state) }}<span v-if="a.degraded"> · 已降级</span><span v-if="a.truncated"> · 已截断</span>
-              · {{ a.ms }} ms · 召回 {{ a.ids?.length || 0 }} 条
+              <span class="answer-row">
+                <span>第 {{ a.position + 1 }} 题</span>
+                <span>{{ a.no_answer ? '无答案' : kinds[a.kind] || '其他' }}</span>
+                <span class="answer-status">
+                  <t-tag variant="light" :theme="taskTheme(a.state)">{{ stateLabel(a.state) }}</t-tag>
+                  <t-tag v-if="a.degraded" theme="warning" variant="light">已降级</t-tag>
+                  <t-tag v-if="a.truncated" theme="warning" variant="light">已截断</t-tag>
+                </span>
+                <span>{{ a.ms }} ms</span><span>召回 {{ a.ids?.length || 0 }} 条</span>
+              </span>
             </summary>
             <RetrievalMetrics v-if="a.metrics" :metrics="a.metrics" :no-answer="a.no_answer" />
           </details>
@@ -465,16 +474,14 @@ onUnmounted(() => clearInterval(timer))
   border-radius: var(--app-radius-md) var(--app-radius-md) 0 0;
 }
 .task-head,
-time,
-.state {
+time {
   color: var(--td-text-color-secondary);
 }
 .task-head :last-child {
-  text-align: right;
-  padding-right: 8px;
+  padding-left: 8px;
 }
 .task .retrieval-actions {
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 0;
 }
 .task:hover {
@@ -483,8 +490,7 @@ time,
 .task.selected {
   background: var(--td-brand-color-light);
 }
-.task-name,
-.state {
+.task-name {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -492,24 +498,30 @@ time,
 .task-name strong {
   font-weight: 500;
 }
-.state::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.task > :deep(.t-tag) { justify-self: start; }
+.answer-row {
+  display: inline-grid;
+  vertical-align: middle;
+  width: calc(100% - 24px);
+  grid-template-columns: 84px 100px minmax(0, 1fr) auto 110px;
+  align-items: center;
+  gap: var(--app-space-2);
+  font-variant-numeric: tabular-nums;
+  > :first-child { color: var(--td-text-color-primary); }
+  > :last-child { text-align: end; }
 }
-.completed {
-  color: var(--td-success-color);
-}
-.failed {
-  color: var(--td-error-color);
-}
-.running {
-  color: var(--td-brand-color);
+.answer-status { display: flex; gap: var(--app-space-1); flex-wrap: wrap; }
+.report details details { border-top: 1px solid var(--td-component-stroke); }
+@media (max-width: 720px) {
+  .answer-row {
+    grid-template-columns: auto 1fr auto;
+    .answer-status { grid-column: 1 / 3; grid-row: 2; }
+    > :nth-child(4) { grid-column: 3; grid-row: 1; text-align: end; }
+    > :last-child { grid-row: 2; grid-column: 3; }
+  }
 }
 .report {
-  max-height: 65vh;
+  max-height: min(65dvh, 100dvh - 144px);
   overflow: auto;
 }
 .report .retrieval-header {
@@ -527,7 +539,7 @@ summary {
     display: none;
   }
   .task {
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr) 78px 70px;
     padding: 12px 0;
     gap: 10px;
   }
@@ -537,10 +549,13 @@ summary {
   }
   .task .retrieval-actions {
     grid-column: 1/-1;
-    justify-content: flex-start;
   }
   .run {
     margin-left: 0;
   }
+}
+@container (max-width: 350px) {
+  .task { grid-template-columns: 90px minmax(0, 1fr); }
+  .task time { grid-column: 1 / -1; }
 }
 </style>

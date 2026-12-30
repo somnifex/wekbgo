@@ -46,46 +46,46 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
 
 <template>
   <!-- 下载原始文档 -->
-  <div
+  <t-button variant="text" block
     v-if="canDownload && (item.type === 'file' || item.type === 'manual')"
-    class="doc-action-menu-item"
+    class="card-menu-item doc-action-menu-item"
     @click.stop="emit('download')"
   >
     <AppIcon class="icon" name="download" />
     <span>{{ $t('common.download') }}</span>
-  </div>
+  </t-button>
 
   <template v-if="permissions?.view && item.type === 'file' && item.parse_status === 'completed' && !item.metadata?.datasource_id">
-    <button v-if="permissions?.upload && permissions.edit" class="doc-action-menu-item" @click.stop="emit('review', 'uploadVersion')">
+    <t-button variant="text" block v-if="permissions?.upload && permissions.edit" class="card-menu-item doc-action-menu-item" @click.stop="emit('review', 'uploadVersion')">
       <AppIcon class="icon" name="file-add" />{{ $t('updates.uploadVersion') }}
-    </button>
-    <button class="doc-action-menu-item" @click.stop="emit('review', 'versions')">
+    </t-button>
+    <t-button variant="text" block class="card-menu-item doc-action-menu-item" @click.stop="emit('review', 'versions')">
       <AppIcon class="icon" name="file-clock" />{{ $t('updates.versions') }}
-    </button>
-    <button v-if="permissions?.edit" class="doc-action-menu-item" @click.stop="emit('review', 'detect')">
+    </t-button>
+    <t-button variant="text" block v-if="permissions?.edit" class="card-menu-item doc-action-menu-item" @click.stop="emit('review', 'detect')">
       <AppIcon class="icon" name="file-diff" />{{ $t('updates.detect') }}
-    </button>
-    <button v-if="permissions?.edit && permissions.content && permissions.remove" class="doc-action-menu-item" @click.stop="emit('review', 'merge')">
+    </t-button>
+    <t-button variant="text" block v-if="permissions?.edit && permissions.content && permissions.remove" class="card-menu-item doc-action-menu-item" @click.stop="emit('review', 'merge')">
       <AppIcon class="icon" name="compare-documents" />{{ $t('updates.merge') }}
-    </button>
+    </t-button>
   </template>
   <!-- 编辑文档 -->
-  <div v-if="permissions?.edit !== false && item.type === 'manual'" class="doc-action-menu-item" @click.stop="emit('edit')">
+  <t-button variant="text" block v-if="permissions?.edit !== false && item.type === 'manual'" class="card-menu-item doc-action-menu-item" @click.stop="emit('edit')">
     <AppIcon class="icon" name="edit" />
     <span>{{ $t('knowledgeBase.editDocument') }}</span>
-  </div>
+  </t-button>
 
   <!-- 查看处理过程 -->
-  <div v-if="traceVisible && permissions?.task" class="doc-action-menu-item" @click.stop="emit('view-trace')">
+  <t-button variant="text" block v-if="traceVisible && permissions?.task" class="card-menu-item doc-action-menu-item" @click.stop="emit('view-trace')">
     <AppIcon class="icon" name="chart-bar" />
     <span>{{ $t('knowledgeStages.viewTrace') }}</span>
-  </div>
+  </t-button>
 
   <!-- 重建知识 (in-flight: no popconfirm, just emits) -->
-  <div v-if="isParseInFlight && permissions?.convert !== false" class="doc-action-menu-item" @click.stop="emit('reparse')">
+  <t-button variant="text" block v-if="isParseInFlight && permissions?.convert !== false" class="card-menu-item doc-action-menu-item" @click.stop="emit('reparse')">
     <AppIcon class="icon" name="refresh" />
     <span>{{ $t('knowledgeBase.rebuildDocument') }}</span>
-  </div>
+  </t-button>
 
   <!-- 重建知识 (normal: with popconfirm) -->
   <t-popconfirm v-else-if="permissions?.convert !== false" theme="warning"
@@ -93,10 +93,10 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     :confirm-btn="{ content: $t('common.confirm'), theme: 'primary' }"
     :cancel-btn="{ content: $t('common.cancel') }" placement="left"
     @confirm="emit('reparse')">
-    <div class="doc-action-menu-item" @click.stop>
+    <t-button variant="text" block class="card-menu-item doc-action-menu-item" @click.stop>
       <AppIcon class="icon" name="refresh" />
       <span>{{ $t('knowledgeBase.rebuildDocument') }}</span>
-    </div>
+    </t-button>
   </t-popconfirm>
 
   <!-- 取消解析 -->
@@ -105,29 +105,29 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     :confirm-btn="{ content: $t('knowledgeBase.cancelParse'), theme: 'danger' }"
     :cancel-btn="{ content: $t('common.cancel') }" placement="left"
     @confirm="emit('cancel-parse')">
-    <div class="doc-action-menu-item danger" @click.stop>
+    <t-button variant="text" block theme="danger" class="card-menu-item doc-action-menu-item danger" @click.stop>
       <AppIcon class="icon" name="close-circle" />
       <span>{{ $t('knowledgeBase.cancelParse') }}</span>
-    </div>
+    </t-button>
   </t-popconfirm>
 
   <!-- 移动到目录 -->
-  <div v-if="permissions?.edit ?? canMutateKnowledge" class="doc-action-menu-item" @click.stop="emit('move-folder')">
+  <t-button variant="text" block v-if="permissions?.edit ?? canMutateKnowledge" class="card-menu-item doc-action-menu-item" @click.stop="emit('move-folder')">
     <AppIcon class="icon" name="folder" />
     <span>{{ $t('knowledgeBase.moveToFolder.action') }}</span>
-  </div>
+  </t-button>
 
   <!-- 移动到其他知识库 -->
-  <div v-if="permissions?.move ?? canMutateKnowledge" class="doc-action-menu-item" @click.stop="emit('move')">
+  <t-button variant="text" block v-if="permissions?.move ?? canMutateKnowledge" class="card-menu-item doc-action-menu-item" @click.stop="emit('move')">
     <AppIcon class="icon" name="swap" />
     <span>{{ $t('knowledgeBase.moveDocument') }}</span>
-  </div>
+  </t-button>
 
   <!-- 批量管理 -->
-  <div v-if="permissions?.batch ?? (canMutateKnowledge || canDownload)" class="doc-action-menu-item" @click.stop="emit('batch-manage')">
+  <t-button variant="text" block v-if="permissions?.batch ?? (canMutateKnowledge || canDownload)" class="card-menu-item doc-action-menu-item" @click.stop="emit('batch-manage')">
     <AppIcon class="icon" name="queue" />
     <span>{{ $t('menu.batchManage') }}</span>
-  </div>
+  </t-button>
 
   <!-- 删除文档 -->
   <t-popconfirm v-if="permissions?.remove ?? true" theme="warning"
@@ -135,78 +135,9 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     :confirm-btn="{ content: $t('knowledgeBase.confirmDelete'), theme: 'danger' }"
     :cancel-btn="{ content: $t('common.cancel') }" placement="left"
     @confirm="emit('delete')">
-    <div class="doc-action-menu-item danger" @click.stop>
+    <t-button variant="text" block theme="danger" class="card-menu-item doc-action-menu-item danger" @click.stop>
       <AppIcon class="icon" name="delete" />
       <span>{{ $t('knowledgeBase.deleteDocument') }}</span>
-    </div>
+    </t-button>
   </t-popconfirm>
 </template>
-
-<style scoped lang="less">
-button.doc-action-menu-item { width: 100%; background: transparent; border: 0; }
-.doc-action-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  font-weight: 400;
-  line-height: 20px;
-  color: var(--td-text-color-primary);
-  cursor: pointer;
-  border-radius: var(--app-radius-xs);
-  transition: background-color var(--app-motion-fast) cubic-bezier(0.2, 0, 0, 1);
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &:active {
-    background: var(--td-bg-color-container-active);
-  }
-
-  .icon {
-    font-size: var(--app-text-2xl);
-    color: var(--td-text-color-secondary);
-    transition: color var(--app-motion-fast) ease;
-  }
-
-  &:hover .icon {
-    color: var(--td-text-color-primary);
-  }
-
-  &.danger {
-    color: var(--td-error-color-6);
-    margin-top: 4px;
-    position: relative;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: -3px;
-      left: 8px;
-      right: 8px;
-      height: 1px;
-      background: var(--td-component-stroke);
-    }
-
-    .icon {
-      color: var(--td-error-color-6);
-    }
-
-    &:hover {
-      background: var(--td-error-color-1);
-      color: var(--td-error-color-6);
-
-      .icon {
-        color: var(--td-error-color-6);
-      }
-    }
-
-    &:active {
-      background: var(--td-error-color-2);
-    }
-  }
-}
-</style>

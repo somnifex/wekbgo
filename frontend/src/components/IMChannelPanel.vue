@@ -9,7 +9,7 @@
 
       <t-loading :loading="loading" size="small" class="channels-loading-wrap">
         <div v-if="!loading && channels.length === 0 && !authStore.isSystemAdmin" class="channels-empty">
-          <t-empty :description="$t('agentEditor.im.empty')" />
+          <t-empty :title="$t('agentEditor.im.empty')" />
         </div>
 
         <div v-else-if="!loading" class="channel-grid">
@@ -32,7 +32,7 @@
               </span>
             </div>
             <div v-if="authStore.isSystemAdmin" class="channel-card__actions" @click.stop>
-              <t-dropdown trigger="click" placement="bottom-right" attach="body" :options="channelMenuOptions(channel)"
+              <t-dropdown max-column-width="100%" trigger="click" placement="bottom-right" attach="body" :options="channelMenuOptions(channel)"
                 @click="handleChannelMenuClick($event, channel)">
                 <t-button variant="text" shape="square" size="small" class="channel-card__action-btn channel-card__more"
                   @click.stop>

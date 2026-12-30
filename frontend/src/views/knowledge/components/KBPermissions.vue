@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { Folder, Plus, Trash2 } from 'lucide-vue-next'
+import LocalDateTime from '@/components/LocalDateTime.vue'
 import { get, put } from '@/utils/request'
 import {
   addKBOwner,
@@ -276,7 +277,12 @@ async function load() {
   }
 }
 
-onMounted(load)
+// TDesign 在 visible 切换时注册 Esc 并锁定背景滚动。
+const dialogVisible = ref(false)
+onMounted(() => {
+  dialogVisible.value = true
+  void load()
+})
 
 async function save() {
   const s = settings.value
@@ -468,7 +474,7 @@ async function handleRevokeUserGrant(userId: string) {
 
 <template>
   <t-dialog
-    :visible="true"
+    :visible="dialogVisible"
     attach="body"
     placement="center"
     :header="t('kbPermissions.title')"
@@ -485,77 +491,51 @@ async function handleRevokeUserGrant(userId: string) {
       </div>
 
       <fieldset v-if="settings" :disabled="saving || busy">
-        <nav>
-          <button
-            type="button"
-            :aria-pressed="tab === 'basic'"
-            :class="{ current: tab === 'basic' }"
-            @click="tab = 'basic'"
-          >
-            {{ t('kbPermissions.tabBasic') }}
-          </button>
-          <button
-            type="button"
-            :aria-pressed="tab === 'owners'"
-            :class="{ current: tab === 'owners' }"
-            @click="tab = 'owners'"
-          >
-            {{ t('kbPermissions.tabOwners') }} ({{ owners.length }})
-          </button>
-          <button
-            type="button"
-            :aria-pressed="tab === 'roles'"
-            :class="{ current: tab === 'roles' }"
-            @click="tab = 'roles'"
-          >
-            {{ t('kbPermissions.tabRoleGrants') }} ({{ roleGrants.length }})
-          </button>
-          <button
-            type="button"
-            :aria-pressed="tab === 'users'"
-            :class="{ current: tab === 'users' }"
-            @click="tab = 'users'"
-          >
-            {{ t('kbPermissions.tabUserGrants') }} ({{ userGrants.length }})
-          </button>
-        </nav>
+        <t-radio-group v-model="tab" variant="default-filled" class="permission-tabs" :disabled="saving || busy"
+          :aria-label="t('kbPermissions.title')">
+          <t-radio-button value="basic">{{ t('kbPermissions.tabBasic') }}</t-radio-button>
+          <t-radio-button value="owners">{{ t('kbPermissions.tabOwners') }} ({{ owners.length }})</t-radio-button>
+          <t-radio-button value="roles">{{ t('kbPermissions.tabRoleGrants') }} ({{ roleGrants.length }})</t-radio-button>
+          <t-radio-button value="users">{{ t('kbPermissions.tabUserGrants') }} ({{ userGrants.length }})</t-radio-button>
+        </t-radio-group>
 
         <div v-if="tab === 'basic'" class="pane">
           <div class="line">
             <strong>{{ t('kbPermissions.scope') }}</strong>
-            <select v-model="settings.visibility" :aria-label="t('kbPermissions.visibility')">
-              <option value="restricted">{{ t('kbPermissions.selected') }}</option>
-              <option value="all_users" :disabled="!allowAllUsers">{{ t('kbPermissions.allUsers') }}</option>
-            </select>
+            <t-select class="grant-input" :disabled="saving || busy" v-model="settings.visibility"
+              :aria-label="t('kbPermissions.visibility')">
+              <t-option value="restricted" :label="t('kbPermissions.selected')" />
+              <t-option value="all_users" :disabled="!allowAllUsers" :label="t('kbPermissions.allUsers')" />
+            </t-select>
           </div>
           <p v-if="settings.visibility === 'all_users' && !allowAllUsers" role="status">
             {{ t('knowledgeBase.allUsersPaused') }}
           </p>
           <div class="line mt-16">
             <strong>{{ t('kbPermissions.publish') }}</strong>
-            <t-switch v-model="settings.published" />
+            <t-switch :aria-label="t('kbPermissions.publish')" :disabled="saving || busy" v-model="settings.published" />
           </div>
         </div>
 
         <div v-else-if="tab === 'owners'" class="pane">
           <div class="line picker">
-            <input
+            <t-input class="grant-input" clearable :disabled="saving || busy"
               v-model="ownerQuery"
-              type="search"
-              maxlength="50"
+              type="text"
+              :maxlength="50"
               :placeholder="t('menu.search') + ' · ' + t('userProfile.usernameLabel')"
               :aria-label="t('menu.search')"
             />
-            <select v-model="selectedOwnerId" :aria-label="t('kbPermissions.selectAccount')">
-              <option value="">{{ t('kbPermissions.selectAccount') }}</option>
-              <option v-for="c in ownerCandidates" :key="c.id" :value="c.id">{{ c.name }}</option>
-            </select>
-            <t-button size="small" :disabled="!selectedOwnerId" @click="handleAddOwner">
+            <t-select class="grant-input" :disabled="saving || busy" v-model="selectedOwnerId"
+              :placeholder="t('kbPermissions.selectAccount')" :aria-label="t('kbPermissions.selectAccount')">
+              <t-option v-for="c in ownerCandidates" :key="c.id" :value="c.id" :label="c.name" />
+            </t-select>
+            <t-button size="small" :disabled="saving || busy || !selectedOwnerId" @click="handleAddOwner">
               <template #icon><Plus :size="14" /></template>
               {{ t('kbPermissions.addOwner') }}
             </t-button>
           </div>
-          <div v-if="owners.length === 0" class="empty-text">{{ t('kbPermissions.emptyOwners') }}</div>
+          <t-empty v-if="owners.length === 0" size="small" :title="t('kbPermissions.emptyOwners')" />
           <div v-for="owner in owners" :key="owner.user_id" class="row">
             <div class="line">
               <div class="identity">
@@ -569,7 +549,7 @@ async function handleRevokeUserGrant(userId: string) {
                 size="small"
                 variant="text"
                 theme="danger"
-                :disabled="owners.length <= 1"
+                :disabled="saving || busy || owners.length <= 1"
                 @click="handleRemoveOwner(owner.user_id)"
               >
                 <template #icon><Trash2 :size="14" /></template>
@@ -582,56 +562,53 @@ async function handleRevokeUserGrant(userId: string) {
         <div v-else-if="tab === 'roles'" class="pane">
           <div class="grant-editor">
             <div class="line">
-              <select v-model="roleForm.role_id" @change="roleForm.permissions = []" :aria-label="t('kbPermissions.selectRole')">
-                <option value="">{{ t('kbPermissions.selectRole') }}</option>
-                <option v-for="r in assignableRoles" :key="r.id" :value="r.id">
-                  {{ r.name }} ({{ r.code }})
-                </option>
-              </select>
-              <select v-model="roleForm.mode" :aria-label="t('kbPermissions.grantMode')">
-                <option value="inherit">{{ t('kbPermissions.modeInherit') }}</option>
-                <option value="restricted">{{ t('kbPermissions.modeRestricted') }}</option>
-              </select>
+              <t-select class="grant-input" :disabled="saving || busy" v-model="roleForm.role_id"
+                :placeholder="t('kbPermissions.selectRole')" @change="roleForm.permissions = []" :aria-label="t('kbPermissions.selectRole')">
+                <t-option v-for="r in assignableRoles" :key="r.id" :value="r.id" :label="r.name" />
+              </t-select>
+              <t-select class="grant-input" :disabled="saving || busy" v-model="roleForm.mode"
+                :aria-label="t('kbPermissions.grantMode')">
+                <t-option value="inherit" :label="t('kbPermissions.modeInherit')" />
+                <t-option value="restricted" :label="t('kbPermissions.modeRestricted')" />
+              </t-select>
             </div>
             <div class="time-row">
               <label>
                 {{ t('kbPermissions.startsAt') }}
-                <input v-model="roleForm.starts_at" type="datetime-local" />
+                <LocalDateTime v-model="roleForm.starts_at" :aria-label="t('kbPermissions.startsAt')" :disabled="saving || busy" />
               </label>
               <label>
                 {{ t('kbPermissions.expires') }}
-                <input v-model="roleForm.expires_at" type="datetime-local" />
+                <LocalDateTime v-model="roleForm.expires_at" :aria-label="t('kbPermissions.expires')" :disabled="saving || busy" />
               </label>
             </div>
-            <div v-if="roleForm.mode === 'restricted'" class="checks grid">
-              <label v-for="act in roleRestrictableActions" :key="act">
-                <input v-model="roleForm.permissions" type="checkbox" :value="act" />
-                <span>{{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}</span>
-              </label>
-            </div>
+            <t-checkbox-group v-if="roleForm.mode === 'restricted'" class="checks grid" v-model="roleForm.permissions" :disabled="saving || busy">
+              <t-checkbox v-for="act in roleRestrictableActions" :key="act" :value="act">
+                {{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}
+              </t-checkbox>
+            </t-checkbox-group>
             <div class="editor-actions">
               <t-button v-if="roleForm.role_id" size="small" variant="outline" @click="resetRoleForm">
                 {{ t('common.cancel') }}
               </t-button>
-              <t-button size="small" theme="primary" :disabled="!roleForm.role_id" @click="handleSaveRoleGrant">
+              <t-button size="small" theme="primary" :disabled="saving || busy || !roleForm.role_id" @click="handleSaveRoleGrant">
                 {{ t('kbPermissions.grant') }}
               </t-button>
             </div>
           </div>
 
-          <div v-if="roleGrants.length === 0" class="empty-text">{{ t('kbPermissions.emptyRoleGrants') }}</div>
+          <t-empty v-if="roleGrants.length === 0" size="small" :title="t('kbPermissions.emptyRoleGrants')" />
           <div v-for="g in roleGrants" :key="g.id" class="row">
             <div class="line">
               <div class="identity">
                 <b>{{ g.role_name }}</b>
-                <code class="code-chip">{{ g.role_code }}</code>
                 <t-tag size="small" variant="light" :theme="g.mode === 'inherit' ? 'primary' : 'warning'">
                   {{ g.mode === 'inherit' ? t('kbPermissions.modeInherit') : t('kbPermissions.modeRestricted') }}
                 </t-tag>
               </div>
               <div class="row-actions">
-                <t-button size="small" variant="text" @click="editRoleGrant(g)">{{ t('common.edit') }}</t-button>
-                <t-button size="small" variant="text" theme="danger" @click="handleRevokeRoleGrant(g.role_id)">
+                <t-button size="small" :disabled="saving || busy" variant="text" @click="editRoleGrant(g)">{{ t('common.edit') }}</t-button>
+                <t-button size="small" :disabled="saving || busy" variant="text" theme="danger" @click="handleRevokeRoleGrant(g.role_id)">
                   {{ t('kbPermissions.remove') }}
                 </t-button>
               </div>
@@ -649,52 +626,51 @@ async function handleRevokeUserGrant(userId: string) {
         <div v-else class="pane">
           <div class="grant-editor">
             <div class="line">
-              <input
+              <t-input class="grant-input" clearable :disabled="saving || busy"
                 v-model="userQuery"
-                type="search"
-                maxlength="50"
+                type="text"
+                :maxlength="50"
                 :placeholder="t('menu.search') + ' · ' + t('userProfile.usernameLabel')"
                 :aria-label="t('menu.search')"
               />
-              <select v-model="userForm.user_id" :aria-label="t('kbPermissions.selectAccount')">
-                <option value="">{{ t('kbPermissions.selectAccount') }}</option>
-                <option v-for="c in userMatches" :key="c.id" :value="c.id">{{ c.name }}</option>
-              </select>
+              <t-select class="grant-input" :disabled="saving || busy" v-model="userForm.user_id"
+                :placeholder="t('kbPermissions.selectAccount')" :aria-label="t('kbPermissions.selectAccount')">
+                <t-option v-for="c in userMatches" :key="c.id" :value="c.id" :label="c.name" />
+              </t-select>
             </div>
             <div class="time-row">
-              <input
+              <t-input class="grant-input" clearable :disabled="saving || busy"
                 v-model="userForm.reason"
                 type="text"
-                maxlength="200"
-                class="reason-input"
+                :maxlength="200"
+                :aria-label="t('kbPermissions.reasonPlaceholder')"
                 :placeholder="t('kbPermissions.reasonPlaceholder')"
               />
               <label>
                 {{ t('kbPermissions.startsAt') }}
-                <input v-model="userForm.starts_at" type="datetime-local" />
+                <LocalDateTime v-model="userForm.starts_at" :aria-label="t('kbPermissions.startsAt')" :disabled="saving || busy" />
               </label>
               <label>
                 {{ t('kbPermissions.expires') }}
-                <input v-model="userForm.expires_at" type="datetime-local" />
+                <LocalDateTime v-model="userForm.expires_at" :aria-label="t('kbPermissions.expires')" :disabled="saving || busy" />
               </label>
             </div>
-            <div class="checks grid">
-              <label v-for="act in kbActionCatalog" :key="act">
-                <input v-model="userForm.permissions" type="checkbox" :value="act" />
-                <span>{{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}</span>
-              </label>
-            </div>
+            <t-checkbox-group class="checks grid" v-model="userForm.permissions" :disabled="saving || busy">
+              <t-checkbox v-for="act in kbActionCatalog" :key="act" :value="act">
+                {{ t('iam.actions.' + act.replaceAll('.', '_'), t('system.globalSettings.audit.objects.other')) }}
+              </t-checkbox>
+            </t-checkbox-group>
             <div class="editor-actions">
               <t-button v-if="userForm.user_id" size="small" variant="outline" @click="resetUserForm">
                 {{ t('common.cancel') }}
               </t-button>
-              <t-button size="small" theme="primary" :disabled="!userForm.user_id" @click="handleSaveUserGrant">
+              <t-button size="small" theme="primary" :disabled="saving || busy || !userForm.user_id" @click="handleSaveUserGrant">
                 {{ t('kbPermissions.grant') }}
               </t-button>
             </div>
           </div>
 
-          <div v-if="userGrants.length === 0" class="empty-text">{{ t('kbPermissions.emptyUserGrants') }}</div>
+          <t-empty v-if="userGrants.length === 0" size="small" :title="t('kbPermissions.emptyUserGrants')" />
           <div v-for="g in userGrants" :key="g.id" class="row">
             <div class="line">
               <div class="identity">
@@ -707,8 +683,8 @@ async function handleRevokeUserGrant(userId: string) {
                 </div>
               </div>
               <div class="row-actions">
-                <t-button size="small" variant="text" @click="editUserGrant(g)">{{ t('common.edit') }}</t-button>
-                <t-button size="small" variant="text" theme="danger" @click="handleRevokeUserGrant(g.user_id)">
+                <t-button size="small" :disabled="saving || busy" variant="text" @click="editUserGrant(g)">{{ t('common.edit') }}</t-button>
+                <t-button size="small" :disabled="saving || busy" variant="text" theme="danger" @click="handleRevokeUserGrant(g.user_id)">
                   {{ t('kbPermissions.remove') }}
                 </t-button>
               </div>
@@ -777,7 +753,6 @@ fieldset {
 }
 .subtitle,
 .line,
-nav,
 footer,
 .checks,
 .identity,
@@ -814,31 +789,12 @@ p {
   line-height: 1.6;
   margin: 8px 0 0;
 }
-nav,
+.permission-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+}
 .row {
   border-bottom: 1px solid var(--td-component-border);
-}
-:where(button:not(.t-button)) {
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  border: none;
-  padding: 0;
-  font: inherit;
-}
-nav {
-  gap: 20px;
-  overflow: auto;
-}
-nav button {
-  padding: 10px 0;
-  white-space: nowrap;
-  border-bottom: 2px solid transparent;
-}
-nav button.current {
-  color: var(--td-brand-color);
-  border-color: currentColor;
-  font-weight: 600;
 }
 .pane {
   max-height: min(50vh, 460px);
@@ -851,35 +807,17 @@ nav button.current {
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--td-component-border);
-  border-radius: 6px;
+  border-radius: var(--app-radius-sm);
   margin-bottom: 12px;
   background: var(--td-bg-color-secondarycontainer);
 }
-select,
-input:not([type='checkbox']) {
-  background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-border);
-  color: inherit;
-  border-radius: 6px;
-  padding: 6px 9px;
-  font: inherit;
-  max-width: 100%;
-}
-input[type='checkbox'] {
-  accent-color: var(--td-brand-color);
-  margin: 0;
-}
-.picker {
-  margin: 0 0 12px;
-}
-.picker select,
-.picker input,
-.grant-editor select,
-.grant-editor input[type='search'],
-.reason-input {
+.picker { margin-bottom: 12px; }
+.grant-input,
+.time-row label {
   flex: 1;
-  min-width: 160px;
+  min-width: min(100%, 180px);
 }
+.time-row label { flex-direction: column; align-items: stretch; }
 .time-row {
   flex-wrap: wrap;
   font-size: var(--app-text-md);
@@ -914,12 +852,6 @@ b {
   gap: 12px;
   flex-wrap: wrap;
 }
-.empty-text {
-  padding: 16px 0;
-  font-size: var(--app-text-md);
-  color: var(--td-text-color-placeholder);
-  text-align: center;
-}
 .chip-list {
   display: flex;
   flex-wrap: wrap;
@@ -929,7 +861,7 @@ b {
   font-family: var(--td-font-family-mono);
   font-size: var(--app-text-sm);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--app-radius-xs);
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
 }
@@ -940,14 +872,9 @@ b {
   gap: 12px;
   padding: 10px;
   margin-top: 10px;
-  border-radius: 6px;
+  border-radius: var(--app-radius-sm);
   background: var(--td-error-color-1);
   color: var(--td-error-color);
-}
-button:disabled,
-select:disabled {
-  color: var(--td-text-color-disabled);
-  cursor: default;
 }
 .checks {
   flex-wrap: wrap;

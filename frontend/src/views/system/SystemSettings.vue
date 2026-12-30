@@ -8,9 +8,9 @@
       <div v-if="activeSettingsSection !== 'other' && activeSettingsSection !== 'updates'" class="section-description">
         <p>{{ activeSectionDescription }}</p>
         <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '420px' }">
-          <button type="button" class="hint-trigger" :aria-label="t('system.globalSettings.priorityHint.disclosure')">
+          <t-button variant="text" theme="default" shape="square" size="small" class="hint-trigger" :aria-label="t('system.globalSettings.priorityHint.disclosure')">
             <Info :size="16" />
-          </button>
+          </t-button>
           <template #content>
             <div class="hint-popover">
               <p class="hint-popover__scope">{{ t('system.globalSettings.description') }}</p>
@@ -430,7 +430,6 @@ const activeSectionDescription = computed(() =>
     : t(`system.globalSettings.sections.${activeSettingsSection.value}.description`),
 )
 
-
 function markSettingSaved(item: SystemSettingItem) {
   savedKey.value = item.key
   saveAnnouncement.value = t('system.globalSettings.saveAnnouncement', {
@@ -829,24 +828,6 @@ onUnmounted(() => {
   margin-left: 8px;
 }
 
-.hint-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: help;
-  line-height: 1;
-
-  &:hover,
-  &:focus-visible {
-    color: var(--td-brand-color);
-  }
-}
-
 .hint-popover {
   display: flex;
   flex-direction: column;
@@ -889,56 +870,9 @@ onUnmounted(() => {
   margin-bottom: var(--app-space-4);
 }
 
-.settings-tabs {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  gap: 24px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
+@import '../settings/settings-tabs.less';
 
 .settings-toolbar { flex-shrink: 0; }
-
-.settings-tab {
-  position: relative;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 44px;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  cursor: pointer;
-  transition: color var(--app-motion-fast) ease;
-
-  &::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    border-radius: var(--app-radius-pill);
-    background: transparent;
-  }
-  &:hover { color: var(--td-text-color-primary); }
-  &[aria-selected='true'] {
-    color: var(--td-text-color-primary);
-    > .lucide { color: var(--td-brand-color); }
-    &::after { background: var(--td-brand-color); }
-  }
-  &:focus-visible {
-    outline: 2px solid var(--td-brand-color);
-    outline-offset: -2px;
-    border-radius: var(--app-radius-sm);
-  }
-}
 
 .settings-section-panel { min-width: 0; }
 

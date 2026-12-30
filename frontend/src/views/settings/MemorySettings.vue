@@ -9,13 +9,12 @@
           show-arrow
           overlay-class-name="memory-usage-popup-overlay"
         >
-          <button
-            type="button"
+          <t-button variant="text" theme="default" shape="square" size="small"
             class="usage-trigger-btn"
             :aria-label="t('memorySettings.usage.iconHint')"
           >
             <AppIcon name="help-circle" size="16px" />
-          </button>
+          </t-button>
           <template #content>
             <div class="usage-popup">
               <div class="usage-popup-title">{{ t('memorySettings.usage.title') }}</div>
@@ -896,10 +895,6 @@ onMounted(async () => {
   margin-bottom: 8px;
 
   h2 { margin: 0; }
-}
-
-.usage-trigger-btn {
-  .settings-title-help();
 }
 
 .notice {

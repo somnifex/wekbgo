@@ -334,7 +334,7 @@ defineExpose({ open })
         </div>
         <div class="row">
           <label>{{ label('mode') }}</label>
-          <t-radio-group v-model="mode" variant="default-filled"
+          <t-radio-group v-model="mode" :aria-label="label('mode')" variant="default-filled"
             ><t-radio-button value="quick">{{ label('quick') }}</t-radio-button
             ><t-radio-button value="deep">{{ label('deep') }}</t-radio-button></t-radio-group
           >

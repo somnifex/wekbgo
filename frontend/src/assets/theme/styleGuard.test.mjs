@@ -28,9 +28,9 @@ const RULES = [
   },
   {
     name: 'legacy-blue-rgba',
-    why: '旧版 TDesign 蓝 rgba(0,82,217) 已不是品牌色',
+    why: '旧版 TDesign 蓝 rgba(0,82,217) 与品牌色不符',
     pattern: /rgba\(\s*0\s*,\s*82\s*,\s*217\s*,/g,
-    baseline: 7,
+    baseline: 6,
   },
   {
     name: 'td-token-fallback',
@@ -42,43 +42,49 @@ const RULES = [
     name: 'radius-literal',
     why: '圆角请用 var(--app-radius-xs|sm|md|lg|xl|pill)（4/6/8/10/12/999px）',
     pattern: /border(?:-[a-z]+)*-radius\s*:\s*\d+(?:\.\d+)?px/g,
-    baseline: 160,
+    baseline: 134,
   },
   {
     name: 'font-size-literal',
-    why: '字号请用 var(--app-text-2xs … 4xl)（10~24px），简写写成 font: var(--app-text-sm)/1.5 …；图标尺寸用 t-icon 的 size 属性',
+    why: '字号请用 var(--app-text-2xs … 4xl)（10~24px），简写写成 font: var(--app-text-sm)/1.5 …；图标尺寸用 AppIcon 的 size 属性',
     pattern: /\bfont(?:-size)?\s*:\s*\d+(?:\.\d+)?px/g,
-    baseline: 33,
+    baseline: 29,
   },
   {
     name: 'motion-literal',
     why: '过渡时长请用 var(--app-motion-instant|fast|base|slow)（120/150/200/300ms）',
     pattern: /transition[^;{]*?(?<![\d.])(?:0?\.\d+s|\d+ms)/g,
-    baseline: 64,
+    baseline: 48,
   },
   {
     name: 'transition-all',
     why: 'transition: all 会让无关属性也参与动画（含 layout 属性），请列出具体属性',
     pattern: /transition\s*:\s*all\b/g,
-    baseline: 59,
+    baseline: 36,
   },
   {
     name: 'important',
     why: '!important 通常意味着在和 TDesign 或自己的样式打架；全局意图的覆盖放 tdesign-overrides.less',
     pattern: /!important/g,
-    baseline: 414,
+    baseline: 241,
   },
   {
     name: 'z-index-important',
     why: 'z-index 不应靠 !important 取胜，改用 t-popup attach="body" 或 --z-* 层级令牌',
     pattern: /z-index\s*:\s*-?\d+\s*!important/g,
-    baseline: 23,
+    baseline: 10,
+  },
+  {
+    name: 'legacy-icon',
+    why: '通用图标请使用 Lucide 或 AppIcon',
+    pattern: /<t-icon\b|from\s*['"]tdesign-icons-vue-next['"]/g,
+    baseline: 0,
   },
   {
     name: 'raster-icon',
-    why: 'more.png / circle.png 位图图标请换成 t-icon',
+    why: 'more.png / circle.png 位图图标请换成 Lucide 或 AppIcon',
     pattern: /(more|circle)\.png/g,
-    baseline: 8,
+    baseline: 0,
   },
 ]
 
@@ -155,3 +161,10 @@ for (const rule of RULES) {
     }
   })
 }
+
+test('分段控件保留 TDesign 选中语义，主题与焦点统一', () => {
+  const style = readFileSync(join(SRC_ROOT, 'assets/theme/tdesign-overrides.less'), 'utf8')
+  assert.match(style, /\.t-radio-group--filled[^{]+\{\s*background: var\(--app-selection-bg\)/)
+  assert.match(style, /&\.t-is-checked\s*\{\s*background: var\(--td-bg-color-container\)/)
+  assert.match(style, /:has\(input:focus-visible\)/)
+})

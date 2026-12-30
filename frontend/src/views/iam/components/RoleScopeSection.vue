@@ -29,13 +29,13 @@ function choose(key: string) {
     </div>
     <template v-else>
       <h4 class="setting-drawer__section-title">{{ t('iam.roles.sectionScopes') }}</h4>
-      <div class="choices" role="radiogroup" :aria-label="t('iam.roles.sectionScopes')">
-        <label v-for="item in ['none', 'specific', 'all']" :key="item">
-          <input type="radio" name="role-scope" :checked="mode === item" :disabled="item === 'all' && !canAll" @change="choose(item)" />
+      <t-radio-group class="choices" name="role-scope" :value="mode" @change="choose(String($event))" :aria-label="t('iam.roles.sectionScopes')">
+        <t-radio v-for="item in ['none', 'specific', 'all']" :key="item"
+          :value="item" :disabled="item === 'all' && !canAll">
           {{ item === 'all' ? t('iam.roles.scopeTypes.all') : t('iam.roles.' + item) }}
           <t-tag v-if="item === 'all'" theme="danger" size="small">{{ t('iam.roles.high') }}</t-tag>
-        </label>
-      </div>
+        </t-radio>
+      </t-radio-group>
       <span v-if="mode === 'none'" class="hint">{{ t('iam.roles.noneHelp') }}</span>
       <template v-if="mode === 'specific'">
         <div v-for="(scope, i) in scopes" :key="i" class="scope-row">
@@ -54,9 +54,9 @@ function choose(key: string) {
 </template>
 
 <style scoped>
-.choices, label, .scope-help, a { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.choices, .scope-help, a { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .choices { gap: 16px; }
-input { accent-color: var(--td-brand-color); width: 16px; height: 16px; }
+.choices .t-tag { margin-inline-start: 4px; }
 .scope-row { display: grid; grid-template-columns: minmax(90px, 22%) minmax(0, 1fr) 32px; gap: 8px; }
 .scope-help { justify-content: space-between; padding: 12px; background: var(--td-bg-color-secondarycontainer); border-radius: 6px; }
 .scope-help span { flex: 1 1 230px; }

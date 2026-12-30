@@ -30,10 +30,10 @@
     --td-warning-color-8: #9e3610;
     --td-warning-color-9: #842b0b;
     --td-warning-color-10: #5a1907;
-    --td-warning-color: var(--td-warning-color-5);
-    --td-warning-color-hover: var(--td-warning-color-4);
+    --td-warning-color: var(--td-warning-color-7);
+    --td-warning-color-hover: var(--td-warning-color-8);
     --td-warning-color-focus: var(--td-warning-color-2);
-    --td-warning-color-active: var(--td-warning-color-6);
+    --td-warning-color-active: var(--td-warning-color-9);
     --td-warning-color-disabled: var(--td-warning-color-3);
     --td-warning-color-light: var(--td-warning-color-1);
     --td-error-color-1: #fdecee;
@@ -46,10 +46,10 @@
     --td-error-color-8: #b11f26;
     --td-error-color-9: #951114;
     --td-error-color-10: #680506;
-    --td-error-color: var(--td-error-color-6);
-    --td-error-color-hover: var(--td-error-color-5);
+    --td-error-color: var(--td-error-color-7);
+    --td-error-color-hover: var(--td-error-color-8);
     --td-error-color-focus: var(--td-error-color-2);
-    --td-error-color-active: var(--td-error-color-7);
+    --td-error-color-active: var(--td-error-color-9);
     --td-error-color-disabled: var(--td-error-color-3);
     --td-error-color-light: var(--td-error-color-1);
     --td-success-color-1: #e8f8f2;
@@ -62,10 +62,10 @@
     --td-success-color-8: #056334;
     --td-success-color-9: #044f2a;
     --td-success-color-10: #033017;
-    --td-success-color: var(--td-success-color-5);
-    --td-success-color-hover: var(--td-success-color-4);
+    --td-success-color: var(--td-success-color-7);
+    --td-success-color-hover: var(--td-success-color-8);
     --td-success-color-focus: var(--td-success-color-2);
-    --td-success-color-active: var(--td-success-color-6);
+    --td-success-color-active: var(--td-success-color-9);
     --td-success-color-disabled: var(--td-success-color-3);
     --td-success-color-light: var(--td-success-color-1);
     --td-gray-color-1: #f3f3f3;
@@ -143,7 +143,7 @@
     --td-line-height-body-large: calc( var(--td-font-size-body-large) + var(--td-line-height-common) );
     --td-line-height-title-small: calc( var(--td-font-size-title-small) + var(--td-line-height-common) );
     --td-line-height-title-medium: calc( var(--td-font-size-title-medium) + var(--td-line-height-common) );
-    --td-line-height-title-large: calc( var(--td-font-size-title-medium) + var(--td-line-height-common) );
+    --td-line-height-title-large: calc( var(--td-font-size-title-large) + var(--td-line-height-common) );
     --td-line-height-headline-small: calc( var(--td-font-size-headline-small) + var(--td-line-height-common) );
     --td-line-height-headline-medium: calc( var(--td-font-size-headline-medium) + var(--td-line-height-common) );
     --td-line-height-headline-large: calc( var(--td-font-size-headline-large) + var(--td-line-height-common) );
@@ -165,16 +165,16 @@
     --td-font-headline-large: var(--td-font-size-headline-large) / var(--td-line-height-headline-large) var(--td-font-family);
     --td-font-display-medium: var(--td-font-size-display-medium) / var(--td-line-height-display-medium) var(--td-font-family);
     --td-font-display-large: var(--td-font-size-display-large) / var(--td-line-height-display-large) var(--td-font-family);
-    --td-radius-small: 2px;
-    --td-radius-default: 3px;
-    --td-radius-medium: 6px;
-    --td-radius-large: 9px;
-    --td-radius-extraLarge: 12px;
-    --td-radius-round: 999px;
+    --td-radius-small: var(--app-radius-xs);
+    --td-radius-default: var(--app-radius-sm);
+    --td-radius-medium: var(--app-radius-md);
+    --td-radius-large: var(--app-radius-lg);
+    --td-radius-extraLarge: var(--app-radius-xl);
+    --td-radius-round: var(--app-radius-pill);
     --td-radius-circle: 50%;
-    --td-shadow-1: 0px 1px 10px rgba(0, 0, 0, 0.05), 0px 4px 5px rgba(0, 0, 0, 0.08), 0px 2px 4px -1px rgba(0, 0, 0, 0.12);
-    --td-shadow-2: 0px 3px 14px 2px rgba(0, 0, 0, 0.05), 0px 8px 10px 1px rgba(0, 0, 0, 0.06), 0px 5px 5px -3px rgba(0, 0, 0, 0.1);
-    --td-shadow-3: 0px 6px 30px 5px rgba(0, 0, 0, 0.05), 0px 16px 24px 2px rgba(0, 0, 0, 0.04), 0px 8px 10px -5px rgba(0, 0, 0, 0.08);
+    --td-shadow-1: 0 2px 8px rgb(21 35 32 / 8%);
+    --td-shadow-2: 0 4px 16px rgb(21 35 32 / 12%);
+    --td-shadow-3: 0 8px 28px rgb(21 35 32 / 16%);
 }
 
 :root:root[theme-mode="dark"] {
@@ -240,6 +240,12 @@
     --td-font-gray-3: rgba(255, 255, 255, 0.35);
     --td-font-gray-4: rgba(255, 255, 255, 0.22);
     --td-text-color-placeholder: #94aca5;
+    --td-error-color: var(--td-error-color-8);
+    --td-error-color-hover: var(--td-error-color-9);
+    --td-error-color-active: var(--td-error-color-10);
+    --td-shadow-1: 0 2px 8px rgb(0 0 0 / 20%);
+    --td-shadow-2: 0 4px 16px rgb(0 0 0 / 26%);
+    --td-shadow-3: 0 8px 28px rgb(0 0 0 / 32%);
 }
 
 /* 全局深色模式滚动条样式 */
@@ -253,58 +259,6 @@
     background-color: transparent !important;
 }
 
-/* 深色模式下反转黑色图片图标（more.png 等通过 <img> 加载的图标） */
-:root[theme-mode="dark"] .more-icon {
-    filter: invert(1);
-    opacity: 0.55;
-}
-:root[theme-mode="dark"] .more-wrap:hover .more-icon {
-    opacity: 0.9;
-}
-
-/* 全局 t-radio-button outline 选中态：填充品牌色 */
-.t-radio-group .t-radio-button {
-    border-color: var(--td-component-stroke);
-    transition: all 0.2s ease;
-}
-.t-radio-group .t-radio-button:hover:not(.t-is-disabled) {
-    border-color: var(--td-brand-color);
-    color: var(--td-brand-color);
-}
-.t-radio-group .t-radio-button.t-is-checked,
-.t-radio-group .t-radio-button.t-is-checked .t-radio-button__label,
-.t-radio-group .t-radio-button.t-is-checked > span {
-    background: var(--td-brand-color);
-    border-color: var(--td-brand-color);
-    color: var(--app-on-brand);
-}
-.t-radio-group .t-radio-button.t-is-checked:hover:not(.t-is-disabled),
-.t-radio-group .t-radio-button.t-is-checked:hover:not(.t-is-disabled) .t-radio-button__label,
-.t-radio-group .t-radio-button.t-is-checked:hover:not(.t-is-disabled) > span {
-    background: var(--td-brand-color-active);
-    border-color: var(--td-brand-color-active);
-    color: var(--app-on-brand);
-}
-.t-radio-group .t-radio-button.t-is-disabled {
-    background: var(--td-bg-color-component-disabled);
-    border-color: var(--td-component-border);
-    color: var(--td-text-color-disabled);
-    cursor: not-allowed;
-    opacity: 0.6;
-}
-.t-radio-group .t-radio-button.t-is-disabled .t-radio-button__label,
-.t-radio-group .t-radio-button.t-is-disabled > span {
-    color: var(--td-text-color-disabled);
-}
-
-.t-radio-group .t-radio-button.t-is-disabled.t-is-checked,
-.t-radio-group .t-radio-button.t-is-disabled.t-is-checked .t-radio-button__label,
-.t-radio-group .t-radio-button.t-is-disabled.t-is-checked > span {
-    background: var(--td-brand-color-disabled) !important;
-    border-color: var(--td-brand-color-disabled) !important;
-    color: var(--td-text-color-disabled) !important;
-}
-
 /* 全局文档/外链样式：品牌色文字 + link 图标，hover 加下划线 */
 .doc-link {
     display: inline-flex;
@@ -313,7 +267,7 @@
     font-weight: 450;
     color: var(--td-brand-color);
     text-decoration: none;
-    transition: color 0.2s ease;
+    transition: color var(--app-motion-base) ease;
 }
 .doc-link:hover {
     color: var(--td-brand-color-active);
@@ -335,15 +289,6 @@ select:-webkit-autofill {
     -webkit-text-fill-color: var(--td-text-color-primary) !important;
     caret-color: var(--td-text-color-primary) !important;
     transition: background-color 5000s ease-in-out 0s;
-}
-
-/* 普通输入框聚焦时用品牌色描边，去掉外发光。 */
-.t-input:focus:not(.t-is-disabled):not(.t-is-error):not(.t-is-warning):not(.t-is-success),
-.t-input--focused:not(.t-is-error):not(.t-is-warning):not(.t-is-success),
-.t-textarea__inner:focus:not(.t-is-disabled):not(.t-is-error):not(.t-is-warning):not(.t-is-success),
-.t-textarea__inner.t-is-focused:not(.t-is-disabled):not(.t-is-error):not(.t-is-warning):not(.t-is-success) {
-    border-color: var(--td-brand-color);
-    box-shadow: none;
 }
 
 /* Keep selection surfaces quiet; small indicators retain the brand accent. */

@@ -136,7 +136,10 @@ async function fixture(options: { admin?: boolean; kbId?: string; unsupported?: 
     setup(_props, { emit, slots }) { return () => h('drawer', [h('close-drawer', { onClick: () => emit('close') }), slots.default?.()]) },
   }))
   app.component('t-popup', passSlots)
-  for (const name of ['t-icon', 't-loading', 't-button']) app.component(name, { render: () => null })
+  app.component('t-button', defineComponent({
+    setup(_props, { slots }) { return () => h('button', slots.default?.()) },
+  }))
+  for (const name of ['t-icon', 't-loading']) app.component(name, { render: () => null })
   const root = node('root')
   app.mount(root)
   await flush()

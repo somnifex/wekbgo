@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
       <g :transform="`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`" :font-size="font">
         <g v-for="e in edges" :key="e.id" :data-id="e.id" class="relation" tabindex="0" role="button"
           :class="{ muted: muted(e.id), active: connected.has(e.id) }" @pointerenter="hovered = e.id" @pointerleave="hovered = ''"
-          @keydown.enter="select(e.id)" :aria-label="e.type">
+          @keydown.enter="select(e.id)" @keydown.space.prevent="select(e.id)" :aria-label="e.type">
           <title>{{ byId.get(e.source_id)?.name }} → {{ e.type }} → {{ byId.get(e.target_id)?.name }}</title>
           <path :d="e.path" class="hit" />
           <path :d="e.path" class="line" :marker-end="arrows ? 'url(#entity-arrow)' : undefined" />
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
         </g>
         <g v-for="n in displayPoints" :key="n.id" :data-id="n.id" class="entity" tabindex="0" role="button"
           :transform="`translate(${n.x} ${n.y})`" :class="{ muted: muted(n.id), active: focus === n.id, match: query && n.name.includes(query) }"
-          @pointerenter="hovered = n.id" @pointerleave="hovered = ''" @keydown.enter="select(n.id)" :aria-label="n.name">
+          @pointerenter="hovered = n.id" @pointerleave="hovered = ''" @keydown.enter="select(n.id)" @keydown.space.prevent="select(n.id)" :aria-label="n.name">
           <title>{{ n.name }}</title>
           <circle :r="n.radius" />
           <text v-if="visible.has(n.id)" :y="n.radius + font + 3">{{ short(n.name) }}</text>
@@ -215,19 +215,23 @@ onBeforeUnmount(() => {
           <t-input v-model="input" clearable :maxlength="512" :placeholder="tr('search')" @enter="load(input)">
             <template #prefix-icon><AppIcon name="search" /></template>
           </t-input>
-          <t-tooltip :content="tr('entityTip')"><AppIcon name="help-circle" /></t-tooltip>
-          <button class="toggle" :aria-label="t(w + 'graphDisplayOptions')" :aria-expanded="panel" @click="panel = !panel"><AppIcon name="filter" /></button>
+          <t-tooltip :content="tr('entityTip')" trigger="click">
+            <t-button variant="text" shape="square" :aria-label="t(w + 'helpButtonTitle')">
+              <template #icon><AppIcon name="help-circle" size="16px" /></template>
+            </t-button>
+          </t-tooltip>
+          <t-button variant="outline" shape="square" class="toggle" :aria-label="t(w + 'graphDisplayOptions')" :aria-expanded="panel" @click="panel = !panel"><AppIcon name="filter" /></t-button>
         </div>
       </div>
       <aside v-if="points.length && !selected" :class="{ expanded: panel }">
         <strong v-if="kinds.length">{{ tr('types') }}</strong>
         <div v-if="kinds.length" class="kinds">
-          <label v-for="kind in kinds" :key="kind"><input type="checkbox" :checked="!hidden.has(kind)" @change="toggle(kind)" />{{ kind }}</label>
+          <t-checkbox v-for="kind in kinds" :key="kind" :checked="!hidden.has(kind)" @change="toggle(kind)">{{ kind }}</t-checkbox>
         </div>
-        <label><input v-model="labels" type="checkbox" />{{ tr('labels') }}</label>
-        <label><input v-model="arrows" type="checkbox" />{{ t(w + 'showArrows') }}</label>
-        <button @click="fitAll"><AppIcon name="focus" />{{ t(w + 'fitView') }}</button>
-        <button v-if="query || hidden.size" @click="reset"><AppIcon name="rollback" />{{ t(w + 'backToOverview') }}</button>
+        <t-checkbox v-model="labels">{{ tr('labels') }}</t-checkbox>
+        <t-checkbox v-model="arrows">{{ t(w + 'showArrows') }}</t-checkbox>
+        <t-button variant="text" size="small" @click="fitAll"><AppIcon name="focus" />{{ t(w + 'fitView') }}</t-button>
+        <t-button variant="text" size="small" v-if="query || hidden.size" @click="reset"><AppIcon name="rollback" />{{ t(w + 'backToOverview') }}</t-button>
       </aside>
       <div v-if="loading || problem || !points.length" class="empty">
         <t-loading v-if="loading" />
@@ -264,8 +268,9 @@ onBeforeUnmount(() => {
 .entity, .relation { cursor: pointer; transition: opacity var(--app-motion-fast); }
 .muted { opacity: .16; }
 text { text-anchor: middle; fill: var(--td-text-color-primary); stroke: var(--td-bg-color-container); stroke-width: 4; paint-order: stroke; }
+.entity:focus-visible circle, .relation:focus-visible .line { stroke: var(--app-focus-border); stroke-width: 4; }
 .entity circle { fill: var(--td-brand-color); stroke: var(--td-bg-color-container); stroke-width: 2; }
-.entity.active circle, .entity.match circle { stroke: var(--td-brand-color-light-active); stroke-width: 6; }
+.entity.active circle, .entity.match circle { stroke: var(--td-brand-color-hover); stroke-width: 6; }
 .relation path { fill: none; }
 .relation path, .entity circle, text { vector-effect: non-scaling-stroke; }
 .hit { stroke: transparent; stroke-width: 16; }
@@ -279,18 +284,16 @@ text { text-anchor: middle; fill: var(--td-text-color-primary); stroke: var(--td
 .toolbar { left: 16px; top: 16px; display: flex; flex-wrap: wrap; gap: 12px; max-width: calc(100% - 284px); z-index: 1; }
 .search { display: flex; align-items: center; gap: 8px; width: 320px; max-width: 100%; }
 .search :deep(.t-input__wrap) { min-width: 0; flex: 1; box-shadow: var(--td-shadow-1); }
-button, label { display: flex; align-items: center; gap: 8px; color: inherit; cursor: pointer; font: inherit; border: none; background: transparent; padding: 0; overflow-wrap: anywhere; }
-button:hover, label:hover { color: var(--td-brand-color); }
-input { accent-color: var(--td-brand-color); margin: 0; }
-aside, .toggle {
+aside {
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
   box-shadow: var(--td-shadow-1);
 }
 aside { top: 16px; right: 16px; width: 208px; max-width: calc(100% - 32px); padding: 16px; display: grid; gap: 12px; max-height: calc(100% - 86px); overflow: auto; }
+aside .t-button { justify-content: flex-start; padding-inline: 0; }
 .kinds { display: grid; gap: 10px; max-height: 34vh; overflow: auto; padding-bottom: 12px; border-bottom: 1px solid var(--td-component-stroke); }
-.toggle { display: none; padding: 7px; }
+.toggle { display: none; }
 footer { inset: auto 20px 16px; display: flex; justify-content: space-between; font-size: var(--app-text-sm); color: var(--td-text-color-secondary); }
 footer span { padding: 3px 6px; background: var(--td-bg-color-container); }
 .empty { top: 50%; left: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 12px; color: var(--td-text-color-secondary); text-align: center; }

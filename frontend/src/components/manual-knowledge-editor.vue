@@ -1036,6 +1036,7 @@ onBeforeUnmount(() => {
                   </t-tooltip>
                 </template>
                 <t-dropdown
+                  max-column-width="100%"
                   v-if="group.menu"
                   :options="group.menu.options"
                   trigger="click"
@@ -1066,33 +1067,23 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
               </template>
-              <button
-                type="button"
+              <t-button
+                variant="text" theme="default" shape="square" size="small"
                 class="toolbar-shortcuts"
                 :aria-label="$t('manualEditor.shortcuts.title')"
                 @mousedown.prevent
               >
                 <AppIcon name="keyboard" />
-              </button>
+              </t-button>
             </t-tooltip>
-            <div class="view-switch" role="group" :aria-label="$t('manualEditor.view.groupLabel')">
+            <t-radio-group :value="activeView" variant="default-filled" :aria-label="$t('manualEditor.view.groupLabel')"
+              @change="(value: unknown) => setViewMode(value as ViewMode)" @mousedown.prevent>
               <t-tooltip v-for="option in viewOptions" :key="option.value" :content="option.tooltip" placement="top">
-                <!-- aria-disabled, not disabled: a disabled button swallows hover,
-                     and the tooltip is the only place that explains why split is off. -->
-                <button
-                  type="button"
-                  class="view-switch__btn"
-                  :class="{ 'is-active': activeView === option.value, 'is-disabled': option.disabled }"
-                  :aria-disabled="option.disabled"
-                  :aria-pressed="activeView === option.value"
-                  @mousedown.prevent
-                  @click="setViewMode(option.value)"
-                >
-                  <AppIcon :name="option.icon" />
-                  <span class="view-switch__label">{{ option.label }}</span>
-                </button>
+                <t-radio-button :value="option.value" :disabled="option.disabled" :aria-label="option.label">
+                  <AppIcon :name="option.icon" /><span class="view-switch__label">{{ option.label }}</span>
+                </t-radio-button>
               </t-tooltip>
-            </div>
+            </t-radio-group>
           </div>
         </div>
 
@@ -1279,10 +1270,6 @@ onBeforeUnmount(() => {
 /* 窄抽屉：与其让工具栏折行（视图切换会悬在第二行），不如把视图切换收成图标，
    一行仍然装得下。文字含义由 tooltip 兜底。 */
 .manual-editor--narrow {
-  .view-switch__btn {
-    padding: 0 6px;
-  }
-
   .view-switch__label {
     display: none;
   }
@@ -1351,54 +1338,7 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--td-component-stroke);
 }
 
-/* 编辑 / 分屏 / 预览：一组分段控件，当前视图一眼可见 */
-.view-switch {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-component-disabled);
-  border: 1px solid var(--td-component-stroke);
-}
-
-.view-switch__btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-  &:hover:not(.is-disabled) {
-    background: var(--td-bg-color-container-hover);
-    color: var(--td-text-color-primary);
-  }
-
-  &.is-active {
-    background: var(--td-bg-color-container);
-    color: var(--td-text-color-primary);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-  }
-
-  &.is-disabled {
-    color: var(--td-text-color-disabled);
-    cursor: not-allowed;
-  }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 25%, transparent);
-  }
-}
+.view-switch__label { margin-left: var(--app-space-1); }
 
 /* 快捷键速查：和视图切换同处工具栏右端，省掉一整条状态栏 */
 .toolbar-shortcuts {

@@ -50,14 +50,12 @@
               <div v-if="contextHint" class="wiki-rev-detail-sub">{{ contextHint }}</div>
             </div>
             <div class="wiki-rev-detail-controls">
-              <div v-if="viewModeOptions.length > 1" class="wiki-rev-view-switch" role="tablist"
+              <t-radio-group v-if="viewModeOptions.length > 1" v-model="viewMode" variant="default-filled"
                 :aria-label="t('knowledgeEditor.wikiBrowser.revisionViewModeLabel')">
-                <button v-for="option in viewModeOptions" :key="option.value" type="button"
-                  class="wiki-rev-view-switch-btn" role="tab" :aria-selected="viewMode === option.value"
-                  :class="{ active: viewMode === option.value }" @click="viewMode = option.value">
+                <t-radio-button v-for="option in viewModeOptions" :key="option.value" :value="option.value">
                   {{ option.label }}
-                </button>
-              </div>
+                </t-radio-button>
+              </t-radio-group>
               <t-popconfirm v-if="canEdit && selectedRevision"
                 :content="t('knowledgeEditor.wikiBrowser.revertConfirm', { ver: selectedRevision.version })"
                 @confirm="doRevert">
@@ -710,38 +708,6 @@ function formatShortTime(iso?: string): string {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-}
-
-.wiki-rev-view-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-secondarycontainer);
-}
-
-.wiki-rev-view-switch-btn {
-  padding: 5px 10px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-sm);
-  line-height: 1.4;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-}
-
-.wiki-rev-view-switch-btn:hover {
-  color: var(--td-text-color-primary);
-}
-
-.wiki-rev-view-switch-btn.active {
-  color: var(--td-brand-color);
-  background: var(--td-bg-color-container);
-  font-weight: 500;
 }
 
 .wiki-rev-detail-hint {

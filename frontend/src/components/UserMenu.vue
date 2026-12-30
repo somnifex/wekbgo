@@ -29,10 +29,10 @@
             <div class="dropdown-user-name-row">
               <span class="dropdown-user-name">{{ userName }}</span>
               <t-tooltip :content="$t('newUserGuide.reopen')" placement="top">
-                <button type="button" class="dropdown-guide-btn" :aria-label="$t('newUserGuide.reopen')"
+                <t-button variant="text" theme="default" shape="square" size="small" class="dropdown-guide-btn" :aria-label="$t('newUserGuide.reopen')"
                   @click.stop="reopenGuide">
                   <CircleHelp :size="14" />
-                </button>
+                </t-button>
               </t-tooltip>
             </div>
             <span v-if="userEmail" class="dropdown-user-email">{{ userEmail }}</span>
@@ -432,27 +432,7 @@ onUnmounted(() => {
     text-overflow: ellipsis;
   }
 
-  .dropdown-guide-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    padding: 0;
-    border: none;
-    border-radius: var(--app-radius-xs);
-    background: transparent;
-    color: var(--td-text-color-placeholder);
-    cursor: pointer;
-    transition: background-color var(--app-motion-base) ease, color var(--app-motion-base) ease;
-
-    &:hover {
-      background: var(--td-bg-color-container-hover);
-      color: var(--td-text-color-secondary);
-    }
-  }
+  .dropdown-guide-btn { flex-shrink: 0; }
 }
 
 .menu-item {

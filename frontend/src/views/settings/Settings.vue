@@ -5,25 +5,26 @@
       <template v-for="group in navGroups" :key="group.key">
         <div class="nav-group-title">{{ group.label }}</div>
         <template v-for="item in group.items" :key="item.key">
-          <div :class="['nav-item', {
+          <button type="button" :class="['nav-item', {
             'active': currentSection === item.key,
             'has-submenu': item.children && item.children.length > 0,
             'expanded': expandedMenus.includes(item.key)
-          }]" role="button" tabindex="0" @click="handleNavClick(item)"
-            @keydown.enter.prevent="handleNavClick(item)" @keydown.space.prevent="handleNavClick(item)">
+          }]" :aria-current="currentSection === item.key ? 'page' : undefined"
+            :aria-expanded="item.children?.length ? expandedMenus.includes(item.key) : undefined" @click="handleNavClick(item)">
             <component :is="item.icon" :size="17" class="nav-icon" aria-hidden="true" />
             <span class="nav-label">{{ item.label }}</span>
             <component v-if="item.children?.length" :is="expandedMenus.includes(item.key) ? ChevronDown : ChevronRight" class="expand-icon" :size="16" />
-          </div>
+          </button>
 
           <!-- 子菜单 -->
           <Transition name="submenu">
             <div v-if="item.children && expandedMenus.includes(item.key)" class="submenu">
-              <div v-for="(child, childIndex) in item.children" :key="childIndex"
+              <button type="button" v-for="child in item.children" :key="child.key"
+                :aria-current="currentSubSection === child.key ? 'page' : undefined"
                 :class="['submenu-item', { 'active': currentSubSection === child.key }]"
                 @click.stop="handleSubMenuClick(item.key, child.key)">
                 <span class="submenu-label">{{ child.label }}</span>
-              </div>
+              </button>
             </div>
           </Transition>
         </template>

@@ -31,9 +31,9 @@
           show-arrow
           :overlay-inner-style="{ maxWidth: '360px', whiteSpace: 'normal' }"
         >
-          <button type="button" class="snapshot-meta__help" :aria-label="t('mcpMetadata.noServerDocumentation')">
+          <t-button variant="text" theme="default" shape="square" size="small" class="snapshot-meta__help" :aria-label="t('mcpMetadata.noServerDocumentation')">
             <AppIcon name="help-circle" size="16px" />
-          </button>
+          </t-button>
         </t-tooltip>
         <t-popup
           v-else
@@ -256,7 +256,6 @@ onBeforeUnmount(() => { generation++; emit('busy', false); emit('synced', false)
   margin-left: 8px;
 }
 
-.snapshot-meta__help,
 .snapshot-meta__docs {
   display: inline-flex;
   align-items: center;
@@ -274,12 +273,6 @@ onBeforeUnmount(() => { generation++; emit('busy', false); emit('synced', false)
   line-height: 1.5;
 }
 
-.snapshot-meta__help {
-  cursor: help;
-}
-
-.snapshot-meta__help:hover,
-.snapshot-meta__help:focus-visible,
 .snapshot-meta__docs:hover,
 .snapshot-meta__docs:focus-visible,
 .snapshot-meta__docs[aria-expanded='true'] {

@@ -3,34 +3,34 @@
     overlay-class-name="resource-sort-popup" :overlay-inner-style="{ padding: 0 }">
     <template #content>
       <div class="resource-sort-panel" role="menu" :aria-label="t('resourceSort.title')">
-        <button v-if="defaultLabel" type="button" class="resource-sort-option resource-sort-default"
+        <t-button v-if="defaultLabel" variant="text" theme="default" class="resource-sort-option resource-sort-default"
           :class="{ active: modelValue === null }" role="menuitemradio" :aria-checked="modelValue === null"
           @click.stop="selectOption(null)">
           <span>{{ defaultLabel }}</span>
           <AppIcon v-if="modelValue === null" name="check" size="14px" />
-        </button>
+        </t-button>
         <section v-for="group in groups" :key="group.key" class="resource-sort-group">
           <div class="resource-sort-group__label" :title="group.description">{{ group.label }}</div>
           <div class="resource-sort-group__options">
-            <button v-for="option in group.options" :key="option.value" type="button"
+            <t-button v-for="option in group.options" :key="option.value" variant="text" theme="default"
               class="resource-sort-option" :class="{ active: modelValue === option.value }"
               role="menuitemradio" :aria-checked="modelValue === option.value"
               @click.stop="selectOption(option.value)">
               <span>{{ optionLabel(option) }}</span>
               <AppIcon v-if="modelValue === option.value" name="check" size="14px" />
-            </button>
+            </t-button>
           </div>
         </section>
       </div>
     </template>
-    <button type="button" class="resource-sort-trigger" :class="{ active: panelVisible }"
+    <t-button theme="default" variant="outline" class="resource-sort-trigger" aria-haspopup="menu" :aria-expanded="panelVisible"
       :title="`${t('resourceSort.title')}: ${activeLabel}`"
       :aria-label="`${t('resourceSort.title')}: ${activeLabel}`">
       <AppIcon name="filter-sort" size="16px" />
       <span class="resource-sort-trigger__label">{{ t('resourceSort.title') }} · {{ activeLabel }}</span>
       <AppIcon name="chevron-down" size="14px" class="resource-sort-trigger__caret"
         :class="{ open: panelVisible }" />
-    </button>
+    </t-button>
   </t-popup>
 </template>
 
@@ -83,27 +83,8 @@ function selectOption(value: ResourceSortValue | null) {
 
 <style scoped lang="less">
 .resource-sort-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
   max-width: 180px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-container);
-  color: var(--td-text-color-secondary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-md);
-  cursor: pointer;
-  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
-
-  &:hover,
-  &.active {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-container-hover);
-  }
+  :deep(.t-button__text) { display: flex; align-items: center; gap: var(--app-space-1); min-width: 0; }
 
   &__label {
     min-width: 0;
@@ -154,6 +135,8 @@ function selectOption(value: ResourceSortValue | null) {
 .resource-sort-default { width: 100%; }
 
 .resource-sort-option {
+  :deep(.t-button__text) { width: 100%; justify-content: space-between; }
+
   display: inline-flex;
   align-items: center;
   justify-content: space-between;

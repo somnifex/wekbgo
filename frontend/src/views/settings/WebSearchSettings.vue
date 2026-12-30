@@ -9,7 +9,7 @@
 
     <!-- Provider cards keep their page-specific actions beside the provider details. -->
     <div v-if="providerEntities.length === 0 && !authStore.isSystemAdmin" class="empty-state">
-      <t-empty :description="t('webSearchSettings.noProvidersDesc')" />
+      <t-empty :title="t('webSearchSettings.noProvidersDesc')" />
     </div>
     <div v-else class="provider-grid">
       <div
@@ -47,6 +47,7 @@
               @click.stop
             >
               <t-dropdown
+                max-column-width="100%"
                 :options="getProviderOptions(entity)"
                 placement="bottom-right"
                 attach="body"
@@ -957,7 +958,7 @@ onMounted(async () => {
   padding: 64px 0;
   text-align: center;
 
-  :deep(.t-empty__description) {
+  :deep(.t-empty__title) {
     font-size: var(--app-text-base);
     color: var(--td-text-color-placeholder);
     margin-bottom: 16px;

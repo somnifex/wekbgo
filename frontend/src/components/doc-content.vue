@@ -1630,10 +1630,10 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 <span class="metadata-item-value">{{ formatMetadataValue(value) }}</span>
               </div>
             </div>
-            <button v-else-if="canEditContent" type="button" class="metadata-empty-action" @click="startMetadataEdit">
+            <t-button v-else-if="canEditContent" variant="text" theme="default" size="small" class="metadata-empty-action" @click="startMetadataEdit">
               <AppIcon name="add" size="15px" />
               <span>{{ $t('knowledgeBase.addMetadataField') }}</span>
-            </button>
+            </t-button>
             <span v-else class="metadata-empty">{{ $t('knowledgeBase.noCustomMetadata') }}</span>
           </div>
 
@@ -1653,10 +1653,10 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 </t-button>
               </t-tooltip>
             </div>
-            <button v-if="metadataDraft.length < 20" type="button" class="metadata-add-row" @click="addMetadataRow">
+            <t-button v-if="metadataDraft.length < 20" variant="text" theme="default" size="small" class="metadata-add-row" @click="addMetadataRow">
               <AppIcon name="add" size="15px" />
               <span>{{ $t('knowledgeBase.addMetadataField') }}</span>
-            </button>
+            </t-button>
             <div class="metadata-actions">
               <t-button size="small" variant="outline" :disabled="metadataSaving" @click="metadataEditing = false; syncMetadataDraft()">
                 {{ $t('common.cancel') }}
@@ -1751,23 +1751,11 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 {{ $t('knowledgeBase.chunkCount', { count: details.total }) }}
               </span>
             </div>
-            <div class="view-mode-buttons">
-              <t-button v-if="canPreview()" size="small" :variant="viewMode === 'preview' ? 'base' : 'outline'"
-                :theme="viewMode === 'preview' ? 'primary' : 'default'" @click="viewMode = 'preview'"
-                class="view-mode-btn">
-                {{ $t('preview.tab') }}
-              </t-button>
-              <t-button v-if="!canPreview()" size="small" :variant="viewMode === 'merged' ? 'base' : 'outline'"
-                :theme="viewMode === 'merged' ? 'primary' : 'default'" @click="viewMode = 'merged'"
-                class="view-mode-btn">
-                {{ $t('knowledgeBase.viewMerged') }}
-              </t-button>
-              <t-button size="small" :variant="viewMode === 'chunks' ? 'base' : 'outline'"
-                :theme="viewMode === 'chunks' ? 'primary' : 'default'" @click="viewMode = 'chunks'"
-                class="view-mode-btn">
-                {{ $t('knowledgeBase.viewChunks') }}
-              </t-button>
-            </div>
+            <t-radio-group v-model="viewMode" variant="default-filled" :aria-label="$t('manualEditor.view.groupLabel')">
+              <t-radio-button v-if="canPreview()" value="preview">{{ $t('preview.tab') }}</t-radio-button>
+              <t-radio-button v-else value="merged">{{ $t('knowledgeBase.viewMerged') }}</t-radio-button>
+              <t-radio-button value="chunks">{{ $t('knowledgeBase.viewChunks') }}</t-radio-button>
+            </t-radio-group>
           </div>
 
           <!-- 音频播放器（音频文件时固定显示在内容区顶部） -->
@@ -2650,17 +2638,6 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
   padding: 2px 8px;
   border-radius: var(--app-radius-xs);
   flex-shrink: 0;
-}
-
-.view-mode-buttons {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
-
-  .view-mode-btn {
-    height: 28px;
-    min-width: 60px;
-  }
 }
 
 .no_content {
